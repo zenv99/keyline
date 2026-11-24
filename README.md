@@ -8,7 +8,7 @@ Keyline is a sideloadable Android app for private, key-to-key calling and chat. 
 
 Get the latest APK from the [latest GitHub release](https://github.com/zenv99/keyline/releases/latest):
 
-- [keyline-latest.apk](https://github.com/zenv99/keyline/releases/latest/download/keyline-latest.apk) — always the current official build
+- [keyline-1.3.apk](https://github.com/zenv99/keyline/releases/download/v1.3/keyline-1.3.apk) — current official build (v1.3)
 - Checksums: [SHA256SUMS.txt](https://github.com/zenv99/keyline/releases/latest/download/SHA256SUMS.txt)
 - Website: [keyline.tech](https://keyline.tech/)
 
