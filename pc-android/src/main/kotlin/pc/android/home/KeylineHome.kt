@@ -1,0 +1,346 @@
+package pc.android.home
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import pc.android.R
+import pc.android.net.ConnectionTransport
+import pc.security.BadgeState
+
+const val SEARCH_PLACEHOLDER = "Search public @users, groups, or contacts"
+
+enum class HomeTab(val label: String) { CALLS("Calls"), NUMBERS("Numbers"), CHATS("Chats"), CONTACTS("Contacts") }
+enum class ChatKind { DIRECT, PRIVATE_GROUP, PUBLIC_GROUP, NOTES, REQUEST, PENDING }
+data class ChatRowUi(val id: String, val title: String, val preview: String, val time: String, val unread: Int = 0,
+                     val kind: ChatKind = ChatKind.DIRECT, val muted: Boolean = false, val avatar: ImageBitmap? = null)
+enum class ProfileVisibility(val title: String, val line: String) {
+    ANONYMOUS("Anonymous", "Anonymous: people can't search for you. Share your QR or switch to Public."),
+    PUBLIC("Public", "Others can find your @username in search. New requests wait in your Request Inbox."),
+}
+data class MeUi(val displayName: String, val handle: String, val keylineId: String, val link: String?, val visibility: ProfileVisibility = ProfileVisibility.ANONYMOUS,
+                val avatar: ImageBitmap? = null)
+enum class NewAction { NEW_CHAT, SCAN_QR, PRIVATE_GROUP, PUBLIC_GROUP, GET_NUMBER }
+enum class CallDir { IN, OUT, MISSED }
+data class CallRowUi(val id: String, val contactKey: Long, val name: String, val time: String, val dir: CallDir, val video: Boolean, val badge: BadgeState)
+data class ContactUi(val key: Long, val name: String)
+
+fun badgeLabel(b: BadgeState) = when (b) {
+    BadgeState.SECURE -> "Private · Tor"; BadgeState.PARTIAL -> "Relay"; BadgeState.NOT_SECURE -> "Not private"; BadgeState.CHECKING -> "Checking"
+}
+fun badgeColor(b: BadgeState) = when (b) {
+    BadgeState.SECURE -> KeylineColors.Accent; BadgeState.PARTIAL -> KeylineColors.Amber; BadgeState.NOT_SECURE -> KeylineColors.Red; BadgeState.CHECKING -> KeylineColors.Muted
+}
+
+// ---------------- scaffold ----------------
+
+/**
+ * Main screen after setup: top bar (logo + wordmark, profile avatar → Profile & QR), search, 4-tab bottom navigation.
+ * Content is slotted so the app can plug in its live chat list while tests render sample rows.
+ */
+@Composable
+fun KeylineHomeScreen(
+    me: MeUi, tab: HomeTab, onTab: (HomeTab) -> Unit, query: String, onQuery: (String) -> Unit,
+    onProfile: () -> Unit, onNewAction: (NewAction) -> Unit, unreadChats: Int = 0, missedCalls: Int = 0,
+    chats: @Composable (query: String) -> Unit, calls: @Composable (query: String) -> Unit,
+    numbers: @Composable () -> Unit, contacts: @Composable (query: String) -> Unit, settings: @Composable () -> Unit,
+    fabExpandedInitially: Boolean = false, settingsOpenInitially: Boolean = false, onAddNumber: () -> Unit = {},
+    initialCommMode: CommMode = CommMode.DEFAULT, carrierNumberActive: Boolean = false, onCommModeChange: (CommMode) -> Unit = {},
+    transport: ConnectionTransport = ConnectionTransport.WIFI,
+) {
+    var fabOpen by remember { mutableStateOf(fabExpandedInitially) }
+    var commMode by rememberSaveable { mutableStateOf(initialCommMode) }
+    val goTab: (HomeTab) -> Unit = { fabOpen = false; onTab(it) }
+    Scaffold(
+        containerColor = KeylineColors.Obsidian,
+        topBar = { KeylineTopBar(me, tab, onProfile = onProfile) },
+        bottomBar = { KeylineBottomBar(tab, goTab, unreadChats, missedCalls) },
+        floatingActionButton = {
+            when (tab) {
+                HomeTab.CHATS -> NewActionFab(fabOpen, { fabOpen = it }) { fabOpen = false; onNewAction(it) }
+                HomeTab.NUMBERS -> FloatingActionButton(onAddNumber, containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk, shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.testTag("kl-fab-add-number")) { Icon(Icons.Default.Add, "Add number") }
+                else -> {}
+            }
+        },
+        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            if (tab == HomeTab.CHATS || tab == HomeTab.CALLS || tab == HomeTab.CONTACTS) {
+                KeylineSearchBar(query, onQuery)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalCommMode provides commMode, LocalConnectionTransport provides transport) {
+                when (tab) {
+                    HomeTab.CHATS -> chats(query); HomeTab.CALLS -> calls(query); HomeTab.NUMBERS -> numbers(); HomeTab.CONTACTS -> contacts(query)
+                }
+            } }
+        }
+    }
+}
+
+@Composable
+fun KeylineTopBar(me: MeUi, tab: HomeTab, onProfile: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(KeylineColors.Obsidian).statusBarsPadding().padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 6.dp).testTag("kl-topbar"),
+        verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.keyline_logo), "Keyline", Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
+        Spacer(Modifier.width(10.dp))
+        Text(if (tab == HomeTab.CHATS) "Keyline" else tab.label, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text, modifier = Modifier.weight(1f))
+        Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onProfile).testTag("kl-profile-button"), contentAlignment = Alignment.Center) {
+            Avatar(me.displayName, me.avatar, 36.dp, ring = true)
+            Box(Modifier.align(Alignment.BottomEnd).size(16.dp).clip(CircleShape).background(KeylineColors.Obsidian), contentAlignment = Alignment.Center) {
+                Icon(KeylineIcons.Qr, "My QR", Modifier.size(11.dp), tint = KeylineColors.Accent)
+            }
+        }
+    }
+}
+
+@Composable
+fun KeylineSearchBar(query: String, onQuery: (String) -> Unit) {
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
+        .padding(horizontal = 14.dp).testTag("kl-search"), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Default.Search, null, tint = KeylineColors.Muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) Text(SEARCH_PLACEHOLDER, color = KeylineColors.Dim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(query, onQuery, singleLine = true, textStyle = LocalTextStyle.current.copy(color = KeylineColors.Text, fontSize = 15.sp),
+                cursorBrush = SolidColor(KeylineColors.Accent), modifier = Modifier.fillMaxWidth().testTag("kl-search-input"))
+        }
+        if (query.isNotEmpty()) IconButton({ onQuery("") }, Modifier.size(32.dp)) { Icon(Icons.Default.Clear, "Clear", tint = KeylineColors.Muted) }
+    }
+}
+
+@Composable
+fun KeylineBottomBar(tab: HomeTab, onTab: (HomeTab) -> Unit, unreadChats: Int, missedCalls: Int) {
+    NavigationBar(containerColor = KeylineColors.Surface, tonalElevation = 0.dp, modifier = Modifier.testTag("kl-bottom-nav")) {
+        HomeTab.entries.forEach { t ->
+            val icon: ImageVector = when (t) { HomeTab.CHATS -> KeylineIcons.Chat; HomeTab.CALLS -> Icons.Default.Call; HomeTab.NUMBERS -> KeylineIcons.Dialpad; HomeTab.CONTACTS -> KeylineIcons.Group }
+            val badge = when (t) { HomeTab.CHATS -> unreadChats; HomeTab.CALLS -> missedCalls; else -> 0 }
+            NavigationBarItem(selected = t == tab, onClick = { onTab(t) }, modifier = Modifier.testTag("kl-tab-${t.name.lowercase()}"),
+                icon = { BadgedBox(badge = { if (badge > 0) Badge(containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk) { Text(if (badge > 99) "99+" else "$badge") } }) { Icon(icon, null) } },
+                label = { Text(t.label, fontWeight = if (t == tab) FontWeight.SemiBold else FontWeight.Normal) },
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = KeylineColors.AccentInk, indicatorColor = KeylineColors.Accent,
+                    selectedTextColor = KeylineColors.Text, unselectedIconColor = KeylineColors.Muted, unselectedTextColor = KeylineColors.Muted))
+        }
+    }
+}
+
+@Composable
+fun NewActionFab(open: Boolean, onOpen: (Boolean) -> Unit, onAction: (NewAction) -> Unit) {
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AnimatedVisibility(open) {
+            Column(Modifier.width(260.dp).clip(RoundedCornerShape(20.dp)).background(KeylineColors.SurfaceHigh).border(1.dp, KeylineColors.Outline, RoundedCornerShape(20.dp))
+                .padding(vertical = 6.dp).testTag("kl-new-menu")) {
+                FabItem(Icons.Default.Person, "New chat", null, "kl-new-chat") { onAction(NewAction.NEW_CHAT) }
+                FabItem(KeylineIcons.Qr, "Scan QR code", null, "kl-new-scan") { onAction(NewAction.SCAN_QR) }
+                FabItem(Icons.Default.Lock, "New private group", "Private" to KeylineColors.Blue, "kl-new-private-group") { onAction(NewAction.PRIVATE_GROUP) }
+                FabItem(KeylineIcons.Globe, "New public group", "Public" to KeylineColors.Amber, "kl-new-public-group") { onAction(NewAction.PUBLIC_GROUP) }
+                FabItem(KeylineIcons.Dialpad, "Get a number", null, "kl-new-number") { onAction(NewAction.GET_NUMBER) }
+            }
+        }
+        FloatingActionButton({ onOpen(!open) }, containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk, shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.testTag("kl-fab")) { Icon(if (open) Icons.Default.Close else Icons.Default.Add, "New") }
+    }
+}
+
+@Composable
+private fun FabItem(icon: ImageVector, label: String, badge: Pair<String, Color>?, tag: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = KeylineColors.Accent, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(14.dp))
+        Text(label, color = KeylineColors.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        badge?.let { (t, c) -> RecommendedPill(t, c) }
+    }
+}
+
+// ---------------- rows ----------------
+
+private val avatarPalette = listOf(Color(0xFF2B6CB0), Color(0xFF2F855A), Color(0xFF9F7AEA), Color(0xFFDD6B20), Color(0xFFD53F8C), Color(0xFF319795), Color(0xFF805AD5))
+
+@Composable
+fun Avatar(name: String, img: ImageBitmap?, size: androidx.compose.ui.unit.Dp, ring: Boolean = false, icon: ImageVector? = null) {
+    val m = Modifier.size(size).clip(CircleShape).then(if (ring) Modifier.border(1.5.dp, KeylineColors.Accent, CircleShape) else Modifier)
+    if (img != null) Image(img, name, m, contentScale = ContentScale.Crop)
+    else Box(m.background(avatarPalette[(name.hashCode() and 0x7fffffff) % avatarPalette.size]), contentAlignment = Alignment.Center) {
+        if (icon != null) Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * 0.5f))
+        else Text(name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("").ifEmpty { "?" },
+            color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.38f).sp)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ChatRow(r: ChatRowUi, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("kl-chat-row"),
+        verticalAlignment = Alignment.CenterVertically) {
+        Avatar(r.title, r.avatar, 52.dp, icon = when (r.kind) { ChatKind.PRIVATE_GROUP, ChatKind.PUBLIC_GROUP -> KeylineIcons.Group; ChatKind.NOTES -> Icons.Default.Edit; else -> null })
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(r.title, color = KeylineColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                when (r.kind) {
+                    ChatKind.PUBLIC_GROUP -> { Spacer(Modifier.width(6.dp)); RecommendedPill("Public", KeylineColors.Amber) }
+                    ChatKind.PRIVATE_GROUP -> { Spacer(Modifier.width(6.dp)); RecommendedPill("Private", KeylineColors.Blue) }
+                    ChatKind.REQUEST -> { Spacer(Modifier.width(6.dp)); RecommendedPill("Request", KeylineColors.Accent) }
+                    else -> {}
+                }
+                Spacer(Modifier.weight(1f, fill = r.kind == ChatKind.DIRECT || r.kind == ChatKind.NOTES || r.kind == ChatKind.PENDING))
+                Text(r.time, color = if (r.unread > 0) KeylineColors.Accent else KeylineColors.Dim, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+                Text(r.preview, color = KeylineColors.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (r.unread > 0) Box(Modifier.padding(start = 8.dp).defaultMinSize(22.dp, 22.dp).clip(CircleShape).background(if (r.muted) KeylineColors.Dim else KeylineColors.Accent).padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center) { Text(if (r.unread > 99) "99+" else "${r.unread}", color = KeylineColors.AccentInk, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+@Composable
+fun ChatRowsList(rows: List<ChatRowUi>, query: String, onOpen: (ChatRowUi) -> Unit, onSearchAction: ((String) -> Unit)? = null) {
+    val shown = remember(rows, query) { filterRows(rows, query) }
+    LazyColumn(Modifier.fillMaxSize().testTag("kl-chats-list"), contentPadding = PaddingValues(bottom = 96.dp)) {
+        if (query.isNotBlank() && onSearchAction != null) item { SearchActionRow(query, onSearchAction) }
+        items(shown, key = { it.id }) { ChatRow(it, { onOpen(it) }) }
+        if (shown.isEmpty() && query.isBlank()) item { EmptyChats() }
+    }
+}
+
+fun filterRows(rows: List<ChatRowUi>, query: String): List<ChatRowUi> {
+    val q = query.trim().removePrefix("@").lowercase(); if (q.isEmpty()) return rows
+    return rows.filter { it.title.lowercase().contains(q) || it.preview.lowercase().contains(q) }
+}
+
+/** What the search box can do beyond filtering: connect via a pasted link, or look up a public @username. */
+fun searchActionLabel(query: String): String? {
+    val q = query.trim()
+    return when {
+        q.startsWith("simplex:", true) || q.startsWith("https://", true) || q.startsWith("keyline://", true) -> "Connect via this link"
+        q.startsWith("@") && q.length >= 3 -> "Find $q in the directory"
+        isDirectoryQuery(q) -> "Find Keyline ID $q"
+        else -> null
+    }
+}
+
+@Composable
+fun SearchActionRow(query: String, onAction: (String) -> Unit) {
+    val label = searchActionLabel(query) ?: return
+    Row(Modifier.fillMaxWidth().clickable { onAction(query.trim()) }.padding(horizontal = 16.dp, vertical = 12.dp).testTag("kl-search-action"), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(52.dp).clip(CircleShape).background(KeylineColors.Accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+            Icon(if (isDirectoryQuery(query)) KeylineIcons.Globe else Icons.Default.Add, null, tint = KeylineColors.Accent)
+        }
+        Spacer(Modifier.width(14.dp)); Text(label, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun EmptyChats() = Column(Modifier.fillMaxWidth().padding(36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Icon(KeylineIcons.Chat, null, tint = KeylineColors.Dim, modifier = Modifier.size(48.dp))
+    Text("No chats yet", color = KeylineColors.Text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+    Text("Tap + to start a chat, or share your QR from the top-right.", color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+}
+
+// ---------------- calls ----------------
+
+@Composable
+fun CallsTab(recent: List<CallRowUi>, contacts: List<ContactUi>, query: String, onSearchAction: ((String) -> Unit)? = null, onCall: (contactKey: Long, video: Boolean) -> Unit) {
+    val mode = LocalCommMode.current
+    val q = query.trim().removePrefix("@").lowercase()
+    val r = recent.filter { q.isEmpty() || it.name.lowercase().contains(q) }
+    val c = contacts.filter { q.isEmpty() || it.name.lowercase().contains(q) }
+    LazyColumn(Modifier.fillMaxSize().testTag("kl-calls-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (query.isNotBlank() && onSearchAction != null) item { SearchActionRow(query, onSearchAction) }
+        item { Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SectionHeader("Recent") }
+            Text(mode.callCta, color = mode.color, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp).testTag("kl-call-cta-label"))
+        } }
+        if (r.isEmpty()) item { Text("No calls yet. Voice calls try Tor first; the badge shows how private each call was.", color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        items(r, key = { it.id }) { call ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp).testTag("kl-call-row"), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(call.name, null, 48.dp); Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(call.name, color = if (call.dir == CallDir.MISSED) KeylineColors.Red else KeylineColors.Text, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(when (call.dir) { CallDir.IN -> KeylineIcons.CallReceived; CallDir.OUT -> KeylineIcons.CallMade; CallDir.MISSED -> KeylineIcons.CallMissed }, null,
+                            tint = if (call.dir == CallDir.MISSED) KeylineColors.Red else KeylineColors.Accent, modifier = Modifier.size(15.dp))
+                        Text(" ${call.time}" + if (call.video) " · video" else "", color = KeylineColors.Muted, fontSize = 13.sp)
+                        Spacer(Modifier.width(8.dp)); RecommendedPill(badgeLabel(call.badge), badgeColor(call.badge))
+                    }
+                }
+                IconButton({ onCall(call.contactKey, call.video) }, Modifier.testTag("kl-call-again")) { Icon(if (call.video) KeylineIcons.Video else Icons.Default.Call, mode.callCta, tint = mode.color) }
+            }
+        }
+        item { SectionHeader("Contacts") }
+        if (c.isEmpty()) item { Text("Your contacts appear here.", color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        items(c, key = { "contact-" + it.key }) { ct ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(ct.name, null, 44.dp); Spacer(Modifier.width(14.dp))
+                Text(ct.name, color = KeylineColors.Text, modifier = Modifier.weight(1f))
+                IconButton({ onCall(ct.key, false) }, Modifier.testTag("kl-voice-call")) { Icon(Icons.Default.Call, "${mode.callCta} (voice)", tint = mode.color) }
+                IconButton({ onCall(ct.key, true) }, Modifier.testTag("kl-video-call")) { Icon(KeylineIcons.Video, "${mode.callCta} (video)", tint = mode.color) }
+            }
+        }
+    }
+}
+
+@Composable
+fun SectionHeader(t: String) = Text(t.uppercase(), color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
+    modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
+
+
+@Composable
+fun ContactsTab(contacts: List<ContactUi>, query: String, onOpen: (ContactUi) -> Unit = {}, onCall: (contactKey: Long, video: Boolean) -> Unit = { _, _ -> },
+                onScanQr: () -> Unit = {}, onAddUsername: () -> Unit = {}, onInviteLink: () -> Unit = {}, onSearchAction: ((String) -> Unit)? = null) {
+    val mode = LocalCommMode.current
+    val q = query.trim().removePrefix("@").lowercase()
+    val c = contacts.filter { q.isEmpty() || it.name.lowercase().contains(q) }
+    LazyColumn(Modifier.fillMaxSize().testTag("kl-contacts-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (query.isNotBlank() && onSearchAction != null) item { SearchActionRow(query, onSearchAction) }
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AddContactChip(Icons.Default.Add, "Scan QR", "kl-contact-add-qr", onScanQr)
+                AddContactChip(Icons.Default.Person, "Add @username", "kl-contact-add-username", onAddUsername)
+                AddContactChip(Icons.Default.Share, "Invite link", "kl-contact-add-link", onInviteLink)
+            }
+        }
+        item { SectionHeader("Contacts") }
+        if (c.isEmpty()) item { Text("No contacts yet. Scan a QR code, add an @username, or share your invite link.", color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-contacts-empty")) }
+        items(c, key = { it.key }) { ct ->
+            Row(Modifier.fillMaxWidth().clickable { onOpen(ct) }.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-contact-row"), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(ct.name, null, 48.dp); Spacer(Modifier.width(14.dp))
+                Text(ct.name, color = KeylineColors.Text, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                IconButton({ onCall(ct.key, false) }, Modifier.testTag("kl-contact-voice")) { Icon(Icons.Default.Call, "${mode.callCta} (voice)", tint = mode.color) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddContactChip(icon: ImageVector, label: String, tag: String, onClick: () -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(20.dp)).background(KeylineColors.Surface).border(1.dp, KeylineColors.Outline, RoundedCornerShape(20.dp))
+        .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = KeylineColors.Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+        Text(label, color = KeylineColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}

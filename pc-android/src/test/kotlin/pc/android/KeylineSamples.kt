@@ -1,0 +1,43 @@
+package pc.android
+
+import androidx.compose.runtime.*
+import pc.android.home.*
+import pc.security.BadgeState
+
+/** Example data for tests and renders only (fictional people). */
+object KeylineSamples {
+    val me = MeUi("Zen", "@zen.357", "+0 4821 7730 1964 2205", "https://keyline.tech/i/example-only")
+    val chats = listOf(
+        ChatRowUi("1", "Maya Chen", "Voice message (0:42)", "09:12", unread = 2),
+        ChatRowUi("2", "Night Owls", "Leo: see you at 8 🦉", "08:57", unread = 5, kind = ChatKind.PRIVATE_GROUP),
+        ChatRowUi("3", "Keyline Builders", "New release notes posted", "08:30", kind = ChatKind.PUBLIC_GROUP),
+        ChatRowUi("4", "Omar Haddad", "📷 Photo", "Yesterday"),
+        ChatRowUi("5", "Sofia R.", "Missed voice call", "Yesterday", unread = 1),
+        ChatRowUi("6", "Family", "Mum: 🎉🎉", "Mon", kind = ChatKind.PRIVATE_GROUP, muted = true, unread = 12),
+        ChatRowUi("7", "Priya", "📄 lease-draft.pdf", "Sun"),
+        ChatRowUi("8", "Private notes", "Wi-Fi code for the studio", "Sat", kind = ChatKind.NOTES),
+    )
+    val calls = listOf(
+        CallRowUi("c1", 1, "Maya Chen", "Today 09:05 · 12:31", CallDir.OUT, false, BadgeState.SECURE),
+        CallRowUi("c2", 5, "Sofia R.", "Yesterday 21:40", CallDir.MISSED, false, BadgeState.CHECKING),
+        CallRowUi("c3", 4, "Omar Haddad", "Yesterday 18:02 · 4:10", CallDir.IN, true, BadgeState.PARTIAL),
+    )
+    val contacts = listOf(ContactUi(1, "Maya Chen"), ContactUi(4, "Omar Haddad"), ContactUi(7, "Priya"), ContactUi(5, "Sofia R."))
+    val settings = SettingsUi("Zen", "@zen.357", ProfileVisibility.ANONYMOUS, null, NotifChoice.INSTANT, "Recommended: 2 relay operators")
+
+    @Composable
+    fun Home(initialTab: HomeTab = HomeTab.CHATS, fabOpen: Boolean = false, onNewAction: (NewAction) -> Unit = {}, onProfile: () -> Unit = {}, openSettings: Boolean = false, transport: pc.android.net.ConnectionTransport = pc.android.net.ConnectionTransport.WIFI) = KeylineTheme {
+        var tab by remember { mutableStateOf(initialTab) }; var q by remember { mutableStateOf("") }
+        KeylineHomeScreen(me, tab, { tab = it }, q, { q = it }, onProfile = onProfile, onNewAction = onNewAction, unreadChats = 3, missedCalls = 1,
+            chats = { query -> ChatRowsList(chats, query, {}, onSearchAction = {}) },
+            calls = { query -> CallsTab(calls, contacts, query) { _, _ -> } },
+            numbers = { NumbersTab() },
+            contacts = { query -> ContactsTab(contacts, query) },
+            settings = {
+                var sat by remember { mutableStateOf(false) }
+                if (sat) TSatelliteSetupScreen(onBack = { sat = false }, onOpenEnrollment = {})
+                else KeylineSettingsTab(settings, SettingsActions(onSatellite = { sat = true }))
+            },
+            fabExpandedInitially = fabOpen, settingsOpenInitially = openSettings, transport = transport)
+    }
+}

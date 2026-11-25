@@ -1,0 +1,28 @@
+{
+  "comment": "Single config for Keyline partner affiliate URLs. Edit docs/affiliate-links.json, then copy to pc-android/src/main/assets/affiliate-links.json (a test checks they match). Swap homepage URLs for approved tracking links here only. Do not invent prices. Saily uses the public homepage until a tracking link is approved.",
+  "priceLine": "Price shown on partner site",
+  "disclosure": "Affiliate link: Keyline earns a commission if you buy through this link.",
+  "partners": [
+    {
+      "id": "maya",
+      "name": "Maya Mobile",
+      "company": "Mobile Maya Inc",
+      "description": "Data-only travel eSIMs in 165+ countries, sold by Maya Mobile.",
+      "url": "https://maya.net/"
+    },
+    {
+      "id": "airalo",
+      "name": "Airalo",
+      "company": "AirGSM Pte. Ltd.",
+      "description": "Travel eSIMs in 200+ countries, sold by Airalo.",
+      "url": "https://www.airalo.com/"
+    },
+    {
+      "id": "saily",
+      "name": "Saily",
+      "company": "Nord Security",
+      "description": "Travel eSIMs in 200+ destinations and an optional US number for calls and SMS, sold by Saily. Saily requires an ID and selfie check.",
+      "url": "https://saily.com/"
+    }
+  ]
+}

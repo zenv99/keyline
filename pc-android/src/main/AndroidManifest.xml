@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+  <application>
+    <!-- Keyline number / username screens (in-app only; not a second launcher icon). -->
+    <activity
+        android:name="pc.android.PrivateNumberActivity"
+        android:exported="false"
+        android:label="Keyline number"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:windowSoftInputMode="adjustResize">
+    </activity>
+  </application>
+</manifest>

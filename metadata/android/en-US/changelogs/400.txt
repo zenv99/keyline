@@ -1,0 +1,3 @@
+Keyline 1.3
+
+Spam protection is now invisible: no puzzles. Quiet rate limits only kick in for robotic behavior. Ordinary first contacts go through, and invites and people you already know stay friction-free.

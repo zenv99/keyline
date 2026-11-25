@@ -1,0 +1,44 @@
+package pc.android.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import pc.android.AlertSignal
+import pc.security.*
+
+/** Maps a live WebRTC call (SimpleX) to badge inputs. Pure, so it is unit-tested; SimpleX's CallView only passes facts. */
+object WebRtcCallMapping {
+    enum class Candidate { HOST, SRFLX, PRFLX, RELAY }
+    fun inputs(connected: Boolean, local: Candidate?, remote: Candidate?, e2eFrames: Boolean, keyChanged: Boolean?, millis: Long, startedRelayOnly: Boolean = false): CallSecurityInputs {
+        val transport = when {
+            !connected || local == null || remote == null -> null
+            local == Candidate.RELAY && remote == Candidate.RELAY -> Transport.RELAY
+            else -> Transport.DIRECT
+        }
+        // Downgrade: the call started relay-only (IP hidden from the peer) and then went direct.
+        val an = if (startedRelayOnly && transport == Transport.DIRECT) setOf(Anomaly.DOWNGRADE) else emptySet()
+        return CallSecurityInputs(transport, if (connected) e2eFrames else null, null, true, null, keyChanged, false, millis, an)
+    }
+}
+
+/**
+ * Badge + red anomaly banner for SimpleX's real call screen. Fires the beep + vibration once per new anomaly.
+ * Shows nothing extra when everything is fine.
+ */
+@Composable
+fun PcCallSecurityOverlay(inputs: CallSecurityInputs, contactName: String, alert: AlertSignal?, onEndCall: () -> Unit, onAcceptNewKey: () -> Unit, modifier: Modifier = Modifier) {
+    val result = BadgeEngine.evaluate(inputs)
+    var dismissed by remember { mutableStateOf(emptySet<Anomaly>()) }
+    val showing = result.banner.filter { it !in dismissed }
+    LaunchedEffect(showing.toSet()) { if (showing.isNotEmpty()) alert?.fire() }
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        PcTheme(dark = true, dynamic = false) {
+            SecurityBadge(result, contactName)
+            if (showing.isNotEmpty()) AnomalyBanner(result.copy(banner = showing), contactName, onEndCall = onEndCall,
+                onAcceptNewKey = { onAcceptNewKey(); dismissed = dismissed + Anomaly.KEY_CHANGED + Anomaly.KEY_ROTATED },
+                onDismiss = { dismissed = dismissed + showing }, modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+}
