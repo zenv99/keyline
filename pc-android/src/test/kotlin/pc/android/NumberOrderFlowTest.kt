@@ -7,7 +7,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.*
 import org.junit.Rule
-import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -26,94 +25,8 @@ class NumberOrderFlowTest {
     private fun store() = NumberOrderStore(File(ApplicationProvider.getApplicationContext<android.content.Context>().noBackupFilesDir, "orders-" + System.nanoTime() + ".txt"))
     private fun text(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
 
-    @Ignore("Withdrawn Keyline-sold number plans are not in the customer UI; see docs/internal/legacy-plans.md")
-    @Test fun pick_us_number_order_is_saved_pending_never_active() {
-        val st = store()
-        rule.setContent { KeylineTheme { NumbersTab(MockNumberDirectoryProvider(), initialPage = "picker", sellsTelecom = true, initialCountry = "US", orderStore = st) } }
-        rule.onNodeWithTag("kl-global-numbers").performScrollToNode(hasTestTag("kl-city-US-212"))
-        rule.onNodeWithTag("kl-city-US-212").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("pc-number-row").fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodesWithTag("pc-number-row").onFirst().performClick()
-        rule.onNodeWithTag("kl-number-order").assertExists()
-        assertEquals("$2.99/mo", text("kl-order-price"))
-        rule.onNodeWithTag("kl-order-example", useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("kl-order-e911", useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("kl-tier-standard").assertIsSelected()
-        rule.onNodeWithTag("kl-tier-perks-standard", useUnmergedTree = true).assertTextContains("100 minutes + 50 texts a month", substring = true)
-        rule.onNodeWithTag("kl-pay-crypto").assertIsSelected()
-        rule.onNodeWithTag("kl-pay-recommended", useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("kl-pay-card").assertExists()
-        rule.onNodeWithTag("kl-checkout-summary").performScrollTo().assertExists()
-        rule.onNodeWithTag("kl-checkout-perks", useUnmergedTree = true).assertTextContains("Standard: 100 minutes + 50 texts a month", substring = true)
-        rule.onNodeWithTag("kl-order-place").performScrollTo().performClick()
-        assertEquals("Order received · Activation pending", text("kl-order-status"))
-        rule.onNodeWithText("can't make or take calls", substring = true, useUnmergedTree = true).assertExists()
-        val saved = st.load().orders
-        assertEquals(1, saved.size); assertEquals("212", saved[0].areaCode); assertEquals("standard", saved[0].tierId); assertEquals(299, saved[0].monthlyCents); assertEquals("crypto", saved[0].payMethod); assertEquals(NumberOrderStatus.ACTIVATION_PENDING, saved[0].status); assertFalse(saved[0].canCall)
-        rule.onNodeWithTag("kl-order-done").performScrollTo().performClick()
-        rule.onNodeWithTag("kl-order-row-${saved[0].id}").assertExists()
-        rule.onNodeWithTag("kl-numbers-add").assertExists()
-        rule.onNodeWithTag("kl-number-menu-${saved[0].id}").performScrollTo().performClick()
-        rule.onNodeWithTag("kl-number-burn-${saved[0].id}").performClick()
-        rule.onNodeWithTag("kl-burn-dialog").assertExists()
-        rule.onNodeWithText("permanent", substring = true, useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("kl-burn-confirm").performClick()
-        rule.onNodeWithTag("kl-burned-dialog").assertExists()
-        rule.onNodeWithTag("kl-burned-get-new").assertExists()
-        assertTrue(st.load().open.isEmpty())
-        assertEquals(pc.pstn.NumberOrderStatus.BURNED, st.load().orders.single().status)
-    }
 
-    @Ignore("Withdrawn Keyline-sold number plans are not in the customer UI; see docs/internal/legacy-plans.md")
-    @Test fun non_nanp_country_orders_by_city_and_india_not_sold() {
-        val st = store()
-        rule.setContent { KeylineTheme { NumbersTab(MockNumberDirectoryProvider(), initialPage = "picker", sellsTelecom = true, initialCountry = "GB", orderStore = st) } }
-        rule.onNodeWithTag("kl-global-numbers").performScrollToNode(hasTestTag("kl-city-GB-20"))
-        rule.onNodeWithTag("kl-city-GB-20").performClick()
-        assertEquals("$2.99/mo", text("kl-order-price")) // headline = lowest (Standard) price
-        assertTrue(rule.onAllNodesWithTag("kl-order-e911", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) // E911 line is US/Canada only
-        // Optional higher tier: customer picks Plus.
-        assertEquals("$5.99/mo", text("kl-tier-price-plus")); assertEquals("$9.99/mo", text("kl-tier-price-premium"))
-        rule.onNodeWithTag("kl-tier-plus").performScrollTo().performClick()
-        rule.onNodeWithTag("kl-tier-plus").assertIsSelected()
-        assertEquals("$2.99/mo", text("kl-order-price")) // headline stays the lowest price
-        rule.onNodeWithTag("kl-tier-perks-plus", useUnmergedTree = true).assertTextContains("300 minutes + 100 texts a month", substring = true)
-        rule.onNodeWithTag("kl-checkout-perks", useUnmergedTree = true).assertTextContains("Plus: 300 minutes + 100 texts a month", substring = true)
-        rule.onNodeWithTag("kl-pay-crypto").performScrollTo().assertIsSelected()
-        rule.onNodeWithTag("kl-order-place").performScrollTo().performClick()
-        val o = st.load().orders.single()
-        assertEquals("GB", o.countryIso); assertEquals("plus", o.tierId); assertEquals(599, o.monthlyCents)
-        assertEquals("crypto", o.payMethod)
-        rule.onNodeWithText("Plus $5.99/mo", substring = true, useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Plus: 300 minutes + 100 texts a month", substring = true, useUnmergedTree = true).assertExists()
-    }
 
-    @Ignore("Withdrawn Keyline-sold number plans are not in the customer UI; see docs/internal/legacy-plans.md")
-    @Test fun browse_pins_us_canada_popular_then_az_with_index() {
-        rule.setContent { KeylineTheme { NumbersTab(MockNumberDirectoryProvider(), initialPage = "picker", sellsTelecom = true, orderStore = store()) } }
-        rule.onNodeWithTag("kl-numbers-from", useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("kl-country-price-US", useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("kl-country-pin-US").assertExists()
-        rule.onNodeWithTag("kl-country-pin-CA").assertExists()
-        val us = rule.onNodeWithTag("kl-country-pin-US").fetchSemanticsNode().boundsInRoot.top
-        val ca = rule.onNodeWithTag("kl-country-pin-CA").fetchSemanticsNode().boundsInRoot.top
-        assertTrue("US above Canada", us < ca)
-        assertTrue(rule.onAllNodesWithText("Coming soon", substring = true, ignoreCase = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
-        rule.onNodeWithTag("kl-az-index").assertExists()
-        rule.onNodeWithContentDescription("Jump to countries starting with S").assertExists()
-        rule.onNodeWithTag("kl-az-S").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        rule.waitForIdle()
-        rule.onNodeWithTag("kl-letter-header-S").assertIsDisplayed()
-        // 'Q' has no country: jumps to 'R'.
-        rule.onNodeWithTag("kl-az-Q").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        rule.waitForIdle()
-        rule.onNodeWithTag("kl-letter-header-R").assertIsDisplayed()
-        // Search still works and hides the index.
-        rule.onNodeWithTag("kl-global-numbers").performScrollToNode(hasTestTag("kl-country-search-input"))
-        rule.onNodeWithTag("kl-country-search-input").performTextInput("+63")
-        rule.onNodeWithTag("kl-country-PH").assertExists()
-        assertTrue(rule.onAllNodesWithTag("kl-az-index").fetchSemanticsNodes().isEmpty())
-    }
 
 
     @Test fun two_numbers_and_add_entry_and_burn_confirm_keep() {

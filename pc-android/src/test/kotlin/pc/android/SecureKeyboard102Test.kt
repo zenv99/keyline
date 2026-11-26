@@ -75,7 +75,7 @@ class SecureKeyboard102Test {
         } } }
         rule.onNodeWithText("Weak signal. Send a voice message or text until it improves.", useUnmergedTree = true).assertExists()
         capture("1.0.2-call-weak-signal")
-        rule.onNodeWithTag("pc-poor-switch", useUnmergedTree = true).assertDoesNotExist() // Zen 11:11: no button
+        rule.onNodeWithTag("pc-poor-switch", useUnmergedTree = true).assertDoesNotExist() // no button
         rule.onAllNodesWithText("Message", useUnmergedTree = true).assertCountEquals(0)
     }
 }

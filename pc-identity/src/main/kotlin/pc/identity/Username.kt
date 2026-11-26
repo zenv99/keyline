@@ -72,7 +72,7 @@ class UsernameClaim(val identity: PublicIdentity, val username: String, val seq:
 
 /**
  * Resolves a username from fetched claims. Relays can't enforce uniqueness, so Keyline applies one rule on every phone
- * (Zen, 25 Nov 2026): DUPLICATE USERNAMES ARE NOT PERMITTED.
+ * (25 Nov 2026): DUPLICATE USERNAMES ARE NOT PERMITTED.
  *  - The earliest valid claim (firstClaimedAt, then key order) is the owner ([Result.winner]). Later claims by other keys are
  *    ignored, but counted ([Result.ignoredCount]) so the UI always warns "others also tried this name, verify by QR".
  *    firstClaimedAt is signed but SELF-ASSERTED: a key can backdate it (never before [EPOCH]). The warning, the safety code

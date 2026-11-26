@@ -28,7 +28,7 @@ class IdentityRepository(private val dir: File, private val wrapper: SeedWrapper
     }
     data class Contact(val name: String, val trust: ContactTrust, val verifiedAt: Long?)
     /**
-     * relays: directory relays to publish to. EMPTY = use [pc.android.net.KeylineRelays.DEFAULT] (public Nostr relays, Zen's OK
+     * relays: directory relays to publish to. EMPTY = use [pc.android.net.KeylineRelays.DEFAULT] (public Nostr relays,
      * 24 Nov 2026) for usernames only, and only while the profile is Public. The reachability heartbeat still needs explicit relays. socksPort: Tor SOCKS for .onion relays. powBits: legacy field, kept in settings encoding; first-contact PoW is disabled (24 Nov 2026).
      */
     data class Settings(val username: UsernameClaim? = null, val relays: List<String> = emptyList(), val socksPort: Int? = null,

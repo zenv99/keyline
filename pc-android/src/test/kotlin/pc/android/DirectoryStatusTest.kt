@@ -17,7 +17,7 @@ import pc.discovery.Directory
 import pc.identity.*
 import java.io.File
 
-/** Zen's "search for my username fails" bug (25 Nov 2026): publish on Public, confirm on 2 relays, show status, duplicates. */
+/** "search for my username fails" bug (25 Nov 2026): publish on Public, confirm on 2 relays, show status, duplicates. */
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class DirectoryStatusTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()

@@ -49,7 +49,7 @@ internal fun numbersBackTarget(page: NumbersPage): NumbersPage? = if (page == Nu
 /** Numbers tab: affiliate partner cards. Keyline does not sell numbers. */
 @Composable
 fun NumbersTab(provider: NumberDirectoryProvider = MockNumberDirectoryProvider(), initialPage: String = "home", initialCountry: String? = null, initialQuery: String = "",
-               orderStore: NumberOrderStore? = null, pickerRequest: Int = 0, sellsTelecom: Boolean = false,
+               orderStore: NumberOrderStore? = null, pickerRequest: Int = 0,
                initialAddPartnerId: String? = null) {
     val ctx = LocalContext.current
     val store = orderStore ?: remember { NumberOrderStore.forContext(ctx) }
@@ -68,7 +68,6 @@ fun NumbersTab(provider: NumberDirectoryProvider = MockNumberDirectoryProvider()
         if (page == NumbersPage.ADD_SAVED || page == NumbersPage.DID_YOU_BUY) addPartnerId = null
         page = numbersBackTarget(page) ?: NumbersPage.HOME
     }
-    // sellsTelecom is ignored in the customer app (legacy plan UI is not compiled in).
     when (page) {
         NumbersPage.PARTNERS -> GetANumberScreen(
             onBack = { page = NumbersPage.HOME },

@@ -4,7 +4,7 @@
 Allowed:
 - Settings → Legal AGPL credits in KeylineTabs.kt
 - comments / KDoc (stripped from Kotlin)
-- docs/internal, src/plus, legacy-telecom (not in the customer APK)
+- docs/internal, src/plus (not in the customer APK)
 - Android format specs such as %1$02d
 - Kotlin regex groups such as $1
 - core_simplexmq_version (library name)

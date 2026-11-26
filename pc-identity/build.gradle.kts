@@ -9,9 +9,6 @@ java { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaV
 
 // Named carrier adapters: built and tested here, never compiled into the customer app (pc-android uses src/main only).
 sourceSets.main { kotlin.srcDir("src/carrier-adapters/kotlin") }
-// Withdrawn first-party number plans: tests only, never part of pc-android's main (customer APK).
-sourceSets.test { kotlin.srcDir("src/legacy-telecom/kotlin") }
-
 dependencies {
     // Audited/established crypto only. No new crypto in this module.
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")          // Ed25519 (RFC 8032), SHA-256, Argon2id

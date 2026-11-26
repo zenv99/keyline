@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Guard for Zen's rule: no user-visible upstream brand anywhere outside Settings → Legal.
+ * Guard for the rule: no user-visible upstream brand anywhere outside Settings → Legal.
  *
  * The fixtures are real chat-core output (see test resources keyline-core-fixtures/README.md): a brand-new profile,
  * the first items of a fresh contact chat, a fresh group, and the preset relays/operators. Every string the Keyline UI

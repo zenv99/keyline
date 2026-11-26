@@ -6,7 +6,7 @@ import chat.simplex.res.*
  * Keyline display-name layer for text that comes from the upstream chat core or its preset network at runtime
  * (contact / group / relay / operator names, server host names, system chat-item text, help links).
  *
- * Rule (Zen): no user-visible upstream brand anywhere outside Settings → Legal. Protocol identifiers are NOT touched:
+ * Rule: no user-visible upstream brand anywhere outside Settings → Legal. Protocol identifiers are NOT touched:
  * connection links, URI schemes, server addresses sent to the core and stored in the database stay exactly as they are.
  * Only the strings drawn on screen pass through [name], [text] and [host].
  *

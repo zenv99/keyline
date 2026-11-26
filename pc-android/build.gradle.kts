@@ -15,10 +15,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     sourceSets["main"].java.srcDirs("src/main/kotlin", "../pc-identity/src/main/kotlin")
-    // Withdrawn Keyline-sold number plans: test-only, never compiled into the customer APK. See docs/internal/legacy-plans.md.
     // Plus voucher UI (src/plus): kept in the tree, compiled into tests only. Re-enable in the
     // customer APK with -Pkeyline.plus=true and KeylineFeatures.PLUS_ENABLED = true.
-    sourceSets["test"].java.srcDirs("src/test/kotlin", "src/plus/kotlin", "src/legacyTelecom/kotlin", "../pc-identity/src/legacy-telecom/kotlin")
+    sourceSets["test"].java.srcDirs("src/test/kotlin", "src/plus/kotlin")
     if (project.findProperty("keyline.plus") == "true") {
         sourceSets["main"].java.srcDirs("src/plus/kotlin")
     }
@@ -74,7 +73,8 @@ listOf("debugUnitTestRuntimeClasspath", "releaseUnitTestRuntimeClasspath").forEa
 
 // Fails the unit-test run if customer-visible strings contain banned Plus / price / SimpleX-menu phrases.
 tasks.register<Exec>("checkKeylineCustomerStrings") {
-    workingDir = rootProject.projectDir // apps/multiplatform
-    commandLine("python3", rootProject.file("scripts/check-keyline-customer-strings.py").absolutePath, "--skip-apk")
+    // Script lives at the Keyline repo root, not under apps/multiplatform (rootProject in this build).
+    workingDir = project.projectDir.resolve("..")
+    commandLine("python3", project.file("../scripts/check-keyline-customer-strings.py").absolutePath, "--skip-apk")
 }
 tasks.matching { it.name.startsWith("test") }.configureEach { dependsOn("checkKeylineCustomerStrings") }

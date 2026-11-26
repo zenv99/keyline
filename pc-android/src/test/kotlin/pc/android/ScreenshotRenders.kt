@@ -29,6 +29,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-night-xxhdpi")
 class ScreenshotRenders {
+
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val out = System.getenv("PC_SCREENSHOT_DIR")?.let { File(it).apply { mkdirs() } }
 
@@ -67,112 +68,123 @@ class ScreenshotRenders {
     }
 
     // ---- editable usernames (24 Nov 2026) ----
+
     @Test fun u1_settings_username_row() = shot("u1-settings-username-row", { pc.android.home.KeylineTheme {
         pc.android.home.KeylineSettingsTab(KeylineSamples.settings, pc.android.home.SettingsActions(onUsername = {})) } })
+
     @Test fun u2_username_edit() = shot("u2-username-edit", { pc.android.home.KeylineTheme {
         pc.android.home.KeylineUsernameScreen("ada.42", publishing = true, busy = false, error = null, done = null, onSave = {}, onBack = {}) } }) {
         rule.onNodeWithTag("kl-username-input").performTextClearance(); rule.onNodeWithTag("kl-username-input").performTextInput("ada.keyline")
     }
+
     @Test fun u3_username_taken() = shot("u3-username-taken-anonymous", { pc.android.home.KeylineTheme {
         pc.android.home.KeylineUsernameScreen("ada.42", publishing = false, busy = false, error = "@maya.k is already taken. Try another name. You're still @ada.42.", done = null, onSave = {}, onBack = {}) } })
 
     // ---- v1.1: the screens the app now runs (pc.android.home), sample data ----
+
     @Test fun v11_01_opening() = shot("v1.1-01-opening", { pc.android.home.KeylineTheme { pc.android.home.KeylineWelcomeScreen({}, onRestore = {}) } })
+
     @Test fun v12_01_opening() = shot("v1.2-01-opening", { pc.android.home.KeylineTheme { pc.android.home.KeylineWelcomeScreen({}, onRestore = {}, versionLabel = "Keyline 1.2") } })
+
     @Test fun v131_01_opening() = shot("v1.3.1-01-opening", { pc.android.home.KeylineTheme { pc.android.home.KeylineWelcomeScreen({}, onRestore = {}, versionLabel = "Keyline 1.3.1") } })
+
     @Ignore("Withdrawn first-party Maya card on the numbers home; customer 1.3.4 uses partner Get a number")
     @Test fun v131_07_numbers_esim() = shot("v1.3.1-07-numbers-esim", { KeylineSamples.Home(pc.android.home.HomeTab.NUMBERS) }) {
         rule.onNodeWithTag("kl-numbers-maya").performScrollTo()
     }
+
     @Test fun v12_02_restore() = shot("v1.2-02-restore", { pc.android.home.KeylineTheme { pc.android.home.KeylineRestoreScreen({}, {}, {}) } })
+
     @Test fun v12_03_backup() = shot("v1.2-03-backup", { pc.android.home.KeylineTheme { pc.android.home.KeylineBackupScreen("", "", {}, {}, {}, {}) } })
+
     @Test fun v12_04_settings_backup() = shot("v1.2-04-profile-settings-backup", { pc.android.home.KeylineTheme {
         pc.android.home.ProfileQrSheet(KeylineSamples.me, initialTab = pc.android.home.ProfileSheetTab.SETTINGS, onCopy = { _, _ -> }, onShare = {}, onVisibility = {}, onCreateLink = {}, onClose = {},
             settings = { pc.android.home.KeylineSettingsTab(KeylineSamples.settings, pc.android.home.SettingsActions()) }) {} } })
+
     @Test fun v11_02_home_chats() = shot("v1.1-02-home-chats", { KeylineSamples.Home() })
+
     @Test fun v11_03_qr_sheet() = shot("v1.1-03-qr-sheet", { pc.android.home.KeylineTheme {
         pc.android.home.ProfileQrSheet(KeylineSamples.me, onCopy = { _, _ -> }, onShare = {}, onVisibility = {}, onCreateLink = {}, onClose = {}) {} } })
+
     @Test fun v11_04_numbers_tab() = shot("v1.1-04-numbers-tab", { KeylineSamples.Home(pc.android.home.HomeTab.NUMBERS) })
+
     @Test fun v11_05_new_menu() = shot("v1.1-05-new-chat-group-menu", { KeylineSamples.Home(fabOpen = true) })
+
     @Test fun v11_06_calls() = shot("v1.1-06-calls-tab", { KeylineSamples.Home(pc.android.home.HomeTab.CALLS) })
+
     @Test fun v11_07_settings() = shot("v1.1-07-profile-settings", { pc.android.home.KeylineTheme {
         pc.android.home.ProfileQrSheet(KeylineSamples.me, initialTab = pc.android.home.ProfileSheetTab.SETTINGS, onCopy = { _, _ -> }, onShare = {}, onVisibility = {}, onCreateLink = {}, onClose = {},
             settings = { pc.android.home.KeylineSettingsTab(KeylineSamples.settings, pc.android.home.SettingsActions()) }) {} } })
+
     @Test fun v11_16_contacts() = shot("v1.1-16-contacts-tab", { KeylineSamples.Home(pc.android.home.HomeTab.CONTACTS) })
+
     @Test fun v11_17_notifications() = shot("v1.1-17-notifications-advanced", { pc.android.home.KeylineTheme {
         pc.android.home.NotificationModeScreen(pc.android.home.NotifChoice.INSTANT, {}, {}) } })
+
     @Test fun v11_08_setup() = shot("v1.1-08-setup", { pc.android.home.KeylineTheme { pc.android.home.KeylineSetupScreen(listOf(
         pc.android.home.RelayPresetUi(1, "Preset relays", "Default network relays, fast and well-tested", true, true),
         pc.android.home.RelayPresetUi(2, "Flux", "Independent decentralized cloud, adds operator diversity", true, true)),
         pc.android.home.NotifChoice.INSTANT, {}, {}, {}) } })
+
     @Test fun v11_09_deeplink() = shot("v1.1-09-deeplink-connect", { pc.android.home.KeylineTheme { KeylineSamples.Home()
         pc.android.home.DeepLinkConfirmSheet(pc.links.KeylineLink.parse("keyline://connect?handle=@maya.chen&link=simplex%3A%2Fcontact%23x&source=aplussocial")!!, {}, {}) } })
 
     @Test fun v11_10_donate() = shot("v1.1-10-support-donate", { pc.android.home.KeylineTheme { pc.android.home.SupportDonateScreen(onCopy = { _, _ -> }, onBack = {}) } })
+
     @Test fun v11_11_legal() = shot("v1.1-11-legal-credits", { pc.android.home.KeylineTheme { pc.android.home.LegalCreditsScreen({}) } })
 
-    @Test fun v11_12_numbers_global() = shot("v1.1-12-numbers-global", { pc.android.home.KeylineTheme { pc.android.home.NumbersTab(pc.pstn.MockNumberDirectoryProvider(), initialPage = "picker") } })
-    @Test fun v11_13_numbers_india() = shot("v1.1-13-numbers-india", { pc.android.home.KeylineTheme { pc.android.home.NumbersTab(pc.pstn.MockNumberDirectoryProvider(), initialPage = "picker", initialCountry = "IN") } })
-    @Test fun v11_14_numbers_search() = shot("v1.1-14-numbers-search-91", { pc.android.home.KeylineTheme { pc.android.home.NumbersTab(pc.pstn.MockNumberDirectoryProvider(), initialPage = "picker", initialQuery = "+91") } })
-
     private fun shotStore() = pc.android.home.NumberOrderStore(File(System.getProperty("java.io.tmpdir"), "shot-orders-" + System.nanoTime()))
+
     @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
     @Test fun v132_01_numbers_az() = shot("v1.3.2-01-numbers-az", { pc.android.home.KeylineTheme { pc.android.home.NumbersTab(pc.pstn.MockNumberDirectoryProvider(), initialPage = "picker", orderStore = shotStore()) } })
+
     @Ignore("Withdrawn Keyline-sold number picker; see docs/internal/legacy-plans.md")
     @Test fun v132_02_numbers_az_jump() = shot("v1.3.2-02-numbers-az-jump-S", { pc.android.home.KeylineTheme { pc.android.home.NumbersTab(pc.pstn.MockNumberDirectoryProvider(), initialPage = "picker", orderStore = shotStore()) } }) {
         rule.onNodeWithTag("kl-az-S").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
-    @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
-    @Test fun v132_03_us_numbers_priced() = shot("v1.3.2-03-us-212-priced", { NumberPickerScreen(pc.pstn.MockNumberDirectoryProvider(), {}, initialAreaCode = "212", country = "US", onPick = {}) }) {
-        rule.waitUntil(15_000) { rule.onAllNodesWithText("of 100 available", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() } }
-    @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
-    @Test fun v132_04_order_review() = shot("v1.3.2-04-order-review", { pc.android.home.KeylineTheme { pc.android.home.NumberOrderScreen(pc.pstn.GlobalCoverage.byIso("US")!!,
-        pc.pstn.CityCode("212", "New York"), "(212) 555-0100", { _, _ -> }, {}) } })
-    @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
-    @Test fun v132_05_order_placed() = shot("v1.3.2-05-order-placed", { pc.android.home.KeylineTheme { pc.android.home.NumberOrderPlacedScreen(
-        pc.pstn.NumberOrder("KN-7QH2M9XA", "US", "United States", "+1", "212", "New York", "(212) 555-0100", 299, 0), {}) } })
+
     @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
     @Test fun v132_06_numbers_home_with_order() {
         val st = shotStore()
         st.save(pc.pstn.NumberOrderBook(listOf(pc.pstn.NumberOrder("KN-7QH2M9XA", "US", "United States", "+1", "212", "New York", "(212) 555-0100", 299, 0))))
         shot("v1.3.2-06-numbers-home-order", { pc.android.home.KeylineTheme { pc.android.home.NumbersTab(pc.pstn.MockNumberDirectoryProvider(), orderStore = st) } })
     }
+
     private fun searchPerson(name: String, listing: pc.discovery.KeylineSearch.Listing = pc.discovery.KeylineSearch.Listing.OK) = pc.discovery.KeylineSearch.Person(
         pc.identity.IdentityKeyPair.generate().publicKey, "+0 4821 0937 5512 6604", name, if (listing == pc.discovery.KeylineSearch.Listing.OK) "simplex:/contact#x" else null,
         listing, 1_795_400_000L, 1_798_000_000L)
+
     private fun searchShot(file: String, q: String, r: pc.discovery.KeylineSearch.Result, tag: String) = shot(file, { pc.android.home.KeylineTheme {
         pc.android.home.KeylineSearchScreen(q, { r }, {}, {}, {}, now = 1_795_440_000L) } }) {
         rule.waitUntil(10_000) { rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() } }
+
     @Test fun v132_08_search_found() = searchShot("v1.3.2-08-search-found", "@ada.42",
         pc.discovery.KeylineSearch.Result.Found("@ada.42", listOf(searchPerson("ada.42")), false), "kl-dir-person")
+
     @Test fun v132_09_search_contested() = searchShot("v1.3.2-09-search-contested-withdrawn", "@same.name",
         pc.discovery.KeylineSearch.Result.Found("@same.name", listOf(searchPerson("same.name"), searchPerson("same.name", pc.discovery.KeylineSearch.Listing.WITHDRAWN)), true), "kl-dir-contested")
+
     @Test fun v132_10_search_superseded() = searchShot("v1.3.2-10-search-superseded", "@ada.42",
         pc.discovery.KeylineSearch.Result.Superseded("ada.42", "ada.keyline"), "kl-dir-superseded")
+
     @Test fun v132_11_search_offline() = searchShot("v1.3.2-11-search-offline", "@ada.42", pc.discovery.KeylineSearch.Result.Offline, "kl-dir-offline")
+
     @Test fun v132_12_search_not_found() = searchShot("v1.3.2-12-search-not-found", "+0 4821 0937 5512 6604",
         pc.discovery.KeylineSearch.Result.NotFound("+0 4821 0937 5512 6604"), "kl-dir-notfound")
+
     @Test fun v132_13_search_stale() = searchShot("v1.3.2-13-search-stale", "@old.name", pc.discovery.KeylineSearch.Result.Stale("@old.name"), "kl-dir-stale")
-    @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
-    @Test fun v132_14_order_tiers() = shot("v1.3.2-14-order-tiers-plus-selected", { pc.android.home.KeylineTheme { pc.android.home.NumberOrderScreen(pc.pstn.GlobalCoverage.byIso("US")!!,
-        pc.pstn.CityCode("212", "New York"), "(212) 555-0100", { _, _ -> }, {}) } }) {
-        rule.onNodeWithTag("kl-tier-plus").performScrollTo().performClick() }
-    @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
-    @Test fun v132_15_order_tiers_mexico() = shot("v1.3.2-15-order-mexico", { pc.android.home.KeylineTheme { pc.android.home.NumberOrderScreen(pc.pstn.GlobalCoverage.byIso("MX")!!,
-        pc.pstn.CityCode("55", "Mexico City"), null, { _, _ -> }, {}) } })
+
     @Test fun v132_16_contacts_directory_action() = shot("v1.3.2-16-contacts-find-username", { pc.android.home.KeylineTheme {
         pc.android.home.ContactsTab(listOf(pc.android.home.ContactUi(1, "Maya")), "@ada.42", onSearchAction = {}) } })
+
     @Test fun v132_17_search_empty() = shot("v1.3.2-17-search-empty", { pc.android.home.KeylineTheme {
         pc.android.home.KeylineSearchScreen("", { pc.discovery.KeylineSearch.Result.Offline }, {}, {}, {}) } })
+
     @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
     @Test fun v132_07_plus_get() = shot("v1.3.2-07-plus-get", { PlusUnlockScreen(null, null, false, {}, {}, {}, allowScan = false) })
 
     @Test fun v11_15_call_poor_connection() = shot("v1.1-15-call-poor-connection", {
         CallPreviewScreen("Maya", verified = false, keyChanged = false, alert = null, onAcceptNewKey = {}, onBack = {}, initialScenario = 1, showPreviewControls = false,
             poorConnection = pc.voice.CallQualityMonitor.Reason.PACKET_LOSS) })
-
-    @Ignore("Withdrawn Keyline-sold number picker; see docs/internal/legacy-plans.md")
-    @Test fun s11_number_picker_wholesale() = shot("number-picker-wholesale", { NumberPickerScreen(pc.pstn.MockNumberDirectoryProvider(), {}, initialAreaCode = "212") }) {
-        rule.waitUntil(15_000) { rule.onAllNodesWithText("of 100 available", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() } }
 
     @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
     @Test fun s9_plus_unlocked() {
@@ -227,30 +239,6 @@ class ScreenshotRenders {
         } })
 
     @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
-    @Test fun v133_01_order_perks() = shot("v1.3.3-01-order-tiers-perks", { pc.android.home.KeylineTheme { pc.android.home.NumberOrderScreen(pc.pstn.GlobalCoverage.byIso("US")!!,
-        pc.pstn.CityCode("212", "New York"), "(212) 555-0100", { _, _ -> }, {}) } })
-
-    @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
-    @Test fun v133_02_checkout_standard_crypto_and_card() = shot("v1.3.3-02-checkout-standard-pay", { pc.android.home.KeylineTheme { pc.android.home.NumberOrderScreen(pc.pstn.GlobalCoverage.byIso("US")!!,
-        pc.pstn.CityCode("212", "New York"), "(212) 555-0100", { _, _ -> }, {}) } }) {
-        rule.onNodeWithTag("kl-pay-card").performScrollTo()
-    }
-
-    /** Full-length Standard checkout: top app bar through plan cards, summary, pay methods, and the place-order button. Tall viewport, no scroll, cropped to content. */
-    @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
-    @Test @Config(qualifiers = "w411dp-h2000dp-night-xxhdpi")
-    fun v133_02b_checkout_standard_full() {
-        shot("v1.3.3-02b-checkout-standard-full", { pc.android.home.KeylineTheme { pc.android.home.NumberOrderScreen(pc.pstn.GlobalCoverage.byIso("US")!!,
-            pc.pstn.CityCode("212", "New York"), "(212) 555-0100", { _, _ -> }, {}) } }, cropBottom = true)
-        rule.onNodeWithText("Your number order").assertExists()
-        rule.onNodeWithTag("kl-order-price").assertTextContains("\$2.99", substring = true)
-        rule.onNodeWithTag("kl-checkout-summary").assertExists()
-        rule.onNodeWithTag("kl-pay-crypto").assertExists()
-        rule.onNodeWithTag("kl-pay-card").assertExists()
-        rule.onNodeWithTag("kl-order-place").assertExists()
-    }
-
-    @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
     @Test fun v133_03_numbers_list_two() {
         val st = shotStore()
         st.save(pc.pstn.NumberOrderBook(listOf(
@@ -280,10 +268,6 @@ class ScreenshotRenders {
                 onDismiss = {}, onConfirm = {})
         }
     } })
-
-    @Ignore("Withdrawn Keyline-sold number plans or dropped Plus UI; see docs/internal/legacy-plans.md and KeylineFeatures.PLUS_ENABLED")
-    @Test fun v133_06_order_placed_standard_crypto() = shot("v1.3.3-06-order-placed-standard", { pc.android.home.KeylineTheme { pc.android.home.NumberOrderPlacedScreen(
-        pc.pstn.NumberOrder("KN-7QH2M9XA", "US", "United States", "+1", "212", "New York", "(212) 555-0100", 299, 0, tierId = "standard", payMethod = "crypto"), {}, {}) } })
 
     /** Full-length Get a number: partner cards, Powered by, price line, FTC disclosure. Tall viewport, no mid-scroll crop. */
     @Test @Config(qualifiers = "w411dp-h2400dp-night-xxhdpi")
@@ -373,7 +357,6 @@ class ScreenshotRenders {
         }
     }
 
-
     @Test fun v135_01_settings_aplus_row() = shot("v1.3.5-01-settings-aplus-row", { pc.android.home.KeylineTheme {
         pc.android.home.KeylineSettingsTab(KeylineSamples.settings, pc.android.home.SettingsActions(onUsername = {}, onAplusSocial = {})) } }) {
         // Scroll Legal into view so the new section sits just above it in the frame.
@@ -383,28 +366,35 @@ class ScreenshotRenders {
 
 
     // ---- 1.3.6: username directory status, Anonymous line, Keyline invite link (no upstream brand) ----
+
     /** A real core address link (local relay harness) as the app shows it after KeylineLinks.toShare. */
     private val keylineLink = "https://keyline.tech/c#a/s6/lrdvu2d8A1GumSmoKb2krQmtKhWXq-tyGpHuM7aMwsw"
     @Test fun k136_01_username_discoverable() = shot("1.3.6-01-username-status-discoverable", { pc.android.home.KeylineTheme {
         pc.android.home.KeylineUsernameScreen("ada.42", publishing = true, busy = false, error = null, done = null, onSave = {}, onBack = {},
             directoryStatus = UsernameSync.Status.Discoverable("ada.42", 2), onRetry = {}) } })
+
     @Test fun k136_02_username_tor_remote() = shot("1.3.6-02-username-status-tor-remote-proxy", { pc.android.home.KeylineTheme {
         pc.android.home.KeylineUsernameScreen("ada.42", publishing = true, busy = false, error = null, done = null, onSave = {}, onBack = {},
             directoryStatus = UsernameSync.Status.Failed("ada.42", "Your username isn't listed: Tor is set to a proxy on another device, and Keyline only publishes through Tor running on this phone. In Network & servers, use Tor on this phone (or turn the remote proxy off), then tap Retry."),
             onRetry = {}) } })
+
     @Test fun k136_03_profile_anonymous_line() = shot("1.3.6-03-profile-anonymous-line-keyline-link", { pc.android.home.KeylineTheme {
         pc.android.home.ProfileQrSheet(KeylineSamples.me.copy(link = keylineLink, visibility = pc.android.home.ProfileVisibility.ANONYMOUS),
             onCopy = { _, _ -> }, onShare = {}, onVisibility = {}, onCreateLink = {}, onClose = {}) {} } }) {
         runCatching { rule.onNodeWithTag("kl-visibility-line", useUnmergedTree = true).performScrollTo() }
     }
+
     @Test fun k136_04_new_chat_sheet() = shot("1.3.6-04-new-chat-sheet", { KeylineSamples.Home(fabOpen = true) })
 
-    // ---- one-time invite links (Zen, 25 Nov 2026): QR/share is a 1-time invite, not the reusable address
+    // ---- one-time invite links (25 Nov 2026): QR/share is a 1-time invite, not the reusable address
+
     @Test fun k137_01_onetime_qr_sheet() = shot("1.3.7-onetime-qr-sheet", { pc.android.home.KeylineTheme {
         pc.android.home.ProfileQrSheet(Demo137.me.copy(visibility = pc.android.home.ProfileVisibility.ANONYMOUS),
             onCopy = { _, _ -> }, onShare = {}, onVisibility = {}, onCreateLink = {}, onClose = {}) {} } }) {
         runCatching { rule.onNodeWithTag("kl-onetime-hint", useUnmergedTree = true).performScrollTo() }
     }
+
     @Test fun k137_02_used_invite_message() = shot("1.3.7-used-invite-message", { pc.android.home.KeylineTheme {
         pc.android.home.UsedInviteDialog(onDismiss = {}, onSearchUsername = {}) } })
+
 }

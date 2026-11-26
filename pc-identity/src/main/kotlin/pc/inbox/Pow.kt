@@ -5,7 +5,7 @@ import pc.identity.*
 /**
  * LEGACY first-contact proof of work (M4). DISABLED.
  *
- * Owner decision (Zen, 24 Nov 2026): Keyline rejects anti-spam puzzles and proof-of-work outright.
+ * Owner decision (24 Nov 2026): Keyline rejects anti-spam puzzles and proof-of-work outright.
  * This module is kept only so existing request encodings still decode. [ENABLED] is false;
  * [solve] returns a no-op proof and [verify] always returns true. Do not re-enable.
  * First-contact anti-spam is now invisible friction — see design-v1.md §4.

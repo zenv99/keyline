@@ -5,8 +5,7 @@ import java.text.Normalizer
 
 /**
  * Local list of numbers the user recorded from a partner. Keyline does not sell numbers
- * and does not collect payment for them. Withdrawn first-party plan tables live in
- * docs/internal/legacy-plans.md and pc-identity/src/legacy-telecom (tests only, not the APK).
+ * and does not collect payment for them.
  */
 
 enum class NumberOrderStatus(val title: String) {

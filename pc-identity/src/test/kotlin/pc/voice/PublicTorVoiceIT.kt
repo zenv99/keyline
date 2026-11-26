@@ -15,7 +15,7 @@ import kotlin.concurrent.thread
 import kotlin.test.*
 
 /**
- * M6, item 15 (Zen approved): private-call voice over the PUBLIC Tor network. Two separate local tor daemons on the box:
+ * M6, item 15: private-call voice over the PUBLIC Tor network. Two separate local tor daemons on the box:
  * tor A hosts the callee's onion (control port), tor B is the caller's client (SOCKS + control port for NEWNYM).
  * No emulated delay. Env: PC_PUBLIC_TOR=1 PC_TOR_CONTROL / PC_TOR_COOKIE (A), PC_SOCKS_PORT + PC_TOR_CONTROL_B / PC_TOR_COOKIE_B (B).
  */
