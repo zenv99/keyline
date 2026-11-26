@@ -242,6 +242,7 @@ private fun searchAction(q: String) {
   val rh = chatModel.remoteHostId()
   when {
     KeylineLinks.isKeylineConnLink(q) -> withBGApi { planAndConnect(rh, q, close = null) }
+    KeylineLinks.isIncompleteConnLink(q) -> AlertManager.shared.showAlertMsg("This link is incomplete", "Part of the invite link is missing. Ask them to send it again, or scan their QR code.")
     KeylineLink.isKeylineLink(q) -> PcUiHooks.pendingLink.value = q
     q.startsWith("simplex:", true) || q.startsWith("https://", true) -> withBGApi { planAndConnect(rh, q, close = null) }
     isDirectoryQuery(q) -> openDirectorySearch(q)
@@ -264,7 +265,13 @@ private fun openDirectorySearch(q: String) = ModalManager.fullscreen.showCustomM
  * call when the contact is ready (Call). New: the usual connect confirmation; calling works once they accept.
  */
 private fun connectFromSearch(p: pc.discovery.KeylineSearch.Person, call: Boolean) {
-  val link = p.contactLink ?: return
+  val link = p.contactLink
+  if (link.isNullOrBlank()) {
+    // Keyline 1.3.8: never a silent no-op. The listing had no usable contact link (withdrawn, not yet published, or unreadable).
+    val who = p.username?.let { "@$it" } ?: "This person"
+    AlertManager.shared.showAlertMsg("Can't connect yet", "$who hasn't shared a way to connect. Ask them for their QR code or invite link.")
+    return
+  }
   val rh = chatModel.remoteHostId()
   val name = p.username?.let { "@$it" } ?: "them"
   withBGApi {

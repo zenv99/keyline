@@ -10,4 +10,4 @@ roundtrip-address.core / roundtrip-invitation.core: a contact address and a 1-ti
 local relay (scripts/keyline-core-fixtures.sh create). KeylineLinksTest checks their shared form has no upstream brand
 and decodes byte-for-byte; it writes build/keyline-links/decoded-*.txt, and `scripts/keyline-core-fixtures.sh connect`
 connects two fresh profiles with exactly those links (1.3.6 run: friend1 via invitation, friend2 via address, both
-connected to zen).
+connected to ada).

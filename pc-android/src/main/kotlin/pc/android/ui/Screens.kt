@@ -199,7 +199,7 @@ fun SettingsScreen(username: String?, powBits: Int, onPowBits: (Int) -> Unit, on
             trailingContent = { TextButton(onClick = onBackup, modifier = Modifier.testTag("pc-open-backup")) { Text("Open") } })
         ListItem(headlineContent = { Text("Check a contact in person") }, supportingContent = { Text("Optional: scan each other's code") },
             trailingContent = { TextButton(onClick = onVerifyInPerson, modifier = Modifier.testTag("pc-open-verify")) { Text("Open") } })
-        ListItem(headlineContent = { Text("Private calls over Tor") }, supportingContent = { Text("Hides your IP address. Uses our relay only if Tor can't connect.") },
+        ListItem(headlineContent = { Text("Private calls over Tor") }, supportingContent = { Text("Hides your IP address. Uses a third-party relay only if Tor can't connect.") },
             trailingContent = { Switch(privateCalls, onPrivateCalls, modifier = Modifier.testTag("pc-private-calls")) })
         // Plus settings row lives in src/plus; omitted from the customer APK.
         if (pc.android.KeylineFeatures.PLUS_ENABLED && onPlus != null) { /* re-enable via src/plus */ }

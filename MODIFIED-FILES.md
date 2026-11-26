@@ -14,6 +14,19 @@ M	apps/multiplatform/android/src/main/java/chat/simplex/app/SimplexApp.kt
 M	apps/multiplatform/android/src/main/java/chat/simplex/app/SimplexService.kt
 M	apps/multiplatform/android/src/main/java/chat/simplex/app/model/NtfManager.android.kt
 M	apps/multiplatform/android/src/main/java/chat/simplex/app/views/call/CallActivity.kt
+M	apps/multiplatform/android/src/main/res/drawable-hdpi/icon.png
+M	apps/multiplatform/android/src/main/res/drawable-hdpi/ntf_icon.png
+M	apps/multiplatform/android/src/main/res/drawable-hdpi/ntf_service_icon.png
+M	apps/multiplatform/android/src/main/res/drawable-mdpi/ntf_icon.png
+M	apps/multiplatform/android/src/main/res/drawable-mdpi/ntf_service_icon.png
+M	apps/multiplatform/android/src/main/res/drawable-xhdpi/ntf_icon.png
+M	apps/multiplatform/android/src/main/res/drawable-xhdpi/ntf_service_icon.png
+M	apps/multiplatform/android/src/main/res/drawable-xxhdpi/ntf_icon.png
+M	apps/multiplatform/android/src/main/res/drawable-xxhdpi/ntf_service_icon.png
+M	apps/multiplatform/android/src/main/res/drawable-xxxhdpi/ntf_icon.png
+M	apps/multiplatform/android/src/main/res/drawable-xxxhdpi/ntf_service_icon.png
+M	apps/multiplatform/android/src/main/res/drawable/logo.png
+M	apps/multiplatform/android/src/main/res/drawable/logo_light.png
 M	apps/multiplatform/android/src/main/res/mipmap-hdpi/icon.png
 M	apps/multiplatform/android/src/main/res/mipmap-hdpi/icon_dark_blue.png
 M	apps/multiplatform/android/src/main/res/mipmap-hdpi/icon_dark_blue_foreground.png
@@ -48,6 +61,7 @@ M	apps/multiplatform/android/src/main/res/values/icon_background.xml
 M	apps/multiplatform/android/src/main/res/values/icon_dark_blue_background.xml
 A	apps/multiplatform/android/src/main/res/xml/pc_data_extraction_rules.xml
 A	apps/multiplatform/android/src/main/res/xml/pc_network_security_config.xml
+A	apps/multiplatform/android/src/test/java/chat/simplex/app/Keyline138LinkTest.kt
 A	apps/multiplatform/android/src/test/java/chat/simplex/app/KeylineBrandMessageTextTest.kt
 A	apps/multiplatform/android/src/test/java/chat/simplex/app/KeylineBrandScreens.kt
 A	apps/multiplatform/android/src/test/java/chat/simplex/app/KeylineCoreFreshProfileTest.kt

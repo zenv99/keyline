@@ -23,10 +23,47 @@ object KeylineLinks {
   private val TOKEN_SHORT = Regex("^([a-z])/([sf]\\d+|[A-Za-z0-9.-]*\\.[A-Za-z0-9.-]+)/([A-Za-z0-9_/+=?&.-]+)$")
 
   fun isKeylineConnLink(s: String): Boolean {
-    val t = s.trim()
-    return t.startsWith(WEB_PREFIX, true) || t.startsWith(APP_PREFIX, true) ||
-      t.startsWith("https://www.keyline.tech/c#", true) || t.startsWith("keyline:/c#", true)
+    val t = normalize(s)
+    return (t.startsWith(WEB_PREFIX, true) && t.length > WEB_PREFIX.length) || (t.startsWith(APP_PREFIX, true) && t.length > APP_PREFIX.length)
   }
+
+  // Keyline 1.3.8: what a tapped link, a camera QR or a messenger hands the app is not always byte-for-byte the shared link.
+  private val INCOMING = Regex("^(?:(?:https?://)?(?:www\\.)?keyline\\.tech/|keyline:/{0,2})c/?(?:\\?[^#]*)?(?:#|%23)(.*)$", RegexOption.IGNORE_CASE)
+  private val INCOMPLETE = Regex("^(?:(?:https?://)?(?:www\\.)?keyline\\.tech/|keyline:/{0,2})c/?(?:\\?[^#]*)?#?$", RegexOption.IGNORE_CASE)
+
+  /**
+   * Canonical form of an incoming Keyline connection link: https://keyline.tech/c#<payload> or keyline://c#<payload>.
+   * Accepts http://, www., no scheme, "/c/#", a query before the fragment (?utm=...), "%23" instead of "#",
+   * and a percent-encoded payload (payload alphabets never contain '%'). Anything else is returned unchanged.
+   */
+  fun normalize(link: String): String {
+    val t = link.trim().trim('<', '>', '"', '\'', ' ')
+    val m = INCOMING.matchEntire(t) ?: return link.trim()
+    var payload = m.groupValues[1].trim()
+    if (payload.contains('%')) payload = runCatching { percentDecode(payload) }.getOrDefault(payload)
+    val app = t.startsWith("keyline:", true)
+    return (if (app) APP_PREFIX else WEB_PREFIX) + payload
+  }
+
+  /** A Keyline connection link whose #payload was lost on the way (for example https://keyline.tech/c on its own). */
+  fun isIncompleteConnLink(link: String): Boolean {
+    val t = link.trim().trim('<', '>', '"', '\'', ' ')
+    if (INCOMPLETE.matches(t)) return true
+    val n = normalize(t)
+    return n == WEB_PREFIX || n == APP_PREFIX
+  }
+
+  private fun percentDecode(s: String): String {
+    val out = ArrayList<Byte>(s.length)
+    var i = 0
+    while (i < s.length) {
+      val c = s[i]
+      if (c == '%' && i + 3 <= s.length) { out.add(s.substring(i + 1, i + 3).toInt(16).toByte()); i += 3 }
+      else { c.toString().encodeToByteArray().forEach { out.add(it) }; i++ }
+    }
+    return out.toByteArray().decodeToString()
+  }
+
 
   /** The link to show, copy, share or put in a QR code. Never contains the upstream brand. */
   fun toShare(core: String?): String {
@@ -43,7 +80,7 @@ object KeylineLinks {
 
   /** The link the chat core understands. Keyline links are decoded; anything else is returned as is (old links still work). */
   fun toCore(link: String): String {
-    val t = link.trim()
+    val t = normalize(link)
     val payload = when {
       t.startsWith(WEB_PREFIX, true) -> t.substring(WEB_PREFIX.length)
       t.startsWith("https://www.keyline.tech/c#", true) -> t.substring("https://www.keyline.tech/c#".length)

@@ -171,7 +171,7 @@ class KeylineHomeTest {
         rule.onNodeWithText("More from our team").assertExists()
         rule.onNodeWithTag("kl-set-aplus-social").performScrollTo().assertExists()
         rule.onNodeWithText("A+ Social").assertExists()
-        rule.onNodeWithText("Our social app. Free at aplussocial.tech.").assertExists()
+        rule.onNodeWithText("Our social app. Free on Google Play.").assertExists()
         rule.onNodeWithTag("kl-set-aplus-social-chevron", useUnmergedTree = true).assertExists()
         // Legal is after the cross-promo section; no banners/popups/badges.
         rule.onNodeWithTag("kl-set-legal").performScrollTo().assertExists()

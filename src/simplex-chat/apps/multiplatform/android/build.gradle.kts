@@ -180,9 +180,9 @@ androidComponents {
         v.applicationId.set("tech.keyline.app")
         v.packaging.jniLibs.useLegacyPackaging.set(true)
     }
-    // Keyline 1.3.7: every variant reports versionName "1.3.7" and versionCode 407 (1.3.6 was 406, 1.3.5 was 405, 1.3.4 was 404, 1.3.3 was 403, 1.3.2 was 402, 1.3.1 was 401, 1.3 was 400) (1.0-1.2 shipped as 399);
+    // Keyline 1.3.8: every variant reports versionName "1.3.8" and versionCode 408 (1.3.7 was 407, 1.3.6 was 406, 1.3.5 was 405, 1.3.4 was 404, 1.3.3 was 403, 1.3.2 was 402, 1.3.1 was 401, 1.3 was 400) (1.0-1.2 shipped as 399);
     // the SimpleX core version is shown in-app as "core x.y.z"
-    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set("1.3.7"); it.versionCode.set(407) } }
+    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set("1.3.8"); it.versionCode.set(408) } }
 }
 
 // The graph is checked rather than the requested task, because every aggregate task
@@ -333,8 +333,28 @@ val keylineBrandApkGuard by tasks.registering(Exec::class) {
         commandLine(listOf("python3", keylineBrandScript.absolutePath) + apks.flatMap { listOf("--apk", it.absolutePath) })
     }
 }
-tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(keylineBrandSourceGuard) }
+// Keyline 1.3.8: the same rule for images (logos, wordmarks, app and notification icons), compared by content against
+// the upstream brand images (scripts/check-keyline-brand-images.py, perceptual hash + SHA-256).
+val keylineBrandImageScript = rootProject.file("../../../../scripts/check-keyline-brand-images.py")
+val keylineBrandImageSourceGuard by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Fails if customer resources still contain an upstream brand image"
+    onlyIf { keylineBrandImageScript.exists() }
+    commandLine("python3", keylineBrandImageScript.absolutePath, "--sources")
+}
+val keylineBrandImageApkGuard by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Fails if the built fossPcTest APK contains an upstream brand image"
+    onlyIf { keylineBrandImageScript.exists() }
+    val apkDir = layout.buildDirectory.dir("outputs/apk/foss/pcTest")
+    doFirst {
+        val apks = apkDir.get().asFile.walkTopDown().filter { it.extension == "apk" }.toList()
+        if (apks.isEmpty()) throw GradleException("keylineBrandImageApkGuard: no fossPcTest APK found in ${apkDir.get().asFile}")
+        commandLine(listOf("python3", keylineBrandImageScript.absolutePath) + apks.flatMap { listOf("--apk", it.absolutePath) })
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(keylineBrandSourceGuard, keylineBrandImageSourceGuard) }
 tasks.matching { it.name == "assembleFossPcTest" }.configureEach {
     dependsOn("testFossPcTestUnitTest")
-    finalizedBy(keylineBrandApkGuard)
+    finalizedBy(keylineBrandApkGuard, keylineBrandImageApkGuard)
 }

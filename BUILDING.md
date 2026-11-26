@@ -21,7 +21,7 @@ Versions used for the official builds:
 ```sh
 git clone --recurse-submodules <this repository URL> keyline
 cd keyline
-git checkout v1.3.7-source    # source for the Keyline 1.3.7 release
+git checkout v1.3.8-source    # source for the Keyline 1.3.8 release
 git submodule update --init      # NanoHTTPD (used by the desktop target only)
 ```
 

@@ -7,7 +7,7 @@ class UsernameVerifyTest {
 
     @Test fun username_rules_ascii_only() {
         assertEquals(Username.Check.Ok("ada.42"), Username.check("@Ada.42"))
-        for (bad in listOf("zеn.369" /* Cyrillic е */, "zen 369", "ze", "9zen", "zen..369", "zen.", "zen_", "a".repeat(21), "ｚｅｎ", "zen\u200b369", "zén", "admin", "Supp0rt", "r00t"))
+        for (bad in listOf("аda.42" /* Cyrillic а */, "ada 42", "ze", "9ada", "ada..42", "ada.", "ada_", "a".repeat(21), "ａｄａ", "ada\u200b42", "adá", "admin", "Supp0rt", "r00t"))
             assertTrue(Username.check(bad) is Username.Check.Bad, bad)
         // lookalikes share a skeleton
         val sk = Username.skeleton("ada.42")
@@ -34,7 +34,7 @@ class UsernameVerifyTest {
         assertFalse(UsernameResolver.resolve("ada.42", listOf(ca), now, pinned = a.publicKey).pinChanged)
         // renewal keeps firstClaimedAt; a key's newest claim is its only name
         val ca2 = UsernameClaim.create(a, "ada.42", SeqCounter(ca.seq), now, previous = ca); assertEquals(ca.firstClaimedAt, ca2.firstClaimedAt)
-        val aOther = UsernameClaim.create(a, "zen.other", SeqCounter(ca2.seq), now + 1)
+        val aOther = UsernameClaim.create(a, "ada.other", SeqCounter(ca2.seq), now + 1)
         assertEquals(UsernameResolver.Status.NOT_FOUND, UsernameResolver.resolve("ada.42", listOf(ca2, aOther), now + 2).status)
         // lookalike
         val cc = UsernameClaim.create(c, "ada_42", SeqCounter(), now)

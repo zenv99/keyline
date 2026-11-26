@@ -71,7 +71,7 @@ class ScreenshotRenders {
         pc.android.home.KeylineSettingsTab(KeylineSamples.settings, pc.android.home.SettingsActions(onUsername = {})) } })
     @Test fun u2_username_edit() = shot("u2-username-edit", { pc.android.home.KeylineTheme {
         pc.android.home.KeylineUsernameScreen("ada.42", publishing = true, busy = false, error = null, done = null, onSave = {}, onBack = {}) } }) {
-        rule.onNodeWithTag("kl-username-input").performTextClearance(); rule.onNodeWithTag("kl-username-input").performTextInput("demo.keyline")
+        rule.onNodeWithTag("kl-username-input").performTextClearance(); rule.onNodeWithTag("kl-username-input").performTextInput("ada.keyline")
     }
     @Test fun u3_username_taken() = shot("u3-username-taken-anonymous", { pc.android.home.KeylineTheme {
         pc.android.home.KeylineUsernameScreen("ada.42", publishing = false, busy = false, error = "@maya.k is already taken. Try another name. You're still @ada.42.", done = null, onSave = {}, onBack = {}) } })
@@ -147,7 +147,7 @@ class ScreenshotRenders {
     @Test fun v132_09_search_contested() = searchShot("v1.3.2-09-search-contested-withdrawn", "@same.name",
         pc.discovery.KeylineSearch.Result.Found("@same.name", listOf(searchPerson("same.name"), searchPerson("same.name", pc.discovery.KeylineSearch.Listing.WITHDRAWN)), true), "kl-dir-contested")
     @Test fun v132_10_search_superseded() = searchShot("v1.3.2-10-search-superseded", "@ada.42",
-        pc.discovery.KeylineSearch.Result.Superseded("ada.42", "demo.keyline"), "kl-dir-superseded")
+        pc.discovery.KeylineSearch.Result.Superseded("ada.42", "ada.keyline"), "kl-dir-superseded")
     @Test fun v132_11_search_offline() = searchShot("v1.3.2-11-search-offline", "@ada.42", pc.discovery.KeylineSearch.Result.Offline, "kl-dir-offline")
     @Test fun v132_12_search_not_found() = searchShot("v1.3.2-12-search-not-found", "+0 4821 0937 5512 6604",
         pc.discovery.KeylineSearch.Result.NotFound("+0 4821 0937 5512 6604"), "kl-dir-notfound")

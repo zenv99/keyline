@@ -15,7 +15,7 @@ class UsernameReleaseTest {
         val oldEv = Directory.usernameEvent(me.nostr, old, bind, now - 100)
         assertEquals(UsernameResolver.Status.UNIQUE, Directory.resolveUsernameEvents("ada.42", listOf(oldEv), emptyList(), now).status)
 
-        val neu = UsernameClaim.create(me.key, "demo.keyline", me.counter, now, old)
+        val neu = UsernameClaim.create(me.key, "ada.keyline", me.counter, now, old)
         assertEquals(now, neu.firstClaimedAt) // different name: fresh firstClaimedAt
         val newEv = Directory.usernameEvent(me.nostr, neu, bind, now)
         val rel = Directory.usernameReleaseEvent(me.nostr, "ada.42", neu, bind, now)
@@ -27,14 +27,14 @@ class UsernameReleaseTest {
         // NIP-33 relay (replaced): only the release record remains.
         assertEquals(UsernameResolver.Status.NOT_FOUND, Directory.resolveUsernameEvents("ada.42", listOf(rel), emptyList(), now).status)
         // New name resolves to the same key.
-        val n = Directory.resolveUsernameEvents("demo.keyline", listOf(newEv), emptyList(), now)
+        val n = Directory.resolveUsernameEvents("ada.keyline", listOf(newEv), emptyList(), now)
         assertEquals(UsernameResolver.Status.UNIQUE, n.status); assertEquals(me.key.publicKey, n.claimants.single().identity)
     }
 
     @Test fun released_name_is_reserved_for_30_days_then_free_and_pinned_contacts_are_warned() {
         val me = Me(); val bind = KeyBinding.create(me.key, me.nostr, me.counter, now - 200)
         val old = UsernameClaim.create(me.key, "ada.42", me.counter, now - 100)
-        val neu = UsernameClaim.create(me.key, "demo.keyline", me.counter, now, old)
+        val neu = UsernameClaim.create(me.key, "ada.keyline", me.counter, now, old)
         val rel = Directory.usernameReleaseEvent(me.nostr, "ada.42", neu, bind, now)
         val other = Me(); val ob = KeyBinding.create(other.key, other.nostr, other.counter, now)
         // Inside the cooldown: another key's claim is ignored, and the reservation is reported.
@@ -60,11 +60,11 @@ class UsernameReleaseTest {
         val r = Directory.resolveUsernameEvents("ada.42", listOf(oldEv, evilRel), emptyList(), now)
         assertEquals(UsernameResolver.Status.UNIQUE, r.status); assertEquals(me.key.publicKey, r.claimants.single().identity)
         // Using my binding with another Nostr key fails the binding check.
-        val neu = UsernameClaim.create(me.key, "demo.keyline", me.counter, now, old)
+        val neu = UsernameClaim.create(me.key, "ada.keyline", me.counter, now, old)
         val wrongSigner = Directory.usernameReleaseEvent(evil.nostr, "ada.42", neu, bind, now)
         assertNull(Directory.usernameClaimFrom(wrongSigner, now))
         // A release can't point at the same name, and a release tag must match the d address.
-        assertFailsWith<IllegalArgumentException> { Directory.usernameReleaseEvent(me.nostr, "demo.keyline", neu, bind, now) }
+        assertFailsWith<IllegalArgumentException> { Directory.usernameReleaseEvent(me.nostr, "ada.keyline", neu, bind, now) }
         val okRel = Directory.usernameReleaseEvent(me.nostr, "ada.42", neu, bind, now)
         val tampered = NostrEvent.sign(me.nostr, now, NostrEvent.KIND_APP_DATA, okRel.tags.map { if (it[0] == "d") listOf("d", "pc-user:other.name") else it }, okRel.content)
         assertNull(Directory.usernameClaimFrom(tampered, now))

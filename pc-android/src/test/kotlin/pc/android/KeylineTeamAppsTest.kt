@@ -15,7 +15,7 @@ class KeylineTeamAppsTest {
         assertEquals("aplussocial.tech", KeylineTeamApps.APLUS_PACKAGE)
         assertEquals("https://aplussocial.tech", KeylineTeamApps.APLUS_URL)
         assertEquals("A+ Social", KeylineTeamApps.APLUS_TITLE)
-        assertEquals("Our social app. Free at aplussocial.tech.", KeylineTeamApps.APLUS_SUBTITLE)
+        assertEquals("Our social app. Free on Google Play.", KeylineTeamApps.APLUS_SUBTITLE)
         assertEquals("More from our team", KeylineTeamApps.SECTION_TITLE)
     }
 

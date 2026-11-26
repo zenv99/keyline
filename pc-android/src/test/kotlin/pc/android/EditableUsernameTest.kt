@@ -49,11 +49,11 @@ class EditableUsernameTest {
         val a = FakeRelay(); val b = FakeRelay(); val d = dir(a, b); val repo = repo(); val s = repo.load() ?: repo.create()
         assertTrue(repo.changeUsername(s, "@Ada.42", d) is IdentityRepository.UsernameChange.Changed) // first claim (onboarding path)
         assertEquals(UsernameResolver.Status.UNIQUE, d.lookup("ada.42", now).status)
-        val r = repo.changeUsername(s, "demo.keyline", d) as IdentityRepository.UsernameChange.Changed
+        val r = repo.changeUsername(s, "ada.keyline", d) as IdentityRepository.UsernameChange.Changed
         assertTrue(r.published); assertEquals(true, r.oldReleased); assertFalse(r.queued)
-        assertEquals("demo.keyline", repo.settings().username!!.username)
+        assertEquals("ada.keyline", repo.settings().username!!.username)
         assertEquals(UsernameResolver.Status.NOT_FOUND, d.lookup("ada.42", now).status)
-        assertEquals(s.publicKey, d.lookup("demo.keyline", now).claimants.single().identity)
+        assertEquals(s.publicKey, d.lookup("ada.keyline", now).claimants.single().identity)
         // the old name is reserved for 30 days: nobody else can take it straight away
         val other = repo(); val o = other.create()
         val refused = other.changeUsername(o, "ada.42", d)
@@ -68,7 +68,7 @@ class EditableUsernameTest {
         val t = repo.changeUsername(s, "maya.k", d)
         assertTrue(t is IdentityRepository.UsernameChange.Failed); assertTrue((t as IdentityRepository.UsernameChange.Failed).why.contains("taken"))
         a.up = false
-        assertTrue(repo.changeUsername(s, "zen.new", d) is IdentityRepository.UsernameChange.Failed)
+        assertTrue(repo.changeUsername(s, "ada.new", d) is IdentityRepository.UsernameChange.Failed)
         assertEquals("ada.42", repo.settings().username!!.username)
         assertTrue(repo.changeUsername(s, "a", d) is IdentityRepository.UsernameChange.Failed)       // same rules as onboarding
         assertTrue(repo.changeUsername(s, "admin", d) is IdentityRepository.UsernameChange.Failed)
@@ -80,7 +80,7 @@ class EditableUsernameTest {
         // publish of the new claim works, then the relay drops before the release goes out
         var calls = 0
         val flaky = object : UsernameDirectory by d { override fun publish(ev: NostrEvent): Int = if (++calls == 1) d.publish(ev) else 0 }
-        val r = repo.changeUsername(s, "demo.keyline", flaky) as IdentityRepository.UsernameChange.Changed
+        val r = repo.changeUsername(s, "ada.keyline", flaky) as IdentityRepository.UsernameChange.Changed
         assertEquals(false, r.oldReleased); assertTrue(r.queued); assertEquals(1, repo.outbox().size)
         assertEquals("pc-release", repo.outbox().single().tags.first { it[0] == "pc-release" }[0])
         assertEquals(0, repo.flushOutbox(d)); assertTrue(repo.outbox().isEmpty())
@@ -96,20 +96,20 @@ class EditableUsernameTest {
 
     @Test fun onboarding_claims_shown_handle_only_when_public() {
         val a = FakeRelay(); val d = dir(a); val repo = repo(); val s = repo.create()
-        UsernameSync.onAppOpen(null, repo, publicProfile = false, handle = "zen")
+        UsernameSync.onAppOpen(null, repo, publicProfile = false, handle = "ada")
         assertNull(repo.settings().username); assertEquals(0, a.publishes)
-        assertEquals("zen", repo.ensureUsername(s, "zen", d)); assertEquals(1, a.events.size)
+        assertEquals("ada", repo.ensureUsername(s, "ada", d)); assertEquals(1, a.events.size)
     }
 
     @Test fun anonymous_change_is_local_only() {
         val repo = repo(); val s = repo.create(); repo.claimUsername(s, "ada.42")
-        val r = repo.changeUsername(s, "demo.keyline", null) as IdentityRepository.UsernameChange.Changed
+        val r = repo.changeUsername(s, "ada.keyline", null) as IdentityRepository.UsernameChange.Changed
         assertFalse(r.published); assertNull(r.oldReleased); assertTrue(repo.outbox().isEmpty())
     }
 
     @Test fun lookup_merges_relays_newest_claim_wins() {
         val a = FakeRelay(replaces = false); val b = FakeRelay(); val repo = repo(); val s = repo.create()
-        repo.changeUsername(s, "ada.42", dir(a, b)); repo.changeUsername(s, "demo.keyline", dir(a, b))
+        repo.changeUsername(s, "ada.42", dir(a, b)); repo.changeUsername(s, "ada.keyline", dir(a, b))
         assertEquals(2, a.events.count { it.tag("d") == "pc-user:ada.42" }) // non-replacing relay keeps both
         assertEquals(UsernameResolver.Status.NOT_FOUND, dir(a).lookup("ada.42", now).status)
         assertEquals(UsernameResolver.Status.NOT_FOUND, dir(b).lookup("ada.42", now).status)
@@ -120,13 +120,13 @@ class EditableUsernameTest {
         rule.setContent { KeylineUsernameScreen("ada.42", publishing = true, busy = false, error = null, done = null, onSave = { saved = it }, onBack = {}) }
         rule.onNodeWithTag("kl-username-current").assertTextContains("@ada.42", substring = true)
         rule.onNodeWithTag("kl-username-save").assertIsNotEnabled() // unchanged
-        rule.onNodeWithTag("kl-username-input").performTextClearance(); rule.onNodeWithTag("kl-username-input").performTextInput("9zen")
+        rule.onNodeWithTag("kl-username-input").performTextClearance(); rule.onNodeWithTag("kl-username-input").performTextInput("9ada")
         rule.onNodeWithText("Start with a letter.").assertExists(); rule.onNodeWithTag("kl-username-save").assertIsNotEnabled()
-        rule.onNodeWithTag("kl-username-input").performTextClearance(); rule.onNodeWithTag("kl-username-input").performTextInput("Demo.Keyline")
+        rule.onNodeWithTag("kl-username-input").performTextClearance(); rule.onNodeWithTag("kl-username-input").performTextInput("Ada.Keyline")
         rule.onNodeWithTag("kl-username-save").performClick()
         rule.onNodeWithText("someone else may claim it", substring = true).assertExists()
         rule.onNodeWithText("will need your new name", substring = true).assertExists()
         rule.onNodeWithTag("kl-username-confirm").performClick()
-        assertEquals("demo.keyline", saved)
+        assertEquals("ada.keyline", saved)
     }
 }

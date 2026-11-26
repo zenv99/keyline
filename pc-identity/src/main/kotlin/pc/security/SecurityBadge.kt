@@ -81,8 +81,8 @@ object BadgeEngine {
             r.state == BadgeState.SECURE -> "Private: encrypted end to end and routed through Tor."
             r.state == BadgeState.NOT_SECURE && Reason.PSTN in r.reasons -> "Regular phone call: the phone company can hear it."
             r.state == BadgeState.NOT_SECURE -> "Encryption can't be confirmed. Don't share anything sensitive."
-            Reason.ONION_FALLBACK in r.reasons -> "Encrypted end to end. Tor couldn't connect, so our relay carries this call and can see your IP address."
-            Reason.RELAY_SEES_IP in r.reasons -> "Encrypted end to end, through our relay, which can see your IP address."
+            Reason.ONION_FALLBACK in r.reasons -> "Encrypted end to end. Tor couldn't connect, so a third-party relay carries this call and can see your IP address."
+            Reason.RELAY_SEES_IP in r.reasons -> "Encrypted end to end, through a third-party relay, which can see your IP address."
             Reason.PEER_SEES_IP in r.reasons -> "Encrypted end to end, directly: $name can see your IP address."
             Reason.E2E_LAYER_OFF in r.reasons -> "Encrypted, but update Android System WebView for full protection."
             else -> "Encrypted end to end, through Tor, but not fully confirmed yet."
@@ -107,8 +107,8 @@ object BadgeEngine {
             BadgeState.NOT_SECURE -> "This call is not secure."
         }
         fun reason(r: Reason, name: String) = when (r) {
-            Reason.ONION_FALLBACK -> "Tor couldn't connect in time, so this call uses our relay."
-            Reason.RELAY_SEES_IP -> "Your audio is encrypted, but our relay server can see your IP address and when the call happens. Tor routing isn't active for this call."
+            Reason.ONION_FALLBACK -> "Tor couldn't connect in time, so this call uses a third-party relay."
+            Reason.RELAY_SEES_IP -> "Your audio is encrypted, but the third-party relay server can see your IP address and when the call happens. Tor routing isn't active for this call."
             Reason.PEER_SEES_IP -> "Your audio is encrypted, but $name's device can see your IP address."
             Reason.E2E_LAYER_OFF -> "Your audio is encrypted between the two devices, but the extra end-to-end layer is off because this phone's Android System WebView is outdated. Update it to turn it on."
             Reason.ICE_OPEN -> "A direct network connection is open for this call, which could reveal your IP address."

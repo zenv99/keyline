@@ -146,11 +146,22 @@ fun processNotificationIntent(intent: Intent?) {
   }
 }
 
+const val KEYLINE_LINK_INCOMPLETE_TITLE = "This link is incomplete"
+const val KEYLINE_LINK_INCOMPLETE_BODY = "Part of the invite link was lost on the way. Ask them to send it again, or scan their QR code in Keyline."
+
 fun processIntent(intent: Intent?) {
   when (intent?.action) {
     "android.intent.action.VIEW" -> {
       val uri = intent.data
-      if (uri != null && pc.links.KeylineLink.isKeylineLink(uri.toString())) {
+      // Keyline 1.3.8: connection links (https://keyline.tech/c#..., keyline://c#..., camera QR, messenger taps) go straight to the
+      // connect flow with the #payload intact (dataString is the exact string the sender handed over). A link that lost its
+      // payload on the way gets a clear message instead of a silent no-op.
+      val raw = intent.dataString ?: uri?.toString()
+      if (raw != null && chat.simplex.common.KeylineLinks.isKeylineConnLink(raw)) {
+        chatModel.appOpenUrl.value = null to chat.simplex.common.KeylineLinks.normalize(raw)
+      } else if (raw != null && chat.simplex.common.KeylineLinks.isIncompleteConnLink(raw)) {
+        AlertManager.shared.showAlertMsg(KEYLINE_LINK_INCOMPLETE_TITLE, KEYLINE_LINK_INCOMPLETE_BODY)
+      } else if (uri != null && pc.links.KeylineLink.isKeylineLink(uri.toString())) {
         // Connect/group: confirmation sheet. Plus: Unlock Plus with the key prefilled; never unlocked until the user taps Unlock. Do not log the URI (it may carry a Plus key).
         chat.simplex.common.views.keyline.PcUiHooks.pendingLink.value = uri.toString()
       } else if (uri != null) {
