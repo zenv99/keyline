@@ -150,7 +150,14 @@ class ModalManager(private val placement: ModalPlacement? = null) {
     // Make animated appearance only on Android (everytime) and on Desktop (when it's on the start part of the screen or modals > 0)
     // to prevent unneeded animation on different situations
     val anim = if (appPlatform.isAndroid) animated else (animated && (modalCount.value > 0 || placement == ModalPlacement.START)) || forceAnimated
-    modalViews.add(ModalViewHolder(id, anim, data, modal))
+    // Custom modals do not go through ModalView, which is the only place that installed a BackHandler.
+    // Without one, Android back finishes the Activity (Keyline Profile & QR was the reported case).
+    // ModalView and other inner BackHandlers still win when they are composed on top.
+    val withBack: @Composable ModalData.(close: () -> Unit) -> Unit = { close ->
+      BackHandler(onBack = close)
+      modal(close)
+    }
+    modalViews.add(ModalViewHolder(id, anim, data, withBack))
     _modalCount.value = modalViews.size - toRemove.size
 
     if (placement == ModalPlacement.END) {

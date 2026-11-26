@@ -1379,6 +1379,7 @@ private fun Modifier.pinchZoom(): Modifier {
 
 @Composable
 fun CreateUpdateAddressShortLinkView(modalManager: ModalManager) {
+  if (chat.simplex.common.PcBranding.KEYLINE) return
   val clipboard = LocalClipboardManager.current
   val progressIndicator = remember { mutableStateOf(false) }
 
@@ -1447,8 +1448,10 @@ fun CreateUpdateAddressShortLinkView(modalManager: ModalManager) {
             interactionSource = remember { MutableInteractionSource() },
             indication = null
           ) {
-            modalManager.showModalCloseable { close ->
-              UserAddressView(chatModel = chatModel, shareViaProfile = false, autoCreateAddress = true, close = close)
+            if (!chat.simplex.common.PcBranding.KEYLINE) {
+              modalManager.showModalCloseable { close ->
+                UserAddressView(chatModel = chatModel, shareViaProfile = false, autoCreateAddress = true, close = close)
+              }
             }
           }
       )

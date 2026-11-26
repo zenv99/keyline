@@ -715,6 +715,26 @@ val defaultConditionsLink = "https://github.com/simplex-chat/simplex-chat/blob/s
 fun ConditionsTextView(
   rhId: Long?
 ) {
+  if (chat.simplex.common.PcBranding.KEYLINE) { KeylineConditionsNotice(); return }
+  UpstreamConditionsTextView(rhId)
+}
+
+/** Keyline: the operators' conditions name the upstream company, so other screens point to Settings → Legal, where the full text is. */
+@Composable
+fun KeylineConditionsNotice() {
+  SectionItemView {
+    Text(KEYLINE_CONDITIONS_NOTICE, color = MaterialTheme.colors.onBackground)
+  }
+}
+
+const val KEYLINE_CONDITIONS_NOTICE =
+  "The preset relays are run by independent operators under their own conditions of use. You can read the full conditions in Settings → Legal."
+
+/** The operators' full conditions text from the core (shown only from Settings → Legal in Keyline). */
+@Composable
+fun UpstreamConditionsTextView(
+  rhId: Long?
+) {
   val conditionsData = remember { mutableStateOf<Triple<UsageConditionsDetail, String?, UsageConditionsDetail?>?>(null) }
   val failedToLoad = remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
@@ -855,6 +875,7 @@ private fun ConditionsAppliedToOtherOperatorsText(userServers: List<UserOperator
 
 @Composable
 fun ConditionsLinkButton() {
+  if (chat.simplex.common.PcBranding.KEYLINE) return
   val showMenu = remember { mutableStateOf(false) }
   val uriHandler = LocalUriHandler.current
   val oneHandUI = remember { appPrefs.oneHandUI.state }

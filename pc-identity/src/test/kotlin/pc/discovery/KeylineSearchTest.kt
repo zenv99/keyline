@@ -44,7 +44,7 @@ class KeylineSearchTest {
     }
 
     @Test fun parses_usernames_ids_and_keys() {
-        assertEquals(KeylineSearch.Query.ByUsername("zen.357"), KeylineSearch.parse(" @Zen.357 "))
+        assertEquals(KeylineSearch.Query.ByUsername("ada.42"), KeylineSearch.parse(" @Ada.42 "))
         val p = Person(null)
         assertEquals(KeylineSearch.Query.ById(p.hint), KeylineSearch.parse(NumberFormat.displayHint(p.hint)))
         assertEquals(KeylineSearch.Query.ByKey(p.key.publicKey), KeylineSearch.parse(p.key.publicKey.fullNumber))
@@ -56,40 +56,40 @@ class KeylineSearchTest {
     }
 
     @Test fun username_found_with_verified_contact_link() {
-        val zen = Person("zen.357")
-        val r = search(listOf(zen.nameEv(), zen.reachEv())).search("@zen.357", now)
+        val ada = Person("ada.42")
+        val r = search(listOf(ada.nameEv(), ada.reachEv())).search("@ada.42", now)
         val f = assertIs<Result.Found>(r); assertFalse(f.contested)
         val p = f.people.single()
-        assertEquals(zen.key.publicKey, p.identity); assertEquals("zen.357", p.username)
-        assertEquals(NumberFormat.displayHint(zen.hint), p.keylineId)
+        assertEquals(ada.key.publicKey, p.identity); assertEquals("ada.42", p.username)
+        assertEquals(NumberFormat.displayHint(ada.hint), p.keylineId)
         assertEquals(link, p.contactLink); assertTrue(p.canConnect); assertEquals(KeylineSearch.Listing.OK, p.listing)
     }
 
     @Test fun id_and_full_key_search_find_the_same_person_and_their_name() {
-        val zen = Person("zen.357"); val events = listOf(zen.nameEv(), zen.reachEv())
-        val byId = assertIs<Result.Found>(search(events).search(NumberFormat.displayHint(zen.hint), now)).people.single()
-        assertEquals("zen.357", byId.username); assertTrue(byId.canConnect)
-        val byKey = assertIs<Result.Found>(search(events).search(zen.key.publicKey.fullNumber, now)).people.single()
-        assertEquals(zen.key.publicKey, byKey.identity); assertEquals(link, byKey.contactLink)
+        val ada = Person("ada.42"); val events = listOf(ada.nameEv(), ada.reachEv())
+        val byId = assertIs<Result.Found>(search(events).search(NumberFormat.displayHint(ada.hint), now)).people.single()
+        assertEquals("ada.42", byId.username); assertTrue(byId.canConnect)
+        val byKey = assertIs<Result.Found>(search(events).search(ada.key.publicKey.fullNumber, now)).people.single()
+        assertEquals(ada.key.publicKey, byKey.identity); assertEquals(link, byKey.contactLink)
     }
 
     @Test fun not_found_and_offline() {
         assertIs<Result.NotFound>(search(emptyList()).search("@nobody.here", now))
         assertIs<Result.NotFound>(search(emptyList()).search(NumberFormat.displayHint(Person(null).hint), now))
-        assertEquals(Result.Offline, search(null).search("@zen.357", now))
+        assertEquals(Result.Offline, search(null).search("@ada.42", now))
         assertEquals(Result.Offline, search(null).search(NumberFormat.displayHint(Person(null).hint), now))
     }
 
     @Test fun forged_and_misfiled_records_are_ignored() {
-        val zen = Person("zen.357"); val evil = Person(null)
-        // Evil signs a reach record with its own key but files it under zen's Keyline ID: dropped (ID doesn't match the key).
-        val parked = ReachabilityEvents.reachabilityEvent(evil.nostr, RecordFactory(evil.key, evil.counter).reachability(now - 10, "simplex:/contact#evil"), evil.bind, zen.hint, now - 10)
+        val ada = Person("ada.42"); val evil = Person(null)
+        // Evil signs a reach record with its own key but files it under ada's Keyline ID: dropped (ID doesn't match the key).
+        val parked = ReachabilityEvents.reachabilityEvent(evil.nostr, RecordFactory(evil.key, evil.counter).reachability(now - 10, "simplex:/contact#evil"), evil.bind, ada.hint, now - 10)
         // Tampered content: signature check fails.
-        val good = zen.reachEv()
+        val good = ada.reachEv()
         val tampered = NostrEvent(good.id, good.pubkey, good.createdAt, good.kind, good.tags, good.content.reversed(), good.sig)
-        val r = assertIs<Result.Found>(search(listOf(zen.nameEv(), parked, tampered, good)).search(NumberFormat.displayHint(zen.hint), now))
-        assertEquals(zen.key.publicKey, r.people.single().identity); assertEquals(link, r.people.single().contactLink)
-        assertIs<Result.NotFound>(search(listOf(parked)).search(NumberFormat.displayHint(zen.hint), now))
+        val r = assertIs<Result.Found>(search(listOf(ada.nameEv(), parked, tampered, good)).search(NumberFormat.displayHint(ada.hint), now))
+        assertEquals(ada.key.publicKey, r.people.single().identity); assertEquals(link, r.people.single().contactLink)
+        assertIs<Result.NotFound>(search(listOf(parked)).search(NumberFormat.displayHint(ada.hint), now))
     }
 
     @Test fun duplicate_username_shows_only_the_earliest_owner_with_a_warning() {
@@ -115,52 +115,52 @@ class KeylineSearchTest {
     }
 
     @Test fun newest_listing_wins_and_older_copies_are_flagged() {
-        val zen = Person("zen.357")
-        val old = zen.reachEv("simplex:/contact#old", at = now - 900)
-        val neu = zen.reachEv(link, at = now - 100)
-        val p = assertIs<Result.Found>(search(listOf(zen.nameEv(), old, neu)).search("@zen.357", now)).people.single()
+        val ada = Person("ada.42")
+        val old = ada.reachEv("simplex:/contact#old", at = now - 900)
+        val neu = ada.reachEv(link, at = now - 100)
+        val p = assertIs<Result.Found>(search(listOf(ada.nameEv(), old, neu)).search("@ada.42", now)).people.single()
         assertEquals(link, p.contactLink); assertTrue(p.olderCopiesIgnored)
     }
 
     @Test fun withdrawn_and_missing_listing_cannot_connect() {
-        val zen = Person("zen.357")
-        val withdrawn = assertIs<Result.Found>(search(listOf(zen.nameEv(), zen.reachEv(link, now - 900), zen.reachEv("", now - 100))).search("@zen.357", now)).people.single()
+        val ada = Person("ada.42")
+        val withdrawn = assertIs<Result.Found>(search(listOf(ada.nameEv(), ada.reachEv(link, now - 900), ada.reachEv("", now - 100))).search("@ada.42", now)).people.single()
         assertEquals(KeylineSearch.Listing.WITHDRAWN, withdrawn.listing); assertFalse(withdrawn.canConnect); assertNull(withdrawn.contactLink)
-        val noRecord = assertIs<Result.Found>(search(listOf(zen.nameEv())).search("@zen.357", now)).people.single()
+        val noRecord = assertIs<Result.Found>(search(listOf(ada.nameEv())).search("@ada.42", now)).people.single()
         assertEquals(KeylineSearch.Listing.NO_LINK, noRecord.listing); assertFalse(noRecord.canConnect)
-        val notALink = assertIs<Result.Found>(search(listOf(zen.nameEv(), zen.reachEv("javascript:alert(1)"))).search("@zen.357", now)).people.single()
+        val notALink = assertIs<Result.Found>(search(listOf(ada.nameEv(), ada.reachEv("javascript:alert(1)"))).search("@ada.42", now)).people.single()
         assertEquals(KeylineSearch.Listing.NO_LINK, notALink.listing); assertNull(notALink.contactLink)
     }
 
     @Test fun stale_records_are_reported_as_stale() {
-        val zen = Person("zen.357")
+        val ada = Person("ada.42")
         val later = now + Time.MAX_LIFETIME + Time.DAY // nobody renewed for over a month
-        assertIs<Result.Stale>(search(listOf(zen.nameEv(), zen.reachEv())).search("@zen.357", later))
-        assertIs<Result.Stale>(search(listOf(zen.reachEv())).search(NumberFormat.displayHint(zen.hint), later))
+        assertIs<Result.Stale>(search(listOf(ada.nameEv(), ada.reachEv())).search("@ada.42", later))
+        assertIs<Result.Stale>(search(listOf(ada.reachEv())).search(NumberFormat.displayHint(ada.hint), later))
         // Name still valid but the listing expired: found, Message/Call unavailable.
-        val shortListing = zen.reachEv(lifetime = Time.DAY)
-        val p = assertIs<Result.Found>(search(listOf(zen.nameEv(), shortListing)).search("@zen.357", now + 2 * Time.DAY)).people.single()
+        val shortListing = ada.reachEv(lifetime = Time.DAY)
+        val p = assertIs<Result.Found>(search(listOf(ada.nameEv(), shortListing)).search("@ada.42", now + 2 * Time.DAY)).people.single()
         assertEquals(KeylineSearch.Listing.EXPIRED, p.listing); assertFalse(p.canConnect)
     }
 
     @Test fun superseded_username_points_to_the_new_name() {
-        val me = Person("zen.357")
-        val neu = UsernameClaim.create(me.key, "zen.keyline", me.counter, now - 50, me.claim)
-        val rel = Directory.usernameReleaseEvent(me.nostr, "zen.357", neu, me.bind, now - 50)
+        val me = Person("ada.42")
+        val neu = UsernameClaim.create(me.key, "ada.keyline", me.counter, now - 50, me.claim)
+        val rel = Directory.usernameReleaseEvent(me.nostr, "ada.42", neu, me.bind, now - 50)
         val newEv = Directory.usernameEvent(me.nostr, neu, me.bind, now - 50)
         val events = listOf(me.nameEv(), rel, newEv, me.reachEv())
-        assertEquals(Result.Superseded("zen.357", "zen.keyline"), search(events).search("@zen.357", now))
-        val p = assertIs<Result.Found>(search(events).search("@zen.keyline", now)).people.single()
+        assertEquals(Result.Superseded("ada.42", "ada.keyline"), search(events).search("@ada.42", now))
+        val p = assertIs<Result.Found>(search(events).search("@ada.keyline", now)).people.single()
         assertEquals(me.key.publicKey, p.identity); assertTrue(p.canConnect)
         // By ID the person shows their current name.
-        assertEquals("zen.keyline", assertIs<Result.Found>(search(events).search(NumberFormat.displayHint(me.hint), now)).people.single().username)
+        assertEquals("ada.keyline", assertIs<Result.Found>(search(events).search(NumberFormat.displayHint(me.hint), now)).people.single().username)
     }
 
     @Test fun queries_only_the_needed_addresses() {
-        val zen = Person("zen.357"); val calls = mutableListOf<List<JsonObject>>()
-        search(listOf(zen.nameEv(), zen.reachEv()), calls).search("@zen.357", now)
+        val ada = Person("ada.42"); val calls = mutableListOf<List<JsonObject>>()
+        search(listOf(ada.nameEv(), ada.reachEv()), calls).search("@ada.42", now)
         val ds = calls.flatten().mapNotNull { it["#d"]?.jsonArray?.single()?.jsonPrimitive?.content }
-        assertEquals(listOf("pc-user:zen.357", "pc-reach:${zen.hint}"), ds)
+        assertEquals(listOf("pc-user:ada.42", "pc-reach:${ada.hint}"), ds)
         assertTrue(calls.flatten().none { it["#d"] == null && it["#t"] == null && it["authors"] == null }) // never "give me everything"
     }
 }

@@ -16,7 +16,7 @@ class AffiliateLinksTest {
     @Test fun docs_and_assets_and_default_match() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val asset = ctx.assets.open(AffiliateLinks.ASSET_NAME).bufferedReader().readText()
-        val docs = File("/workspace/pc-live/docs/affiliate-links.json").readText()
+        val docs = File("src/main/assets/affiliate-links.json").readText()
         val fromDocs = AffiliateLinks.parse(docs)
         val fromAsset = AffiliateLinks.parse(asset)
         assertEquals(fromDocs, fromAsset)

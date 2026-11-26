@@ -2,8 +2,8 @@
 # Two fresh profiles connect through Keyline-shared links, on a local relay inside a private network namespace.
 # Usage (as root, inside `unshare -mn`): roundtrip.sh create | roundtrip.sh connect
 MODE=$1
-W=/workspace/keyline-brand-audit/rt
-B=/workspace/keyline-brand-audit
+W=${W:-/tmp/keyline-roundtrip}
+B=${B:-/tmp/keyline-roundtrip}
 ip link set lo up
 if [ "$MODE" = create ]; then rm -rf $W; mkdir -p $W/etc $W/var; fi
 mkdir -p /etc/opt/simplex /var/opt/simplex

@@ -4,15 +4,18 @@ import org.bouncycastle.crypto.modes.ChaCha20Poly1305
 import org.bouncycastle.crypto.params.AEADParameters
 import org.bouncycastle.crypto.params.KeyParameter
 
-/** What a backup restores (spec m3 §4). */
+/** What a backup restores (spec m3 §4). Keyline 1.3.7 adds the claimed @username (payload v2; v1 files still decode). */
 class BackupPayload(val identitySeed: ByteArray, val nostrSecret: ByteArray, val seqLast: Long, val createdAt: Long,
-                    val previousIdentities: List<ByteArray> = emptyList()) {
-    fun encode(): ByteArray = CanonicalWriter("pc-backup-payload-v1").bytes(identitySeed).bytes(nostrSecret).u64(seqLast).u64(createdAt)
-        .u8(previousIdentities.size).also { w -> previousIdentities.forEach { w.bytes(it) } }.toByteArray()
+                    val previousIdentities: List<ByteArray> = emptyList(), val username: String? = null) {
+    fun encode(): ByteArray = CanonicalWriter(if (username == null) V1 else V2).bytes(identitySeed).bytes(nostrSecret).u64(seqLast).u64(createdAt)
+        .u8(previousIdentities.size).also { w -> previousIdentities.forEach { w.bytes(it) } }.also { w -> if (username != null) w.str(username) }.toByteArray()
     fun wipe() { identitySeed.fill(0); nostrSecret.fill(0) }
     companion object {
-        fun decode(b: ByteArray) = CanonicalReader(b, "pc-backup-payload-v1").run {
-            BackupPayload(bytes(), bytes(), u64(), u64(), List(u8()) { bytes() }).also { end() }
+        private const val V1 = "pc-backup-payload-v1"; private const val V2 = "pc-backup-payload-v2"
+        fun decode(b: ByteArray): BackupPayload = try {
+            CanonicalReader(b, V2).run { BackupPayload(bytes(), bytes(), u64(), u64(), List(u8()) { bytes() }, str()).also { end() } }
+        } catch (e: MalformedException) {
+            CanonicalReader(b, V1).run { BackupPayload(bytes(), bytes(), u64(), u64(), List(u8()) { bytes() }).also { end() } }
         }
     }
 }

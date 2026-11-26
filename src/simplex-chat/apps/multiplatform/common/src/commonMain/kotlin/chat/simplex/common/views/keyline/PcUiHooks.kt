@@ -18,4 +18,6 @@ object PcUiHooks {
   var secureWindow: ((Boolean) -> Unit)? = null
   /** A keyline:// or https://keyline.tech link waiting for the user's confirmation (never acted on without a tap). */
   val pendingLink = mutableStateOf<String?>(null)
+  /** Someone opened a one-time invite that was already used or has expired. */
+  val usedInvite = mutableStateOf(false)
 }

@@ -41,6 +41,8 @@ object PcCallFlow {
   /** contactId -> (until, state of the failed/dropped onion attempt) : the next call with them goes on the relay, badge carries it. */
   private val relayNext = ConcurrentHashMap<Long, Pair<Long, PrivateCallState>>()
   private const val REDIAL_WINDOW_MS = 60_000L
+  /** Keyline 1.3.8: longest the callee waits for its onion descriptor upload before sending the offer anyway. */
+  private const val PUBLISH_WAIT_MS = 8_000L
   private fun now() = System.currentTimeMillis()
 
   val installed get() = ::engine.isInitialized
@@ -93,6 +95,12 @@ object PcCallFlow {
       }
       val st = PrivateCallState(); val a = Active(id, Role.CALLEE, st, host, host.offer)
       a.link = CallLink { cause -> onDropped(a, cause) }; active = a
+      // Keyline 1.3.8: publish before the offer. The onion was added when the phone started ringing; wait (bounded) until
+      // Tor reports its descriptor UPLOADED, so the caller's first fetch finds it instead of failing with "No more HSDir
+      // available" and falling back to the relay. Usually already done by the time the user taps Accept (returns at once).
+      val pubMs = withContext(Dispatchers.IO) { runCatching { host.awaitPublished(PUBLISH_WAIT_MS) }.getOrNull() }
+      Log.d(TAG, "pc: onion descriptor " + (if (pubMs != null) "uploaded after $pubMs ms" else "not confirmed within $PUBLISH_WAIT_MS ms (dial retries cover it)"))
+      if (active !== a) return@launch
       val sentAt = System.nanoTime()
       controller.apiSendCallOffer(inv.remoteHostId, inv.contact, host.offer.toText(), "[]", CallMediaType.Audio, CallCapabilities(encryption = true))
       update(id) { it.copy(callState = CallState.OfferSent, localCapabilities = CallCapabilities(encryption = true)) }

@@ -61,6 +61,7 @@ class CallActivity: ComponentActivity(), ServiceConnection {
   override fun onCreate(savedInstanceState: Bundle?) {
     applyAppLocale(appPrefs.appLanguage)
     super.onCreate(savedInstanceState)
+    onBackPressedDispatcher.addCallback(callBackCallback)
     // pc hardening (M6): the call screen (contact name, security badge; shown over the lock screen) follows
     // "Protect app screen" like MainActivity does (default on): no screenshots, recordings or recents thumbnail.
     if (appPrefs.privacyProtectScreen.get()) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -129,17 +130,22 @@ class CallActivity: ComponentActivity(), ServiceConnection {
     return grantedAudio && grantedCamera
   }
 
-  @Deprecated("Was deprecated in OS")
-  override fun onBackPressed() {
-    if (isOnLockScreenNow()) {
-      super.onBackPressed()
-    } else if (!hasGrantedPermissions() && !callHasVideo()) {
-      val call = m.activeCall.value
-      if (call != null) {
-        withBGApi { chatModel.callManager.endCall(call) }
+  /** Keyline 1.3.7: same behaviour as the old onBackPressed() override, delivered through OnBackPressedDispatcher (predictive back). */
+  private val callBackCallback = object : androidx.activity.OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      if (isOnLockScreenNow()) {
+        // Default system behaviour on the lock screen
+        isEnabled = false
+        onBackPressedDispatcher.onBackPressed()
+        isEnabled = true
+      } else if (!hasGrantedPermissions() && !callHasVideo()) {
+        val call = m.activeCall.value
+        if (call != null) {
+          withBGApi { chatModel.callManager.endCall(call) }
+        }
+      } else {
+        m.activeCallViewIsCollapsed.value = true
       }
-    } else {
-      m.activeCallViewIsCollapsed.value = true
     }
   }
 

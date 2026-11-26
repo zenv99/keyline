@@ -58,7 +58,7 @@ fun UserAddressLearnMore(showCreateAddressButton: Boolean = false) {
     if (showCreateAddressButton) {
       Spacer(Modifier.weight(1f))
       Column(Modifier.fillMaxWidth().padding(bottom = DEFAULT_PADDING * 2), horizontalAlignment = Alignment.CenterHorizontally) {
-        Button(
+        if (!chat.simplex.common.PcBranding.KEYLINE) Button(
           onClick = {
             ModalManager.start.showModalCloseable { close ->
               UserAddressView(chatModel = chatModel, shareViaProfile = false, autoCreateAddress = true, close = { ModalManager.start.closeModals() })

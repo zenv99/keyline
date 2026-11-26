@@ -41,18 +41,64 @@ class EmbeddedTor(private val ctx: Context) {
 
     val socksPort: Int get() = service?.socksPort ?: -1
 
+    // Keyline 1.3.8: publish-before-invite. Tor reports each descriptor upload as an HS_DESC UPLOADED event; we listen on
+    // TorService's own control connection (adding HS_DESC to the STATUS_CLIENT events TorService already asks for), so the
+    // callee can wait until its per-call onion is actually on the HSDirs before the offer goes out.
+    private val addedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()     // onion id -> nanoTime of ADD_ONION
+    private val uploadedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()  // onion id -> nanoTime of first UPLOADED
+    private val uploadLock = Object()
+    @Volatile private var hsEventsOn: net.freehaven.tor.control.TorControlConnection? = null
+
+    private fun ensureHsEvents(c: net.freehaven.tor.control.TorControlConnection) {
+        if (hsEventsOn === c) return
+        synchronized(this) {
+            if (hsEventsOn === c) return
+            c.addRawEventListener { keyword, data -> onTorEvent(keyword, data) }
+            c.setEvents(listOf("STATUS_CLIENT", "HS_DESC"))
+            hsEventsOn = c
+        }
+    }
+
+    /** "HS_DESC UPLOADED <id> <auth> <hsdir> ..." (keyword may or may not be repeated at the start of [data]). */
+    internal fun onTorEvent(keyword: String?, data: String?) {
+        val parts = (data ?: "").trim().split(' ').filter { it.isNotEmpty() }.let { if (it.firstOrNull() == "HS_DESC") it.drop(1) else it }
+        if (keyword != "HS_DESC" && (data ?: "").trim().startsWith("HS_DESC").not()) return
+        if (parts.size >= 2 && parts[0] == "UPLOADED") {
+            uploadedAt.putIfAbsent(parts[1].removeSuffix(".onion"), System.nanoTime())
+            synchronized(uploadLock) { uploadLock.notifyAll() }
+        }
+    }
+
+    /** ms from ADD_ONION until the first HSDir upload of [onion], waiting up to [timeoutMs]; null on timeout or if events are off. */
+    internal fun awaitUpload(onion: String, timeoutMs: Long): Long? {
+        val id = onion.removeSuffix(".onion"); val deadline = System.nanoTime() + timeoutMs * 1_000_000
+        synchronized(uploadLock) {
+            while (true) {
+                uploadedAt[id]?.let { up -> return ((up - (addedAt[id] ?: up)) / 1_000_000).coerceAtLeast(0) }
+                val left = (deadline - System.nanoTime()) / 1_000_000
+                if (left <= 0 || hsEventsOn == null) return null
+                uploadLock.wait(left.coerceAtMost(250))
+            }
+        }
+    }
+
     fun control(): OnionControl {
         val c = service?.torControlConnection ?: throw java.io.IOException("tor not running")
+        runCatching { ensureHsEvents(c) }   // if this fails, awaitPublished returns null and the caller's dial retries cover the gap
         return object : OnionControl {
             override fun addOnion(virtualPort: Int, localPort: Int): String {
                 val r = c.addOnion("NEW:ED25519-V3", mapOf(virtualPort to "127.0.0.1:$localPort"), listOf("DiscardPK"))
                 val id = r["onionAddress"] ?: r["ServiceID"] ?: r.values.firstOrNull { it.matches(Regex("[a-z2-7]{56}(\\.onion)?")) }
                     ?: throw java.io.IOException("ADD_ONION: no service id")
+                addedAt[id.removeSuffix(".onion")] = System.nanoTime()
                 return if (id.endsWith(".onion")) id else "$id.onion"
             }
-            /** Not tracked on Android (TorService owns the event subscription); the caller's dial retries cover the gap. */
-            override fun awaitPublished(onion: String, timeoutMs: Long): Long? = null
-            override fun delOnion(onion: String) { runCatching { c.delOnion(onion.removeSuffix(".onion")) } }
+            /** Keyline 1.3.8: real wait for the first HS_DESC UPLOADED of this onion (was: always null). */
+            override fun awaitPublished(onion: String, timeoutMs: Long): Long? = awaitUpload(onion, timeoutMs)
+            override fun delOnion(onion: String) {
+                val id = onion.removeSuffix(".onion"); addedAt.remove(id); uploadedAt.remove(id)
+                runCatching { c.delOnion(id) }
+            }
         }
     }
 

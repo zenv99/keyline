@@ -15,6 +15,8 @@ Allowed:
 from __future__ import annotations
 import re, sys, zipfile
 from pathlib import Path
+import os
+ROOT = Path(__file__).resolve().parents[1]
 
 PHRASE_PATS = [
     ("Keyline Plus", re.compile(r"Keyline Plus")),
@@ -146,17 +148,17 @@ def check_apk(apk: Path) -> list[str]:
 
 def main():
     roots = [
-        Path("/workspace/pc-live/pc-android/src/main"),
-        Path("/workspace/pc-live/pc-identity/src/main"),
-        Path("/workspace/private-calling/web"),
-        Path("/workspace/pc-live/web"),
-        Path("/workspace/private-calling/metadata/android/en-US"),
-        Path("/workspace/pc-live/docs"),
-        Path("/workspace/private-calling/docs"),
+        ROOT / "pc-android/src/main",
+        ROOT / "pc-identity/src/main",
+        ROOT / "web",
+        ROOT / "web",
+        ROOT / "metadata/android/en-US",
+        ROOT / "docs",
+        ROOT / "docs",
     ]
     hits = walk_sources(roots)
-    hits += check_mr_values(Path("/workspace/pc-live/src/simplex-chat/apps/multiplatform/common/src/commonMain/moko-resources"))
-    apk = Path("/workspace/private-calling/artifacts/local/keyline-1.3.5.apk")
+    hits += check_mr_values(ROOT / "src/simplex-chat/apps/multiplatform/common/src/commonMain/moko-resources")
+    apk = Path(os.environ.get("KEYLINE_APK", "keyline-1.0.apk"))
     if "--apk" in sys.argv:
         i = sys.argv.index("--apk")
         if i + 1 < len(sys.argv) and not sys.argv[i + 1].startswith("-"):

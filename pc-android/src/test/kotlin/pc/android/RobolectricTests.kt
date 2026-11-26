@@ -138,19 +138,19 @@ class ComposeScreensTest {
         var claimed: String? = null
         rule.setContent { PcTheme { UsernameScreen(null, onClaim = { claimed = it }, onBack = {}) } }
         rule.onNodeWithTag("pc-username-disclaimer").assertTextContains("doesn't prove who anyone is", substring = true)
-        rule.onNodeWithTag("pc-username-input").performTextInput("zеn.357") // Cyrillic е
+        rule.onNodeWithTag("pc-username-input").performTextInput("zеn.369") // Cyrillic е
         rule.onNodeWithTag("pc-username-claim").assertIsNotEnabled()
-        rule.onNodeWithTag("pc-username-input").performTextClearance(); rule.onNodeWithTag("pc-username-input").performTextInput("Zen.357")
-        rule.onNodeWithTag("pc-username-claim").performClick(); assertEquals("Zen.357", claimed)
-        assertEquals("zen.357", Username.normalize(claimed!!))
+        rule.onNodeWithTag("pc-username-input").performTextClearance(); rule.onNodeWithTag("pc-username-input").performTextInput("Ada.42")
+        rule.onNodeWithTag("pc-username-claim").performClick(); assertEquals("Ada.42", claimed)
+        assertEquals("ada.42", Username.normalize(claimed!!))
     }
 
     @Test fun username_lookup_result_contested_and_lookalikes() {
         val now = System.currentTimeMillis() / 1000; val a = IdentityKeyPair.generate(); val b = IdentityKeyPair.generate(); val c = IdentityKeyPair.generate()
-        val r = UsernameResolver.resolve("zen.357", listOf(UsernameClaim.create(a, "zen.357", SeqCounter(), now - 9), UsernameClaim.create(b, "zen.357", SeqCounter(), now)), now,
-            pinned = a.publicKey, lookalikeClaims = listOf(UsernameClaim.create(c, "zen_357", SeqCounter(), now)))
+        val r = UsernameResolver.resolve("ada.42", listOf(UsernameClaim.create(a, "ada.42", SeqCounter(), now - 9), UsernameClaim.create(b, "ada.42", SeqCounter(), now)), now,
+            pinned = a.publicKey, lookalikeClaims = listOf(UsernameClaim.create(c, "ada_42", SeqCounter(), now)))
         rule.setContent { PcTheme { UsernameResultView(r) {} } }
-        rule.onNodeWithTag("pc-contested").assertExists(); rule.onNodeWithTag("pc-pin-changed").assertDoesNotExist(); rule.onNodeWithTag("pc-lookalikes").assertTextContains("@zen_357", substring = true)
+        rule.onNodeWithTag("pc-contested").assertExists(); rule.onNodeWithTag("pc-pin-changed").assertDoesNotExist(); rule.onNodeWithTag("pc-lookalikes").assertTextContains("@ada_42", substring = true)
         assertEquals(2, rule.onAllNodesWithTag("pc-claimant").fetchSemanticsNodes().size)
     }
 
@@ -159,21 +159,21 @@ class ComposeScreensTest {
         alertFactory = { CountingAlert() }
         rule.setContent { PcTheme { PrivateNumberApp(repo) } }
         rule.onNodeWithTag("pc-create").assertIsNotEnabled()
-        rule.onNodeWithTag("pc-username-input").performTextInput("zen.357")
+        rule.onNodeWithTag("pc-username-input").performTextInput("ada.42")
         val t0 = System.nanoTime()
         rule.onNodeWithTag("pc-create").performClick()
         rule.waitUntil(60_000) { rule.onAllNodesWithTag("pc-username").fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithTag("pc-error").fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithTag("pc-error").fetchSemanticsNodes().firstOrNull()?.let { fail("create failed: " + it.config.toString()) }
         assertTrue("setup must be well under 10 s", (System.nanoTime() - t0) / 1e9 < 10)
         val s = repo.load()!!
-        rule.onNodeWithTag("pc-username").assertTextEquals("@zen.357")
+        rule.onNodeWithTag("pc-username").assertTextEquals("@ada.42")
         rule.onNodeWithTag("pc-hint").assertDoesNotExist()
         rule.onNodeWithText(NumberFormat.displayHint(s.hint), substring = true).assertDoesNotExist()
         rule.onNodeWithText(s.publicKey.fullNumber, substring = true).assertDoesNotExist()
         rule.onNodeWithTag("pc-backup-prompt").assertDoesNotExist() // backup offered later, not at signup
         // QR = invite (full key hidden underneath); scanning it gives the key + invite + username
-        val p = pc.inbox.Invite.parse(decodeQr(Qr.matrix(repo.currentInvite(s).toText("zen.357"))))!!
-        assertEquals(s.publicKey, p.first); assertTrue(p.second!!.valid(s.publicKey, System.currentTimeMillis() / 1000)); assertEquals("zen.357", p.third)
+        val p = pc.inbox.Invite.parse(decodeQr(Qr.matrix(repo.currentInvite(s).toText("ada.42"))))!!
+        assertEquals(s.publicKey, p.first); assertTrue(p.second!!.valid(s.publicKey, System.currentTimeMillis() / 1000)); assertEquals("ada.42", p.third)
         rule.onNodeWithTag("pc-open-settings").performClick()
         listOf("pc-open-username", "pc-open-backup", "pc-open-verify", "pc-open-rotate").forEach { rule.onNodeWithTag(it).assertExists() }
     }

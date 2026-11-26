@@ -49,8 +49,23 @@ class RelayUsernameDirectory(
         override fun close() = c.close()
     }
 
+    /**
+     * Keyline 1.3.8: if not one relay answered in the first round (a relay down, a Tor circuit that hadn't built yet), run one
+     * more full round across every configured relay before giving up, as long as at least a third of the deadline is left.
+     * The caller then shows "Can't reach the directory" with Try again; it never fails silently.
+     */
     private fun <T : Any> eachRelay(block: (RelaySession) -> T): List<T> {
-        if (urls.isEmpty()) return emptyList()
+        val start = System.currentTimeMillis()
+        val first = eachRelayOnce(deadlineMs, block)
+        if (first.isNotEmpty() || urls.isEmpty()) return first
+        val left = deadlineMs - (System.currentTimeMillis() - start)
+        if (left < deadlineMs / 3) return first
+        runCatching { Thread.sleep(backoffMs) }.onFailure { return first }
+        return eachRelayOnce(left - backoffMs, block)
+    }
+
+    private fun <T : Any> eachRelayOnce(deadline: Long, block: (RelaySession) -> T): List<T> {
+        if (urls.isEmpty() || deadline <= 0) return emptyList()
         val pool = Executors.newFixedThreadPool(urls.size.coerceAtMost(6))
         try {
             val tasks = urls.map { url -> Callable<T?> {
@@ -63,7 +78,7 @@ class RelayUsernameDirectory(
                 }
                 null
             } }
-            return pool.invokeAll(tasks, deadlineMs, TimeUnit.MILLISECONDS).mapNotNull { f -> runCatching { f.get() }.getOrNull() }
+            return pool.invokeAll(tasks, deadline, TimeUnit.MILLISECONDS).mapNotNull { f -> runCatching { f.get() }.getOrNull() }
         } finally { pool.shutdownNow() }
     }
 

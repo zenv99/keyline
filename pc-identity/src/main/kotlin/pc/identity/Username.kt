@@ -30,12 +30,12 @@ object Username {
     fun normalize(input: String): String = (check(input) as? Check.Ok)?.name ?: throw MalformedException("bad username")
     fun display(name: String) = "@$name"
 
-    /** Confusable skeleton for ASCII: names with the same skeleton look alike (zen.357 / zen_357 / zen.35t / 2en357). */
+    /** Confusable skeleton for ASCII: names with the same skeleton look alike (ada.42 / ada_42 / ada.4z / 4da42). */
     fun skeleton(name: String): String {
         var s = name.lowercase().filter { it != '.' && it != '_' && it != '-' }
         s = s.replace("rn", "m").replace("vv", "w").replace("cl", "d")
         s = s.map { when (it) { '0' -> 'o'; '1', 'i', 'j', '|' -> 'l'; '5' -> 's'; '2' -> 'z'; '8' -> 'b'; '3' -> 'e'; '4' -> 'a'; '6', '9', 'q' -> 'g'; '7' -> 't'; 'u' -> 'v'; else -> it } }.joinToString("")
-        return s.replace(Regex("(.)\\1+"), "$1") // "zeen" ~ "zen"
+        return s.replace(Regex("(.)\\1+"), "$1") // "aada" ~ "ada"
     }
     private val RESERVED_SKELETONS = RESERVED.map { skeleton(it) }.toSet()
 }

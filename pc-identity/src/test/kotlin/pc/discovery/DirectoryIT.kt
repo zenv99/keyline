@@ -120,7 +120,7 @@ class UsernameIT {
     private val url = System.getenv("PC_RELAY_URL")
     @Test fun username_publish_contest_lookalike() {
         assumeTrue(url != null)
-        val now = System.currentTimeMillis() / 1000; val name = "zen" + (now % 100000)
+        val now = System.currentTimeMillis() / 1000; val name = "ada" + (now % 100000)
         RelayClient(url!!).use { r ->
             val a = DirectoryIT.Person(HINT_V1); val b = DirectoryIT.Person(HINT_V1); val c = DirectoryIT.Person(HINT_V1)
             val ca = UsernameClaim.create(a.key, name, a.counter, now - 5)
@@ -130,10 +130,10 @@ class UsernameIT {
             assertEquals(UsernameResolver.Status.UNIQUE, r1.status); assertEquals(a.key.publicKey, r1.claimants.single().identity)
             // squatter + lookalike
             r.publish(Directory.usernameEvent(b.nostr, UsernameClaim.create(b.key, name, b.counter, now), b.bind, now))
-            r.publish(Directory.usernameEvent(c.nostr, UsernameClaim.create(c.key, name.replaceFirst("zen", "zeen"), c.counter, now), c.bind, now))
+            r.publish(Directory.usernameEvent(c.nostr, UsernameClaim.create(c.key, name.replaceFirst("ada", "aada"), c.counter, now), c.bind, now))
             val r2 = dir.lookupUsername(name, now, pinned = a.key.publicKey)
             assertEquals(UsernameResolver.Status.CONTESTED, r2.status); assertEquals(a.key.publicKey, r2.claimants.first().identity); assertTrue(r2.pinChanged)
-            assertEquals(listOf(name.replaceFirst("zen", "zeen")), r2.lookalikes)
+            assertEquals(listOf(name.replaceFirst("ada", "aada")), r2.lookalikes)
             println("RESULT username: unique=${r1.status} then ${r2.status} claimants=${r2.claimants.size} lookalikes=${r2.lookalikes}")
         }
     }

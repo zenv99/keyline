@@ -233,7 +233,8 @@ class IdentityRepository(private val dir: File, private val wrapper: SeedWrapper
 
     fun exportBackup(s: State, passphrase: CharArray): ByteArray {
         val seed = s.identity.exportSeed()
-        try { return BackupCodec.encrypt(passphrase, BackupPayload(seed, s.nostrSecret.copyOf(), s.counter.current, clock(), s.previous.map { it.bytes })) }
+        try { return BackupCodec.encrypt(passphrase, BackupPayload(seed, s.nostrSecret.copyOf(), s.counter.current, clock(), s.previous.map { it.bytes },
+            username = settings().username?.username)) }
         finally { seed.fill(0) }
     }
 
@@ -243,7 +244,11 @@ class IdentityRepository(private val dir: File, private val wrapper: SeedWrapper
         try {
             val s = State(IdentityKeyPair.fromSeed(p.identitySeed), p.nostrSecret.copyOf(), SeqCounter(maxOf(p.seqLast, clock())), "",
                 p.previousIdentities.map { PublicIdentity(it) }, emptyList(), p.createdAt)
-            return save(withHint(s))
+            val saved = save(withHint(s))
+            // 1.3.7: the backup also carries the @username. Re-claim it locally with the restored key (same owner);
+            // the directory publish happens on the next app open while the profile is Public.
+            p.username?.let { u -> runCatching { claimUsername(saved, u) } }
+            return saved
         } finally { p.wipe() }
     }
 

@@ -1,0 +1,5 @@
+{"api_id":"00000000-0000-0000-0000-000000000000",
+ "meta":{"limit":2,"next":"/v1/Account/MAXXXXXXXX/PhoneNumber/?country_iso=US&limit=2&offset=2&pattern=1512&type=local","offset":0,"previous":null,"total_count":57},
+ "objects":[
+  {"city":"AUSTIN","country":"UNITED STATES","lata":558,"monthly_rental_rate":"0.50000","mms_enabled":true,"mms_rate":"0.00000","number":"15125550101","prefix":"512","rate_center":"AUSTIN","region":"TEXAS, UNITED STATES","resource_uri":"/v1/Account/MAXXXXXXXX/PhoneNumber/15125550101/","restriction":null,"restriction_text":null,"setup_rate":"0.00000","sms_enabled":true,"sms_rate":"0.00000","sub_type":"local","type":"local","voice_enabled":true,"voice_rate":"0.00850"},
+  {"city":"AUSTIN","country":"UNITED STATES","lata":558,"monthly_rental_rate":"0.50000","mms_enabled":false,"mms_rate":"0.00000","number":"15125550102","prefix":"512","rate_center":"AUSTIN","region":"TEXAS, UNITED STATES","resource_uri":"/v1/Account/MAXXXXXXXX/PhoneNumber/15125550102/","restriction":null,"restriction_text":null,"setup_rate":"0.00000","sms_enabled":true,"sms_rate":"0.00000","sub_type":"local","type":"local","voice_enabled":true,"voice_rate":"0.00850"}]}

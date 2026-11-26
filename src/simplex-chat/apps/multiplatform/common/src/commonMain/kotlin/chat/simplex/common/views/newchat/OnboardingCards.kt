@@ -413,12 +413,20 @@ fun ConnectOnboardingView() {
                 imageName = MR.images.card_create_your_public_address_alpha,
                 imageNameLight = MR.images.card_create_your_public_address_alpha_light,
                 icon = MR.images.ic_qr_code,
-                title = stringResource(if (chatModel.userAddress.value != null) MR.strings.your_public_address else MR.strings.create_your_public_address),
-                subtitle = stringResource(MR.strings.for_anyone_to_reach_you),
+                title = stringResource(when {
+                  chat.simplex.common.PcBranding.KEYLINE -> MR.strings.one_time_link
+                  chatModel.userAddress.value != null -> MR.strings.your_public_address
+                  else -> MR.strings.create_your_public_address
+                }),
+                subtitle = stringResource(if (chat.simplex.common.PcBranding.KEYLINE) MR.strings.one_time_link_short else MR.strings.for_anyone_to_reach_you),
                 labelHeightRatio = 0.195f,
                 onClick = cardClickOverride ?: {
                   ModalManager.start.showModalCloseable { close ->
-                    UserAddressView(chatModel = chatModel, shareViaProfile = false, autoCreateAddress = true, onboarding = true, close = close)
+                    if (chat.simplex.common.PcBranding.KEYLINE) {
+                      NewChatView(chatModel.currentRemoteHost.value, NewChatOption.INVITE, onboarding = true, close = close)
+                    } else {
+                      UserAddressView(chatModel = chatModel, shareViaProfile = false, autoCreateAddress = true, onboarding = true, close = close)
+                    }
                   }
                 }
               )

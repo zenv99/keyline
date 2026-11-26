@@ -49,12 +49,43 @@ object KeylineBrand {
 
   @kotlin.jvm.JvmName("textOrNull") fun text(s: String?): String? = s?.let { text(it) }
 
+  /**
+   * Message bubbles, chat-list previews and notifications: plain and styled text segments read "Keyline" instead of the
+   * upstream brand (old team/directory/group messages kept from earlier versions). Link segments keep their target; links that
+   * show their raw URL and point at an upstream host show "Keyline link" / "link" instead (tapping still works as before).
+   */
+  fun messageText(text: CharSequence, formatted: List<chat.simplex.common.model.FormattedText>?): Pair<CharSequence, List<chat.simplex.common.model.FormattedText>?> {
+    if (!PcBranding.KEYLINE || !text.contains(B, ignoreCase = true) && !ANY_BRAND.containsMatchIn(text)) return text to formatted
+    val t: CharSequence = if (text is String) text(text) else text
+    val f = formatted?.map { ft ->
+      when (val fmt = ft.format) {
+        null, is chat.simplex.common.model.Format.Bold, is chat.simplex.common.model.Format.Italic,
+        is chat.simplex.common.model.Format.StrikeThrough, is chat.simplex.common.model.Format.Snippet,
+        is chat.simplex.common.model.Format.Small, is chat.simplex.common.model.Format.Colored,
+        is chat.simplex.common.model.Format.Secret, is chat.simplex.common.model.Format.Escape,
+        is chat.simplex.common.model.Format.Markup, is chat.simplex.common.model.Format.Unknown ->
+          if (containsBrand(ft.text) || ft.text.contains(B, ignoreCase = true)) chat.simplex.common.model.FormattedText(text(ft.text), fmt) else ft
+        is chat.simplex.common.model.Format.Uri ->
+          if (ft.text.contains(B, ignoreCase = true)) chat.simplex.common.model.FormattedText(ft.text, chat.simplex.common.model.Format.HyperLink(if (CONNECTION_LINK_ID.containsMatchIn(ft.text)) "Keyline link" else "link", ft.text)) else ft
+        is chat.simplex.common.model.Format.HyperLink ->
+          if (fmt.showText != null && fmt.showText.contains(B, ignoreCase = true) || fmt.showText == null && fmt.linkUri.contains(B, ignoreCase = true))
+            chat.simplex.common.model.FormattedText(ft.text, chat.simplex.common.model.Format.HyperLink(fmt.showText?.let { text(it) } ?: "link", fmt.linkUri)) else ft
+        is chat.simplex.common.model.Format.SimplexLink ->
+          if (fmt.showText != null && fmt.showText.contains(B, ignoreCase = true))
+            chat.simplex.common.model.FormattedText(ft.text, chat.simplex.common.model.Format.SimplexLink(text(fmt.showText), fmt.linkType, fmt.simplexUri, fmt.smpHosts)) else ft
+        else -> ft
+      }
+    }
+    return t to f
+  }
+  private val CONNECTION_LINK_ID = Regex("(?i)(?:/(?:a|c|g|i|r|contact|invitation)#)")
+
   /** Connection links pasted in messages (https://smpN.<brand>.im/a#..., https://<brand>.chat/contact#..., <brand>:/...). */
   private val CONNECTION_LINK = Regex("(?i)(?:https?://[^\\s]*$B[^\\s]*|$B:/[^\\s]+)")
 
-  /** Chat-list / notification preview of a message: the message text stays, raw connection links read "Keyline link". */
+  /** Chat-list / notification preview of a message: raw connection links read "Keyline link", the brand reads "Keyline" (as in bubbles). */
   fun messagePreview(s: String): String =
-    if (!PcBranding.KEYLINE || !s.contains(B, ignoreCase = true)) s else s.replace(CONNECTION_LINK, "Keyline link")
+    if (!PcBranding.KEYLINE || !s.contains(B, ignoreCase = true) && !ANY_BRAND.containsMatchIn(s)) s else text(s.replace(CONNECTION_LINK, "Keyline link"))
 
   /** Public names are registered under the upstream ".<brand>" TLD; Keyline shows only the name part. */
   fun publicName(s: String): String =

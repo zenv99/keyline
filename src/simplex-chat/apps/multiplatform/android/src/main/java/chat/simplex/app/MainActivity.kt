@@ -38,6 +38,7 @@ class MainActivity: FragmentActivity() {
       window.setFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
     }
     super.onCreate(savedInstanceState)
+    onBackPressedDispatcher.addCallback(rootBackCallback) // no lifecycle owner: stays the lowest-priority callback
     // testJson()
     // When call ended and orientation changes, it re-process old intent, it's unneeded.
     // Only needed to be processed on first creation of activity
@@ -88,32 +89,36 @@ class MainActivity: FragmentActivity() {
     AppLock.appWasHidden()
   }
 
-  override fun onBackPressed() {
+  /**
+   * Keyline 1.3.7: back is handled through OnBackPressedDispatcher (predictive back is on in the manifest), not the
+   * deprecated onBackPressed() override, which Android 16+ no longer calls for apps targeting API 36.
+   * This callback is registered first, so it has the lowest priority: every Compose BackHandler (open chat, modals,
+   * Keyline tabs and sub-pages) runs before it. It only runs when nothing else wants back, and it keeps the earlier
+   * behaviour: Strandhogg-safe finish, app-lock reset, and the Forward shared-content exception.
+   */
+  private val rootBackCallback = object : androidx.activity.OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() = onRootBack()
+  }
+
+  private fun onRootBack() {
     val canFinishActivity = (
-        onBackPressedDispatcher.hasEnabledCallbacks() // Has something to do in a backstack
-            || Build.VERSION.SDK_INT >= Build.VERSION_CODES.R // Android 11 or above
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R // Android 11 or above
             || isTaskRoot // there are still other tasks after we reach the main (home) activity
         ) && SimplexApp.context.chatModel.sharedContent.value !is SharedContent.Forward
-    if (canFinishActivity) {
-      // https://medium.com/mobile-app-development-publication/the-risk-of-android-strandhogg-security-issue-and-how-it-can-be-mitigated-80d2ddb4af06
-      super.onBackPressed()
-    }
-
-    if (!onBackPressedDispatcher.hasEnabledCallbacks() && ChatController.appPrefs.performLA.get()) {
+    if (ChatController.appPrefs.performLA.get()) {
       // When pressed Back and there is no one wants to process the back event, clear auth state to force re-auth on launch
       AppLock.clearAuthState()
       AppLock.laFailed.value = true
     }
-    if (!onBackPressedDispatcher.hasEnabledCallbacks()) {
-      val sharedContent = chatModel.sharedContent.value
-      // Drop shared content
-      chatModel.sharedContent.value = null
-      if (sharedContent is SharedContent.Forward) {
-        chatModel.chatId.value = sharedContent.fromChatInfo.id
-      }
-      if (canFinishActivity) {
-        finish()
-      }
+    val sharedContent = chatModel.sharedContent.value
+    // Drop shared content
+    chatModel.sharedContent.value = null
+    if (sharedContent is SharedContent.Forward) {
+      chatModel.chatId.value = sharedContent.fromChatInfo.id
+    }
+    if (canFinishActivity) {
+      // https://medium.com/mobile-app-development-publication/the-risk-of-android-strandhogg-security-issue-and-how-it-can-be-mitigated-80d2ddb4af06
+      finish()
     }
   }
 }
@@ -141,11 +146,22 @@ fun processNotificationIntent(intent: Intent?) {
   }
 }
 
+const val KEYLINE_LINK_INCOMPLETE_TITLE = "This link is incomplete"
+const val KEYLINE_LINK_INCOMPLETE_BODY = "Part of the invite link was lost on the way. Ask them to send it again, or scan their QR code in Keyline."
+
 fun processIntent(intent: Intent?) {
   when (intent?.action) {
     "android.intent.action.VIEW" -> {
       val uri = intent.data
-      if (uri != null && pc.links.KeylineLink.isKeylineLink(uri.toString())) {
+      // Keyline 1.3.8: connection links (https://keyline.tech/c#..., keyline://c#..., camera QR, messenger taps) go straight to the
+      // connect flow with the #payload intact (dataString is the exact string the sender handed over). A link that lost its
+      // payload on the way gets a clear message instead of a silent no-op.
+      val raw = intent.dataString ?: uri?.toString()
+      if (raw != null && chat.simplex.common.KeylineLinks.isKeylineConnLink(raw)) {
+        chatModel.appOpenUrl.value = null to chat.simplex.common.KeylineLinks.normalize(raw)
+      } else if (raw != null && chat.simplex.common.KeylineLinks.isIncompleteConnLink(raw)) {
+        AlertManager.shared.showAlertMsg(KEYLINE_LINK_INCOMPLETE_TITLE, KEYLINE_LINK_INCOMPLETE_BODY)
+      } else if (uri != null && pc.links.KeylineLink.isKeylineLink(uri.toString())) {
         // Connect/group: confirmation sheet. Plus: Unlock Plus with the key prefilled; never unlocked until the user taps Unlock. Do not log the URI (it may carry a Plus key).
         chat.simplex.common.views.keyline.PcUiHooks.pendingLink.value = uri.toString()
       } else if (uri != null) {

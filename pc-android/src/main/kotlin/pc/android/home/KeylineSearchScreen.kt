@@ -110,7 +110,7 @@ fun KeylineSearchScreen(
             is KeylineSearch.Result.Stale -> item { Notice("${r.query}'s listing has expired", "They haven't opened Keyline for over a month, so their listing is out of date. Ask them for their QR code or invite link.", KeylineColors.Amber, "kl-dir-stale") }
             is KeylineSearch.Result.NotFound -> item { Notice("No one found for ${r.query}", "Check the spelling. Keyline profiles are Anonymous unless their owner switches them to Public, so many people can't be found by name. Ask for their QR code, invite link or Keyline ID.", KeylineColors.Muted, "kl-dir-notfound") }
             KeylineSearch.Result.Offline -> item {
-                Notice("Can't reach the directory", "Check your connection (or Tor, if it's on) and try again.", KeylineColors.Red, "kl-dir-offline") {
+                Notice("Can't reach the directory", "None of the directory relays answered, so Keyline couldn't look this up. Check your connection (or Tor, if it's on) and try again.", KeylineColors.Red, "kl-dir-offline") {
                     OutlinedButton({ attempt++ }, modifier = Modifier.testTag("kl-dir-retry")) { Text("Try again", color = KeylineColors.Accent) }
                 }
             }

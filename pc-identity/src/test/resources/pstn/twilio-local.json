@@ -1,0 +1,6 @@
+{"available_phone_numbers":[
+ {"friendly_name":"(415) 555-0123","phone_number":"+14155550123","lata":"722","rate_center":"SNFC CNTRL","latitude":"37.780000","longitude":"-122.390000","locality":"San Francisco","region":"CA","postal_code":"94107","iso_country":"US","address_requirements":"none","beta":false,
+  "capabilities":{"voice":true,"SMS":true,"MMS":true,"fax":false}},
+ {"friendly_name":"(415) 555-0188","phone_number":"+14155550188","lata":"722","rate_center":"SNFC CNTRL","latitude":"37.780000","longitude":"-122.390000","locality":null,"region":"CA","postal_code":null,"iso_country":"US","address_requirements":"none","beta":false,
+  "capabilities":{"voice":true,"SMS":false,"MMS":false,"fax":false}}],
+ "uri":"/2010-04-01/Accounts/ACXXXXXXXX/AvailablePhoneNumbers/US/Local.json?AreaCode=415&PageSize=2","next_page_uri":null}

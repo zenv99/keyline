@@ -33,76 +33,76 @@ class DirectoryStatusTest {
 
     @Test fun name_set_while_anonymous_is_published_as_soon_as_profile_is_public() {
         val a = FakeRelay(); val b = FakeRelay(); val d = dir(a, b); val repo = repo(); val s = repo.create()
-        assertTrue(repo.changeUsername(s, "zen.local", null) is IdentityRepository.UsernameChange.Changed) // Anonymous: local only
-        UsernameSync.onAppOpen(null, repo, publicProfile = false, handle = "@zen.local", dirFactory = { d })
-        assertEquals(Status.Anonymous, UsernameSync.status.value); assertEquals(UsernameResolver.Status.NOT_FOUND, d.lookup("zen.local", now).status)
-        UsernameSync.onAppOpen(null, repo, publicProfile = true, handle = "@zen.local", dirFactory = { d })
-        assertEquals(Status.Discoverable("zen.local", 2), UsernameSync.status.value)
-        assertEquals(s.publicKey, d.lookup("zen.local", now).winner!!.identity)
-        assertEquals(1, a.events.count { it.tag("d") == "pc-user:zen.local" }); assertEquals(1, b.events.count { it.tag("d") == "pc-user:zen.local" })
+        assertTrue(repo.changeUsername(s, "ada.local", null) is IdentityRepository.UsernameChange.Changed) // Anonymous: local only
+        UsernameSync.onAppOpen(null, repo, publicProfile = false, handle = "@ada.local", dirFactory = { d })
+        assertEquals(Status.Anonymous, UsernameSync.status.value); assertEquals(UsernameResolver.Status.NOT_FOUND, d.lookup("ada.local", now).status)
+        UsernameSync.onAppOpen(null, repo, publicProfile = true, handle = "@ada.local", dirFactory = { d })
+        assertEquals(Status.Discoverable("ada.local", 2), UsernameSync.status.value)
+        assertEquals(s.publicKey, d.lookup("ada.local", now).winner!!.identity)
+        assertEquals(1, a.events.count { it.tag("d") == "pc-user:ada.local" }); assertEquals(1, b.events.count { it.tag("d") == "pc-user:ada.local" })
     }
 
     @Test fun relay_drop_is_repaired_on_next_open() {
         val a = FakeRelay(); val b = FakeRelay(); val d = dir(a, b); val repo = repo(); val s = repo.create()
-        repo.changeUsername(s, "zen.repair", d)
+        repo.changeUsername(s, "ada.repair", d)
         a.events.clear(); b.events.clear() // relays lost the claim
-        UsernameSync.onAppOpen(null, repo, publicProfile = true, handle = "@zen.repair", dirFactory = { d })
-        assertEquals(Status.Discoverable("zen.repair", 2), UsernameSync.status.value)
-        assertEquals(UsernameResolver.Status.UNIQUE, d.lookup("zen.repair", now).status)
+        UsernameSync.onAppOpen(null, repo, publicProfile = true, handle = "@ada.repair", dirFactory = { d })
+        assertEquals(Status.Discoverable("ada.repair", 2), UsernameSync.status.value)
+        assertEquals(UsernameResolver.Status.UNIQUE, d.lookup("ada.repair", now).status)
     }
 
     @Test fun offline_or_one_relay_is_reported_and_retried() {
         val a = FakeRelay(up = false); val b = FakeRelay(up = false); val d = dir(a, b); val repo = repo(); val s = repo.create()
-        repo.changeUsername(s, "zen.retry", null)
-        UsernameSync.onAppOpen(null, repo, publicProfile = true, handle = "@zen.retry", dirFactory = { d })
+        repo.changeUsername(s, "ada.retry", null)
+        UsernameSync.onAppOpen(null, repo, publicProfile = true, handle = "@ada.retry", dirFactory = { d })
         assertTrue(UsernameSync.status.value is Status.Failed); assertTrue(repo.outbox().isNotEmpty())
         a.up = true
         UsernameSync.retry()
         assertTrue((UsernameSync.status.value as Status.Failed).why.contains("Only 1"))
         b.up = true
         UsernameSync.retry()
-        assertEquals(Status.Discoverable("zen.retry", 2), UsernameSync.status.value)
+        assertEquals(Status.Discoverable("ada.retry", 2), UsernameSync.status.value)
         assertTrue(repo.outbox().isEmpty())
     }
 
     @Test fun taken_name_is_reported_never_silently() {
         val a = FakeRelay(); val b = FakeRelay(); val d = dir(a, b)
-        val first = repo(); val f = first.create(); first.changeUsername(f, "zen.taken", d)
+        val first = repo(); val f = first.create(); first.changeUsername(f, "ada.taken", d)
         val me = repo(); val s = me.create()
         // Settings refuses the change...
-        assertTrue(me.changeUsername(s, "zen.taken", d) is IdentityRepository.UsernameChange.Failed)
+        assertTrue(me.changeUsername(s, "ada.taken", d) is IdentityRepository.UsernameChange.Failed)
         // ...and if the profile shows that handle (onboarding derived it), status says it is taken instead of failing silently.
-        UsernameSync.onAppOpen(null, me, publicProfile = true, handle = "@zen.taken", dirFactory = { d })
-        assertEquals(Status.Taken("zen.taken"), UsernameSync.status.value)
+        UsernameSync.onAppOpen(null, me, publicProfile = true, handle = "@ada.taken", dirFactory = { d })
+        assertEquals(Status.Taken("ada.taken"), UsernameSync.status.value)
         assertNull(me.settings().username)
     }
 
     @Test fun two_keys_same_name_earliest_wins_and_later_is_ignored() {
         val a = FakeRelay(); val b = FakeRelay(); val d = dir(a, b)
-        val first = repo(); val f = first.create(); first.changeUsername(f, "zen.dup", d)
+        val first = repo(); val f = first.create(); first.changeUsername(f, "ada.dup", d)
         // A racing/malicious key publishes a later claim straight to the relays (skipping the app's refusal).
         val evil = repo(); val e = evil.create(); val bind = KeyBinding.create(e.identity, e.nostrSecret, SeqCounter(), now)
-        val late = Directory.usernameEvent(e.nostrSecret, UsernameClaim.create(e.identity, "zen.dup", SeqCounter(), now + 5), bind, now + 5)
+        val late = Directory.usernameEvent(e.nostrSecret, UsernameClaim.create(e.identity, "ada.dup", SeqCounter(), now + 5), bind, now + 5)
         d.publish(late)
-        val r = d.lookup("zen.dup", now + 10)
+        val r = d.lookup("ada.dup", now + 10)
         assertEquals(f.publicKey, r.winner!!.identity); assertEquals(1, r.ignoredCount)
-        UsernameSync.onAppOpen(null, first, publicProfile = true, handle = "@zen.dup", dirFactory = { d })
-        assertEquals(Status.Discoverable("zen.dup", 2), UsernameSync.status.value) // the first owner keeps it
-        UsernameSync.onAppOpen(null, evil, publicProfile = true, handle = "@zen.dup", dirFactory = { d })
-        assertEquals(Status.Taken("zen.dup"), UsernameSync.status.value)
+        UsernameSync.onAppOpen(null, first, publicProfile = true, handle = "@ada.dup", dirFactory = { d })
+        assertEquals(Status.Discoverable("ada.dup", 2), UsernameSync.status.value) // the first owner keeps it
+        UsernameSync.onAppOpen(null, evil, publicProfile = true, handle = "@ada.dup", dirFactory = { d })
+        assertEquals(Status.Taken("ada.dup"), UsernameSync.status.value)
     }
 
     @Test fun username_screen_shows_status_and_retry() {
         var retried = 0
-        rule.setContent { KeylineUsernameScreen("zen.retry", publishing = true, busy = false, error = null, done = null, onSave = {}, onBack = {},
-            directoryStatus = Status.Failed("zen.retry", "Couldn't reach the directory servers."), onRetry = { retried++ }) }
+        rule.setContent { KeylineUsernameScreen("ada.retry", publishing = true, busy = false, error = null, done = null, onSave = {}, onBack = {},
+            directoryStatus = Status.Failed("ada.retry", "Couldn't reach the directory servers."), onRetry = { retried++ }) }
         rule.onNodeWithTag("kl-dir-status-text").assertTextContains("Couldn't reach", substring = true)
         rule.onNodeWithTag("kl-dir-status-retry").performClick(); assertEquals(1, retried)
     }
 
     @Test fun username_screen_says_discoverable() {
-        rule.setContent { KeylineUsernameScreen("zen.ok", publishing = true, busy = false, error = null, done = null, onSave = {}, onBack = {},
-            directoryStatus = Status.Discoverable("zen.ok", 3)) }
-        rule.onNodeWithTag("kl-dir-status-text").assertTextContains("@zen.ok is discoverable", substring = true)
+        rule.setContent { KeylineUsernameScreen("ada.ok", publishing = true, busy = false, error = null, done = null, onSave = {}, onBack = {},
+            directoryStatus = Status.Discoverable("ada.ok", 3)) }
+        rule.onNodeWithTag("kl-dir-status-text").assertTextContains("@ada.ok is discoverable", substring = true)
     }
 }

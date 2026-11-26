@@ -218,7 +218,7 @@ fun UserPicker(
     @Composable
     fun SecondSection() {
       if (!chatModel.desktopNoUserNoRemote) {
-        UserPickerOptionRow(
+        if (!chat.simplex.common.PcBranding.KEYLINE) UserPickerOptionRow(
           painterResource(MR.images.ic_qr_code),
           if (chatModel.userAddress.value != null) generalGetString(MR.strings.your_simplex_contact_address) else generalGetString(MR.strings.create_simplex_address),
           showCustomModal { it, close ->

@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import dev.icerock.moko.resources.compose.stringResource
 import androidx.compose.ui.unit.dp
 import chat.simplex.common.model.*
@@ -111,6 +112,7 @@ fun AppearanceScope.AppearanceLayout(
       if (remember { appPrefs.oneHandUI.state }.value) {
         SettingsPreferenceItem(icon = null, stringResource(MR.strings.chat_bottom_bar), ChatModel.controller.appPrefs.chatBottomBar)
       }
+      if (chat.simplex.common.PcBranding.KEYLINE) KeylineMessageFadeInItem()
     }
 
     SectionDividerSpaced()
@@ -173,6 +175,21 @@ fun PreviewAppearanceSettings() {
       languagePref = SharedPreference({ null }, {}),
       systemDarkTheme = SharedPreference({ null }, {}),
       changeIcon = {},
+    )
+  }
+}
+
+/** Keyline 1.3.7: "Message fade-in" toggle. Shown off and disabled while the system "Remove animations" setting is on. */
+@Composable
+fun KeylineMessageFadeInItem() {
+  val pref = remember { appPrefs.keylineMessageFadeIn.state }
+  val systemOff = remember { chat.simplex.common.KeylineMessageFadeIn.systemAnimationsOff() }
+  SettingsActionItemWithContent(null, chat.simplex.common.KeylineMessageFadeIn.TITLE, disabled = systemOff) {
+    DefaultSwitch(
+      checked = chat.simplex.common.KeylineMessageFadeIn.effective(pref.value, systemOff),
+      onCheckedChange = { appPrefs.keylineMessageFadeIn.set(it) },
+      enabled = !systemOff,
+      modifier = Modifier.testTag("kl-message-fade-in")
     )
   }
 }
