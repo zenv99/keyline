@@ -18,6 +18,8 @@ data class AffiliatePartner(
     val company: String,
     val description: String,
     val url: String,
+    /** Empty means no affiliate/commission line is shown (Airalo declined; Maya pending Impact approval). */
+    val disclosure: String,
 ) {
     val poweredBy: String get() = "Powered by $name"
 }
@@ -44,12 +46,14 @@ object AffiliateLinks {
         priceLine = PRICE_LINE,
         disclosure = DISCLOSURE,
         partners = listOf(
+            // Maya: keep https://maya.net/ and no commission line until Impact approves.
+            // Restore the disclosure and the tracking URL together once that link is issued.
             AffiliatePartner("maya", "Maya Mobile", "Mobile Maya Inc",
-                "Data-only travel eSIMs in 165+ countries, sold by Maya Mobile.", "https://maya.net/"),
+                "Data-only travel eSIMs in 165+ countries, sold by Maya Mobile.", "https://maya.net/", ""),
             AffiliatePartner("airalo", "Airalo", "AirGSM Pte. Ltd.",
-                "Travel eSIMs in 200+ countries, sold by Airalo.", "https://www.airalo.com/"),
+                "Travel eSIMs in 200+ countries, sold by Airalo.", "https://www.airalo.com/", ""),
             AffiliatePartner("saily", "Saily", "Nord Security",
-                "Travel eSIMs in 200+ destinations and an optional US number for calls and SMS, sold by Saily. Saily requires an ID and selfie check.", "https://saily.com/"),
+                "Travel eSIMs in 200+ destinations and an optional US number for calls and SMS, sold by Saily. Saily requires an ID and selfie check.", "https://go.saily.site/aff_c?offer_id=101&aff_id=18036", DISCLOSURE),
         ),
     )
 
@@ -78,12 +82,14 @@ object AffiliateLinks {
                 val p = arr.getJSONObject(i)
                 val url = p.getString("url").trim()
                 require(url.startsWith("https://")) { "affiliate URL must be https: $url" }
+                val partnerDisclosure = if (p.has("disclosure")) p.getString("disclosure").trim() else disclosure
                 add(AffiliatePartner(
                     id = p.getString("id").trim(),
                     name = p.getString("name").trim(),
                     company = p.getString("company").trim(),
                     description = p.getString("description").trim(),
                     url = url,
+                    disclosure = partnerDisclosure,
                 ))
             }
         }
@@ -128,9 +134,9 @@ object AffiliateLinks {
           "priceLine": "$PRICE_LINE",
           "disclosure": "$DISCLOSURE",
           "partners": [
-            {"id":"maya","name":"Maya Mobile","company":"Mobile Maya Inc","description":"Data-only travel eSIMs in 165+ countries, sold by Maya Mobile.","url":"https://maya.net/"},
-            {"id":"airalo","name":"Airalo","company":"AirGSM Pte. Ltd.","description":"Travel eSIMs in 200+ countries, sold by Airalo.","url":"https://www.airalo.com/"},
-            {"id":"saily","name":"Saily","company":"Nord Security","description":"Travel eSIMs in 200+ destinations and an optional US number for calls and SMS, sold by Saily. Saily requires an ID and selfie check.","url":"https://saily.com/"}
+            {"id":"maya","name":"Maya Mobile","company":"Mobile Maya Inc","description":"Data-only travel eSIMs in 165+ countries, sold by Maya Mobile.","url":"https://maya.net/","disclosure":""},
+            {"id":"airalo","name":"Airalo","company":"AirGSM Pte. Ltd.","description":"Travel eSIMs in 200+ countries, sold by Airalo.","url":"https://www.airalo.com/","disclosure":""},
+            {"id":"saily","name":"Saily","company":"Nord Security","description":"Travel eSIMs in 200+ destinations and an optional US number for calls and SMS, sold by Saily. Saily requires an ID and selfie check.","url":"https://go.saily.site/aff_c?offer_id=101&aff_id=18036"}
           ]
         }
     """.trimIndent()

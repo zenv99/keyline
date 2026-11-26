@@ -84,7 +84,7 @@ fun GetANumberScreen(
         Text(PARTNER_NUMBERS_LINE, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.testTag("kl-get-number-intro"))
         Text("You buy on the partner's site. The price is shown there.", color = KeylineColors.Text, fontSize = 14.sp)
         catalog.partners.forEach { p ->
-            PartnerCard(p, catalog.priceLine, catalog.disclosure) {
+            PartnerCard(p, catalog.priceLine, p.disclosure) {
                 awaitingId = p.id
                 if (!openPartner(p)) awaitingId = null
             }
@@ -114,7 +114,9 @@ fun PartnerCard(partner: AffiliatePartner, priceLine: String, disclosure: String
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk),
         ) { Text("Open ${partner.name}", fontWeight = FontWeight.Bold) }
-        Text(disclosure, color = KeylineColors.Dim, fontSize = 12.sp, modifier = Modifier.testTag("kl-partner-disclosure-${partner.id}"))
+        if (disclosure.isNotBlank()) {
+            Text(disclosure, color = KeylineColors.Dim, fontSize = 12.sp, modifier = Modifier.testTag("kl-partner-disclosure-${partner.id}"))
+        }
     }
 }
 

@@ -23,10 +23,12 @@ class MayaTravelEsimCopyTest {
     @Test fun affiliate_url_and_copy() {
         assertEquals("https://maya.net/", MayaTravelEsim.MAYA_AFFILIATE_URL)
         assertEquals("Travel eSIM", MayaTravelEsim.TITLE)
-        assertEquals("Affiliate link", MayaTravelEsim.PILL)
+        assertEquals("Travel eSIM", MayaTravelEsim.PILL)
+        assertFalse(MayaTravelEsim.PILL.contains("Affiliate"))
         assertTrue(MayaTravelEsim.CARD_LINE.contains("Data-only"))
         assertTrue(MayaTravelEsim.CARD_LINE.contains("Sold by Maya Mobile, not by Keyline"))
-        assertTrue(MayaTravelEsim.CARD_LINE.contains(pc.android.net.AffiliateLinks.DISCLOSURE))
+        assertFalse(MayaTravelEsim.CARD_LINE.contains("commission"))
+        assertFalse(MayaTravelEsim.CARD_LINE.contains("Affiliate link"))
         assertFalse(MayaTravelEsim.CARD_LINE.contains("SimpleX"))
         assertFalse(MayaTravelEsim.TITLE.contains("SimpleX"))
     }
@@ -43,7 +45,7 @@ class MayaTravelEsimUiTest {
         rule.onNodeWithText("T-Satellite eSIM", substring = true).assertExists()
         rule.onNodeWithTag("kl-numbers-get").performClick()
         rule.onNodeWithTag("kl-partner-maya").assertExists()
-        rule.onNodeWithTag("kl-partner-disclosure-maya", useUnmergedTree = true).assertTextContains("Keyline earns a commission", substring = true)
+        rule.onNodeWithTag("kl-partner-disclosure-maya").assertDoesNotExist()
         rule.onAllNodesWithText("simplex", substring = true, ignoreCase = true).assertCountEquals(0)
         val intent = MayaTravelEsim.affiliateIntent()
         assertEquals(Intent.ACTION_VIEW, intent.action)

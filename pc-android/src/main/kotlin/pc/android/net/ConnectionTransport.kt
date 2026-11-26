@@ -134,17 +134,18 @@ object TSatelliteSetup {
 }
 
 /**
- * Maya Mobile (Mobile Maya Inc) data-only travel eSIM, offered only as an affiliate link.
- * Keyline is not the seller and does not set or display a Keyline price.
+ * Maya Mobile (Mobile Maya Inc) data-only travel eSIM. Keyline is not the seller
+ * and does not set or display a Keyline price. The public homepage is used until Impact
+ * approves a tracking link; restore the disclosure and the tracking URL together then.
  */
 object MayaTravelEsim {
-    // TODO: swap MAYA_AFFILIATE_URL for the Impact tracked 15% affiliate link once the
-    // Keyline account is approved. Swap instructions: docs/maya-affiliate-link.txt.
+    // Restore the affiliate disclosure and the Impact tracking URL together once Maya
+    // approves the account. Swap instructions: docs/maya-affiliate-link.txt.
     val MAYA_AFFILIATE_URL: String get() = AffiliateLinks.partner("maya")?.url ?: "https://maya.net/"
     const val TITLE = "Travel eSIM"
-    const val PILL = "Affiliate link"
+    const val PILL = "Travel eSIM"
     const val CARD_LINE =
-        "Data-only travel eSIM. Sold by Maya Mobile, not by Keyline. Affiliate link: Keyline earns a commission if you buy through this link."
+        "Data-only travel eSIM. Sold by Maya Mobile, not by Keyline."
 
     fun affiliateIntent(): Intent = AffiliateLinks.customTabIntent(MAYA_AFFILIATE_URL)
 

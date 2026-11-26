@@ -180,9 +180,9 @@ androidComponents {
         v.applicationId.set("tech.keyline.app")
         v.packaging.jniLibs.useLegacyPackaging.set(true)
     }
-    // Keyline 1.0.3: versionName "1.0.3", versionCode 412 (1.0.2 was 411, 1.0.1-test was 410, 1.0 was 409, 1.3.8 was 408, 1.3.7 was 407, 1.3.6 was 406, 1.3.5 was 405, 1.3.4 was 404, 1.3.3 was 403, 1.3.2 was 402, 1.3.1 was 401, 1.3 was 400) (the earlier 1.0-1.2 public APKs shipped as 399);
+    // Keyline 1.0.4-test: versionName "1.0.4", versionCode 413 (1.0.3-test was 412, 1.0.2 was 411, 1.0.1-test was 410, 1.0 was 409, 1.3.8 was 408, 1.3.7 was 407, 1.3.6 was 406, 1.3.5 was 405, 1.3.4 was 404, 1.3.3 was 403, 1.3.2 was 402, 1.3.1 was 401, 1.3 was 400) (the earlier 1.0-1.2 public APKs shipped as 399);
     // the SimpleX core version is shown in-app as "core x.y.z"
-    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set("1.0.3"); it.versionCode.set(412) } }
+    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set("1.0.4"); it.versionCode.set(413) } }
 }
 
 // The graph is checked rather than the requested task, because every aggregate task

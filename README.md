@@ -4,22 +4,22 @@ Private calling for Android and GrapheneOS.
 
 Keyline is a sideloadable Android app for private, key-to-key calling and chat. It does not depend on Google Play Services, and it ships with no ads, trackers, or analytics.
 
-This is the corresponding source for the Keyline 1.0.3 test pre-release (versionName 1.0.3, versionCode 412, package `tech.keyline.app`). It is a keyboard-fix test build, not the current official release. Voice calls are still being tested.
+This is the corresponding source for the Keyline 1.0.4 test pre-release (versionName 1.0.4, versionCode 413, package `tech.keyline.app`). It is a test build, not the current official release. Voice calls are still being tested.
 
 ## Download
 
-This tag is corresponding source for Keyline 1.0.3. It is not the current official release (that is [Keyline 1.0.2](../../releases/latest)).
+This tag is corresponding source for Keyline 1.0.4. It is not the current official release (that is [Keyline 1.0.2](../../releases/latest)).
 
-- [keyline-1.0.3-test-source.tar.gz](../../releases/download/v1.0.3-test-source/keyline-1.0.3-test-source.tar.gz) — corresponding source
+- [keyline-1.0.4-test-source.tar.gz](../../releases/download/v1.0.4-test-source/keyline-1.0.4-test-source.tar.gz) — corresponding source
 - Website: [keyline.tech](https://keyline.tech/)
 
-SHA-256 of the Keyline 1.0.3 APK (`keyline-1.0.3-test.apk`):
+SHA-256 of the Keyline 1.0.4 APK (`keyline-1.0.4-test.apk`):
 
-    bcd7a6156495f710719f48e3417997bb1bd18a279543d99802d4caed5cc882e0
+    e84ec4f7340ac57ffb5066c01c058f3ef8beced1f0253ad9d7ebc7d409aa4870
 
 ## Source code
 
-This repository contains the complete corresponding source for the Keyline 1.0.3 APK, under the GNU AGPLv3. The source tag is [`v1.0.3-test-source`](../../tree/v1.0.3-test-source).
+This repository contains the complete corresponding source for the Keyline 1.0.4 APK, under the GNU AGPLv3. The source tag is [`v1.0.4-test-source`](../../tree/v1.0.4-test-source).
 
 - License: [LICENSE](LICENSE) (GNU Affero General Public License v3.0)
 - Upstream credit and a summary of Keyline's changes: [NOTICE.md](NOTICE.md)
