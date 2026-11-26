@@ -21,7 +21,7 @@ Versions used for the official builds:
 ```sh
 git clone --recurse-submodules <this repository URL> keyline
 cd keyline
-git checkout v1.3.6-source      # source for the Keyline 1.3.6 release
+git checkout v1.3.7-source    # source for the Keyline 1.3.7 release
 git submodule update --init      # NanoHTTPD (used by the desktop target only)
 ```
 
@@ -53,7 +53,7 @@ Expected SHA-256 values:
 | File | SHA-256 |
 |---|---|
 | upstream `libsimplex.so`, arm64-v8a | `84fb5ddc215b58f83d15573ecf335adf824552ad385be4beb40245589ebfbf8b` |
-| patched `libsimplex.so`, arm64-v8a (as shipped in Keyline 1.3.6) | `2ed7d9ed0e33177947918561d424464ef702ca90312d1a2b946fcf47aa9c225f` |
+| patched `libsimplex.so`, arm64-v8a (as shipped in Keyline 1.0) | `2ed7d9ed0e33177947918561d424464ef702ca90312d1a2b946fcf47aa9c225f` |
 | `libsupport.so`, arm64-v8a (unchanged) | `acbabf60244517ec227f84afdbb166c7f2d00e31274d229bbba70926ff240f36` |
 | upstream `libsimplex.so`, armeabi-v7a | `238ad37155bc25974ac6ea92d4a953e937246abded5448a873f400ae8d6182e8` |
 | patched `libsimplex.so`, armeabi-v7a | `4ab5382d28d885ecc0a5e0cc845664231bf43ebf4cda33fce59e138692fcd59b` |

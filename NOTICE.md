@@ -9,7 +9,7 @@ Keyline is a modified version of **SimpleX Chat** for Android.
 
 Modifications: Copyright (c) 2026 Keyline. Keyline's modifications are also licensed under the
 GNU Affero General Public License v3.0 (see `LICENSE`). Keyline was changed from the upstream base
-between 23 and 25 November 2026.
+between 23 and 26 November 2026.
 
 Keyline is an independent project. It is not affiliated with, sponsored by, or endorsed by SimpleX
 Chat Ltd. "SimpleX" and "SimpleX Chat" are names of SimpleX Chat Ltd and are used here only to
@@ -24,7 +24,7 @@ files that Keyline added or modified is in `MODIFIED-FILES.md`.
 
 - New application ID `tech.keyline.app`, a `pcTest` release build type (R8, compressed native
   libraries), release signing read from a local properties file that is not part of this repository,
-  and version labels (1.3.6, versionCode 406).
+  and version labels (1.0.2, versionCode 411).
 - Keyline name, icons, theme and strings in place of the upstream brand in user-visible screens
   (all locales); upstream attribution is kept in Settings → Legal. Upstream fundraising and
   "what's new" screens are hidden, and the preset team contact card is hidden.
@@ -66,15 +66,7 @@ harnesses, and source for features that were withdrawn and are not compiled into
 Upstream directories that the Android app does not use (website, blog, documentation, iOS app,
 store metadata and media) are omitted; they are available from the upstream repository.
 
-## Differences from the shipped 1.3.6 APK
+## Test fixtures
 
-This snapshot was checked by rebuilding it before the edits below: the unsigned `fossPcTest`
-arm64-v8a APK matched every file of the released `keyline-1.3.6.apk` (1,314 of 1,314 entries,
-signature files excluded). The following small edits were then made for privacy and are not in the
-1.3.6 APK:
-
-- `pc-android/src/main/kotlin/pc/android/ui/Screens.kt`: the username field placeholder text is
-  `username` here (1.3.6 shows a sample handle).
-- Sample usernames in comments and unit tests were replaced with neutral examples.
-- Unit tests for features not compiled into the APK were removed; test-only notes and fixture
-  READMEs were removed.
+Sample usernames in comments and unit tests are fictional examples (for example ada.42). They are
+not real accounts.

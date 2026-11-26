@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Keyline 1.3.6 brand guard: fail the build if the upstream brand ("SimpleX", "Simple X", any case) is user-visible
+import os
+"""Keyline 1.3.7 brand guard: fail the build if the upstream brand ("SimpleX", "Simple X", any case) is user-visible
 anywhere outside Settings → Legal.
 
   --sources        scan customer source: every locale of the string resources, Kotlin string literals in the
@@ -19,9 +20,9 @@ import re, subprocess, sys, zipfile, glob
 from pathlib import Path
 
 BRAND = re.compile(r"simple\s?x", re.I)
-ROOT = Path("/workspace/pc-live")
+ROOT = Path(__file__).resolve().parents[1]
 MP = ROOT / "src/simplex-chat/apps/multiplatform"
-AAPT2 = sorted(glob.glob("/workspace/private-calling/toolchain/android-sdk/build-tools/*/aapt2"))[-1:]
+AAPT2 = sorted(glob.glob((Path(os.environ.get("ANDROID_HOME", "/opt/android-sdk")) / "build-tools/*/aapt2").as_posix()))[-1:]
 
 # (file name, substring of the literal) -> reason
 ALLOW = {

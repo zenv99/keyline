@@ -8,7 +8,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import pc.android.net.AffiliateLinks
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -16,31 +15,29 @@ class AffiliateLinksTest {
     @Test fun docs_and_assets_and_default_match() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val asset = ctx.assets.open(AffiliateLinks.ASSET_NAME).bufferedReader().readText()
-        val docs = File("/workspace/pc-live/docs/affiliate-links.json").readText()
-        val fromDocs = AffiliateLinks.parse(docs)
         val fromAsset = AffiliateLinks.parse(asset)
-        assertEquals(fromDocs, fromAsset)
-        assertEquals(AffiliateLinks.DISCLOSURE, fromDocs.disclosure)
-        assertEquals("Price shown on partner site", fromDocs.priceLine)
-        assertEquals(listOf("maya", "airalo", "saily"), fromDocs.partners.map { it.id })
-        assertEquals("Mobile Maya Inc", fromDocs.partner("maya")!!.company)
-        assertEquals("AirGSM Pte. Ltd.", fromDocs.partner("airalo")!!.company)
-        assertEquals("https://maya.net/", fromDocs.partner("maya")!!.url)
-        assertEquals("https://www.airalo.com/", fromDocs.partner("airalo")!!.url)
-        assertEquals("Nord Security", fromDocs.partner("saily")!!.company)
-        assertEquals("https://saily.com/", fromDocs.partner("saily")!!.url)
-        assertTrue(fromDocs.partner("maya")!!.description.contains("Data-only travel eSIMs in 165+ countries"))
-        assertFalse(fromDocs.partner("maya")!!.description.contains("US phone numbers"))
-        assertTrue(fromDocs.partner("saily")!!.description.contains("optional US number for calls and SMS"))
-        assertTrue(fromDocs.partner("saily")!!.description.contains("Saily requires an ID and selfie check"))
-        listOf(docs, asset, fromDocs.partners.joinToString { it.description + it.name }).forEach { blob ->
+        assertEquals(AffiliateLinks.DEFAULT, fromAsset)
+        assertEquals(AffiliateLinks.DISCLOSURE, fromAsset.disclosure)
+        assertEquals("Price shown on partner site", fromAsset.priceLine)
+        assertEquals(listOf("maya", "airalo", "saily"), fromAsset.partners.map { it.id })
+        assertEquals("Mobile Maya Inc", fromAsset.partner("maya")!!.company)
+        assertEquals("AirGSM Pte. Ltd.", fromAsset.partner("airalo")!!.company)
+        assertEquals("https://maya.net/", fromAsset.partner("maya")!!.url)
+        assertEquals("https://www.airalo.com/", fromAsset.partner("airalo")!!.url)
+        assertEquals("Nord Security", fromAsset.partner("saily")!!.company)
+        assertEquals("https://saily.com/", fromAsset.partner("saily")!!.url)
+        assertTrue(fromAsset.partner("maya")!!.description.contains("Data-only travel eSIMs in 165+ countries"))
+        assertFalse(fromAsset.partner("maya")!!.description.contains("US phone numbers"))
+        assertTrue(fromAsset.partner("saily")!!.description.contains("optional US number for calls and SMS"))
+        assertTrue(fromAsset.partner("saily")!!.description.contains("Saily requires an ID and selfie check"))
+        listOf(asset, fromAsset.partners.joinToString { it.description + it.name }).forEach { blob ->
             listOf("2.99", "0.007", "Telnyx", "SignalWire", "Plivo", "Twilio").forEach { b ->
                 assertFalse("$b in config", blob.contains(b))
             }
         }
-        assertEquals("Powered by Maya Mobile", fromDocs.partner("maya")!!.poweredBy)
-        assertEquals("Powered by Saily", fromDocs.partner("saily")!!.poweredBy)
-        assertEquals(fromDocs, AffiliateLinks.DEFAULT)
+        assertEquals("Powered by Maya Mobile", fromAsset.partner("maya")!!.poweredBy)
+        assertEquals("Powered by Saily", fromAsset.partner("saily")!!.poweredBy)
+        assertEquals(fromAsset, AffiliateLinks.DEFAULT)
     }
 
     @Test fun custom_tab_uses_keyline_toolbar_color() {

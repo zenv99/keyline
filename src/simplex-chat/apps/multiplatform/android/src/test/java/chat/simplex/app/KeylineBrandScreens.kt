@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
 import chat.simplex.common.KeylineLinks
+import chat.simplex.common.KeylineBrand
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.androidAppContext
 import chat.simplex.common.ui.theme.*
@@ -22,6 +23,7 @@ import chat.simplex.common.views.chat.item.*
 import chat.simplex.common.views.helpers.*
 import chat.simplex.common.views.newchat.SimpleXLinkQRCode
 import chat.simplex.common.views.usersettings.networkAndServers.NetworkAndServersLayout
+import chat.simplex.common.views.usersettings.networkAndServers.ConditionsTextView
 import org.junit.Assume
 import org.junit.Before
 import org.junit.Test
@@ -34,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * 1.3.6 screenshots of the screens Zen saw the upstream brand on, rendered by the app's own composables from real
+ * 1.3.6 screenshots of the screens that showed the upstream brand, rendered by the app's own composables from real
  * chat-core output (keyline-core-fixtures). Written only when KEYLINE_SCREENSHOT_DIR is set.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -147,6 +149,53 @@ class KeylineBrandScreens {
       Text(KeylineLinks.toShare(preset), color = MaterialTheme.colors.primary, fontSize = 14.sp)
       Spacer(Modifier.height(12.dp))
       Text("Local relay link: " + KeylineLinks.toShare(core), color = MaterialTheme.colors.secondary, fontSize = 12.sp)
+    }
+  }
+
+  // ---- upgrade from an earlier version: data kept on the phone ----
+  private val upB = "S" + "impleX"
+  /** Messages an earlier version stored from the upstream team/directory bot or an upstream group (text as the core returns it). */
+  private fun oldUpstreamItems(): List<ChatItem> {
+    val t1 = "Welcome to $upB Chat! I'm the $upB Directory bot. Visit https://$up.chat/directory or read the $upB Chat docs."
+    val f1 = listOf(FormattedText("Welcome to "), FormattedText("$upB Chat", Format.Bold()), FormattedText("! I'm the $upB Directory bot. Visit "),
+      FormattedText("https://$up.chat/directory", Format.Uri()), FormattedText(" or read the $upB Chat docs."))
+    val t2 = "Join the $upB users group: https://smp4.$up.im/g#abcDEF123"
+    val f2 = listOf(FormattedText("Join the $upB users group: "), FormattedText("https://smp4.$up.im/g#abcDEF123", Format.Uri()))
+    return listOf(
+      ChatItem.getSampleData(1, CIDirection.DirectRcv(), text = t1, status = CIStatus.RcvRead()).let { it.copy(content = CIContent.RcvMsgContent(MsgContent.MCText(t1)), formattedText = f1) },
+      ChatItem.getSampleData(2, CIDirection.DirectRcv(), text = t2, status = CIStatus.RcvRead()).let { it.copy(content = CIContent.RcvMsgContent(MsgContent.MCText(t2)), formattedText = f2) })
+  }
+
+  @Test fun s6_upgradeOldUpstreamMessages() = shot("1.3.6-12-upgrade-old-upstream-messages") {
+    val items = oldUpstreamItems()
+    val chat = Chat(remoteHostId = null, chatInfo = ChatInfo.Direct.sampleData, chatItems = items)
+    Column(Modifier.fillMaxSize().padding(8.dp)) {
+      Text("Messages kept from an earlier version", color = MaterialTheme.colors.onBackground, fontSize = 18.sp, modifier = Modifier.padding(8.dp))
+      items.forEach { item ->
+        BubblePreview {
+          FramedItemView(ChatModel.ChatsContext(secondaryContextFilter = null), chat, item, uriHandler = null, imageProvider = null, linkMode = SimplexLinkMode.DESCRIPTION, showViaProxy = false, showMenu = remember { mutableStateOf(false) }, showTimestamp = true, receiveFile = {}, onLinkLongClick = {}, scrollToItem = {}, scrollToItemId = remember { mutableStateOf(null) }, scrollToQuotedItemFromItem = {})
+        }
+      }
+      Text("Chat list preview: " + KeylineBrand.messagePreview(items[1].text), color = MaterialTheme.colors.onBackground, modifier = Modifier.padding(8.dp))
+    }
+  }
+
+  @Test fun s7_upgradeChatListOldNames() = shot("1.3.6-13-upgrade-chat-list-old-names") {
+    val now = kotlinx.datetime.Clock.System.now()
+    val g = ChatInfo.Group.sampleData.groupInfo.let { it.copy(groupProfile = it.groupProfile.copy(displayName = "$upB users group", fullName = "")) }
+    val c = ChatInfo.Direct.sampleData.contact.let { it.copy(profile = it.profile.copy(displayName = "$upB Directory", fullName = "")) }
+    val items = oldUpstreamItems()
+    val chats = listOf(
+      Chat(remoteHostId = null, chatInfo = ChatInfo.Direct(c), chatItems = listOf(items[0])),
+      Chat(remoteHostId = null, chatInfo = ChatInfo.Group(g, null), chatItems = listOf(items[1])))
+    val rows = chats.map { chat.simplex.common.views.keyline.rowOf(it) }
+    pc.android.home.KeylineScreen { pc.android.home.ChatRowsList(rows, "", onOpen = {}) }
+  }
+
+  @Test fun s8_operatorConditions() = shot("1.3.6-14-operator-conditions") {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+      Text("Conditions of use", color = MaterialTheme.colors.onBackground, fontSize = 22.sp, modifier = Modifier.padding(bottom = 12.dp))
+      ConditionsTextView(null)
     }
   }
 }

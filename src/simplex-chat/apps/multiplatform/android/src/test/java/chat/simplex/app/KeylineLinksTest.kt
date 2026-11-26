@@ -70,4 +70,21 @@ class KeylineLinksTest {
       File(out, "decoded-$n.txt").writeText(KeylineLinks.toCore(share))
     }
   }
+
+  @Test fun usedInviteMessage_isPlainEnglish_andHasNoBrand() {
+    val msg = chat.simplex.common.KeylineInvites.USED_MESSAGE
+    assertEquals("This invite was already used. Ask for a new one or search their @username.", msg)
+    assertFalse(brand.containsMatchIn(msg))
+    assertFalse(brand.containsMatchIn(chat.simplex.common.KeylineInvites.USED_TITLE))
+    assertFalse(brand.containsMatchIn(chat.simplex.common.KeylineInvites.USED_BODY))
+  }
+
+  @Test fun invitationShareLink_isKeylineAndOneTimeType() {
+    val up = "s" + "implex"
+    val core = "https://smp12.$up.im/i#YiHEcnG23-aFlP138GenfnhglCluvCMH/jMJwJ8Gv0WNh-PlfGK11jnKJ4nAWKWEe"
+    val share = KeylineLinks.toShare(core)
+    assertTrue(share, share.startsWith("https://keyline.tech/c#i/"))
+    assertFalse(brand.containsMatchIn(share))
+    assertEquals(core, KeylineLinks.toCore(share))
+  }
 }

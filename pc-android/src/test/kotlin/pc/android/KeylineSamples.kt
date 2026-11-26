@@ -6,7 +6,7 @@ import pc.security.BadgeState
 
 /** Example data for tests and renders only (fictional people). */
 object KeylineSamples {
-    val me = MeUi("Zen", "@zen.357", "+0 4821 7730 1964 2205", "https://keyline.tech/i/example-only")
+    val me = MeUi("Alex", "@ada.42", "+0 4821 7730 1964 2205", "https://keyline.tech/i/example-only")
     val chats = listOf(
         ChatRowUi("1", "Maya Chen", "Voice message (0:42)", "09:12", unread = 2),
         ChatRowUi("2", "Night Owls", "Leo: see you at 8 🦉", "08:57", unread = 5, kind = ChatKind.PRIVATE_GROUP),
@@ -23,7 +23,7 @@ object KeylineSamples {
         CallRowUi("c3", 4, "Omar Haddad", "Yesterday 18:02 · 4:10", CallDir.IN, true, BadgeState.PARTIAL),
     )
     val contacts = listOf(ContactUi(1, "Maya Chen"), ContactUi(4, "Omar Haddad"), ContactUi(7, "Priya"), ContactUi(5, "Sofia R."))
-    val settings = SettingsUi("Zen", "@zen.357", ProfileVisibility.ANONYMOUS, null, NotifChoice.INSTANT, "Recommended: 2 relay operators")
+    val settings = SettingsUi("Alex", "@ada.42", ProfileVisibility.ANONYMOUS, null, NotifChoice.INSTANT, "Recommended: 2 relay operators")
 
     @Composable
     fun Home(initialTab: HomeTab = HomeTab.CHATS, fabOpen: Boolean = false, onNewAction: (NewAction) -> Unit = {}, onProfile: () -> Unit = {}, openSettings: Boolean = false, transport: pc.android.net.ConnectionTransport = pc.android.net.ConnectionTransport.WIFI) = KeylineTheme {

@@ -344,3 +344,6 @@ private fun AddContactChip(icon: ImageVector, label: String, tag: String, onClic
         Text(label, color = KeylineColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
+
+/** System back on the Keyline home: Calls, Numbers and Contacts go back to Chats; Chats is the root and lets the app close. */
+fun homeBackTarget(tab: HomeTab): HomeTab? = if (tab == HomeTab.CHATS) null else HomeTab.CHATS

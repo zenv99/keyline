@@ -64,7 +64,7 @@ class KeylineHomeTest {
         var vis by mutableStateOf(ProfileVisibility.ANONYMOUS); val copied = mutableListOf<String>()
         rule.setContent { KeylineTheme { ProfileQrSheet(KeylineSamples.me.copy(visibility = vis), onCopy = { l, _ -> copied += l }, onShare = {}, onVisibility = { vis = it },
             onCreateLink = {}, onClose = {}) { Text("camera-slot") } } }
-        rule.onNodeWithText("@zen.357").assertExists()
+        rule.onNodeWithText("@ada.42").assertExists()
         rule.onNodeWithContentDescription("My Keyline QR code").assertExists()
         rule.onNodeWithTag("kl-visibility-line", useUnmergedTree = true).assertTextContains("can't search for you", substring = true)
         rule.onNodeWithTag("kl-visibility-public").performScrollTo().performClick()
@@ -142,7 +142,7 @@ class KeylineHomeTest {
         rule.onNodeWithText("Show notification previews").assertExists()
         rule.onNodeWithTag("kl-set-transfer").performScrollTo().performClick(); assertEquals(1, transfer)
         rule.onNodeWithTag("kl-set-backup").performScrollTo().performClick(); assertEquals(1, backup)
-        rule.onNodeWithText("Keyline 1.3.6").assertExists()
+        rule.onNodeWithText("Keyline 1.3.7").assertExists()
         rule.onAllNodesWithText("simplex", substring = true, ignoreCase = true).assertCountEquals(0)
     }
 
@@ -171,7 +171,7 @@ class KeylineHomeTest {
         rule.onNodeWithText("More from our team").assertExists()
         rule.onNodeWithTag("kl-set-aplus-social").performScrollTo().assertExists()
         rule.onNodeWithText("A+ Social").assertExists()
-        rule.onNodeWithText("Our social app. Free on Google Play.").assertExists()
+        rule.onNodeWithText("Our social app. Free at aplussocial.tech.").assertExists()
         rule.onNodeWithTag("kl-set-aplus-social-chevron", useUnmergedTree = true).assertExists()
         // Legal is after the cross-promo section; no banners/popups/badges.
         rule.onNodeWithTag("kl-set-legal").performScrollTo().assertExists()
@@ -180,5 +180,26 @@ class KeylineHomeTest {
         rule.onAllNodesWithText("badge", substring = true, ignoreCase = true).assertCountEquals(0)
         rule.onNodeWithTag("kl-set-aplus-social").performClick()
         assertEquals(1, opened)
+    }
+
+    @Test fun profile_qr_shows_onetime_hint() {
+        val link = "https://keyline.tech/c#i/s12/YiHEcnG23-aFlP138GenfnhglCluvCMH/jMJwJ8Gv0WNh-PlfGK11jnKJ4nAWKWEe"
+        rule.setContent { KeylineTheme { ProfileQrSheet(KeylineSamples.me.copy(link = link), onCopy = { _, _ -> }, onShare = {},
+            onVisibility = {}, onCreateLink = {}, onClose = {}) { } } }
+        rule.onNodeWithContentDescription("My Keyline QR code").assertExists()
+        rule.onNodeWithTag("kl-onetime-hint", useUnmergedTree = true).assertTextContains("works once", substring = true)
+        rule.onAllNodesWithText("simplex", substring = true, ignoreCase = true).assertCountEquals(0)
+        rule.onNodeWithText("Share address", substring = true, ignoreCase = true).assertDoesNotExist()
+        rule.onNodeWithText("Your Keyline address", substring = true, ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test fun used_invite_dialog_tells_them_to_ask_or_search() {
+        var dismissed = 0; var search = 0
+        rule.setContent { KeylineTheme { UsedInviteDialog(onDismiss = { dismissed++ }, onSearchUsername = { search++ }) } }
+        rule.onNodeWithTag("kl-used-invite-title", useUnmergedTree = true).assertTextEquals("This invite was already used")
+        rule.onNodeWithTag("kl-used-invite-body", useUnmergedTree = true).assertTextEquals("Ask for a new one or search their @username.")
+        rule.onAllNodesWithText("simplex", substring = true, ignoreCase = true).assertCountEquals(0)
+        rule.onNodeWithTag("kl-used-invite-search").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); assertEquals(1, search)
+        rule.onNodeWithTag("kl-used-invite-ok").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); assertEquals(1, dismissed)
     }
 }

@@ -66,7 +66,7 @@ class ContactRequest(val sender: PublicIdentity, val recipient: PublicIdentity, 
 }
 
 /**
- * Invite (M4, Zen): contacts who come through MY invite (QR shown in person, or a link I shared) stay friction-free.
+ * Invite (M4): contacts who come through MY invite (QR shown in person, or a link I shared) stay friction-free.
  * Signed by me; expires; limited uses. A request carries the invite; my inbox checks it.
  */
 class Invite(val issuer: PublicIdentity, val id: ByteArray, val expiresAt: Long, val maxUses: Int, val sig: ByteArray) {

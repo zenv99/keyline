@@ -8,6 +8,7 @@ object KeylineTeamApps {
     const val SECTION_TITLE = "More from our team"
     const val APLUS_PACKAGE = "aplussocial.tech"
     const val APLUS_TITLE = "A+ Social"
-    const val APLUS_SUBTITLE = "Our social app. Free on Google Play."
-    const val APLUS_PLAY_URL = "https://play.google.com/store/apps/details?id=$APLUS_PACKAGE"
+    const val APLUS_SUBTITLE = "Our social app. Free at aplussocial.tech."
+    /** 1.3.7: the app is not on Google Play (the old Play link was a 404); the row opens the A+ Social site. */
+    const val APLUS_URL = "https://aplussocial.tech"
 }

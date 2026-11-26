@@ -27,7 +27,7 @@ class PremiumLicenseTest {
         // changing the id breaks the signature
         val raw = Base64.getUrlDecoder().decode(k.removePrefix("KL-PLUS-")); val t = raw.copyOf().also { it[23 + 4] = '2'.code.toByte() }
         assertIs<Result.Invalid>(PremiumLicense.verify("KL-PLUS-" + Base64.getUrlEncoder().withoutPadding().encodeToString(t), now, pub))
-        assertFailsWith<IllegalArgumentException> { PremiumLicense.mint(seed, Tier.PLUS, 0, keyId = "Zen 01") }
+        assertFailsWith<IllegalArgumentException> { PremiumLicense.mint(seed, Tier.PLUS, 0, keyId = "demo 01") }
         assertFailsWith<IllegalArgumentException> { PremiumLicense.mint(seed, Tier.PLUS, 0, keyId = "x".repeat(33)) }
         assertTrue(k.length < 140, "still short: ${k.length}")
     }

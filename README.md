@@ -4,23 +4,22 @@ Private calling for Android and GrapheneOS.
 
 Keyline is a sideloadable Android app for private, key-to-key calling and chat. It does not depend on Google Play Services, and it ships with no ads, trackers, or analytics.
 
+This is the corresponding source for Keyline 1.3.7 (versionName 1.3.7, versionCode 407, package `tech.keyline.app`). The APK was a local test build and is not the current official release. Voice calls are still being tested.
+
 ## Download
 
-Get the latest APK from the [latest GitHub release](../../releases/latest):
+This tag is corresponding source for Keyline 1.3.7. It is not the current official release (that is [Keyline 1.0.2](../../releases/latest)).
 
-- [keyline-1.3.6.apk](../../releases/download/v1.3.6/keyline-1.3.6.apk) — current official build (v1.3.6)
-- Checksums: [SHA256SUMS.txt](../../releases/latest/download/SHA256SUMS.txt)
+- [keyline-1.3.7-source.tar.gz](../../releases/download/v1.3.7-source/keyline-1.3.7-source.tar.gz) — corresponding source
 - Website: [keyline.tech](https://keyline.tech/)
 
-Sideload on Android or GrapheneOS. Verify the SHA-256 checksum before installing.
+SHA-256 of the Keyline 1.3.7 APK (`keyline-1.3.7.apk`):
 
-SHA-256 of `keyline-1.3.6.apk`:
-
-    c6ac698ea391321a7166ceb30b8ae8cafbfadee06eefc3f048b2a2ad9884a9d4
+    94ab96d8da0b93ccd47a9c5067f1a43df39ec1dc09905cdb8c2be18d7cf5e313
 
 ## Source code
 
-This repository contains the complete corresponding source for the Keyline APK, under the GNU AGPLv3.
+This repository contains the complete corresponding source for the Keyline 1.3.7 APK, under the GNU AGPLv3. The source tag is [`v1.3.7-source`](../../tree/v1.3.7-source).
 
 - License: [LICENSE](LICENSE) (GNU Affero General Public License v3.0)
 - Upstream credit and a summary of Keyline's changes: [NOTICE.md](NOTICE.md)
@@ -35,21 +34,6 @@ Layout:
 - `scripts/`, `brand/`, `tools/` — build guards and build helpers
 
 Keyline is a modified version of [SimpleX Chat](https://github.com/simplex-chat/simplex-chat), Copyright (c) SimpleX Chat Ltd and contributors. Keyline is an independent project and is not affiliated with or endorsed by SimpleX Chat Ltd.
-
-## Source for each release
-
-| Release | APK SHA-256 | Source |
-|---|---|---|
-| [v1.3.6](../../releases/tag/v1.3.6) | `c6ac698e…9884a9d4` | tag [`v1.3.6-source`](../../tree/v1.3.6-source) |
-| [v1.3.4](../../releases/tag/v1.3.4) | `e8d3b33d…96c112f0` | written offer (below) |
-| [v1.3](../../releases/tag/v1.3) | `ea19a383…689d65e7` | written offer (below) |
-| [v1.2](../../releases/tag/v1.2) | `44552719…8b44d6a2` | written offer (below) |
-| [v1.1](../../releases/tag/v1.1) | `34a0d63e…0c4e433c` | written offer (below) |
-| [v1.0](../../releases/tag/v1.0) | `0c4d5c86…6ce75ed6` | written offer (below) |
-
-### Written offer for earlier releases
-
-For Keyline v1.0, v1.1, v1.2, v1.3 and v1.3.4, the exact source snapshot for each APK has not been published here yet. For at least three years from the date of each release, Keyline offers to give anyone who has a copy of one of these APKs the complete corresponding source code for that release, under the GNU AGPLv3, free of charge, by publishing it in this repository. To request it, open an issue in this repository's [Issues](../../issues) tab naming the release. The source for v1.3.6 above includes all of the changes made in the earlier releases.
 
 ## License
 

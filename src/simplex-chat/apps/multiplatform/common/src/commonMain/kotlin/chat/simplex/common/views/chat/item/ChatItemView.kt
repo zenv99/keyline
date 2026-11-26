@@ -38,6 +38,7 @@ import chat.simplex.res.*
 import dev.icerock.moko.resources.ImageResource
 import dev.icerock.moko.resources.StringResource
 import kotlinx.datetime.Instant
+import chat.simplex.common.keylineMessageFadeInAlpha
 import kotlin.math.*
 
 // TODO refactor so that FramedItemView can show all CIContent items if they're deleted (see Swift code)
@@ -129,9 +130,11 @@ fun ChatItemView(
   val fullDeleteAllowed = remember(cInfo) { cInfo.featureEnabled(ChatFeature.FullDelete) }
   val onLinkLongClick = { _: String -> showMenu.value = true }
   val live = remember { derivedStateOf { composeState.value.liveMessage != null } }.value
+  // Keyline 1.3.7: new incoming bubbles fade in (opacity only), see KeylineMessageFadeIn.
+  val fadeIn = keylineMessageFadeInAlpha(cItem, preview)
 
   Box(
-    modifier = (if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier),
+    modifier = (if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier).then(if (fadeIn != null) Modifier.graphicsLayer { alpha = fadeIn.value } else Modifier),
     contentAlignment = alignment,
   ) {
     val info = cItem.meta.itemStatus.statusInto ?: cItem.meta.msgVerified?.sigMissingInfo

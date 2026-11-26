@@ -27,7 +27,7 @@ class Directory(private val relays: List<RelayClient>, private val hints: HintSc
     private fun filter(d: String) = buildJsonObject { putJsonArray("kinds") { add(NostrEvent.KIND_APP_DATA) }; putJsonArray("#d") { add(d) } }
 
     /**
-     * INTERNAL since M4: the 16-digit hint is no longer shown, typed or dialed (Zen, 23 Nov 2026). It survives only as the
+     * INTERNAL since M4: the 16-digit hint is no longer shown, typed or dialed (23 Nov 2026). It survives only as the
      * key-derived directory index (`pc-reach:<hint>` d-tag) that [lookupByNumber] uses under the hood after a QR/username gives the key.
      */
     internal fun lookupByHint(hint: String, now: Long): LookupResult {

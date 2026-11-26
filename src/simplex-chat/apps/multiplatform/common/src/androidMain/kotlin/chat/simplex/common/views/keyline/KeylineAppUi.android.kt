@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -51,10 +52,14 @@ import java.time.format.FormatStyle
 object KeylineAppUi {
   fun install() {
     if (!chat.simplex.common.PcBranding.KEYLINE) return
+    // Message fade-in is off while the system "Remove animations" setting is on (animator duration scale 0).
+    chat.simplex.common.KeylineMessageFadeIn.systemAnimationsOff = {
+      runCatching { android.provider.Settings.Global.getFloat(androidAppContext.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
+    }
     PcUiHooks.welcome = { WelcomeHost() }
     PcUiHooks.setup = { SetupHost() }
     PcUiHooks.home = { picker, stopped -> HomeHost(picker, stopped) }
-    PcUiHooks.legal = { close -> KeylineTheme { LegalCreditsScreen(close, onFullLicense = ::openAgplLicence, version = chat.simplex.common.PcBranding.DISPLAY_NAME) } }
+    PcUiHooks.legal = { close -> KeylineTheme { LegalCreditsScreen(close, onFullLicense = ::openAgplLicence, version = chat.simplex.common.PcBranding.DISPLAY_NAME, onRelayConditions = ::openRelayConditions) } }
     PcUiHooks.secureWindow = { on ->
       mainActivity.get()?.window?.let { w ->
         if (on) w.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
@@ -94,6 +99,8 @@ private fun WelcomeHost() {
   val importLauncher = rememberFileChooserLauncher(true) { to: URI? ->
     if (to != null) { importUri = to; unlockPass = ""; unlockError = null; screen = "unlock" }
   }
+  // System back: unlock → restore → welcome (same as the on-screen Back); the welcome screen itself lets the app close.
+  BackHandler(enabled = screen == "restore" || screen == "unlock") { screen = if (screen == "unlock") "restore" else "welcome" }
   KeylineTheme {
     when (screen) {
       "restore" -> KeylineRestoreScreen(
@@ -288,6 +295,8 @@ private fun newAction(a: NewAction) {
 
 private object KeylineIdentity {
   @Volatile var id: String? = null
+  /** After a restore: re-read the identity and @username from disk on the next load. */
+  fun forget() { id = null; repoInstance = null }
   /** Claimed @username (observable so the profile and Settings update right after a change). */
   var username by mutableStateOf<String?>(null)
   @Volatile private var repoInstance: IdentityRepository? = null
@@ -361,24 +370,53 @@ private object KeylineIdentity {
 
 private fun derivedHandle(displayName: String) = displayName.lowercase().replace(Regex("[^a-z0-9_.]"), "")
 
-/** The invite link people see, copy, share and scan: a keyline.tech link (no upstream brand). */
-private fun myLink(): String? = chatModel.userAddress.value?.connLinkContact?.simplexChatUri(short = true)
-/** The same address in the core's own format, for the directory listing that older Keyline versions read. */
+/**
+ * Reusable contact address in the core's own format, used only for the @username directory listing.
+ * This is never shown, copied, shared or put in a QR: every user-facing link is a one-time invite.
+ */
 private fun myCoreLink(): String? = chatModel.userAddress.value?.connLinkContact?.coreUri(short = true)
 
-private fun createLink(then: ((String) -> Unit)? = null) {
+/** Create the reusable address if needed so Public profiles can be found by @username. Never shown in the UI. */
+private fun ensureUserAddress(then: (() -> Unit)? = null) {
+  if (chatModel.userAddress.value != null) { then?.invoke(); return }
   withBGApi {
     val link = chatModel.controller.apiCreateUserAddress(chatModel.remoteHostId()) ?: return@withBGApi
     val sl = link.connShortLink != null
     chatModel.userAddress.value = UserContactLinkRec(link, shortLinkDataSet = sl, shortLinkLargeDataSet = sl,
       addressSettings = AddressSettings(businessAddress = false, autoAccept = null, autoReply = null))
-    then?.let { cb -> withContext(Dispatchers.Main) { cb(link.simplexChatUri(short = true)) } }
+    then?.let { cb -> withContext(Dispatchers.Main) { cb() } }
+  }
+}
+
+private suspend fun dropUnusedInvite(conn: PendingContactConnection?) {
+  if (conn == null) return
+  runCatching {
+    chatModel.controller.deleteChat(Chat(remoteHostId = chatModel.remoteHostId(), chatInfo = ChatInfo.ContactConnection(conn), chatItems = listOf()))
+  }.onFailure { Log.e(TAG, "drop unused invite: ${it.message}") }
+}
+
+/**
+ * A fresh one-time invitation (Keyline-branded keyline.tech / keyline:// link). Replaces [previous] if it was unused,
+ * so the chat list does not fill with leftover pending invites.
+ */
+private fun createOneTimeInvite(previous: PendingContactConnection? = null, then: (String, PendingContactConnection) -> Unit) {
+  withBGApi {
+    dropUnusedInvite(previous)
+    val (r, alert) = chatModel.controller.apiAddContact(chatModel.remoteHostId(), incognito = chatModel.controller.appPrefs.incognito.get())
+    if (r != null) {
+      withContext(Dispatchers.Main) {
+        chatModel.chatsContext.updateContactConnection(chatModel.remoteHostId(), r.second)
+        then(r.first.simplexChatUri(short = true), r.second)
+      }
+    } else {
+      withContext(Dispatchers.Main) { alert?.invoke() }
+    }
   }
 }
 
 private fun setVisibility(v: ProfileVisibility, state: MutableState<ProfileVisibility>) {
   KeylineVisibility.set(v); state.value = v
-  if (v == ProfileVisibility.PUBLIC && myLink() == null) createLink() // public needs a reachable address
+  if (v == ProfileVisibility.PUBLIC) ensureUserAddress() // directory needs a reachable address, kept internal
 }
 
 @Composable
@@ -400,14 +438,21 @@ private fun HomeHost(userPickerState: MutableStateFlow<AnimatedViewState>, stopp
   val handle = "@" + (KeylineIdentity.username ?: derivedHandle(name))
   // Directory: publish/renew the @username only while the profile is Public (Anonymous = unlisted). Off the UI thread.
   val ownLink = myCoreLink()
+  LaunchedEffect(keylineId, visibility.value) {
+    if (keylineId != null && visibility.value == ProfileVisibility.PUBLIC && ownLink == null) ensureUserAddress()
+  }
   LaunchedEffect(keylineId, visibility.value, name, ownLink) {
     if (keylineId != null) KeylineIdentity.syncDirectory(ctx, visibility.value == ProfileVisibility.PUBLIC, derivedHandle(name), ownLink)
   }
-  val me = MeUi(name, handle, keylineId ?: "…", myLink(), visibility.value, avatar(user?.image))
+  val me = MeUi(name, handle, keylineId ?: "…", null, visibility.value, avatar(user?.image))
   val chats = chatModel.chats.value.filter { !it.chatInfo.chatDeleted && !isUpstreamTeamPresetCard(it) }
   val rows = remember(chats) { chats.map(::rowOf) }
   val byId = remember(chats) { chats.associateBy { it.id } }
   val copy: (String, String) -> Unit = { label, v -> clipboard.setText(AnnotatedString(v)); showToast("$label copied") }
+  var lastInvite by remember { mutableStateOf<PendingContactConnection?>(null) }
+  // 1.3.7: an invite that was copied or shared is never dropped (its recipient may open it later). Only an invite that
+  // was just shown and then replaced is cleaned up.
+  var lastInviteHandedOut by remember { mutableStateOf(false) }
 
   fun settingsModal(c: @Composable (ChatModel) -> Unit) = ModalManager.start.showModal(settings = true, cardScreen = true) { c(chatModel) }
   val showSettingsModal: (@Composable (ChatModel) -> Unit) -> (() -> Unit) = { v -> { settingsModal(v) } }
@@ -457,7 +502,7 @@ private fun HomeHost(userPickerState: MutableStateFlow<AnimatedViewState>, stopp
         onAppearance = { settingsModal { AppearanceView(it) } },
         onAllSettings = { ModalManager.start.showModalCloseable { close -> SettingsView(chatModel, AppLock::setPerformLA, close) } },
         onAbout = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { AboutKeylineScreen(chat.simplex.common.PcBranding.DISPLAY_NAME, close) } } },
-        onLegal = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { LegalCreditsScreen(close, onFullLicense = ::openAgplLicence, version = chat.simplex.common.PcBranding.DISPLAY_NAME) } } },
+        onLegal = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { LegalCreditsScreen(close, onFullLicense = ::openAgplLicence, version = chat.simplex.common.PcBranding.DISPLAY_NAME, onRelayConditions = ::openRelayConditions) } } },
         onDonate = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { SupportDonateScreen(onCopy = copy, onBack = close) } } },
         onTransfer = { ModalManager.fullscreen.showCustomModal { close -> MigrateToDeviceView(close) } },
         onBackup = { ModalManager.fullscreen.showCustomModal { close ->
@@ -478,10 +523,25 @@ private fun HomeHost(userPickerState: MutableStateFlow<AnimatedViewState>, stopp
 
   fun showProfile(t: ProfileSheetTab = ProfileSheetTab.MY_QR) = ModalManager.fullscreen.showCustomModal { close ->
     val vis = remember { visibility }
+    var inviteLink by remember { mutableStateOf<String?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    fun issueInvite(then: ((String) -> Unit)? = null) {
+      if (creating) return
+      creating = true
+      createOneTimeInvite(lastInvite.takeIf { !lastInviteHandedOut }) { link, conn ->
+        lastInvite = conn; lastInviteHandedOut = then != null
+        inviteLink = link
+        creating = false
+        then?.invoke(link)
+      }
+    }
+    LaunchedEffect(Unit) { issueInvite() }
     KeylineTheme {
-      ProfileQrSheet(me.copy(link = myLink(), visibility = vis.value), t, onCopy = copy, onShare = { clipboard.shareText(it) },
-        onVisibility = { setVisibility(it, vis) }, onCreateLink = { createLink() }, onClose = close,
-        settings = { HomeSettings() }) {
+      ProfileQrSheet(me.copy(link = inviteLink, visibility = vis.value), t, onCopy = { label, v ->
+        if (label == "Invite link") issueInvite { link -> copy("Invite link", link) } else copy(label, v)
+      }, onShare = { issueInvite { link -> clipboard.shareText(link) } },
+        onVisibility = { setVisibility(it, vis) }, onCreateLink = { issueInvite() }, onClose = close,
+        creatingLink = creating, settings = { HomeSettings() }) {
         QrScannerView(onResult = { code -> close(); if (KeylineLink.isKeylineLink(code)) PcUiHooks.pendingLink.value = code
           else withBGApi { planAndConnect(chatModel.remoteHostId(), code, close = null) } })
       }
@@ -489,6 +549,9 @@ private fun HomeHost(userPickerState: MutableStateFlow<AnimatedViewState>, stopp
   }
   openProfile = { showProfile(it) }
 
+  // System back on the home tabs: Calls / Numbers / Contacts → Chats. Root Chats is not intercepted, so back leaves the app.
+  // Modals, open chats and Numbers sub-pages register their own handlers later, so they are consumed first.
+  BackHandler(enabled = homeBackTarget(tab) != null) { tab = homeBackTarget(tab) ?: HomeTab.CHATS }
   Box(Modifier.fillMaxSize()) {
     KeylineTheme {
       KeylineHomeScreen(me, tab, { tab = it }, query, { query = it }, onProfile = { openProfile(ProfileSheetTab.MY_QR) },
@@ -532,8 +595,8 @@ private fun HomeHost(userPickerState: MutableStateFlow<AnimatedViewState>, stopp
             onScanQr = { openProfile(ProfileSheetTab.SCAN) },
             onAddUsername = { openDirectorySearch(query.takeIf { isDirectoryQuery(it) } ?: "") },
             onSearchAction = ::searchAction,
-            // First tap used to create the link without copying it (nothing new on the clipboard). Now it creates and copies.
-            onInviteLink = { myLink()?.let { copy("Invite link", it) } ?: createLink { copy("Invite link", it) } },
+            // Each tap makes a fresh one-time invite and copies the Keyline link.
+            onInviteLink = { createOneTimeInvite(lastInvite.takeIf { !lastInviteHandedOut }) { link, conn -> lastInvite = conn; lastInviteHandedOut = true; copy("Invite link", link) } },
           )
         },
         settings = { HomeSettings() })
@@ -551,6 +614,7 @@ private fun HomeHost(userPickerState: MutableStateFlow<AnimatedViewState>, stopp
         // Plus is dropped; ignore license deep links in the customer app.
       }
     } else if (link != null) KeylineTheme {
+      BackHandler { PcUiHooks.pendingLink.value = null }
       DeepLinkConfirmSheet(link, onConfirm = {
         PcUiHooks.pendingLink.value = null
         val l = link.link
@@ -562,6 +626,12 @@ private fun HomeHost(userPickerState: MutableStateFlow<AnimatedViewState>, stopp
           else -> AlertManager.shared.showAlertMsg("Can't open this link", "It doesn't include a way to connect. Ask for their Keyline QR code or invite link.")
         }
       }, onDismiss = { PcUiHooks.pendingLink.value = null })
+    }
+    if (PcUiHooks.usedInvite.value) KeylineTheme {
+      UsedInviteDialog(
+        onDismiss = { PcUiHooks.usedInvite.value = false },
+        onSearchUsername = { PcUiHooks.usedInvite.value = false; openDirectorySearch("") }
+      )
     }
   }
 }
@@ -599,6 +669,13 @@ private fun exportKeylineBackup(
         appPrefs.initialRandomDBPassphrase.set(false)
       }
       val (archiveFile, archiveErrors) = exportChatArchive(chatModel, null, chatArchiveFile)
+      // 1.3.7: the same file also carries the Keyline identity and @username (BackupCodec, same password).
+      val identityAdded = runCatching {
+        val blob = KeylineFullBackup.identityBlob(KeylineIdentity.repo(androidAppContext), passphrase.toCharArray())
+        if (blob != null) KeylineFullBackup.addIdentityInPlace(File(archiveFile), blob)
+        blob != null
+      }.onFailure { Log.e(TAG, "keyline backup identity: ${it.message}") }.getOrDefault(false)
+      if (!identityAdded) Log.w(TAG, "keyline backup: no Keyline identity entry")
       chatArchiveFile.value = archiveFile
       if (archiveErrors.isNotEmpty()) {
         AlertManager.shared.showAlertMsg(
@@ -646,6 +723,12 @@ private fun importKeylineBackupAndStart(
       if (user != null) {
         chatModel.controller.startChat(user)
       }
+      // 1.3.7: Keyline identity + @username from the same backup file (older backups have no identity entry).
+      runCatching {
+        val r = KeylineFullBackup.restoreIdentity(KeylineIdentity.repo(androidAppContext), File(archivePath), passphrase.toCharArray())
+        KeylineIdentity.forget()
+        Log.d(TAG, "keyline restore: identity=${r.identity} username=${r.username != null}")
+      }.onFailure { Log.e(TAG, "keyline restore identity: ${it.message}") }
       platform.androidChatStartedAfterBeingOff()
       appPrefs.onboardingStage.set(OnboardingStage.OnboardingComplete)
       if (archiveErrors.isNotEmpty()) {
@@ -662,4 +745,9 @@ private fun importKeylineBackupAndStart(
       setBusy(false)
     }
   }
+}
+
+/** Settings → Legal only: the preset relay operators' full conditions of use, as the core publishes them. */
+private fun openRelayConditions() {
+  ModalManager.fullscreen.showModal { Column(Modifier.fillMaxSize().padding(16.dp)) { chat.simplex.common.views.usersettings.networkAndServers.UpstreamConditionsTextView(chatModel.remoteHostId()) } }
 }

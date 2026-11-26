@@ -38,6 +38,7 @@ class MainActivity: FragmentActivity() {
       window.setFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
     }
     super.onCreate(savedInstanceState)
+    onBackPressedDispatcher.addCallback(rootBackCallback) // no lifecycle owner: stays the lowest-priority callback
     // testJson()
     // When call ended and orientation changes, it re-process old intent, it's unneeded.
     // Only needed to be processed on first creation of activity
@@ -88,32 +89,36 @@ class MainActivity: FragmentActivity() {
     AppLock.appWasHidden()
   }
 
-  override fun onBackPressed() {
+  /**
+   * Keyline 1.3.7: back is handled through OnBackPressedDispatcher (predictive back is on in the manifest), not the
+   * deprecated onBackPressed() override, which Android 16+ no longer calls for apps targeting API 36.
+   * This callback is registered first, so it has the lowest priority: every Compose BackHandler (open chat, modals,
+   * Keyline tabs and sub-pages) runs before it. It only runs when nothing else wants back, and it keeps the earlier
+   * behaviour: Strandhogg-safe finish, app-lock reset, and the Forward shared-content exception.
+   */
+  private val rootBackCallback = object : androidx.activity.OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() = onRootBack()
+  }
+
+  private fun onRootBack() {
     val canFinishActivity = (
-        onBackPressedDispatcher.hasEnabledCallbacks() // Has something to do in a backstack
-            || Build.VERSION.SDK_INT >= Build.VERSION_CODES.R // Android 11 or above
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R // Android 11 or above
             || isTaskRoot // there are still other tasks after we reach the main (home) activity
         ) && SimplexApp.context.chatModel.sharedContent.value !is SharedContent.Forward
-    if (canFinishActivity) {
-      // https://medium.com/mobile-app-development-publication/the-risk-of-android-strandhogg-security-issue-and-how-it-can-be-mitigated-80d2ddb4af06
-      super.onBackPressed()
-    }
-
-    if (!onBackPressedDispatcher.hasEnabledCallbacks() && ChatController.appPrefs.performLA.get()) {
+    if (ChatController.appPrefs.performLA.get()) {
       // When pressed Back and there is no one wants to process the back event, clear auth state to force re-auth on launch
       AppLock.clearAuthState()
       AppLock.laFailed.value = true
     }
-    if (!onBackPressedDispatcher.hasEnabledCallbacks()) {
-      val sharedContent = chatModel.sharedContent.value
-      // Drop shared content
-      chatModel.sharedContent.value = null
-      if (sharedContent is SharedContent.Forward) {
-        chatModel.chatId.value = sharedContent.fromChatInfo.id
-      }
-      if (canFinishActivity) {
-        finish()
-      }
+    val sharedContent = chatModel.sharedContent.value
+    // Drop shared content
+    chatModel.sharedContent.value = null
+    if (sharedContent is SharedContent.Forward) {
+      chatModel.chatId.value = sharedContent.fromChatInfo.id
+    }
+    if (canFinishActivity) {
+      // https://medium.com/mobile-app-development-publication/the-risk-of-android-strandhogg-security-issue-and-how-it-can-be-mitigated-80d2ddb4af06
+      finish()
     }
   }
 }

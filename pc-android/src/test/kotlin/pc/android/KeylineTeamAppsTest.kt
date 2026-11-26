@@ -13,16 +13,16 @@ import pc.android.net.AffiliateLinks
 class KeylineTeamAppsTest {
     @Test fun playListingUsesProjectPackageId() {
         assertEquals("aplussocial.tech", KeylineTeamApps.APLUS_PACKAGE)
-        assertEquals("https://play.google.com/store/apps/details?id=aplussocial.tech", KeylineTeamApps.APLUS_PLAY_URL)
+        assertEquals("https://aplussocial.tech", KeylineTeamApps.APLUS_URL)
         assertEquals("A+ Social", KeylineTeamApps.APLUS_TITLE)
-        assertEquals("Our social app. Free on Google Play.", KeylineTeamApps.APLUS_SUBTITLE)
+        assertEquals("Our social app. Free at aplussocial.tech.", KeylineTeamApps.APLUS_SUBTITLE)
         assertEquals("More from our team", KeylineTeamApps.SECTION_TITLE)
     }
 
     @Test fun playListingOpensInCustomTabIntent() {
-        val intent = AffiliateLinks.customTabIntent(KeylineTeamApps.APLUS_PLAY_URL)
+        val intent = AffiliateLinks.customTabIntent(KeylineTeamApps.APLUS_URL)
         assertEquals(Intent.ACTION_VIEW, intent.action)
-        assertEquals(KeylineTeamApps.APLUS_PLAY_URL, intent.data.toString())
+        assertEquals(KeylineTeamApps.APLUS_URL, intent.data.toString())
         assertTrue(intent.hasExtra("androidx.browser.customtabs.extra.SESSION") || intent.extras?.containsKey("androidx.browser.customtabs.extra.SESSION") == true || intent.extras != null)
     }
 }

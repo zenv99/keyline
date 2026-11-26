@@ -6,39 +6,39 @@ class UsernameVerifyTest {
     private val now = 1_795_440_000L
 
     @Test fun username_rules_ascii_only() {
-        assertEquals(Username.Check.Ok("zen.357"), Username.check("@Zen.357"))
-        for (bad in listOf("zеn.357" /* Cyrillic е */, "zen 357", "ze", "9zen", "zen..357", "zen.", "zen_", "a".repeat(21), "ｚｅｎ", "zen\u200b357", "zén", "admin", "Supp0rt", "r00t"))
+        assertEquals(Username.Check.Ok("ada.42"), Username.check("@Ada.42"))
+        for (bad in listOf("zеn.369" /* Cyrillic е */, "zen 369", "ze", "9zen", "zen..369", "zen.", "zen_", "a".repeat(21), "ｚｅｎ", "zen\u200b369", "zén", "admin", "Supp0rt", "r00t"))
             assertTrue(Username.check(bad) is Username.Check.Bad, bad)
         // lookalikes share a skeleton
-        val sk = Username.skeleton("zen.357")
-        for (l in listOf("zen_357", "zen357", "2en.357", "zeen.357", "zen.35t")) assertEquals(sk, Username.skeleton(l), l)
+        val sk = Username.skeleton("ada.42")
+        for (l in listOf("ada_42", "ada42", "4da.42", "aada.42", "ada.4z")) assertEquals(sk, Username.skeleton(l), l)
         assertEquals(Username.skeleton("modern"), Username.skeleton("rnodern"))
-        assertNotEquals(sk, Username.skeleton("ben.357"))
+        assertNotEquals(sk, Username.skeleton("ben.369"))
     }
 
     @Test fun claims_first_come_contested_pins_lookalikes() {
         val a = IdentityKeyPair.generate(); val b = IdentityKeyPair.generate(); val c = IdentityKeyPair.generate()
-        val ca = UsernameClaim.create(a, "zen.357", SeqCounter(), now - 100)
+        val ca = UsernameClaim.create(a, "ada.42", SeqCounter(), now - 100)
         assertEquals(Verdict.VALID, ca.verify(now)); assertEquals(Verdict.VALID, UsernameClaim.decode(ca.encode()).verify(now))
         assertEquals(Verdict.BAD_SIGNATURE, UsernameClaim(b.publicKey, ca.username, ca.seq, ca.firstClaimedAt, ca.createdAt, ca.expiresAt, ca.sig).verify(now))
         assertEquals(Verdict.EXPIRED, ca.verify(now + Time.MAX_LIFETIME))
-        var r = UsernameResolver.resolve("@zen.357", listOf(ca), now)
+        var r = UsernameResolver.resolve("@ada.42", listOf(ca), now)
         assertEquals(UsernameResolver.Status.UNIQUE, r.status)
         // squatter claims the same name: CONTESTED, all shown, earliest first (hint only)
-        val cb = UsernameClaim.create(b, "zen.357", SeqCounter(), now)
-        r = UsernameResolver.resolve("zen.357", listOf(cb, ca), now, pinned = a.publicKey)
+        val cb = UsernameClaim.create(b, "ada.42", SeqCounter(), now)
+        r = UsernameResolver.resolve("ada.42", listOf(cb, ca), now, pinned = a.publicKey)
         assertEquals(UsernameResolver.Status.CONTESTED, r.status); assertEquals(listOf(a.publicKey, b.publicKey), r.claimants.map { it.identity })
         assertFalse(r.pinChanged); assertEquals(a.publicKey, r.winner!!.identity); assertEquals(1, r.ignoredCount) // earliest owns it; later claim ignored but warned
         // pinned key gone, another key holds it -> pinChanged
-        assertTrue(UsernameResolver.resolve("zen.357", listOf(cb), now, pinned = a.publicKey).pinChanged)
-        assertFalse(UsernameResolver.resolve("zen.357", listOf(ca), now, pinned = a.publicKey).pinChanged)
+        assertTrue(UsernameResolver.resolve("ada.42", listOf(cb), now, pinned = a.publicKey).pinChanged)
+        assertFalse(UsernameResolver.resolve("ada.42", listOf(ca), now, pinned = a.publicKey).pinChanged)
         // renewal keeps firstClaimedAt; a key's newest claim is its only name
-        val ca2 = UsernameClaim.create(a, "zen.357", SeqCounter(ca.seq), now, previous = ca); assertEquals(ca.firstClaimedAt, ca2.firstClaimedAt)
+        val ca2 = UsernameClaim.create(a, "ada.42", SeqCounter(ca.seq), now, previous = ca); assertEquals(ca.firstClaimedAt, ca2.firstClaimedAt)
         val aOther = UsernameClaim.create(a, "zen.other", SeqCounter(ca2.seq), now + 1)
-        assertEquals(UsernameResolver.Status.NOT_FOUND, UsernameResolver.resolve("zen.357", listOf(ca2, aOther), now + 2).status)
+        assertEquals(UsernameResolver.Status.NOT_FOUND, UsernameResolver.resolve("ada.42", listOf(ca2, aOther), now + 2).status)
         // lookalike
-        val cc = UsernameClaim.create(c, "zen_357", SeqCounter(), now)
-        assertEquals(listOf("zen_357"), UsernameResolver.resolve("zen.357", listOf(ca), now, lookalikeClaims = listOf(cc)).lookalikes)
+        val cc = UsernameClaim.create(c, "ada_42", SeqCounter(), now)
+        assertEquals(listOf("ada_42"), UsernameResolver.resolve("ada.42", listOf(ca), now, lookalikeClaims = listOf(cc)).lookalikes)
     }
 
     @Test fun tofu_observations() {

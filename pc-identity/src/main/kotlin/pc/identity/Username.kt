@@ -30,7 +30,7 @@ object Username {
     fun normalize(input: String): String = (check(input) as? Check.Ok)?.name ?: throw MalformedException("bad username")
     fun display(name: String) = "@$name"
 
-    /** Confusable skeleton for ASCII: names with the same skeleton look alike (zen.357 / zen_357 / zen.35t / 2en357). */
+    /** Confusable skeleton for ASCII: names with the same skeleton look alike (ada.42 / ada_42 / ada.4z / 4da42). */
     fun skeleton(name: String): String {
         var s = name.lowercase().filter { it != '.' && it != '_' && it != '-' }
         s = s.replace("rn", "m").replace("vv", "w").replace("cl", "d")
@@ -72,7 +72,7 @@ class UsernameClaim(val identity: PublicIdentity, val username: String, val seq:
 
 /**
  * Resolves a username from fetched claims. Relays can't enforce uniqueness, so Keyline applies one rule on every phone
- * (Zen, 25 Nov 2026): DUPLICATE USERNAMES ARE NOT PERMITTED.
+ * (25 Nov 2026): DUPLICATE USERNAMES ARE NOT PERMITTED.
  *  - The earliest valid claim (firstClaimedAt, then key order) is the owner ([Result.winner]). Later claims by other keys are
  *    ignored, but counted ([Result.ignoredCount]) so the UI always warns "others also tried this name, verify by QR".
  *    firstClaimedAt is signed but SELF-ASSERTED: a key can backdate it (never before [EPOCH]). The warning, the safety code

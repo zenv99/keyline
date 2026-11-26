@@ -766,6 +766,7 @@ fun UsageConditionsView(
 
   @Composable
   fun ConditionsDiffButton() {
+    if (chat.simplex.common.PcBranding.KEYLINE) return
     val uriHandler = LocalUriHandler.current
     val commit = chatModel.conditions.value.currentConditions.conditionsCommit
     Column (

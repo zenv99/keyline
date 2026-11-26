@@ -12,10 +12,10 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** Public directory relays for @usernames (Zen's OK, 24 Nov 2026 22:02 WITA). Relays are untrusted storage: every record is verified on the phone. */
+/** Public directory relays for @usernames (24 Nov 2026). Relays are untrusted storage: every record is verified on the phone. */
 object KeylineRelays {
     /**
-     * Checked from the build box on 24 Nov 2026 ~22:05 WITA with NIP-11 plus a read-only REQ -> EOSE (nothing published):
+     * Checked from the build box on 24 Nov 2026 with NIP-11 plus a read-only REQ -> EOSE (nothing published):
      * nos.lol, relay.primal.net, offchain.pub answered. relay.damus.io answered NIP-11 but refused the websocket (HTTP 503)
      * at that moment: UNCONFIRMED, kept as a fourth because a publish only needs one ack.
      */

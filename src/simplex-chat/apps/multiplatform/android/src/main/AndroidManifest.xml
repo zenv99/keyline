@@ -39,8 +39,8 @@
     </intent>
   </queries>
 
-  <!-- enableOnBackInvokedCallback="false": Activity.onBackPressed() overrides are not called on Android 16+ without it.
-       UnusedAttribute is ignored because the attribute only exists on API 33+, older versions call onBackPressed() anyway -->
+  <!-- Keyline 1.3.7: enableOnBackInvokedCallback="true" (predictive back). MainActivity and CallActivity handle back through
+       OnBackPressedDispatcher callbacks, so back works the same on Android 13-16+. UnusedAttribute: the attribute exists on API 33+ only. -->
   <application
       android:name="SimplexApp"
       android:allowBackup="false"
@@ -53,7 +53,7 @@
       android:largeHeap="true"
       android:extractNativeLibs="${extract_native_libs}"
       android:supportsRtl="true"
-      android:enableOnBackInvokedCallback="false"
+      android:enableOnBackInvokedCallback="true"
       android:theme="@style/Theme.SimpleX"
       tools:ignore="UnusedAttribute">
     <!--      android:localeConfig="@xml/locales_config"-->

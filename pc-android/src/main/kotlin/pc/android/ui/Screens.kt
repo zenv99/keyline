@@ -55,7 +55,7 @@ fun OnboardingScreen(busy: Boolean, error: String? = null, onStart: (username: S
         Spacer(Modifier.height(8.dp))
         Text("Pick a username", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
         Text("Friends find you by it. No phone number, no email.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(name, { name = it }, prefix = { Text("@") }, singleLine = true, placeholder = { Text("username") },
+        OutlinedTextField(name, { name = it }, prefix = { Text("@") }, singleLine = true, placeholder = { Text("ada.42") },
             isError = name.isNotBlank() && check is Username.Check.Bad,
             supportingText = { if (name.isNotBlank() && check is Username.Check.Bad) Text(check.why) },
             modifier = Modifier.fillMaxWidth().testTag("pc-username-input"))

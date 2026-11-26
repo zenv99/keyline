@@ -32,67 +32,67 @@ class SearchToConnectTest {
 
     @Test fun public_profile_is_listed_found_and_withdrawn_when_anonymous() {
         val relay = FakeRelay(); val d = dir(relay); val repo = repo(); val s = repo.create()
-        UsernameSync.onAppOpen(null, repo, publicProfile = true, handle = "zen.357", contactLink = link, dirFactory = { d })
+        UsernameSync.onAppOpen(null, repo, publicProfile = true, handle = "ada.42", contactLink = link, dirFactory = { d })
         val search = KeylineSearch({ f -> d.query(f) })
-        val p = (search.search("@zen.357", now) as Result.Found).people.single()
+        val p = (search.search("@ada.42", now) as Result.Found).people.single()
         assertEquals(s.publicKey, p.identity); assertEquals(link, p.contactLink); assertTrue(p.canConnect)
         assertEquals(NumberFormat.displayHint(s.hint), p.keylineId)
         // Same person by Keyline ID, with their name.
-        assertEquals("zen.357", (search.search(NumberFormat.displayHint(s.hint), now) as Result.Found).people.single().username)
+        assertEquals("ada.42", (search.search(NumberFormat.displayHint(s.hint), now) as Result.Found).people.single().username)
 
         // Unchanged link: the listing isn't re-signed on the next open (the username claim is re-sent every open while Public).
         val before = relay.publishes; val listedAt = repo.listing()!!.publishedAt
-        UsernameSync.onAppOpen(null, repo, true, "zen.357", contactLink = link, dirFactory = { d })
+        UsernameSync.onAppOpen(null, repo, true, "ada.42", contactLink = link, dirFactory = { d })
         assertEquals(listedAt, repo.listing()!!.publishedAt)
         // Renewed after RENEW_AFTER.
-        UsernameSync.onAppOpen(null, repo, true, "zen.357", now = now + UsernameSync.RENEW_AFTER + 60, contactLink = link, dirFactory = { d })
+        UsernameSync.onAppOpen(null, repo, true, "ada.42", now = now + UsernameSync.RENEW_AFTER + 60, contactLink = link, dirFactory = { d })
         assertTrue(relay.publishes > before)
 
         // Anonymous: a newer empty record replaces it; search no longer offers Message/Call.
         UsernameSync.onAppOpen(null, repo, publicProfile = false, handle = null, now = now + UsernameSync.RENEW_AFTER + 120, dirFactory = { d })
-        val w = (search.search("@zen.357", now + UsernameSync.RENEW_AFTER + 180) as Result.Found).people.single()
+        val w = (search.search("@ada.42", now + UsernameSync.RENEW_AFTER + 180) as Result.Found).people.single()
         assertEquals(KeylineSearch.Listing.WITHDRAWN, w.listing); assertFalse(w.canConnect)
         assertEquals("", repo.listing()!!.link)
         // Public again: listed again.
-        UsernameSync.onAppOpen(null, repo, true, "zen.357", now = now + UsernameSync.RENEW_AFTER + 240, contactLink = link, dirFactory = { d })
-        assertTrue((search.search("@zen.357", now + UsernameSync.RENEW_AFTER + 300) as Result.Found).people.single().canConnect)
+        UsernameSync.onAppOpen(null, repo, true, "ada.42", now = now + UsernameSync.RENEW_AFTER + 240, contactLink = link, dirFactory = { d })
+        assertTrue((search.search("@ada.42", now + UsernameSync.RENEW_AFTER + 300) as Result.Found).people.single().canConnect)
     }
 
     @Test fun offline_relays_queue_the_listing_and_search_reports_offline() {
         val down = FakeRelay(up = false); val d = dir(down); val repo = repo(); repo.create()
-        UsernameSync.onAppOpen(null, repo, true, "zen.357", contactLink = link, dirFactory = { d })
+        UsernameSync.onAppOpen(null, repo, true, "ada.42", contactLink = link, dirFactory = { d })
         assertTrue(repo.outbox().any { it.tag("d")!!.startsWith("pc-reach:") })
-        assertEquals(Result.Offline, KeylineSearch({ f -> d.query(f) }).search("@zen.357", now))
+        assertEquals(Result.Offline, KeylineSearch({ f -> d.query(f) }).search("@ada.42", now))
         // Relay back: the next open delivers the queued listing.
         down.up = true
-        UsernameSync.onAppOpen(null, repo, true, "zen.357", contactLink = link, dirFactory = { d })
+        UsernameSync.onAppOpen(null, repo, true, "ada.42", contactLink = link, dirFactory = { d })
         assertTrue(down.events.any { it.tag("d")!!.startsWith("pc-reach:") })
     }
 
     @Test fun no_address_link_means_nothing_listed() {
         val relay = FakeRelay(); val d = dir(relay); val repo = repo(); repo.create()
-        UsernameSync.onAppOpen(null, repo, true, "zen.357", contactLink = null, dirFactory = { d })
+        UsernameSync.onAppOpen(null, repo, true, "ada.42", contactLink = null, dirFactory = { d })
         assertTrue(relay.events.none { it.tag("d")!!.startsWith("pc-reach:") })
         assertNull(repo.listing())
     }
 
     @Test fun directory_queries_are_recognised() {
-        assertTrue(isDirectoryQuery("@zen.357")); assertTrue(isDirectoryQuery("+0 1234 5678 9012 3456")); assertTrue(isDirectoryQuery("1234567890123456"))
-        assertFalse(isDirectoryQuery("zen")); assertFalse(isDirectoryQuery("@")); assertFalse(isDirectoryQuery("mom 2"))
-        assertEquals("Find @zen.357 in the directory", searchActionLabel("@zen.357"))
+        assertTrue(isDirectoryQuery("@ada.42")); assertTrue(isDirectoryQuery("+0 1234 5678 9012 3456")); assertTrue(isDirectoryQuery("1234567890123456"))
+        assertFalse(isDirectoryQuery("ada")); assertFalse(isDirectoryQuery("@")); assertFalse(isDirectoryQuery("mom 2"))
+        assertEquals("Find @ada.42 in the directory", searchActionLabel("@ada.42"))
         assertEquals("Find Keyline ID +0 1234 5678 9012 3456", searchActionLabel("+0 1234 5678 9012 3456"))
     }
 
-    private fun person(listing: KeylineSearch.Listing = KeylineSearch.Listing.OK, name: String = "zen.357"): KeylineSearch.Person {
+    private fun person(listing: KeylineSearch.Listing = KeylineSearch.Listing.OK, name: String = "ada.42"): KeylineSearch.Person {
         val id = IdentityKeyPair.generate().publicKey
         return KeylineSearch.Person(id, "+0 1234 5678 9012 3452", name, if (listing == KeylineSearch.Listing.OK) link else null, listing, now - 3600, now + 30 * 86_400)
     }
 
     @Test fun found_person_offers_message_and_call() {
         val p = person(); var messaged: KeylineSearch.Person? = null; var called: KeylineSearch.Person? = null
-        rule.setContent { KeylineSearchScreen("@zen.357", { Result.Found("@zen.357", listOf(p), false) }, { messaged = it }, { called = it }, {}) }
+        rule.setContent { KeylineSearchScreen("@ada.42", { Result.Found("@ada.42", listOf(p), false) }, { messaged = it }, { called = it }, {}) }
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("kl-dir-person").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("kl-dir-name").assertTextContains("@zen.357", substring = true)
+        rule.onNodeWithTag("kl-dir-name").assertTextContains("@ada.42", substring = true)
         rule.onNodeWithTag("kl-dir-id").assertTextContains("+0 1234 5678 9012 3452", substring = true)
         rule.onNodeWithTag("kl-dir-message").performClick(); assertSame(p, messaged)
         rule.onNodeWithTag("kl-dir-call").performClick(); assertSame(p, called)
@@ -109,10 +109,10 @@ class SearchToConnectTest {
 
     @Test fun superseded_offline_and_not_found_states() {
         val asked = mutableListOf<String>(); var offlineOnce = true
-        rule.setContent { KeylineSearchScreen("@zen.357", { q -> asked += q
+        rule.setContent { KeylineSearchScreen("@ada.42", { q -> asked += q
             when {
-                q == "@zen.357" -> Result.Superseded("zen.357", "zen.keyline")
-                q == "@zen.keyline" && offlineOnce -> { offlineOnce = false; Result.Offline }
+                q == "@ada.42" -> Result.Superseded("ada.42", "ada.keyline")
+                q == "@ada.keyline" && offlineOnce -> { offlineOnce = false; Result.Offline }
                 else -> Result.NotFound(q)
             } }, {}, {}, {}) }
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("kl-dir-superseded").fetchSemanticsNodes().isNotEmpty() }
@@ -120,7 +120,7 @@ class SearchToConnectTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("kl-dir-offline").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("kl-dir-retry").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("kl-dir-notfound").fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(listOf("@zen.357", "@zen.keyline", "@zen.keyline"), asked)
+        assertEquals(listOf("@ada.42", "@ada.keyline", "@ada.keyline"), asked)
     }
 
     @Test fun stale_and_invalid_states() {

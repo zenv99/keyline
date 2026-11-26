@@ -7,7 +7,7 @@ package chat.simplex.common
  */
 object PcBranding {
   const val KEYLINE = true
-  /** Keyline product version (Zen, post-M6 build). The SimpleX core version stays visible as "core x.y.z". */
-  const val VERSION_NAME = "1.3.6"
+  /** Keyline product version (post-M6 build). The SimpleX core version stays visible as "core x.y.z". */
+  const val VERSION_NAME = "1.3.7"
   const val DISPLAY_NAME = "Keyline $VERSION_NAME"
 }

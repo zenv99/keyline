@@ -115,6 +115,10 @@ class AppPreferences {
   val notificationPreviewMode = mkStrPreference(SHARED_PREFS_NOTIFICATION_PREVIEW_MODE, NotificationPreviewMode.default.name)
   val canAskToEnableNotifications = mkBoolPreference(SHARED_PREFS_CAN_ASK_TO_ENABLE_NOTIFICATIONS, true)
   val backgroundServiceNoticeShown = mkBoolPreference(SHARED_PREFS_SERVICE_NOTICE_SHOWN, false)
+  /** Keyline: one-time cleanup of upstream-branded data kept from earlier versions (see ChatController.keylineBrandMigration). */
+  val keylineBrandMigrationDone = mkBoolPreference("KeylineBrandMigrationV1", false)
+  /** Keyline 1.3.7: Settings → Appearance → "Message fade-in" (default on; kept across updates in the app preferences). */
+  val keylineMessageFadeIn = mkBoolPreference("KeylineMessageFadeIn", true)
   val backgroundServiceBatteryNoticeShown = mkBoolPreference(SHARED_PREFS_SERVICE_BATTERY_NOTICE_SHOWN, false)
   val autoRestartWorkerVersion = mkIntPreference(SHARED_PREFS_AUTO_RESTART_WORKER_VERSION, 0)
   val webrtcPolicyRelay = mkBoolPreference(SHARED_PREFS_WEBRTC_POLICY_RELAY, true)
@@ -739,6 +743,7 @@ object ChatController {
       }
       apiStartChat()
       appPrefs.chatStopped.set(false)
+      if (chat.simplex.common.PcBranding.KEYLINE && !appPrefs.keylineBrandMigrationDone.get()) withLongRunningApi { keylineBrandMigration(null) }
       withLongRunningApi { BadgeStore.presentUnfinished() }
       if (appPrefs.shouldDeleteDatabaseBackups.get()) {
         deleteDatabaseBackups()
@@ -1072,6 +1077,47 @@ object ChatController {
         sendCmd(rh, CC.ApiDeleteChat(ChatType.Direct, c.chatInfo.apiId, ChatDeleteMode.Full(notify = false)), ctrl)
       }
     }.onFailure { Log.e(TAG, "deleteUpstreamTeamContacts: ${it.message}") }
+  }
+
+  /**
+   * Keyline, once per install after upgrading from an earlier version (local only, nothing is sent to anyone):
+   *  - deletes the upstream team contact from every profile (card, or connected contact and its messages);
+   *  - stores a Keyline local name for contacts and groups whose own name carries the upstream brand (for example a directory
+   *    bot or a group joined in an earlier version), so every screen and the database show the Keyline name.
+   * Operator and relay names are not stored by the app: they are shown through KeylineBrand ("Preset relays", "Keyline relay smpN").
+   */
+  suspend fun keylineBrandMigration(rh: Long?) {
+    runCatching {
+      var renamed = 0
+      for (u in listUsers(rh)) {
+        val userId = u.user.userId
+        deleteUpstreamTeamContacts(rh, userId)
+        val r = sendCmd(rh, CC.ApiGetChats(userId))
+        val chats = if (r is API.Result && r.res is CR.ApiChats) r.res.chats else continue
+        for (c in chats) {
+          when (val ci = c.chatInfo) {
+            is ChatInfo.Direct -> {
+              val p = ci.contact.profile
+              if (p.localAlias.isEmpty() && chat.simplex.common.KeylineBrand.containsBrand(p.displayName + " " + p.fullName) && !isUpstreamTeamContact(ci.contact)) {
+                if (apiSetContactAlias(rh, ci.contact.contactId, chat.simplex.common.KeylineBrand.name(p.displayName)) != null) renamed++
+              }
+            }
+            is ChatInfo.Group -> {
+              val g = ci.groupInfo
+              if (g.localAlias.isEmpty() && chat.simplex.common.KeylineBrand.containsBrand(g.groupProfile.displayName + " " + g.groupProfile.fullName)) {
+                if (apiSetGroupAlias(rh, g.groupId, chat.simplex.common.KeylineBrand.name(g.groupProfile.displayName)) != null) renamed++
+              }
+            }
+            else -> {}
+          }
+        }
+      }
+      appPrefs.keylineBrandMigrationDone.set(true)
+      Log.d(TAG, "keylineBrandMigration: done, renamed $renamed")
+      if (chatModel.currentUser.value != null) withContext(Dispatchers.Main) {
+        chatModel.chatsContext.updateChats(apiGetChats(rh).filterNot(::isUpstreamTeamPresetCard))
+      }
+    }.onFailure { Log.e(TAG, "keylineBrandMigration: ${it.message}") }
   }
 
   suspend fun listUsers(rh: Long?): List<UserInfo> {
@@ -1796,10 +1842,15 @@ object ChatController {
       r is API.Error && r.err is ChatError.ChatErrorAgent
           && r.err.agentError is AgentErrorType.SMP
           && r.err.agentError.smpErr is SMPErrorType.AUTH -> {
-        AlertManager.shared.showAlertMsg(
-          generalGetString(MR.strings.connection_error_auth),
-          generalGetString(MR.strings.connection_error_auth_desc)
-        )
+        // Used or expired one-time invite (the SMP queue is gone). Keyline shows a clear next step.
+        if (chat.simplex.common.PcBranding.KEYLINE) {
+          chat.simplex.common.views.keyline.PcUiHooks.usedInvite.value = true
+        } else {
+          AlertManager.shared.showAlertMsg(
+            generalGetString(MR.strings.connection_error_auth),
+            generalGetString(MR.strings.connection_error_auth_desc)
+          )
+        }
       }
       r is API.Error && r.err is ChatError.ChatErrorAgent
           && r.err.agentError is AgentErrorType.CONN
@@ -9167,7 +9218,8 @@ fun showClientNoticeAlert(server: String, preset: Boolean, expiresAt: Instant?) 
       if (preset) {
         SectionItemView({
           AlertManager.shared.hideAlert()
-          uriHandler.openUriCatching(defaultConditionsLink)
+          if (chat.simplex.common.PcBranding.KEYLINE) AlertManager.shared.showAlertMsg(generalGetString(MR.strings.operator_conditions_of_use), chat.simplex.common.views.usersettings.networkAndServers.KEYLINE_CONDITIONS_NOTICE)
+          else uriHandler.openUriCatching(defaultConditionsLink)
         }) {
           Text(generalGetString(MR.strings.operator_conditions_of_use), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = MaterialTheme.colors.primary)
         }

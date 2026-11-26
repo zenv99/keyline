@@ -52,7 +52,7 @@ android {
         }
     }
 
-    // Keyline production release signing. The JKS lives only in /workspace/private-calling/keys-local
+    // Keyline production release signing. The JKS lives only in a local gitignored keys directory (not published; see BUILDING.md)
     // (gitignored). Without the properties file the pcTest variant is simply unsigned.
     val pcKeyProps = Properties().apply {
         val release = rootProject.file("../../../../keys-local/release-keystore.properties")
@@ -180,9 +180,9 @@ androidComponents {
         v.applicationId.set("tech.keyline.app")
         v.packaging.jniLibs.useLegacyPackaging.set(true)
     }
-    // Keyline 1.3.6: every variant reports versionName "1.3.6" and versionCode 406 (1.3.5 was 405, 1.3.4 was 404, 1.3.3 was 403, 1.3.2 was 402, 1.3.1 was 401, 1.3 was 400) (1.0-1.2 shipped as 399);
+    // Keyline 1.3.7: every variant reports versionName "1.3.7" and versionCode 407 (1.3.6 was 406, 1.3.5 was 405, 1.3.4 was 404, 1.3.3 was 403, 1.3.2 was 402, 1.3.1 was 401, 1.3 was 400) (1.0-1.2 shipped as 399);
     // the SimpleX core version is shown in-app as "core x.y.z"
-    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set("1.3.6"); it.versionCode.set(406) } }
+    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set("1.3.7"); it.versionCode.set(407) } }
 }
 
 // The graph is checked rather than the requested task, because every aggregate task

@@ -20,7 +20,7 @@ object UsernameSync {
 
     fun directory(repo: IdentityRepository): UsernameDirectory {
         // Unit tests (Robolectric) must never reach the public relays: a test run once published throwaway claims for
-        // "@zen.357" on every run (25 Nov 2026 bug). Tests inject a fake directory instead.
+        // "@ada.42" on every run (25 Nov 2026 bug). Tests inject a fake directory instead.
         if (underUnitTest) return RelayUsernameDirectory(emptyList(), null)
         val st = repo.settings()
         return RelayUsernameDirectory(KeylineRelays.effective(st.relays), st.socksPort)

@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.painterResource
+import androidx.activity.compose.BackHandler
 import pc.android.R
 import pc.android.ui.QrCode
 import pc.links.KeylineLink
@@ -40,7 +41,10 @@ import pc.android.net.MayaTravelEsim
 
 // ---------------- Numbers ----------------
 
-private enum class NumbersPage { HOME, SATELLITE, PARTNERS, DID_YOU_BUY, INSTALL_ESIM, ADD_SAVED }
+internal enum class NumbersPage { HOME, SATELLITE, PARTNERS, DID_YOU_BUY, INSTALL_ESIM, ADD_SAVED }
+
+/** System back (button, gesture, predictive back) inside Numbers: every sub-page goes to Numbers home; home itself is not handled here. */
+internal fun numbersBackTarget(page: NumbersPage): NumbersPage? = if (page == NumbersPage.HOME) null else NumbersPage.HOME
 
 /** Numbers tab: affiliate partner cards. Keyline does not sell numbers. */
 @Composable
@@ -60,6 +64,10 @@ fun NumbersTab(provider: NumberDirectoryProvider = MockNumberDirectoryProvider()
     var esimContinueToAdd by rememberSaveable { mutableStateOf(initialPage.equals("install_esim", ignoreCase = true) && !initialAddPartnerId.isNullOrBlank()) }
     val openPartners: () -> Unit = { page = NumbersPage.PARTNERS }
     LaunchedEffect(pickerRequest) { if (pickerRequest > 0) openPartners() }
+    BackHandler(enabled = numbersBackTarget(page) != null) {
+        if (page == NumbersPage.ADD_SAVED || page == NumbersPage.DID_YOU_BUY) addPartnerId = null
+        page = numbersBackTarget(page) ?: NumbersPage.HOME
+    }
     // sellsTelecom is ignored in the customer app (legacy plan UI is not compiled in).
     when (page) {
         NumbersPage.PARTNERS -> GetANumberScreen(
@@ -230,7 +238,7 @@ private fun PortField(label: String, value: String, onValue: (String) -> Unit, t
 // ---------------- Settings ----------------
 
 data class SettingsUi(val displayName: String, val handle: String, val visibility: ProfileVisibility, val plusStatus: String?, val notif: NotifChoice,
-                      val relaysSummary: String, val version: String = "Keyline 1.3.6", val showPreviews: Boolean = false)
+                      val relaysSummary: String, val version: String = "Keyline 1.3.7", val showPreviews: Boolean = false)
 
 class SettingsActions(
     val onProfile: () -> Unit = {}, val onVisibility: (ProfileVisibility) -> Unit = {}, val onPlus: () -> Unit = {}, val onNotifications: () -> Unit = {},
@@ -256,7 +264,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             SettingRow(if (ui.visibility == ProfileVisibility.PUBLIC) KeylineIcons.Globe else KeylineIcons.Incognito, "Public profile", ui.visibility.line, "kl-set-visibility",
                 trailing = { Switch(ui.visibility == ProfileVisibility.PUBLIC, { a.onVisibility(if (it) ProfileVisibility.PUBLIC else ProfileVisibility.ANONYMOUS) },
                     colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-visibility-switch")) })
-            a.onUsername?.let { SettingRow(Icons.Default.Person, "Username", ui.handle, "kl-set-username", onClick = it) }
+            a.onUsername?.let { SettingRow(Icons.Default.Person, "Edit username", ui.handle, "kl-set-username", onClick = it) }
             if (pc.android.KeylineFeatures.PLUS_ENABLED) {
                 // Re-enable: restore the Settings Plus row from src/plus. No Plus copy ships in the customer APK.
             }
@@ -279,7 +287,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             SettingRow(Icons.Default.Info, "About Keyline", ui.version, "kl-set-about", onClick = a.onAbout)
         }
         val ctx = LocalContext.current
-        val openAplus: () -> Unit = a.onAplusSocial ?: { AffiliateLinks.openInCustomTab(ctx, KeylineTeamApps.APLUS_PLAY_URL); Unit }
+        val openAplus: () -> Unit = a.onAplusSocial ?: { AffiliateLinks.openInCustomTab(ctx, KeylineTeamApps.APLUS_URL); Unit }
         Text(
             KeylineTeamApps.SECTION_TITLE,
             color = KeylineColors.Muted,
@@ -363,6 +371,7 @@ enum class ProfileSheetTab { MY_QR, SCAN, SETTINGS }
 @Composable
 fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR, onCopy: (label: String, value: String) -> Unit, onShare: (String) -> Unit,
                    onVisibility: (ProfileVisibility) -> Unit, onCreateLink: () -> Unit, onClose: () -> Unit,
+                   creatingLink: Boolean = false,
                    settings: @Composable () -> Unit = {},
                    scanner: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
@@ -398,7 +407,12 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                         Button({ onShare(me.link) }, shape = CircleShape, colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) {
                             Icon(Icons.Default.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Share") }
                     }
-                } else Button(onCreateLink, shape = CircleShape, modifier = Modifier.testTag("kl-create-link"), colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) { Text("Create my Keyline link") }
+                    Text("This invite works once. Share again for someone new.", color = KeylineColors.Muted, fontSize = 13.sp,
+                        modifier = Modifier.testTag("kl-onetime-hint"))
+                } else Button(onCreateLink, enabled = !creatingLink, shape = CircleShape, modifier = Modifier.testTag("kl-create-link"),
+                    colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) {
+                    Text(if (creatingLink) "Creating invite…" else "Create a one-time invite")
+                }
                 VisibilityCard(me.visibility, onVisibility)
             }
             ProfileSheetTab.SCAN -> Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -471,6 +485,23 @@ fun DeepLinkConfirmSheet(link: KeylineLink, onConfirm: () -> Unit, onDismiss: ()
     }
 }
 
+/** Shown when someone opens a one-time invite that was already used or has expired. */
+@Composable
+fun UsedInviteDialog(onDismiss: () -> Unit, onSearchUsername: (() -> Unit)? = null) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onDismiss).testTag("kl-used-invite-scrim"))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(KeylineColors.Surface)
+            .navigationBarsPadding().padding(22.dp).testTag("kl-used-invite-sheet"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(KeylineColors.Outline))
+            Text("This invite was already used", color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.testTag("kl-used-invite-title"))
+            Text("Ask for a new one or search their @username.", color = KeylineColors.Muted, fontSize = 15.sp, modifier = Modifier.testTag("kl-used-invite-body"))
+            if (onSearchUsername != null) Button(onSearchUsername, modifier = Modifier.fillMaxWidth().height(52.dp).testTag("kl-used-invite-search"), shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) { Text("Search @username", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+            TextButton(onDismiss, Modifier.testTag("kl-used-invite-ok")) { Text("OK", color = KeylineColors.Muted) }
+        }
+    }
+}
+
 // ---------------- Support / Donate ----------------
 
 @Composable
@@ -530,7 +561,7 @@ val OPEN_SOURCE_CREDITS = listOf(
 )
 
 @Composable
-fun LegalCreditsScreen(onBack: () -> Unit, onFullLicense: (() -> Unit)? = null, version: String = "Keyline 1.3.6") {
+fun LegalCreditsScreen(onBack: () -> Unit, onFullLicense: (() -> Unit)? = null, version: String = "Keyline 1.3.7", onRelayConditions: (() -> Unit)? = null) {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-legal"),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { IconButton(onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text) }
@@ -544,6 +575,7 @@ fun LegalCreditsScreen(onBack: () -> Unit, onFullLicense: (() -> Unit)? = null, 
             }
         }
         onFullLicense?.let { TextButton(it) { Text("Read the full AGPL-3.0 licence", color = KeylineColors.Blue) } }
+        onRelayConditions?.let { TextButton(it, modifier = Modifier.testTag("kl-legal-relay-conditions")) { Text("Preset relay operators' conditions of use", color = KeylineColors.Blue) } }
     }
 }
 

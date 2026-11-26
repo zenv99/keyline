@@ -1,6 +1,6 @@
 # Files changed from SimpleX Chat v7.1.4
 
-Paths are relative to `src/simplex-chat/`. Upstream base: SimpleX Chat tag `v7.1.4` (commit `62ea5dc4afb73a0256ba0088f0ae85be750afc99`). Keyline changes are dated 23 to 25 November 2026.
+Paths are relative to `src/simplex-chat/`. Upstream base: SimpleX Chat tag `v7.1.4` (commit `62ea5dc4afb73a0256ba0088f0ae85be750afc99`). Keyline changes are dated 23 to 26 November 2026.
 
 A = added by Keyline, M = modified by Keyline.
 
@@ -48,10 +48,13 @@ M	apps/multiplatform/android/src/main/res/values/icon_background.xml
 M	apps/multiplatform/android/src/main/res/values/icon_dark_blue_background.xml
 A	apps/multiplatform/android/src/main/res/xml/pc_data_extraction_rules.xml
 A	apps/multiplatform/android/src/main/res/xml/pc_network_security_config.xml
+A	apps/multiplatform/android/src/test/java/chat/simplex/app/KeylineBrandMessageTextTest.kt
 A	apps/multiplatform/android/src/test/java/chat/simplex/app/KeylineBrandScreens.kt
 A	apps/multiplatform/android/src/test/java/chat/simplex/app/KeylineCoreFreshProfileTest.kt
 A	apps/multiplatform/android/src/test/java/chat/simplex/app/KeylineLinksTest.kt
-A	apps/multiplatform/android/src/test/resources/keyline-core-fixtures/README.md   (omitted from this repository: test-only file)
+A	apps/multiplatform/android/src/test/java/chat/simplex/app/KeylineMessageFadeInTest.kt
+A	apps/multiplatform/android/src/test/java/chat/simplex/app/KeylineScreens137.kt
+A	apps/multiplatform/android/src/test/resources/keyline-core-fixtures/README.md
 A	apps/multiplatform/android/src/test/resources/keyline-core-fixtures/fresh-contact-chat.json
 A	apps/multiplatform/android/src/test/resources/keyline-core-fixtures/fresh-contact-list.json
 A	apps/multiplatform/android/src/test/resources/keyline-core-fixtures/fresh-group-chat.json
@@ -66,10 +69,12 @@ M	apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/views/cal
 A	apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/views/call/PcCallFlow.android.kt
 A	apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/views/call/PcCallSecurity.android.kt
 A	apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/views/keyline/KeylineAppUi.android.kt
+M	apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/views/usersettings/Appearance.android.kt
 M	apps/multiplatform/common/src/androidMain/res/drawable/icon_foreground_android_common.png
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/App.kt
 A	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/KeylineBrand.kt
 A	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/KeylineLinks.kt
+A	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/KeylineMessageFadeIn.kt
 A	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/PcBranding.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/model/ChatModel.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/model/SimpleXAPI.kt
@@ -91,15 +96,19 @@ M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/chat
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/ChatHelpView.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/ChatListView.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/ServersSummaryView.kt
+M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/chatlist/UserPicker.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/database/DatabaseView.kt
+M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/helpers/ModalView.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/helpers/Utils.kt
 A	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/keyline/PcUiHooks.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/newchat/ConnectPlan.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/newchat/NewChatView.kt
+M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/newchat/OnboardingCards.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/onboarding/ChooseServerOperators.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/onboarding/SimpleXInfo.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/onboarding/WhatsNewView.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/usersettings/SettingsView.kt
+M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/usersettings/UserAddressLearnMore.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/usersettings/VersionInfoView.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/usersettings/networkAndServers/NetworkAndServers.kt
 M	apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/usersettings/networkAndServers/NewServerView.kt

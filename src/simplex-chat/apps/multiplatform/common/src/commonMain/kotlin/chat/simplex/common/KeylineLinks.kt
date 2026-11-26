@@ -106,3 +106,10 @@ object KeylineLinks {
     return out.toByteArray()
   }
 }
+
+/** Plain-English copy for a one-time invite that was already used or has expired. */
+object KeylineInvites {
+  const val USED_TITLE = "This invite was already used"
+  const val USED_BODY = "Ask for a new one or search their @username."
+  const val USED_MESSAGE = "This invite was already used. Ask for a new one or search their @username."
+}

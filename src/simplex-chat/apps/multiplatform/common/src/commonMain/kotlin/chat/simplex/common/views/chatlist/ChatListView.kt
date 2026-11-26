@@ -241,7 +241,8 @@ fun ChatListView(chatModel: ChatModel, userPickerState: MutableStateFlow<Animate
   LaunchedEffect(Unit) {
     if (noticesShown) return@LaunchedEffect
     val showWhatsNew = shouldShowWhatsNew(chatModel)
-    val showUpdatedConditions = chatModel.conditions.value.conditionsAction?.shouldShowNotice ?: false
+    // Keyline: the upstream release-notes sheet (which also carries the operators' conditions notice) is never shown.
+    val showUpdatedConditions = !chat.simplex.common.PcBranding.KEYLINE && (chatModel.conditions.value.conditionsAction?.shouldShowNotice ?: false)
     if (showWhatsNew || showUpdatedConditions) {
       // Requested here, so that the country is known by the time the modal opens
       platform.androidLoadPlayStoreCountry()

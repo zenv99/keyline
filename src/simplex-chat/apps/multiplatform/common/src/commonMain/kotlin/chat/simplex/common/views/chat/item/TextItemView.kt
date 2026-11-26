@@ -205,8 +205,9 @@ fun MarkdownText (
   cardColor: Color? = null,
   parentDirection: LayoutDirection? = null
 ) {
-  val text = if (stripLink != null) stripTextLink(text.toString(), stripLink) else text
-  val formattedText = if (stripLink != null) stripFormattedTextLink(formattedText, stripLink) else formattedText
+  val brandClean = chat.simplex.common.KeylineBrand.messageText(text, formattedText)
+  val text = if (stripLink != null) stripTextLink(brandClean.first.toString(), stripLink) else brandClean.first
+  val formattedText = if (stripLink != null) stripFormattedTextLink(brandClean.second, stripLink) else brandClean.second
   val textLayoutDirection = remember (text) {
     if (isRtl(text.subSequence(0, kotlin.math.min(50, text.length)))) LayoutDirection.Rtl else LayoutDirection.Ltr
   }
