@@ -87,6 +87,6 @@ class PoorConnectionPromptTest {
         assertTrue(rule.onAllNodesWithTag("pc-poor-connection").fetchSemanticsNodes().isEmpty())
         poor = pc.voice.CallQualityMonitor.Reason.RECONNECTS
         rule.onNodeWithTag("pc-poor-connection").assertExists()
-        rule.onNodeWithText(pc.android.ui.POOR_CONNECTION_TITLE, useUnmergedTree = true).assertExists() // message only (Zen 11:11)
+        rule.onNodeWithText(pc.android.ui.POOR_CONNECTION_TITLE, useUnmergedTree = true).assertExists() 
     }
 }

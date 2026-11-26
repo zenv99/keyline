@@ -20,12 +20,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pc.voice.CallQualityMonitor
 
-/** 1.0.2 (Zen): shown on poor call quality AND when a call fails. */
+/** 1.0.2: shown on poor call quality AND when a call fails. */
 const val POOR_CONNECTION_TITLE = "Weak signal. Send a voice message or text until it improves."
 const val CALL_FAILED_TITLE = "Call failed"
 
 /**
- * Non-intrusive call-screen card shown by [CallQualityMonitor]. 1.0.2 (Zen, 11:11): message only, no action button;
+ * Non-intrusive call-screen card shown by [CallQualityMonitor]. 1.0.2: message only, no action button;
  * the user switches to a voice message or text themselves. The X only hides the card.
  */
 @Composable

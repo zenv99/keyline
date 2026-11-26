@@ -309,6 +309,9 @@ fun AndroidWrapInCallLayout(content: @Composable () -> Unit) {
   }
 }
 
+// Keyline 1.0.3-test: id of the open chat once its slide-in transition has finished (null while it is still sliding in)
+val keylineChatOpenSettled = mutableStateOf<String?>(null)
+
 // Spec: spec/client/navigation.md#AndroidScreen
 @Composable
 fun AndroidScreen(userPickerState: MutableStateFlow<AnimatedViewState>) {
@@ -344,6 +347,8 @@ fun AndroidScreen(userPickerState: MutableStateFlow<AnimatedViewState>) {
           chatListAnimationSpec()
         )
       }.join()
+      // Keyline 1.0.3-test: the chat's slide-in has finished - its Message field may now raise the keyboard
+      if (chatId != null && !offset.isRunning) keylineChatOpenSettled.value = chatId
     }
     LaunchedEffect(Unit) {
       launch {
@@ -351,6 +356,7 @@ fun AndroidScreen(userPickerState: MutableStateFlow<AnimatedViewState>) {
           .distinctUntilChanged()
           .collect {
             if (it == null) onComposed(null)
+            keylineChatOpenSettled.value = null
             currentChatId.value = it
           }
       }

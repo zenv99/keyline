@@ -37,6 +37,7 @@ class AffiliateLinksTest {
         }
         assertEquals("Powered by Maya Mobile", fromAsset.partner("maya")!!.poweredBy)
         assertEquals("Powered by Saily", fromAsset.partner("saily")!!.poweredBy)
+        assertEquals(fromAsset, AffiliateLinks.DEFAULT)
     }
 
     @Test fun custom_tab_uses_keyline_toolbar_color() {

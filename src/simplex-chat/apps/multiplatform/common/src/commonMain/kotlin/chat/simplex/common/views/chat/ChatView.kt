@@ -1135,6 +1135,8 @@ fun ChatLayout(
                 .align(Alignment.BottomCenter)
                 .imePadding()
                 .navigationBarsPadding()
+                // Keyline 1.0.3-test: the keyboard must never cover the Message bar (pads only what imePadding missed)
+                .then(if (PcBranding.KEYLINE) Modifier.keylineKeyboardGapFix() else Modifier)
                 .then(if (oneHandUI.value && chatBottomBar.value) Modifier.padding(bottom = AppBarHeight * fontSizeSqrtMultiplier) else Modifier)
             ) {
               composeView(composeViewFocusRequester)

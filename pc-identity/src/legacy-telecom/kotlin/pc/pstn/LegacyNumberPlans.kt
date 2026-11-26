@@ -8,7 +8,7 @@ package pc.pstn
 
 /**
  * One price table for customer number prices (retail only; wholesale/admin costs never ship in the app).
- * Base prices: docs/deals-plan-v1.md §A.4 recommended retail (24 Nov 2026 WITA). Change prices and tiers HERE only;
+ * Base prices: docs/deals-plan-v1.md §A.4 recommended retail (24 Nov 2026). Change prices and tiers HERE only;
  * every screen reads from this table. Countries without an entry use the band defaults below (UNCONFIRMED until their cost is known).
  */
 object NumberPriceTable {
@@ -112,7 +112,7 @@ object NumberPricing {
 }
 
 /**
- * Number checkout. Payment for numbers is taken by the hosted checkout once it is live (PC-16, Zen's go-live OK).
+ * Number checkout. Payment for numbers is taken by the hosted checkout once it is live (PC-16, owner go-live OK).
  * Until then [CHECKOUT_BASE] is null: orders are saved with nothing charged, and payment is requested at activation.
  */
 object NumberCheckout {

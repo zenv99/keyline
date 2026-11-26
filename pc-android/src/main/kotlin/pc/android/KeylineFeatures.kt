@@ -4,7 +4,7 @@ package pc.android
  * Customer-facing feature flags.
  *
  * [SELLS_TELECOM] is always false in customer builds: Keyline is affiliate-only for phone
- * numbers and eSIMs (25 Nov 2026, Asia/Makassar). Withdrawn first-party plan tables live in
+ * numbers and eSIMs (25 Nov 2026). Withdrawn first-party plan tables live in
  * docs/internal/legacy-plans.md and the test-only legacy-telecom source set.
  *
  * [PLUS_ENABLED] is always false in customer builds: Keyline is free. The Plus voucher UI

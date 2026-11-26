@@ -36,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * 1.3.6 screenshots of the screens Zen saw the upstream brand on, rendered by the app's own composables from real
+ * 1.3.6 screenshots of the screens that showed the upstream brand, rendered by the app's own composables from real
  * chat-core output (keyline-core-fixtures). Written only when KEYLINE_SCREENSHOT_DIR is set.
  */
 @RunWith(RobolectricTestRunner::class)

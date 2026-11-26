@@ -33,7 +33,7 @@ object PremiumLicense {
     const val SIG_LEN = 64
     private val DOMAIN = "keyline-plus-v1\u0000".toByteArray(Charsets.US_ASCII)
 
-        /** Licensing master public key (keys-local/license-master.pub, rotated 25 Nov 2026, Asia/Makassar). */
+        /** Licensing master public key (keys-local/license-master.pub, rotated 25 Nov 2026). */
     const val MASTER_PUBLIC_KEY_HEX = "f6b0c7ca2861dd04584b18bae3d80fb09529bc3e0ddd6ceefc161531fd1d40f2"
 
     enum class Tier(val code: Byte, val label: String) {

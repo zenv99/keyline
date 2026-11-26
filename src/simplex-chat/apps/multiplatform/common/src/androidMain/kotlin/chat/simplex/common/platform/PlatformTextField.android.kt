@@ -1,6 +1,7 @@
 package chat.simplex.common.platform
 
 import chat.simplex.common.PcBranding
+import chat.simplex.common.keylineChatOpenSettled
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.ColorDrawable
@@ -44,6 +45,7 @@ import chat.simplex.res.*
 import dev.icerock.moko.resources.StringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import java.lang.reflect.Field
 import java.net.URI
 
@@ -94,7 +96,9 @@ actual fun PlatformTextField(
   val modalsAtOpen = remember { ModalManager.start.modalCount.value }
   LaunchedEffect(Unit) {
     if (PcBranding.KEYLINE && sendMsgEnabled && cs.preview !is ComposePreview.VoicePreview) {
-      delay(350) // the keyboard does not show if asked before the view is attached
+      // 1.0.3-test: raise the keyboard only after the chat-open transition has finished, not after a fixed 350 ms
+      val openedChatId = ChatModel.chatId.value
+      snapshotFlow { keylineChatOpenSettled.value }.first { it == openedChatId }
       showKeyboard = true
     }
   }

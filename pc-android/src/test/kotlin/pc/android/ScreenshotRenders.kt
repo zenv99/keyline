@@ -399,7 +399,7 @@ class ScreenshotRenders {
     }
     @Test fun k136_04_new_chat_sheet() = shot("1.3.6-04-new-chat-sheet", { KeylineSamples.Home(fabOpen = true) })
 
-    // ---- one-time invite links (Zen, 25 Nov 2026): QR/share is a 1-time invite, not the reusable address
+    // ---- one-time invite links (25 Nov 2026): QR/share is a 1-time invite, not the reusable address
     @Test fun k137_01_onetime_qr_sheet() = shot("1.3.7-onetime-qr-sheet", { pc.android.home.KeylineTheme {
         pc.android.home.ProfileQrSheet(Demo137.me.copy(visibility = pc.android.home.ProfileVisibility.ANONYMOUS),
             onCopy = { _, _ -> }, onShare = {}, onVisibility = {}, onCreateLink = {}, onClose = {}) {} } }) {

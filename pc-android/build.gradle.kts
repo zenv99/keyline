@@ -75,6 +75,6 @@ listOf("debugUnitTestRuntimeClasspath", "releaseUnitTestRuntimeClasspath").forEa
 // Fails the unit-test run if customer-visible strings contain banned Plus / price / SimpleX-menu phrases.
 tasks.register<Exec>("checkKeylineCustomerStrings") {
     workingDir = rootProject.projectDir // apps/multiplatform
-    commandLine("python3", rootProject.file("scripts/check-keyline-customer-strings.py").absolutePath, "--skip-apk")
+    commandLine("python3", file("REPO_ROOT_SCRIPTS_PLACEHOLDER/check-keyline-customer-strings.py").absolutePath, "--skip-apk")
 }
 tasks.matching { it.name.startsWith("test") }.configureEach { dependsOn("checkKeylineCustomerStrings") }

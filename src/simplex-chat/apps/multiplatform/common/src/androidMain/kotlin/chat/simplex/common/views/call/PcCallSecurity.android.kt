@@ -98,7 +98,7 @@ private fun PoorConnectionFallback(call: Call, onionPhase: PrivateCallState.Phas
 
 /**
  * 1.0.2: the call dropped because the connection failed (call.js sends "ended" only for a failed / disconnected peer
- * connection; hanging up goes through End). Message only, no action button (Zen 11:11): the user switches manually.
+ * connection; hanging up goes through End). Message only, no action button: the user switches manually.
  */
 fun showCallFailedFallback(call: Call) {
   AlertManager.shared.showAlertMsg(title = pc.android.ui.CALL_FAILED_TITLE, text = pc.android.ui.POOR_CONNECTION_TITLE)
