@@ -261,8 +261,7 @@ fun RotateScreen(busy: Boolean, onRotate: (reason: String) -> Unit, onBack: () -
  */
 @Composable
 fun CallPreviewScreen(contactName: String, verified: Boolean, keyChanged: Boolean, alert: pc.android.AlertSignal?, onAcceptNewKey: () -> Unit, onBack: () -> Unit,
-                      initialScenario: Int = 1, showPreviewControls: Boolean = true, poorConnection: pc.voice.CallQualityMonitor.Reason? = null,
-                      onSwitchToVoiceNotes: () -> Unit = {}) {
+                      initialScenario: Int = 1, showPreviewControls: Boolean = true, poorConnection: pc.voice.CallQualityMonitor.Reason? = null) {
     val scenarios = remember(verified, keyChanged) { listOf(
         "Connecting" to CallSecurityInputs(millisSinceStart = 500, keyChanged = keyChanged),
         "Standard call (TURN relay)" to CallSecurityInputs(Transport.RELAY, true, null, true, verified, keyChanged, millisSinceStart = 5000),
@@ -281,7 +280,7 @@ fun CallPreviewScreen(contactName: String, verified: Boolean, keyChanged: Boolea
         if (i !in dismissed && !ended) AnomalyBanner(result, contactName, onEndCall = { ended = true }, onAcceptNewKey = { onAcceptNewKey(); dismissed = dismissed + i },
             onDismiss = { dismissed = dismissed + i }, modifier = Modifier.padding(top = 16.dp))
         var poorShown by remember(poorConnection) { mutableStateOf(poorConnection != null) }
-        if (poorShown && !ended) PoorConnectionPrompt(poorConnection, onSwitch = onSwitchToVoiceNotes, onDismiss = { poorShown = false }, modifier = Modifier.padding(top = 12.dp))
+        if (poorShown && !ended) PoorConnectionPrompt(poorConnection, onDismiss = { poorShown = false }, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(28.dp))
         Box(Modifier.size(120.dp).clip(RoundedCornerShape(60.dp)).background(Color(0xFF2B3A55)), contentAlignment = Alignment.Center) {
             Text(contactName.take(1).uppercase(), color = Color.White, fontSize = 48.sp)

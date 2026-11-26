@@ -809,7 +809,6 @@
     <string name="waiting_for_file">Aguardando o arquivo</string>
     <string name="chat_help_tap_button">Toque no botão</string>
     <string name="to_start_a_new_chat_help_header">Para começar uma nova conversa</string>
-    <string name="la_notice_turn_on">Ligar</string>
     <string name="database_backup_can_be_restored">Não foi possível concluir a alteração da senha do banco de dados.</string>
     <string name="stop_chat_to_export_import_or_delete_chat_database">Pare o chat para exportar, importar ou apagar o banco de dados. Não será possível enviar ou receber mensagens enquanto o chat estiver parado.</string>
     <string name="chat_item_ttl_seconds">%s segundo(s)</string>
@@ -893,10 +892,8 @@
     <string name="user_unhide">Mostrar</string>
     <string name="user_unmute">Ativar som</string>
     <string name="v4_3_voice_messages">Mensagens de voz</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Você pode <font color="#0088ff">se conectar aos desenvolvedores do Keyline para fazer qualquer pergunta e receber atualizações</font>.]]></string>
     <string name="connection_you_accepted_will_be_cancelled">A conexão que você aceitou será cancelada!</string>
     <string name="contact_you_shared_link_with_wont_be_able_to_connect">O contato com o qual você compartilhou este link NÃO será capaz de se conectar!</string>
-    <string name="icon_descr_simplex_team">Equipe Keyline</string>
     <string name="show_developer_options">Mostrar opções para desenvolvedores</string>
     <string name="v4_6_audio_video_calls_descr">Suporte bluetooth e outras melhorias.</string>
     <string name="to_reveal_profile_enter_password">Para mostrar seu perfil oculto, insira a senha completa no campo de busca da página Seus perfis de chat.</string>
@@ -937,7 +934,6 @@
     <string name="your_simplex_contact_address">Seu endereço Keyline</string>
     <string name="network_options_reset_to_defaults">Redefinir padrões</string>
     <string name="image_descr_link_preview">imagem de pré-visualização do link</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Para proteger suas informações, ative o bloqueio Keyline. \nVocê será solicitado a completar a autenticação antes que este recurso seja ativado.</string>
     <string name="theme_light">Claro</string>
     <string name="chat_preferences_contact_allows">O contato permite</string>
     <string name="chat_preferences_on">ativado</string>
@@ -947,7 +943,6 @@
     <string name="mobile_tap_open_in_mobile_app_then_tap_connect_in_app"><![CDATA[📱 móvel: toque em <b>Abrir no aplicativo móvel</b> e toque em <b>Conectar</b> no aplicativo.]]></string>
     <string name="ntf_channel_calls">Chamadas</string>
     <string name="ntf_channel_messages">Mensagens</string>
-    <string name="la_notice_title_simplex_lock">Bloqueio Keyline</string>
     <string name="markdown_help">Ajuda com Markdown</string>
     <string name="onboarding_notifications_mode_service">Instantânea</string>
     <string name="open_simplex_chat_to_accept_call">Abrir o Keyline para aceitar a chamada</string>
@@ -2883,7 +2878,6 @@
     <string name="badges_checking_purchases_title">Verificando suas compras</string>
     <string name="badges_check_your_order_title">Verificar seu pedido</string>
     <string name="badges_choose_your_badge_title">Escolha seu selo</string>
-    <string name="badges_contact_team">Contatar equipe Keyline</string>
     <string name="badges_copy_purchase_key">Copiar chave de compra</string>
     <string name="badges_credential">Credencial</string>
     <string name="badges_ledger_date">Data</string>
@@ -2896,7 +2890,6 @@
     <string name="badges_level_supporter_file_size">Arquivos de até 2 GB</string>
     <string name="badges_level_legend_file_size">Arquivos de até 5 GB</string>
     <string name="emoji_category_flags">Bandeiras</string>
-    <string name="follow_simplex_network_news">Acompanhe as novidades da rede Keyline</string>
     <string name="emoji_category_food">Comidas e bebidas</string>
     <string name="group_invitation_for_member_only">Apenas para %1$s</string>
     <string name="group_invitation_for_you_only">Apenas para você</string>

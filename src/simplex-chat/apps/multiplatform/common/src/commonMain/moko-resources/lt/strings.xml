@@ -329,7 +329,6 @@
     <string name="wrong_passphrase">Neteisinga duomenų bazės slaptafrazė</string>
     <string name="icon_descr_video_snd_complete">Vaizdo įrašas išsiųstas</string>
     <string name="voice_message">Balso žinutė</string>
-    <string name="icon_descr_simplex_team">Keyline komanda</string>
     <string name="whats_new">Kas naujo</string>
     <string name="save_and_notify_group_members">Įrašyti ir pranešti grupės nariams</string>
     <string name="callstate_received_confirmation">gautas patvirtinimas…</string>
@@ -383,8 +382,6 @@
     <string name="both_you_and_your_contact_can_send_voice">Tiek jūs, tiek ir jūsų kontaktas gali siųsti balso žinutes.</string>
     <string name="enter_passphrase_notification_desc">Norėdami gauti pranešimus, įveskite duomenų bazės slaptafrazę</string>
     <string name="notification_preview_mode_contact">Kontakto vardas</string>
-    <string name="la_notice_title_simplex_lock">Keyline užraktas</string>
-    <string name="la_notice_turn_on">Įjungti</string>
     <string name="auth_simplex_lock_turned_on">Keyline užraktas įjungtas</string>
     <string name="auth_enable_simplex_lock">Įjungti Keyline užraktą</string>
     <string name="message_delivery_error_title">Žinutės pristatymo klaida</string>
@@ -1409,7 +1406,6 @@
     <string name="v4_2_auto_accept_contact_requests_desc">Su nebūtina sveikinimo žinute.</string>
     <string name="v5_5_message_delivery_descr">Su sumažintu akumuliatoriaus naudojimu.</string>
     <string name="you_are_invited_to_group">Esate kviečiami į grupę</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Galite <font color="#0088ff">prisijungti prie Keyline kūrėjų, kad klausti klausimus ir gauti atnaujinimus</font>.]]></string>
     <string name="linked_desktop_options">Susieto darbastalio parinktys</string>
     <string name="connect_plan_you_are_already_in_group_vName"><![CDATA[Jau esate grupėje <b>%1$s</b>.]]></string>
     <string name="user_unmute">Pašalinti nutildymą</string>
@@ -1497,7 +1493,6 @@
     <string name="app_was_crashed">Rodinys sudužo</string>
     <string name="description_you_shared_one_time_link">pasidalinote vienkartine nuoroda</string>
     <string name="description_you_shared_one_time_link_incognito">pasidalinote vienkartine nuoroda inkognito režimu</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Kad apsaugoti savo informaciją, įjunkite Keyline užraktą. \nJūs būsite prašomi užbaigti autentifikaciją prieš įjungiant šią galimybę.</string>
     <string name="icon_descr_waiting_for_image">Laukiama nuotraukos</string>
     <string name="compose_send_direct_message_to_connect">Siųsti tiesioginę žinutę, kad prisijungti</string>
     <string name="waiting_for_image">Laukiama nuotraukos</string>

@@ -142,7 +142,7 @@ class KeylineHomeTest {
         rule.onNodeWithText("Show notification previews").assertExists()
         rule.onNodeWithTag("kl-set-transfer").performScrollTo().performClick(); assertEquals(1, transfer)
         rule.onNodeWithTag("kl-set-backup").performScrollTo().performClick(); assertEquals(1, backup)
-        rule.onNodeWithText("Keyline 1.0").assertExists()
+        rule.onNodeWithText("Keyline 1.0.2").assertExists()
         rule.onAllNodesWithText("simplex", substring = true, ignoreCase = true).assertCountEquals(0)
     }
 
@@ -171,7 +171,7 @@ class KeylineHomeTest {
         rule.onNodeWithText("More from our team").assertExists()
         rule.onNodeWithTag("kl-set-aplus-social").performScrollTo().assertExists()
         rule.onNodeWithText("A+ Social").assertExists()
-        rule.onNodeWithText("Our social app. Free on Google Play.").assertExists()
+        rule.onNodeWithText(KeylineTeamApps.aplusSubtitle()).assertExists()
         rule.onNodeWithTag("kl-set-aplus-social-chevron", useUnmergedTree = true).assertExists()
         // Legal is after the cross-promo section; no banners/popups/badges.
         rule.onNodeWithTag("kl-set-legal").performScrollTo().assertExists()

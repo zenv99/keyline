@@ -17,6 +17,7 @@ import pc.android.ui.PoorConnectionPrompt
 import chat.simplex.common.platform.showToast
 import chat.simplex.common.views.chatlist.openDirectChat
 import chat.simplex.common.views.helpers.withBGApi
+import chat.simplex.common.views.helpers.AlertManager
 import java.io.File
 
 /**
@@ -66,7 +67,7 @@ fun PcCallSecurity(call: Call, endCall: () -> Unit) {
 /**
  * "Poor connection? Switch to encrypted voice notes". Signals: WebRTC relay call -> reconnects (the WebView call exposes no
  * loss/jitter stats to Kotlin); onion call -> jitter-buffer concealment/late-frame ratio every second + onion reconnects.
- * One tap ends the call and opens the contact's chat, ready to record an E2E voice note.
+ * 1.0.2: message only ("Weak signal. Send a voice message or text until it improves."), no button.
  */
 @Composable
 private fun PoorConnectionFallback(call: Call, onionPhase: PrivateCallState.Phase?, endCall: () -> Unit) {
@@ -74,6 +75,7 @@ private fun PoorConnectionFallback(call: Call, onionPhase: PrivateCallState.Phas
   val monitor = remember(id) { CallQualityMonitor() }
   var show by remember(id) { mutableStateOf(false) }
   var reason by remember(id) { mutableStateOf<CallQualityMonitor.Reason?>(null) }
+  var dismissed by remember(id) { mutableStateOf(false) }
   LaunchedEffect(id, call.callState) { if (call.callState == CallState.Reconnecting) monitor.reconnect(System.currentTimeMillis()) }
   LaunchedEffect(id, onionPhase) { if (onionPhase == PrivateCallState.Phase.RECONNECTING_ONION) monitor.reconnect(System.currentTimeMillis()) }
   LaunchedEffect(id) {
@@ -86,17 +88,20 @@ private fun PoorConnectionFallback(call: Call, onionPhase: PrivateCallState.Phas
       last = cur
       monitor.sample(t, lossPct = loss)
       show = call.callState == CallState.Connected || call.callState == CallState.Reconnecting
-      show = show && monitor.shouldPrompt(t); reason = monitor.reason
+      // 1.0.2: a reconnecting call is poor quality right now: say so at once (unless dismissed), not only after the monitor's window.
+      show = show && (monitor.shouldPrompt(t) || (call.callState == CallState.Reconnecting && !dismissed)); reason = monitor.reason ?: if (call.callState == CallState.Reconnecting) CallQualityMonitor.Reason.RECONNECTS else null
     }
   }
   if (show) PoorConnectionPrompt(reason,
-    onSwitch = {
-      val rh = call.remoteHostId
-      endCall()
-      withBGApi { openDirectChat(rh, id) }
-      showToast("Hold the mic button to record an encrypted voice note")
-    },
-    onDismiss = { monitor.dismiss(System.currentTimeMillis()); show = false })
+    onDismiss = { monitor.dismiss(System.currentTimeMillis()); dismissed = true; show = false })
+}
+
+/**
+ * 1.0.2: the call dropped because the connection failed (call.js sends "ended" only for a failed / disconnected peer
+ * connection; hanging up goes through End). Message only, no action button (Zen 11:11): the user switches manually.
+ */
+fun showCallFailedFallback(call: Call) {
+  AlertManager.shared.showAlertMsg(title = pc.android.ui.CALL_FAILED_TITLE, text = pc.android.ui.POOR_CONNECTION_TITLE)
 }
 
 private fun cand(t: RTCIceCandidateType?): WebRtcCallMapping.Candidate? = when (t) {

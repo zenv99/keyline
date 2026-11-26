@@ -91,8 +91,6 @@
     <string name="notification_preview_new_message">nouveau message</string>
     <string name="notification_new_contact_request">Nouvelle demande de contact</string>
     <string name="notification_contact_connected">Connecté</string>
-    <string name="la_notice_title_simplex_lock">Verrouillage Keyline</string>
-    <string name="la_notice_turn_on">Activer</string>
     <string name="auth_simplex_lock_turned_on">Verrouillage Keyline activé</string>
     <string name="auth_you_will_be_required_to_authenticate_when_you_start_or_resume">Il vous sera demandé de vous authentifier lorsque vous démarrez ou reprenez l\'application après 30 secondes en arrière-plan.</string>
     <string name="auth_unlock">Déverrouiller</string>
@@ -117,7 +115,6 @@
     <string name="your_chats">Conversations</string>
     <string name="notification_preview_mode_message">Texte du message</string>
     <string name="notification_preview_mode_hidden">Caché</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Pour protéger vos informations, activez le Verrouillage Keyline.\nUne authentification vous sera demandée avant que cette fonctionnalité ne soit activée.</string>
     <string name="auth_device_authentication_is_not_enabled_you_can_turn_on_in_settings_once_enabled">L\'authentification de l\'appareil n\'est pas activée. Vous pouvez activer le Verrouillage Keyline dans les Paramètres une fois l\'authentification de l\'appareil activée.</string>
     <string name="database_initialization_error_desc">La base de données ne fonctionne pas correctement. Appuyez ici pour en savoir plus.</string>
     <string name="ntf_channel_calls">Appels Keyline</string>
@@ -221,7 +218,6 @@
     <string name="icon_descr_settings">Paramètres</string>
     <string name="icon_descr_address">Adresse Keyline</string>
     <string name="icon_descr_help">aide</string>
-    <string name="icon_descr_simplex_team">Équipe Keyline</string>
     <string name="icon_descr_more_button">Plus</string>
     <string name="show_QR_code">Afficher le code QR</string>
     <string name="you_will_be_connected_when_your_connection_request_is_accepted">Vous serez connecté·e lorsque votre demande de connexion sera acceptée, veuillez attendre ou vérifier plus tard !</string>
@@ -273,7 +269,6 @@
     <string name="toast_permission_denied">Autorisation refusée !</string>
     <string name="use_camera_button">Appareil\nphoto</string>
     <string name="thank_you_for_installing_simplex">Merci d\'avoir installé Keyline !</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Vous pouvez <font color="#0088ff">vous connecter aux développeurs de Keyline pour leur poser des questions et recevoir des réponses :</font>.]]></string>
     <string name="above_then_preposition_continuation">ci-dessus, puis :</string>
     <string name="if_you_choose_to_reject_the_sender_will_not_be_notified">Si vous choisissez de la rejeter, l\'expéditeur·rice NE sera PAS notifié·e.</string>
     <string name="accept_contact_button">Accepter</string>
@@ -2883,7 +2878,6 @@
     <string name="markdown_formatted_view">Vue mise en forme</string>
     <string name="markdown_text_view">Vue texte</string>
     <string name="markdown_file_bidi_warning">Ce fichier contient des caractères de direction du texte. Le texte peut être affiché dans un ordre différent de celui dans lequel il est écrit.</string>
-    <string name="follow_simplex_network_news">Suivre les actualités du réseau Keyline</string>
     <string name="storage">Stockage</string>
     <string name="storage_total">Total</string>
     <string name="callstate_reconnecting">reconnexion…</string>
@@ -2979,7 +2973,6 @@
     <string name="badges_error_unexpected">Erreur inattendue : %1$s</string>
     <string name="badges_error_since">Depuis</string>
     <string name="badges_error_last_attempt">Dernière tentative</string>
-    <string name="badges_contact_team">Contacter l’équipe Keyline</string>
     <string name="badges_credential_next_check">Prochaine vérification</string>
     <string name="badges_subscription_disclosure_monthly">Renouvellement à %1$s par mois jusqu’à ce que vous l’annuliez dans Google Play.</string>
     <string name="badges_subscription_disclosure_annual">Renouvellement à %1$s par an jusqu’à ce que vous l’annuliez dans Google Play.</string>

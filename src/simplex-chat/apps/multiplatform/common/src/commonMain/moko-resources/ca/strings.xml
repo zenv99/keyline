@@ -535,7 +535,6 @@
     <string name="chunks_downloaded">Blocs descarregats</string>
     <string name="error_saving_file">Error en desar el fitxer</string>
     <string name="switch_receiving_address_question">Canviar l\'adreça de recepció?</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Podeu <font color="#0088ff">connectar amb els desenvolupadors de Keyline per fer qualsevol pregunta i rebre actualitzacions</font>.]]></string>
     <string name="error_saving_ICE_servers">Error en desar els servidors ICE</string>
     <string name="network_proxy_incorrect_config_title">Error en desar el servidor intermediari</string>
     <string name="chat_database_section">Base de dades dels xats</string>
@@ -1596,11 +1595,8 @@
     <string name="notification_preview_mode_contact_desc">Mostrar només el contacte</string>
     <string name="la_no_app_password">Sense codi d\'accés de l\'aplicació</string>
     <string name="la_lock_mode_passcode">Camp de codi d\'accés</string>
-    <string name="la_notice_title_simplex_lock">Bloqueig Keyline</string>
     <string name="la_lock_mode">Mode de Bloqueig Keyline</string>
     <string name="la_lock_mode_system">Autenticació del sistema</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Per protegir la vostra informació activeu Keyline Lock.\nSe us demanarà que completeu l\'autenticació abans que aquesta funció estigui habilitada.</string>
-    <string name="la_notice_turn_on">Activar</string>
     <string name="la_could_not_be_verified">No has pogut ser verificat; si us plau, torna-ho a provar.</string>
     <string name="la_please_remember_to_store_password">Recordeu-la o emmagatzemeu-la de manera segura: no hi ha manera de recuperar una contrasenya perduda!</string>
     <string name="auth_simplex_lock_turned_on">Bloqueig Keyline habilitat</string>
@@ -2099,7 +2095,6 @@
     <string name="scan_QR_code">Escaneja un codi QR</string>
     <string name="add_contact_or_create_group">Comença una conversa nova</string>
     <string name="image_descr_simplex_logo">Logo de Keyline</string>
-    <string name="icon_descr_simplex_team">Equip Keyline</string>
     <string name="you_accepted_connection">Heu acceptat la connexió</string>
     <string name="scan_paste_link">Escaneja / Enganxa un enllaç</string>
     <string name="scan_code">Escaneja codi</string>
@@ -2585,7 +2580,6 @@
     <string name="badges_error_unexpected">Error inesperat: %1$s</string>
     <string name="badges_error_since">Des de</string>
     <string name="badges_error_last_attempt">Últim intent</string>
-    <string name="badges_contact_team">Contactar amb l\'equip de Keyline</string>
     <string name="badges_credential_next_check">Propera comprovació</string>
     <string name="badges_subscription_disclosure_monthly">Es renova per %1$s al mes fins que la cancel·leu a Google Play.</string>
     <string name="badges_subscription_disclosure_annual">Es renova per %1$s a l\'any fins que la cancel·leu a Google Play.</string>

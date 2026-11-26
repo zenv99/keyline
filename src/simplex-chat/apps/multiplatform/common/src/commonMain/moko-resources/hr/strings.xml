@@ -603,7 +603,6 @@
     <string name="thousand_abbreviation">k</string>
     <string name="connect_via_group_link">Pristupiti grupi?</string>
     <string name="invalid_message_format">nevažeći format poruke</string>
-    <string name="la_notice_turn_on">Uključiti</string>
     <string name="delete_message__question">Odstraniti poruku?</string>
     <string name="profile_update_event_removed_picture">uklonjena profilna slika</string>
     <string name="image_descr_profile_image">profilna slika</string>
@@ -990,7 +989,6 @@
     <string name="rcv_group_event_changed_member_role">uloga promenjena iz %s u %s</string>
     <string name="change_member_role_question">Promeniti ulogu grupe?</string>
     <string name="smp_server_test_delete_file">Odstraniti datoteku</string>
-    <string name="icon_descr_simplex_team">Keyline Tim</string>
     <string name="moderated_description">moderirano</string>
     <string name="connection_error_blocked_desc">Operator servera blokira vezu:\n%1$s.</string>
     <string name="change_role">Promeniti ulogu</string>

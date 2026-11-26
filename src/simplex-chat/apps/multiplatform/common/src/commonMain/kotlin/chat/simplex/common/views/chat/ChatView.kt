@@ -1,5 +1,6 @@
 package chat.simplex.common.views.chat
 
+import chat.simplex.common.PcBranding
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.desktop.ui.tooling.preview.Preview
@@ -1006,19 +1007,31 @@ fun ChatLayout(
         },
       )
   ) {
+    val composeViewHeight = remember { mutableStateOf(0.dp) }
+    val klSheet = PcBranding.KEYLINE
     ModalBottomSheetLayout(
       scrimColor = Color.Black.copy(alpha = 0.12F),
       sheetElevation = 0.dp,
       sheetContent = {
-        ChooseAttachmentView(
-          attachmentOption,
-          hide = { scope.launch { attachmentBottomSheetState.hide() } }
-        )
+        if (klSheet) {
+          // Keyline 1.0.2: the attachment options open ABOVE the input bar; the typing line stays visible and uncovered.
+          Column(Modifier.fillMaxWidth().testTag("kl-attach-sheet")) {
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colors.surface, elevation = 4.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+              ChooseAttachmentView(attachmentOption, hide = { scope.launch { attachmentBottomSheetState.hide() } })
+            }
+            Spacer(Modifier.height(composeViewHeight.value + 4.dp))
+          }
+        } else {
+          ChooseAttachmentView(
+            attachmentOption,
+            hide = { scope.launch { attachmentBottomSheetState.hide() } }
+          )
+        }
       },
       sheetState = attachmentBottomSheetState,
+      sheetBackgroundColor = if (klSheet) Color.Transparent else MaterialTheme.colors.surface,
       sheetShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
     ) {
-      val composeViewHeight = remember { mutableStateOf(0.dp) }
       Box(Modifier.fillMaxSize().chatViewBackgroundModifier(MaterialTheme.colors, MaterialTheme.wallpaper, LocalAppBarHandler.current?.backgroundGraphicsLayerSize, LocalAppBarHandler.current?.backgroundGraphicsLayer, drawWallpaper = chatsCtx.secondaryContextFilter == null, drawWallpaperImage = !LocalTerminalLayout.current)) {
         val remoteHostId = remember { remoteHostId }.value
         val chat = remember { chat }.value
@@ -1305,7 +1318,21 @@ fun BoxScope.ChatInfoToolbar(
         }
       }
       // Call button always in toolbar; tap opens Audio/Video call submenu
-      if (canStartCall) {
+      if (PcBranding.KEYLINE && activeCall == null) {
+        // Keyline 1.0.2: WhatsApp-style header = video call + voice call icons, then the overflow menu.
+        val tint = if (canStartCall) MaterialTheme.colors.primary else MaterialTheme.colors.secondary
+        val notReady = { showToast(generalGetString(MR.strings.keyline_call_when_connected)) }
+        barButtons.add(0) {
+          IconButton({ if (canStartCall) startCall(CallMediaType.Video) else notReady() }, Modifier.size(48.dp).testTag("kl-chat-video-call")) {
+            Icon(painterResource(MR.images.ic_videocam), stringResource(MR.strings.icon_descr_video_call), tint = tint)
+          }
+        }
+        barButtons.add(1) {
+          IconButton({ if (canStartCall) startCall(CallMediaType.Audio) else notReady() }, Modifier.size(48.dp).testTag("kl-chat-voice-call")) {
+            Icon(painterResource(MR.images.ic_call_500), stringResource(MR.strings.icon_descr_audio_call), tint = tint)
+          }
+        }
+      } else if (canStartCall) {
         barButtons.add(0) {
           IconButton({ showCallMenu.value = true }) {
             Icon(painterResource(MR.images.ic_call_500), null, tint = MaterialTheme.colors.primary)
@@ -1350,6 +1377,15 @@ fun BoxScope.ChatInfoToolbar(
       }
     }
     else -> {}
+  }
+  if (PcBranding.KEYLINE && chatInfo !is ChatInfo.Local) {
+    // Keyline 1.0.2: the overflow (3-dot) menu always exists and always opens, also for pending contacts.
+    menuItems.add(0) {
+      ItemAction(stringResource(MR.strings.keyline_chat_info), painterResource(MR.images.ic_info), onClick = {
+        showMenu.value = false
+        info()
+      })
+    }
   }
 
   // Content filter button: always in bar on desktop and for groups; on Android for direct chats it
@@ -1440,7 +1476,7 @@ fun BoxScope.ChatInfoToolbar(
 
   if (menuItems.isNotEmpty()) {
     barButtons.add {
-      IconButton({ showMenu.value = true }) {
+      IconButton({ showMenu.value = true }, Modifier.size(48.dp).testTag("kl-chat-overflow")) {
         Icon(MoreVertFilled, stringResource(MR.strings.icon_descr_more_button), tint = MaterialTheme.colors.primary)
       }
     }
@@ -1468,7 +1504,9 @@ fun BoxScope.ChatInfoToolbar(
     searchPlaceholder = searchPlaceholder,
     onSearchValueChanged = onSearchValueChanged,
     searchTrailingContent = searchTrailingContent,
-    buttons = { barButtons.forEach { it() } }
+    buttons = { barButtons.forEach { it() } },
+    // Keyline 1.0.2: WhatsApp-style = name start-aligned next to the back arrow and ellipsized before the call icons.
+    titleStart = PcBranding.KEYLINE
   )
   Box(Modifier.fillMaxWidth().wrapContentSize(Alignment.TopEnd)) {
     val density = LocalDensity.current
@@ -1603,7 +1641,7 @@ fun ChatInfoToolbarTitle(cInfo: ChatInfo, imageSize: Dp = 40.dp, iconColor: Colo
     ChatInfoImage(cInfo, size = imageSize * fontSizeSqrtMultiplier, iconColor)
     Column(
       Modifier.padding(start = 8.dp),
-      horizontalAlignment = Alignment.CenterHorizontally
+      horizontalAlignment = if (PcBranding.KEYLINE) Alignment.Start else Alignment.CenterHorizontally
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         if ((cInfo as? ChatInfo.Direct)?.contact?.verified == true) {
@@ -1614,7 +1652,9 @@ fun ChatInfoToolbarTitle(cInfo: ChatInfo, imageSize: Dp = 40.dp, iconColor: Colo
           maxLines = 1, overflow = TextOverflow.Ellipsis
         )
       }
-      if (cInfo.fullName != "" && cInfo.fullName != cInfo.displayName && cInfo.localAlias.isEmpty()) {
+      if (PcBranding.KEYLINE) {
+        KeylineToolbarStatus(cInfo)
+      } else if (cInfo.fullName != "" && cInfo.fullName != cInfo.displayName && cInfo.localAlias.isEmpty()) {
         Text(
           cInfo.fullName,
           maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -1623,7 +1663,7 @@ fun ChatInfoToolbarTitle(cInfo: ChatInfo, imageSize: Dp = 40.dp, iconColor: Colo
       val channelSubscriberCount = (cInfo as? ChatInfo.Group)?.let { g ->
         if (g.groupInfo.useRelays) g.groupInfo.groupSummary.publicMemberCount?.takeIf { it > 0 } else null
       }
-      if (channelSubscriberCount != null) {
+      if (channelSubscriberCount != null && !PcBranding.KEYLINE) {
         Text(
           subscriberCountStr(channelSubscriberCount),
           style = MaterialTheme.typography.body2,
@@ -1647,6 +1687,38 @@ fun ChatInfoToolbarTitle(cInfo: ChatInfo, imageSize: Dp = 40.dp, iconColor: Colo
       }
     }
   }
+}
+
+/**
+ * Keyline 1.0.2: one status line under the name, WhatsApp style. Green "Connected" only when the contact's connection is
+ * established both ways (Contact.ready = connection status Ready, and active); otherwise it says pending. Groups show their
+ * member count; channels and everything else show nothing (no "N subscriber" line, no brand word).
+ */
+@Composable
+fun KeylineToolbarStatus(cInfo: ChatInfo) {
+  val (text, color) = when (cInfo) {
+    is ChatInfo.Direct -> when {
+      cInfo.contact.ready && cInfo.contact.active -> generalGetString(MR.strings.keyline_status_connected) to KeylineConnectedGreen
+      !cInfo.contact.active -> generalGetString(MR.strings.keyline_status_not_active) to MaterialTheme.colors.secondary
+      else -> generalGetString(MR.strings.keyline_status_pending) to MaterialTheme.colors.secondary
+    }
+    is ChatInfo.ContactConnection -> generalGetString(MR.strings.keyline_status_pending) to MaterialTheme.colors.secondary
+    is ChatInfo.Group -> if (!cInfo.groupInfo.useRelays && cInfo.groupInfo.groupSummary.currentMembers > 0)
+      String.format(generalGetString(MR.strings.keyline_group_members), cInfo.groupInfo.groupSummary.currentMembers) to MaterialTheme.colors.secondary
+      else null to MaterialTheme.colors.secondary
+    else -> null to MaterialTheme.colors.secondary
+  }
+  if (text != null) {
+    Text(text, Modifier.testTag("kl-chat-status"), style = MaterialTheme.typography.body2, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+val KeylineConnectedGreen = Color(0xFF25A244)
+
+fun keylineBannerNeedsAction(chatInfo: ChatInfo): Boolean = when (chatInfo) {
+  is ChatInfo.Direct -> (chatInfo.contact.nextConnectPrepared && chatInfo.contact.preparedContact?.uiConnLinkType != null) || chatInfo.contact.nextAcceptContactRequest
+  is ChatInfo.Group -> chatInfo.groupInfo.nextConnectPrepared || chatInfo.groupInfo.membership.memberStatus == GroupMemberStatus.MemInvited
+  else -> false
 }
 
 @Composable
@@ -2438,7 +2510,9 @@ fun BoxScope.ChatItemsList(
 
       if (item.content is CIContent.ChatBanner) {
         Column {
-          Box(
+          // Keyline 1.0.2: no profile banner ("<name> · Your channel / Your contact") at the top of a chat, WhatsApp style.
+          // It is kept only while it asks for an action (connect, accept, join).
+          if (!PcBranding.KEYLINE || keylineBannerNeedsAction(chatInfo)) Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
               .fillMaxSize()

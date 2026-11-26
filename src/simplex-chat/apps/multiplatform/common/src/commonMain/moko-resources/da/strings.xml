@@ -386,9 +386,6 @@
     <string name="notification_new_contact_request">Ny kontaktanmodning</string>
     <string name="notification_contact_connected">Forbundet</string>
     <string name="error_showing_desktop_notification">Fejl ved visning af notifikation. Kontakt udviklerne.</string>
-    <string name="la_notice_title_simplex_lock">Keyline Lås</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">For at beskytte dine oplysninger skal du aktivere Keyline Lås.\nDu vil blive bedt om at fuldføre godkendelse, før denne funktion aktiveres.</string>
-    <string name="la_notice_turn_on">Tænd</string>
     <string name="la_lock_mode">Keyline lås tilstand</string>
     <string name="la_lock_mode_system">Systemgodkendelse</string>
     <string name="la_lock_mode_passcode">Indtastning af adgangskode</string>

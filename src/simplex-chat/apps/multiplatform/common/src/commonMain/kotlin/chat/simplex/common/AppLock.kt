@@ -50,6 +50,7 @@ object AppLock {
             }
           }
         },
+        dismissText = generalGetString(MR.strings.la_notice_not_now),
         onDismiss = {
           AlertManager.shared.hideAlert()
         }

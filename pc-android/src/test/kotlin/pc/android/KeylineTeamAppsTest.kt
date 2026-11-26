@@ -3,6 +3,7 @@ package pc.android
 import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -15,7 +16,8 @@ class KeylineTeamAppsTest {
         assertEquals("aplussocial.tech", KeylineTeamApps.APLUS_PACKAGE)
         assertEquals("https://aplussocial.tech", KeylineTeamApps.APLUS_URL)
         assertEquals("A+ Social", KeylineTeamApps.APLUS_TITLE)
-        assertEquals("Our social app. Free on Google Play.", KeylineTeamApps.APLUS_SUBTITLE)
+        assertEquals("See who's nearby on a map and chat right away. No swiping, no matching.", KeylineTeamApps.APLUS_SUBTITLE)
+        assertFalse(KeylineTeamApps.aplusSubtitle().contains("Google Play"))
         assertEquals("More from our team", KeylineTeamApps.SECTION_TITLE)
     }
 

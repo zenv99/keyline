@@ -139,6 +139,7 @@ data class ParsedFormattedText(
 fun parseToMarkdown(text: String): List<FormattedText>? = parseToMarkdownText(text)?.formattedText
 
 fun parseToMarkdownText(text: String): ParsedFormattedText? {
+  if (text.isEmpty()) return null // nothing to format (an empty draft); skips a core call
   val formatted = chatParseMarkdown(text)
   return try {
     json.decodeFromString(ParsedFormattedText.serializer(), formatted)

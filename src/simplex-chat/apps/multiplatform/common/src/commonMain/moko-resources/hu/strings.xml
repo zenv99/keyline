@@ -1034,11 +1034,9 @@
     <string name="connect_plan_this_is_your_own_simplex_address">Ez a saját Keyline-címe!</string>
     <string name="group_member_status_removed">eltávolítva</string>
     <string name="share_link">Megosztás</string>
-    <string name="icon_descr_simplex_team">Keyline csapat</string>
     <string name="image_descr_profile_image">profilkép</string>
     <string name="your_chat_profiles">Csevegési profilok</string>
     <string name="group_member_role_owner">tulajdonos</string>
-    <string name="la_notice_turn_on">Bekapcsolás</string>
     <string name="rcv_group_event_3_members_connected">%s, %s és %s kapcsolódott</string>
     <string name="simplex_link_invitation">Egyszer használható Keyline meghívó</string>
     <string name="your_calls">Hívások</string>
@@ -1196,7 +1194,6 @@
     <string name="v5_0_polish_interface">Lengyel kezelőfelület</string>
     <string name="smp_servers_use_server">Kiszolgáló használata</string>
     <string name="share_text_received_at">Fogadva: %s</string>
-    <string name="la_notice_title_simplex_lock">Keyline-zár</string>
     <string name="save_and_notify_group_members">Mentés és a csoporttagok értesítése</string>
     <string name="reset_verb">Visszaállítás</string>
     <string name="only_your_contact_can_add_message_reactions">Csak a partnere adhat hozzá reakciókat az üzenetekhez.</string>
@@ -1270,7 +1267,6 @@
     <string name="error_smp_test_server_auth">A kiszolgálónak engedélyre van szüksége a várólisták létrehozásához, ellenőrizze a jelszavát.</string>
     <string name="you_will_join_group">Kapcsolódni fog a csoport összes tagjához.</string>
     <string name="error_smp_test_certificate">A kiszolgáló címében szereplő ujjlenyomat nem egyezik a tanúsítvánnyal.</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">A biztonsága érdekében kapcsolja be a Keyline-zár funkciót.\nA funkció bekapcsolása előtt a rendszer felszólítja a képernyőzár beállítására az eszközén.</string>
     <string name="video_will_be_received_when_contact_is_online">A videó akkor érkezik meg, amikor a küldője elérhető lesz, várjon, vagy ellenőrizze később!</string>
     <string name="network_error_desc">Ellenőrizze a hálózati kapcsolatát vele: %1$s, és próbálja újra.</string>
     <string name="you_can_turn_on_lock">A Keyline-zár az „Adatvédelem és biztonság” menüben kapcsolható be.</string>
@@ -1344,7 +1340,6 @@
     <string name="you_can_start_chat_via_setting_or_by_restarting_the_app">A csevegés elindítható az alkalmazás „Beállítások / Adatbázis” menüjében vagy az alkalmazás újraindításával.</string>
     <string name="verify_code_on_mobile">Kód ellenőrzése a hordozható eszközön</string>
     <string name="youve_accepted_group_invitation_connecting_to_inviting_group_member">Ön csatlakozott ehhez a csoporthoz. Kapcsolódás a meghívó csoporttaghoz.</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Kapcsolatba léphet <font color="#0088ff">a Keyline fejlesztőivel, akiktől bármit kérdezhet és értesülhet a friss hírekről</font>.]]></string>
     <string name="v4_2_auto_accept_contact_requests_desc">Nem kötelező üdvözlőüzenettel.</string>
     <string name="unknown_database_error_with_info">Ismeretlen adatbázishiba: %s</string>
     <string name="you_can_hide_or_mute_user_profile">Elrejtheti vagy lenémíthatja a felhasználóprofiljait – koppintson (vagy számítógép-alkalmazásban kattintson) hosszan a profilra a felugró menühöz.</string>
@@ -2883,7 +2878,6 @@
     <string name="markdown_formatted_view">Formázott nézet</string>
     <string name="markdown_text_view">Szöveges nézet</string>
     <string name="markdown_file_bidi_warning">Ez a fájl szövegirányt jelölő karaktereket tartalmaz. A szöveg az írásmódtól eltérő sorrendben jelenhet meg.</string>
-    <string name="follow_simplex_network_news">Kövesse a Keyline network híreit</string>
     <string name="storage">Tárhely</string>
     <string name="storage_total">Összesen</string>
     <string name="callstate_reconnecting">újrakapcsolódás…</string>
@@ -2965,7 +2959,6 @@
     <string name="badges_error_unexpected">Váratlan hiba: %1$s</string>
     <string name="badges_error_since">Ekkortól</string>
     <string name="badges_error_last_attempt">Utolsó kísérlet</string>
-    <string name="badges_contact_team">Lépjen kapcsolatba a Keyline csapatával</string>
     <string name="badges_credential_next_check">Következő ellenőrzés</string>
     <string name="chat_layout">Csevegés elrendezése</string>
     <string name="chat_layout_classic">Klasszikus</string>

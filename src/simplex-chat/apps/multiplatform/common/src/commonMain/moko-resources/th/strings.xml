@@ -927,7 +927,6 @@
     <string name="ntf_channel_messages">ข้อความแชท Keyline</string>
     <string name="settings_notification_preview_mode_title">แสดงตัวอย่าง</string>
     <string name="notifications_mode_periodic">เริ่มเป็นระยะ</string>
-    <string name="la_notice_title_simplex_lock">ล็อค Keyline</string>
     <string name="la_lock_mode">โหมดล็อค Keyline</string>
     <string name="la_lock_mode_system">การรับรองความถูกต้องของระบบ</string>
     <string name="auth_simplex_lock_turned_on">Keyline Lock เปิดอยู่</string>
@@ -985,7 +984,6 @@
     <string name="contact_wants_to_connect_via_call">%1$s ต้องการเชื่อมต่อกับคุณผ่านทาง</string>
     <string name="alert_text_decryption_error_n_messages_failed_to_decrypt">การ decrypt %1$d ข้อความล้มเหลว</string>
     <string name="group_info_section_title_num_members">%1$s สมาชิก</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[คุณสามารถ <font color="#0088ff">เชื่อมต่อกับ Keyline นักพัฒนาแอปเพื่อถามคำถามและรับการอัปเดต</font>]]></string>
     <string name="snd_conn_event_switch_queue_phase_completed">คุณเปลี่ยนที่อยู่</string>
     <string name="snd_group_event_changed_role_for_yourself">คุณเปลี่ยนบทบาทของตัวเองเป็น %s</string>
     <string name="your_current_profile">โปรไฟล์ปัจจุบันของคุณ</string>
@@ -1015,8 +1013,6 @@
     <string name="smp_server_test_upload_file">อัปโหลดไฟล์</string>
     <string name="enter_passphrase_notification_desc">หากต้องการรับการแจ้งเตือน โปรดป้อนรหัสผ่านของฐานข้อมูล</string>
     <string name="simplex_service_notification_title">บริการ Keyline</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">เพื่อปกป้องข้อมูลของคุณ ให้เปิด Keyline Lock \nคุณจะได้รับแจ้งให้ยืนยันตัวตนให้เสร็จสมบูรณ์ก่อนที่จะเปิดใช้งานคุณลักษณะนี้</string>
-    <string name="la_notice_turn_on">เปิด</string>
     <string name="la_could_not_be_verified">เราไม่สามารถยืนยันคุณได้ กรุณาลองอีกครั้ง</string>
     <string name="auth_unlock">ปลดล็อค</string>
     <string name="you_can_turn_on_lock">คุณสามารถเปิด Keyline Lock ผ่านการตั้งค่า</string>
@@ -1061,7 +1057,6 @@
     <string name="alert_text_connection_pending_they_need_to_be_online_can_delete_and_retry">ผู้ติดต่อของคุณจะต้องออนไลน์เพื่อให้การเชื่อมต่อเสร็จสมบูรณ์ \nคุณสามารถยกเลิกการเชื่อมต่อนี้และลบผู้ติดต่อออก (และลองใหม่ในภายหลังด้วยลิงก์ใหม่)</string>
     <string name="icon_descr_address">ที่อยู่ Keyline</string>
     <string name="image_descr_simplex_logo">โลโก้ Keyline</string>
-    <string name="icon_descr_simplex_team">Keyline ทีม</string>
     <string name="you_will_be_connected_when_group_host_device_is_online">คุณจะเชื่อมต่อกับกลุ่มเมื่ออุปกรณ์โฮสต์ของกลุ่มออนไลน์อยู่ โปรดรอหรือตรวจสอบภายหลัง!</string>
     <string name="you_will_be_connected_when_your_connection_request_is_accepted">คุณจะเชื่อมต่อเมื่อคำขอเชื่อมต่อของคุณได้รับการยอมรับ โปรดรอหรือตรวจสอบในภายหลัง!</string>
     <string name="you_will_be_connected_when_your_contacts_device_is_online">คุณจะเชื่อมต่อเมื่ออุปกรณ์ของผู้ติดต่อของคุณออนไลน์อยู่ โปรดรอหรือตรวจสอบภายหลัง!</string>

@@ -109,7 +109,6 @@
     <string name="notification_preview_new_message">messaggio nuovo</string>
     <string name="notification_new_contact_request">Nuova richiesta di contatto</string>
     <string name="notification_contact_connected">Connesso</string>
-    <string name="la_notice_turn_on">Attiva</string>
     <string name="auth_unlock">Sblocca</string>
     <string name="auth_log_in_using_credential">Accedi usando le tue credenziali</string>
     <string name="auth_enable_simplex_lock">Attiva Keyline Lock</string>
@@ -207,8 +206,6 @@
     <string name="turn_off_battery_optimization"><![CDATA[<b>Consentilo</b> nella prossima schermata per ricevere le notifiche immediatamente.]]></string>
     <string name="simplex_service_notification_title">Servizio Keyline</string>
     <string name="notifications_mode_service_desc">Servizio in secondo piano sempre attivo. Le notifiche verranno mostrate appena i messaggi saranno disponibili.</string>
-    <string name="la_notice_title_simplex_lock">Keyline Lock</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Per proteggere le tue informazioni, attiva Keyline Lock. \nTi verrà chiesto di completare l\'autenticazione prima di attivare questa funzionalità.</string>
     <string name="auth_simplex_lock_turned_on">Keyline Lock attivo</string>
     <string name="auth_you_will_be_required_to_authenticate_when_you_start_or_resume">Dovrai autenticarti quando avvii o riapri l\'app dopo 30 secondi in secondo piano.</string>
     <string name="auth_device_authentication_is_not_enabled_you_can_turn_on_in_settings_once_enabled">L\'autenticazione del dispositivo non è attiva. Potrai attivare Keyline Lock nelle impostazioni, quando avrai attivato l\'autenticazione del dispositivo.</string>
@@ -514,7 +511,6 @@
     <string name="to_connect_via_link_title">Per connettersi via link</string>
     <string name="to_start_a_new_chat_help_header">Per iniziare una nuova chat</string>
     <string name="use_camera_button">Fotocamera</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Puoi <font color="#0088ff">connetterti con gli sviluppatori di Keyline per porre domande e ricevere aggiornamenti</font>.]]></string>
     <string name="invalid_contact_link">Link non valido!</string>
     <string name="image_descr_link_preview">immagine di anteprima link</string>
     <string name="mark_read">Segna come già letto</string>
@@ -533,7 +529,6 @@
     <string name="contact_wants_to_connect_with_you">vuole connettersi con te!</string>
     <string name="image_descr_simplex_logo">Logo di Keyline</string>
     <string name="icon_descr_address">Indirizzo di Keyline</string>
-    <string name="icon_descr_simplex_team">Squadra di Keyline</string>
     <string name="you_accepted_connection">Hai accettato la connessione</string>
     <string name="you_invited_a_contact">Hai invitato il contatto</string>
     <string name="alert_text_connection_pending_they_need_to_be_online_can_delete_and_retry">Il tuo contatto deve essere in linea per completare la connessione. \nPuoi annullare questa connessione e rimuovere il contatto (e riprovare più tardi con un link nuovo).</string>
@@ -2881,7 +2876,6 @@
     <string name="badges_checking_purchases_title">Controllo dei tuoi acquisti</string>
     <string name="badges_check_your_order_title">Controlla il tuo ordine</string>
     <string name="badges_choose_your_badge_title">Scegli il tuo distintivo</string>
-    <string name="badges_contact_team">Contatta il team di Keyline</string>
     <string name="badges_copy_purchase_key">Copia la chiave di acquisto</string>
     <string name="badges_credential">Credenziali</string>
     <string name="badges_ledger_date">Data</string>
@@ -2894,7 +2888,6 @@
     <string name="badges_level_supporter_file_size">File fino a 2 GB</string>
     <string name="badges_level_legend_file_size">File fino a 5 GB</string>
     <string name="emoji_category_flags">Bandiere</string>
-    <string name="follow_simplex_network_news">Segui Keyline network News</string>
     <string name="badges_ledger">Registro dei distintivi</string>
     <string name="badges_ledger_balance_start">Inizio del saldo</string>
     <string name="emoji_category_food">Cibo e bevande</string>

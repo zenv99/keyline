@@ -186,7 +186,7 @@ fun AddYourNewNumberScreen(
 }
 
 @Composable
-private fun keylineFieldColors() = OutlinedTextFieldDefaults.colors(
+internal fun keylineFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = KeylineColors.Text,
     unfocusedTextColor = KeylineColors.Text,
     focusedBorderColor = KeylineColors.Accent,

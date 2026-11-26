@@ -1134,7 +1134,6 @@
     <string name="notification_preview_mode_hidden">Tersembunyi</string>
     <string name="notification_preview_mode_message_desc">Tampilkan kontak dan pesan</string>
     <string name="notification_preview_somebody">Kontak tersembunyi:</string>
-    <string name="la_notice_turn_on">Nyalakan</string>
     <string name="la_lock_mode">Mode Kunci Keyline</string>
     <string name="auth_simplex_lock_turned_on">Kunci Keyline diaktifkan</string>
     <string name="auth_you_will_be_required_to_authenticate_when_you_start_or_resume">Anda akan diminta untuk lakukan autentikasi saat mulai atau lanjutkan aplikasi setelah 30 detik di latar belakang.</string>
@@ -1155,7 +1154,6 @@
     <string name="ntf_channel_messages">Pesan Keyline</string>
     <string name="system_restricted_background_warn"><![CDATA[Untuk aktifkan notifikasi, pilih <b>Penggunaan baterai aplikasi</b> / <b>Tidak dibatasi</b> di pengaturan aplikasi.]]></string>
     <string name="system_restricted_background_in_call_desc">Aplikasi mungkin ditutup setelah 1 menit di latar belakang.</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Untuk melindungi informasi Anda, aktifkan Kunci Keyline.\nAnda akan diminta untuk menyelesaikan autentikasi sebelum fitur ini aktif.</string>
     <string name="la_minutes">%d menit</string>
     <string name="error_showing_desktop_notification">Gagal menampilkan notifikasi, hubungi pengembang.</string>
     <string name="receipts_groups_title_enable">Aktifkan tanda terima untuk grup?</string>
@@ -1186,7 +1184,6 @@
     <string name="notifications_mode_service_desc">Layanan latar belakang selalu berjalan – notifikasi selalu menampilkan pesan yang tersedia.</string>
     <string name="notification_preview_mode_contact_desc">Tampilkan hanya kontak</string>
     <string name="notification_display_mode_hidden_desc">Sembunyikan kontak dan pesan</string>
-    <string name="la_notice_title_simplex_lock">Kunci Keyline</string>
     <string name="la_lock_mode_system">Autentikasi sistem</string>
     <string name="la_auth_failed">Autentikasi gagal</string>
     <string name="la_lock_mode_passcode">Entri kode sandi</string>
@@ -1349,7 +1346,6 @@
     <string name="confirm_delete_contact_question">Konfirmasi hapus kontak?</string>
     <string name="send_disappearing_message_custom_time">Waktu kustom</string>
     <string name="choose_file_title">Pilih berkas</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Anda dapat <font color="#0088ff">terhubung ke pengembang Keyline untuk mengajukan pertanyaan dan menerima pembaruan</font>.]]></string>
     <string name="clear_chat_question">Hapus obrolan?</string>
     <string name="network_proxy_auth_mode_no_auth">Jangan gunakan kredensial dengan proxy.</string>
     <string name="disable_onion_hosts_when_not_supported"><![CDATA[Atur <i>Gunakan host .onion</i> ke Tidak jika proxy SOCKS tidak mendukung.]]></string>
@@ -2077,7 +2073,6 @@
     <string name="set_contact_name">Setel nama kontak</string>
     <string name="alert_text_connection_pending_they_need_to_be_online_can_delete_and_retry">Kontak Anda harus online agar koneksi dapat selesai.\nAnda dapat batalkan koneksi ini dan hapus kontak (dan coba lagi nanti dengan tautan baru).</string>
     <string name="image_descr_simplex_logo">Logo Keyline</string>
-    <string name="icon_descr_simplex_team">Tim Keyline</string>
     <string name="you_will_be_connected_when_your_contacts_device_is_online">Anda akan terhubung saat perangkat kontak Anda online, harap tunggu atau periksa nanti!</string>
     <string name="you_will_be_connected_when_your_connection_request_is_accepted">Anda akan terhubung saat permintaan koneksi Anda diterima. Harap tunggu atau periksa nanti!</string>
     <string name="share_invitation_link">Bagikan tautan 1-kali</string>
@@ -2786,7 +2781,6 @@
     <string name="badges_error_unexpected">Kesalahan tak terduga: %1$s</string>
     <string name="badges_error_since">Sejak</string>
     <string name="badges_error_last_attempt">Percobaan terakhir</string>
-    <string name="badges_contact_team">Hubungi tim Keyline</string>
     <string name="badges_credential_next_check">Pemeriksaan berikutnya</string>
     <string name="badges_subscription_disclosure_monthly">Diperpanjang seharga %1$s per bulan hingga Anda membatalkannya di Google Play.</string>
     <string name="badges_subscription_disclosure_annual">Diperpanjang seharga %1$s per tahun hingga Anda membatalkannya di Google Play.</string>

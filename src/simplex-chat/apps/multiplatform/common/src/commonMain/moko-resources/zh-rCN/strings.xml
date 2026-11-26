@@ -465,7 +465,6 @@
     <string name="only_your_contact_can_send_disappearing">只有你的联系人才可以发送限时消息。</string>
     <string name="notification_preview_mode_message_desc">显示联系人和消息</string>
     <string name="notification_preview_mode_contact_desc">只显示联系人</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">为保护你的信息，请打开 Keyline 锁定。 \n在启用此功能之前，系统将提示你完成身份验证。</string>
     <string name="your_chats">聊天</string>
     <string name="share_file">分享文件……</string>
     <string name="share_image">分享媒体……</string>
@@ -499,7 +498,6 @@
     <string name="prohibit_message_deletion">禁止不可逆消息删除。</string>
     <string name="notification_new_contact_request">新联系人请求</string>
     <string name="callstate_waiting_for_answer">等待答复中……</string>
-    <string name="la_notice_title_simplex_lock">Keyline 锁定</string>
     <string name="auth_simplex_lock_turned_on">已开启 Keyline 锁定</string>
     <string name="notifications">通知</string>
     <string name="simplex_service_notification_text">正在接收消息……</string>
@@ -703,7 +701,6 @@
     <string name="unmute_chat">取消静音</string>
     <string name="smp_server_test_secure_queue">保护队列</string>
     <string name="reveal_verb">揭示</string>
-    <string name="la_notice_turn_on">打开</string>
     <string name="icon_descr_sent_msg_status_send_failed">发送失败</string>
     <string name="icon_descr_sent_msg_status_unauthorized_send">未经授权发送</string>
     <string name="images_limit_title">太多图片！</string>
@@ -812,12 +809,10 @@
     <string name="simplex_link_connection">通过 %1$s</string>
     <string name="group_invitation_item_description">邀请至群 %1$s</string>
     <string name="icon_descr_address">Keyline 地址</string>
-    <string name="icon_descr_simplex_team">Keyline 团队</string>
     <string name="group_info_section_title_num_members">%1$s 名成员</string>
     <string name="chat_preferences_yes">是</string>
     <string name="you_will_be_connected_when_group_host_device_is_online">你将在群主设备上线时连接到该群，请稍等或稍后再检查！</string>
     <string name="auth_you_will_be_required_to_authenticate_when_you_start_or_resume">当你启动应用或在应用程序驻留后台超过30 秒后，你将需要进行身份验证。</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[你可以 <font color="#0088ff"> 连接到 \u0020Keyline \u0020开发者提出任何问题并接收更新 </font>。]]></string>
     <string name="you_accepted_connection">你已接受连接</string>
     <string name="integrity_msg_skipped">%1$d 条已跳过消息</string>
     <string name="ttl_s">%ds</string>
@@ -2937,7 +2932,6 @@
     <string name="badges_error_unexpected">意外错误：%1$s</string>
     <string name="badges_error_since">开始于</string>
     <string name="badges_error_last_attempt">上次尝试</string>
-    <string name="badges_contact_team">联系 Keyline 团队</string>
     <string name="badges_credential_next_check">下次检查</string>
     <string name="badges_subscription_disclosure_monthly">每月 %1$s 自动续订，直到你在 Google Play 中取消。</string>
     <string name="badges_subscription_disclosure_annual">每年 %1$s 自动续订，直到你在 Google Play 中取消。</string>

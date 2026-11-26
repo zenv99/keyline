@@ -1,5 +1,6 @@
 package chat.simplex.common.platform
 
+import chat.simplex.common.PcBranding
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.ColorDrawable
@@ -87,9 +88,19 @@ actual fun PlatformTextField(
       freeFocus = true
     }
   }
+  // Keyline 1.0.2: open a chat with the keyboard up, WhatsApp style. Upstream never focused the field on open, and the
+  // check below dropped focus whenever ANY start modal was open - in Keyline the New chat / Scan / connect sheets are
+  // start modals that are still open when the new chat appears, so the field lost focus the moment it opened.
+  val modalsAtOpen = remember { ModalManager.start.modalCount.value }
+  LaunchedEffect(Unit) {
+    if (PcBranding.KEYLINE && sendMsgEnabled && cs.preview !is ComposePreview.VoicePreview) {
+      delay(350) // the keyboard does not show if asked before the view is attached
+      showKeyboard = true
+    }
+  }
   LaunchedEffect(Unit) {
     snapshotFlow { ModalManager.start.modalCount.value }
-      .filter { it > 0 }
+      .filter { if (PcBranding.KEYLINE) it > modalsAtOpen else it > 0 }
       .collect {
         freeFocus = true
       }

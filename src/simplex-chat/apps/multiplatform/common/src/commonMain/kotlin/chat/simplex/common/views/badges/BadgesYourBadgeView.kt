@@ -135,7 +135,8 @@ fun BadgesYourBadgeView(badgeState: BadgeState, modalManager: ModalManager) {
         if (issueError.lastAttemptAt != issueError.failedSince) {
           InfoRow(stringResource(MR.strings.badges_error_last_attempt), localTimestamp(issueError.lastAttemptAt))
         }
-        SettingsActionItem(
+        // Keyline 1.0.1: this row opened the upstream team's chat address; Keyline has no such entry point.
+        if (!chat.simplex.common.PcBranding.KEYLINE) SettingsActionItem(
           painterResource(MR.images.ic_tag),
           stringResource(MR.strings.badges_contact_team),
           { uriHandler.openVerifiedSimplexUri(simplexTeamUri) },

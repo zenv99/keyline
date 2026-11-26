@@ -914,7 +914,6 @@
     <string name="share_address_with_contacts_question">לשתף כתובת עם אנשי קשר?</string>
     <string name="stop_sharing">עצור שיתוף</string>
     <string name="set_passcode">הגדרת קוד גישה</string>
-    <string name="la_notice_title_simplex_lock">נעילת Keyline</string>
     <string name="share_invitation_link">שתף קישור חד־פעמי</string>
     <string name="is_not_verified">%s אינו מאומת</string>
     <string name="is_verified">%s מאומת</string>
@@ -996,7 +995,6 @@
     <string name="group_is_decentralized">הקבוצה מבוזרת לחלוטין - היא גלויה רק לחברי הקבוצה.</string>
     <string name="trying_to_connect_to_server_to_receive_messages">מנסה להתחבר לשרת המשמש לקבלת הודעות מאיש קשר זה.</string>
     <string name="connection_error_auth_desc">אלא אם איש הקשר שלכם מחק את החיבור או שהקישור הזה כבר היה בשימוש, זה עשוי להיות באג - אנא דווחו על כך. \nכדי להתחבר, אנא בקשו מאיש הקשר שלכם ליצור קישור חיבור נוסף ובידקו שיש לכם חיבור יציב לרשת.</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">כדי להגן על המידע שלכם, הפעילו את Keyline Lock. \nתתבקשו להשלים את האימות לפני שתכונה זו תופעל.</string>
     <string name="smp_servers_use_server">השתמש בשרת</string>
     <string name="network_socks_toggle_use_socks_proxy">השתמש בפרוקסי SOCKS</string>
     <string name="update_database_passphrase">עדכן סיסמת מסד נתונים</string>
@@ -1043,7 +1041,6 @@
     <string name="voice_message_with_duration">הודעה קולית (%1$s)</string>
     <string name="contact_wants_to_connect_with_you">רוצה שתתחברו!</string>
     <string name="icon_descr_address">כתובת Keyline</string>
-    <string name="icon_descr_simplex_team">צוות Keyline</string>
     <string name="video_call_no_encryption">שיחת וידאו (לא מוצפנת מקצה־לקצה)</string>
     <string name="your_calls">השיחות שלך</string>
     <string name="settings_section_title_you">אתם</string>
@@ -1072,7 +1069,6 @@
     <string name="voice_message_send_text">הודעה קולית…</string>
     <string name="you_need_to_allow_to_send_voice">עליכם לאפשר לאיש הקשר שלכם לשלוח הודעות קוליות כדי שתוכלו לשלוח אותן.</string>
     <string name="gallery_video_button">סרטון</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[באפשרותך <font color="#0088ff">להתחבר למפתחי Keyline כדי לשאול כל שאלה ולקבל עדכונים</font>.]]></string>
     <string name="webrtc_ice_servers">שרתי WebRTC ICE</string>
     <string name="integrity_msg_skipped">%1$d הודעות שדולגו</string>
     <string name="custom_time_unit_weeks">שבועות</string>
@@ -1139,7 +1135,6 @@
     <string name="profile_will_be_sent_to_contact_sending_link">הפרופיל שלך יישלח לאיש הקשר ממנו קיבלת קישור זה.</string>
     <string name="you_will_join_group">תתחבר לכל חברי הקבוצה.</string>
     <string name="description_you_shared_one_time_link_incognito">שיתפת קישור חד־פעמי לזהות נסתרת</string>
-    <string name="la_notice_turn_on">הפעלת נעילה</string>
     <string name="incognito_random_profile">הפרופיל האקראי שלך</string>
     <string name="snd_group_event_member_deleted">הסרת את %1$s</string>
     <string name="alert_title_cant_invite_contacts_descr">הינך משתמשת בפרופיל זהות נסתרת עבור קבוצה זו – כדי למנוע שיתוף הפרופיל הראשי שלך הזמנת אנשי קשר הינה אסורה</string>

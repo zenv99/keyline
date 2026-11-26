@@ -1334,7 +1334,6 @@
     <string name="connect_plan_this_is_your_link_for_group_vName"><![CDATA[Đây là đường dẫn của bạn cho nhóm <b>%1$s</b>!]]></string>
     <string name="connect_plan_you_are_already_joining_the_group_vName"><![CDATA[Bạn đã tham gia nhóm <b>%1$s</b> rồi.]]></string>
     <string name="onboarding_choose_server_operators">Các bên vận hành máy chủ</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Bạn có thể <font color="#0088ff">kết nối với các nhà phát triển Keyline để hỏi bất kỳ câu hỏi nào và nhận thông tin cập nhật</font>.]]></string>
     <string name="migrate_from_device_you_must_not_start_database_on_two_device"><![CDATA[Bạn <b>không được</b> sử dụng cùng một cơ sở dữ liệu trên hai thiết .]]></string>
     <string name="error_accepting_operator_conditions">Lỗi chấp nhận điều kiện</string>
     <string name="failed_to_save_servers">Lỗi lưu máy chủ</string>
@@ -1728,7 +1727,6 @@
     <string name="simplex_link_group">Đường dẫn nhóm Keyline</string>
     <string name="simplex_link_mode">Các đường dẫn Keyline</string>
     <string name="simplex_link_invitation">Lời mời Keyline dùng một lần</string>
-    <string name="la_notice_title_simplex_lock">Khóa Keyline</string>
     <string name="theme_simplex">Keyline</string>
     <string name="simplex_address">Địa chỉ Keyline</string>
     <string name="shutdown_alert_question">Tắt?</string>
@@ -1751,7 +1749,6 @@
     <string name="report_reason_other">Một lý do khác</string>
     <string name="group_member_role_moderator">kiểm duyệt viên</string>
     <string name="report_compose_reason_header_profile">Báo cáo hồ sơ thành viên: sẽ chỉ có các kiểm duyệt viên trong nhóm là xem được.</string>
-    <string name="icon_descr_simplex_team">Đội ngũ Keyline</string>
     <string name="v6_1_better_security_descr">Các giao thức Keyline đã được xem xét bởi Trail of Bits.</string>
     <string name="v5_3_simpler_incognito_mode">Đã đơn giản hóa chế độ ẩn danh</string>
     <string name="report_reason_community">Vi phạm các nguyên tắc cộng động</string>
@@ -1923,7 +1920,6 @@
     <string name="videos_limit_title">Quá nhiều video!</string>
     <string name="operator_use_for_sending">Để gửi</string>
     <string name="remote_ctrl_connection_stopped_identity_desc">Đường dẫn này đã được sử dụng với một thiết bị di động khác, xin vui lòng tạo một đường dẫn mới trên máy tính.</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Để bảo vệ thông tin của bạn, bật Khóa Keyline.\nBạn sẽ được nhắc để hoàn thành xác thực trước khi tính năng này được bật.</string>
     <string name="this_string_is_not_a_connection_link">Chuỗi ký tự này không phải là một đường dẫn kết nối!</string>
     <string name="call_desktop_permission_denied_title">Để thực hiện các cuộc gọi, cho phép sử dụng mic của bạn. Kết thúc cuộc gọi và thử gọi lại.</string>
     <string name="operator_use_for_messages_receiving">Để nhận</string>
@@ -1960,7 +1956,6 @@
     <string name="file_not_approved_title">Các máy chủ không xác định!</string>
     <string name="icon_descr_sent_msg_status_unauthorized_send">gửi mà không được cho phép</string>
     <string name="user_unhide">Bỏ ẩn</string>
-    <string name="la_notice_turn_on">Bật</string>
     <string name="servers_info_subscriptions_total">Tổng</string>
     <string name="group_member_status_unknown_short">không xác định</string>
     <string name="error_connecting_to_server_to_receive_messages">Đang cố gắng kết nối tới máy chủ dùng để nhận tin nhắn từ liên hệ này (lỗi: %1$s).</string>
@@ -2592,7 +2587,6 @@
     <string name="badges_error_unexpected">Lỗi không mong đợi: %1$s</string>
     <string name="badges_error_since">Từ</string>
     <string name="badges_error_last_attempt">Lần thử gần nhất</string>
-    <string name="badges_contact_team">Liên hệ đội ngũ Keyline</string>
     <string name="badges_credential_next_check">Lần kiểm tra tiếp theo</string>
     <string name="badges_subscription_disclosure_monthly">Gia hạn với giá %1$s mỗi tháng cho đến khi bạn hủy trên Google Play.</string>
     <string name="badges_subscription_disclosure_annual">Gia hạn với giá %1$s mỗi năm cho đến khi bạn hủy trên Google Play.</string>

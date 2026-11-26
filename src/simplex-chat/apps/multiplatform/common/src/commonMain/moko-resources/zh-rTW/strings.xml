@@ -324,9 +324,6 @@
     <string name="notification_preview_somebody">隱藏聯絡人：</string>
     <string name="notification_preview_new_message">新訊息</string>
     <string name="notification_contact_connected">已連接</string>
-    <string name="la_notice_title_simplex_lock">Keyline 鎖定</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">為了保護你的個人訊息，開啟 Keyline 鎖定。 \n在啟用此功能之前，系統將提示你完成螢幕鎖定的功能。</string>
-    <string name="la_notice_turn_on">開啟</string>
     <string name="auth_simplex_lock_turned_on">已開啟Keyline 鎖定</string>
     <string name="auth_device_authentication_is_not_enabled_you_can_turn_on_in_settings_once_enabled">你的裝置沒有啟用螢幕鎖定。你可以通過設定內啟用螢幕鎖定，當你啟用後就可以使用 Keyline 鎖定。</string>
     <string name="edit_verb">編輯</string>
@@ -434,7 +431,6 @@
     <string name="image_descr_link_preview">預覧連結圖片</string>
     <string name="icon_descr_address">Keyline 地址</string>
     <string name="icon_descr_help">幫助</string>
-    <string name="icon_descr_simplex_team">Keyline 團隊</string>
     <string name="icon_descr_email">電郵</string>
     <string name="icon_descr_more_button">更多</string>
     <string name="show_QR_code">顯示二維碼</string>
@@ -484,7 +480,6 @@
     <string name="exit_without_saving">退出並且不儲存記錄</string>
     <string name="create_profile">建立個人檔案</string>
     <string name="callstate_received_confirmation">已確認回應…</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[你可以透過 <font color="#0088ff">連接到 Keyline 開發人員提出任何問題並同意更新</font>。]]></string>
     <string name="to_start_a_new_chat_help_header">開啟新的對話</string>
     <string name="set_contact_name">設定聯絡人名稱</string>
     <string name="you_invited_a_contact">你已邀請了你的聯絡人</string>
@@ -2900,7 +2895,6 @@
     <string name="badges_error_unexpected">預料外的錯誤：%1$s</string>
     <string name="badges_error_since">開始於</string>
     <string name="badges_error_last_attempt">上次嘗試</string>
-    <string name="badges_contact_team">聯絡 Keyline 團隊</string>
     <string name="badges_credential_next_check">下次檢查</string>
     <string name="badges_subscription_disclosure_monthly">每月 %1$s 自動續訂，直到你在 Google Play 中取消。</string>
     <string name="badges_subscription_disclosure_annual">每年 %1$s 自動續訂，直到你在 Google Play 中取消。</string>

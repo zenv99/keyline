@@ -123,9 +123,6 @@
     <string name="notification_new_contact_request">Neue Kontaktanfrage</string>
     <string name="notification_contact_connected">Verbunden</string>
     <!-- local authentication notice - SimpleXAPI.kt -->
-    <string name="la_notice_title_simplex_lock">Keyline-Sperre</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Um Ihre Informationen zu schützen, schalten Sie die Keyline Sperre ein.\nSie werden aufgefordert, die Authentifizierung abzuschließen, bevor diese Funktion aktiviert wird.</string>
-    <string name="la_notice_turn_on">Aktivieren</string>
     <!-- LocalAuthentication.kt -->
     <string name="auth_simplex_lock_turned_on">Keyline-Sperre aktiviert</string>
     <string name="auth_you_will_be_required_to_authenticate_when_you_start_or_resume">Sie müssen sich authentifizieren, wenn Sie die im Hintergrund befindliche App nach 30 Sekunden starten oder fortsetzen.</string>
@@ -250,7 +247,6 @@
     <string name="gallery_video_button">Video</string>
     <!-- help - ChatHelpView.kt -->
     <string name="thank_you_for_installing_simplex">Danke, dass Sie Keyline installiert haben!</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Sie können sich <font color="#0088ff">mit den Keyline-Chat-Entwicklern verbinden, um Fragen zu stellen und aktuelle Informationen zu erhalten</font>.]]></string>
     <string name="to_start_a_new_chat_help_header">Um einen neuen Chat zu starten</string>
     <string name="chat_help_tap_button">Schaltfläche tippen</string>
     <string name="above_then_preposition_continuation">Danach die gewünschte Aktion auswählen:</string>
@@ -300,7 +296,6 @@
     <string name="image_descr_qr_code">QR-Code</string>
     <string name="icon_descr_address">Keyline-Adresse</string>
     <string name="icon_descr_help">Hilfe</string>
-    <string name="icon_descr_simplex_team">Keyline-Team</string>
     <string name="image_descr_simplex_logo">Keyline-Logo</string>
     <string name="icon_descr_email">E-Mail</string>
     <string name="icon_descr_more_button">Mehr</string>
@@ -2966,7 +2961,6 @@
     <string name="badges_checking_purchases_title">Ihre Einkäufe werden überprüft</string>
     <string name="badges_check_your_order_title">Überprüfen Sie Ihre Bestellung</string>
     <string name="badges_choose_your_badge_title">Wählen Sie Ihren Badge aus</string>
-    <string name="badges_contact_team">Kontakt mit dem Keyline-Team aufnehmen</string>
     <string name="badges_copy_purchase_key">Einkaufs-Schlüssel kopieren</string>
     <string name="badges_credential">Credential</string>
     <string name="badges_ledger_date">Datum</string>
@@ -2979,7 +2973,6 @@
     <string name="badges_level_supporter_file_size">Dateien bis zu 2 GB</string>
     <string name="badges_level_legend_file_size">Dateien bis zu 5 GB</string>
     <string name="emoji_category_flags">Flaggen</string>
-    <string name="follow_simplex_network_news">Folgen Sie den Keyline-Netzwerk-Neuigkeiten</string>
     <string name="emoji_category_food">Speisen und Getränke</string>
     <string name="group_invitation_for_member_only">Nur für %1$s</string>
     <string name="markdown_formatted_view">Formatierte Ansicht</string>

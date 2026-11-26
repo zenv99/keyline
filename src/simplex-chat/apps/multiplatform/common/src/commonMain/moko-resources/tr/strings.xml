@@ -853,7 +853,6 @@
     <string name="alert_text_connection_pending_they_need_to_be_online_can_delete_and_retry">Bağlantının tamamlanması için kişinizin çevrimiçi olması gerekir. \nBu bağlantıyı iptal edebilir ve kişiyi kaldırabilirsiniz (ve daha sonra yeni bir bağlantıyla deneyebilirsiniz).</string>
     <string name="contact_sent_large_file">Kişiniz desteklenen maksimum boyuttan (%1$s) daha büyük bir dosya gönderdi.</string>
     <string name="video_will_be_received_when_contact_completes_uploading">Kişiniz yüklemeyi tamamladığında video alınacaktır.</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Soru sormak ve güncellemeleri almak için <font color="#0088ff">Keyline geliştiricilerine bağlanabilirsiniz</font>.]]></string>
     <string name="you_can_hide_or_mute_user_profile">Bir kullanıcının profilini gizleyebilir veya sessize alabilirsiniz - menü için basılı tutun.</string>
     <string name="you_must_use_the_most_recent_version_of_database">Sohbet veritabanınızın en son sürümünü SADECE bir cihazda kullanmalısınız, aksi takdirde bazı kişilerden daha fazla mesaj alamayabilirsiniz.</string>
     <string name="wrong_passphrase">Yanlış veritabanı parolası</string>
@@ -907,8 +906,6 @@
     <string name="periodic_notifications">Periyodik bildirimler</string>
     <string name="periodic_notifications_disabled">Periyodik bildirimler devre dışı</string>
     <string name="enter_passphrase_notification_desc">Bildirimleri almak için lütfen veri tabanı parolasını girin</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Bilgilerinizi korumak için Keyline Lock özelliğini açın. \nBu özellik etkinleştirilmeden önce kimlik doğrulamayı tamamlamanız istenecektir.</string>
-    <string name="la_notice_turn_on">Aç</string>
     <string name="la_please_remember_to_store_password">Hatırlayın veya güvenli bir şekilde saklayın - kaybolan bir parolayı kurtarmanın bir yolu yoktur!</string>
     <string name="auth_open_chat_console">Sohbet konsolunu aç</string>
     <string name="auth_open_chat_profiles">Sohbet profillerini değiştir.</string>
@@ -1084,7 +1081,6 @@
     <string name="network_use_onion_hosts_required">Gerekli</string>
     <string name="ntf_channel_messages">Keyline mesajlar</string>
     <string name="share_link">Bağlantı paylaş</string>
-    <string name="icon_descr_simplex_team">Keyline Ekibi</string>
     <string name="rcv_group_event_3_members_connected">%s, %s ve %s bağlandı</string>
     <string name="desktop_devices">Masaüstür cihazlar</string>
     <string name="not_compatible">Uyumlu değil!</string>
@@ -1137,7 +1133,6 @@
     <string name="devices">Cihazlar</string>
     <string name="delete_chat_profile_action_cannot_be_undone_warning">Bu eylem geri alınamaz - profiliniz, kişileriniz, mesajlarınız ve dosyalarınız geri döndürülemez şekilde kaybolacaktır.</string>
     <string name="v5_4_more_things_descr">- isteğe bağlı olarak silinen kişileri bildirme. \n- boşluklu profil adları. \n- ve daha fazlası!</string>
-    <string name="la_notice_title_simplex_lock">Keyline Kilit</string>
     <string name="connect_via_member_address_alert_desc">Bu grup üyesine bağlantı isteği gönderilecek.</string>
     <string name="only_your_contact_can_add_message_reactions">Sadece senin kişin mesaj tepkileri ekleyebilir.</string>
     <string name="settings_is_storing_in_clear_text">Parola, ayarlarda düz metin olarak saklanır.</string>
@@ -2899,7 +2894,6 @@
     <string name="badges_error_unexpected">Beklenmeyen hata: %1$s</string>
     <string name="badges_error_since">Başlangıç</string>
     <string name="badges_error_last_attempt">Son deneme</string>
-    <string name="badges_contact_team">Keyline ekibiyle iletişime geç</string>
     <string name="badges_credential_next_check">Sonraki kontrol</string>
     <string name="badges_subscription_disclosure_monthly">Google Play\'den iptal edene kadar ayda %1$s ücretle yenilenir.</string>
     <string name="badges_subscription_disclosure_annual">Google Play\'den iptal edene kadar yılda %1$s ücretle yenilenir.</string>

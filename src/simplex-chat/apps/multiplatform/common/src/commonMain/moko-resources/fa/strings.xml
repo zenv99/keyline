@@ -177,7 +177,6 @@
     <string name="notification_preview_somebody">مخاطب پنهان:</string>
     <string name="auth_open_chat_profiles">تغییر پروفایل‌های چت</string>
     <string name="notifications_mode_service_desc">سرویس پس‌زمینه همیشه در حال اجراست - اعلان‌ها به محض موجود شدن پیام‌ها به نمایش درمی‌آیند.</string>
-    <string name="la_notice_title_simplex_lock">قفل Keyline</string>
     <string name="call_service_notification_end_call">پایان تماس</string>
     <string name="settings_notification_preview_title">پیش‌نمایش اعلان</string>
     <string name="notifications_mode_periodic">به طور متناوب شروع می‌شود</string>
@@ -206,7 +205,6 @@
     <string name="database_initialization_error_desc">پایگاه داده به درستی کار نمی‌کند. برای آگاهی بیشتر ضربه بزنید</string>
     <string name="simplex_service_notification_title">سرویس Keyline</string>
     <string name="simplex_service_notification_text">در حال دریافت پیام‌ها…</string>
-    <string name="la_notice_turn_on">روشن کردن</string>
     <string name="la_auth_failed">عدم موفقیت تصدیق</string>
     <string name="auth_unlock">باز کردن قفل</string>
     <string name="auth_confirm_credential">اطلاعات ورودتان را تایید کنید</string>
@@ -264,7 +262,6 @@
     <string name="add_contact_or_create_group">شروع چت جدید</string>
     <string name="from_gallery_button">از گالری</string>
     <string name="call_service_notification_video_call">تماس تصویری</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">برای محافظت از اطلاعاتتان، قفل Keyline را روشن کنید. \nاز شما خواسته خواهد شد قبل از فعال شدن این ویژگی، تصدیق را تکمیل کنید.</string>
     <string name="la_no_app_password">عدم وجود کد عبور</string>
     <string name="la_minutes">%d دقیقه</string>
     <string name="auth_enable_simplex_lock">فعال‌سازی قفل Keyline</string>
@@ -389,7 +386,6 @@
     <string name="no_details">بدون جزئیات</string>
     <string name="camera_not_available">دوربین موجود نیست</string>
     <string name="gallery_image_button">تصویر</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[می‌توانید <font color="#0088ff">برای پرسش هر سوال و دریافت اطلاعات به توسعه‌دهندگان Keyline متصل شوید</font>.]]></string>
     <string name="add_contact_button_to_create_link_or_connect_via_link"><![CDATA[<b>افزودن مخاطب</b>: برای ایجاد لینک دعوت جدید، یا اتصال از طریق لینکی که دریافت کردید.]]></string>
     <string name="to_connect_via_link_title">اتصال از طریق لینک</string>
     <string name="image_will_be_received_when_contact_is_online">تصویر وقتی دریافت خواهد شد که مخاطبتان آنلاین شود، لطفا صبر کنید یا بعدا بررسی کنید!</string>
@@ -450,7 +446,6 @@
     <string name="unmute_chat">لغو بی‌صدا</string>
     <string name="mark_read">علامت‌گذاری به عنوان خوانده شده</string>
     <string name="unfavorite_chat">خلع برگزیده</string>
-    <string name="icon_descr_simplex_team">تیم Keyline</string>
     <string name="new_chat">چت جدید</string>
     <string name="how_to_use_simplex_chat">روش استفاده</string>
     <string name="markdown_help">راهنمای مارکداون</string>
@@ -2579,7 +2574,6 @@
     <string name="badges_error_unexpected">خطای غیرمنتظره: %1$s</string>
     <string name="badges_error_since">از زمان</string>
     <string name="badges_error_last_attempt">آخرین تلاش</string>
-    <string name="badges_contact_team">تماس با تیم Keyline</string>
     <string name="badges_credential_next_check">بررسی بعدی</string>
     <string name="badges_subscription_disclosure_monthly">با مبلغ %1$s در ماه تمدید می‌شود تا زمانی که آن را در Google Play لغو کنید.</string>
     <string name="badges_subscription_disclosure_annual">با مبلغ %1$s در سال تمدید می‌شود تا زمانی که آن را در Google Play لغو کنید.</string>

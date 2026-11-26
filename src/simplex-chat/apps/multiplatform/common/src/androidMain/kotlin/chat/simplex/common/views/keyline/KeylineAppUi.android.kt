@@ -395,6 +395,14 @@ private fun ensureUserAddress(then: (() -> Unit)? = null) {
   }
 }
 
+/** The link of [conn] if it is still an unused pending one-time invite in this profile, else null. */
+private fun keylineStillPendingInvite(conn: PendingContactConnection): String? {
+  val live = chatModel.chats.value.firstOrNull { it.id == conn.id }?.chatInfo as? ChatInfo.ContactConnection ?: return null
+  val c = live.contactConnection
+  if (c.viaContactUri || c.pccConnStatus != ConnStatus.New) return null
+  return c.connLinkInv?.simplexChatUri(short = true) ?: conn.connLinkInv?.simplexChatUri(short = true)
+}
+
 private suspend fun dropUnusedInvite(conn: PendingContactConnection?) {
   if (conn == null) return
   runCatching {
@@ -528,14 +536,55 @@ private fun HomeHost(userPickerState: MutableStateFlow<AnimatedViewState>, stopp
       ))
   }
 
+  // 1.0.1: phone numbers saved from a scanned phone-number QR code (Keyline's own encrypted list, no contacts permission).
+  val phoneStore = remember { PhoneBookStore.forContext(ctx) }
+  fun openSavedNumbers() = ModalManager.fullscreen.showCustomModal { close ->
+    var book by remember { mutableStateOf(phoneStore.load()) }
+    var needNumber by remember { mutableStateOf(false) }
+    // A Keyline number = a number on the user's Numbers list (partner eSIM). Calls go out on it through the phone's dialer.
+    val hasNumber = remember { NumberOrderStore.forContext(ctx).load().held.isNotEmpty() }
+    KeylineTheme {
+      Box(Modifier.fillMaxSize()) {
+        SavedNumbersScreen(book.entries, hasNumber,
+          onCall = { e -> if (!dialThroughKeylineNumber(ctx, e.e164)) showToast("No phone app to place the call") },
+          onNeedNumber = { needNumber = true },
+          onRemove = { e -> val b = phoneStore.load(); b.remove(e.id); phoneStore.save(b); book = b },
+          onBack = close)
+        if (needNumber) NeedKeylineNumberSheet(onGetNumber = { needNumber = false; close(); openNumberPicker() }, onDismiss = { needNumber = false })
+      }
+    }
+  }
+  fun showPhoneSave(r: pc.phonebook.PhoneQr.Result) = ModalManager.fullscreen.showCustomModal { close ->
+    KeylineTheme {
+      PhoneQrSaveSheet(r, onSave = { name ->
+        runCatching { val b = phoneStore.load(); b.add(name, r.e164, System.currentTimeMillis() / 1000); phoneStore.save(b) }
+          .onSuccess { close(); showToast("Number saved"); openSavedNumbers() }
+          .onFailure { showToast("Couldn't save the number") }
+      }, onDismiss = close)
+    }
+  }
+
   fun showProfile(t: ProfileSheetTab = ProfileSheetTab.MY_QR) = ModalManager.fullscreen.showCustomModal { close ->
     val vis = remember { visibility }
     var inviteLink by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     fun issueInvite(then: ((String) -> Unit)? = null) {
       if (creating) return
+      // Keyline 1.0.2 connect fix: the invite on screen (or just copied) is reused, never deleted and replaced. Before,
+      // every opening of this sheet DELETED the previous QR invite (dropUnusedInvite) whenever it had only been shown,
+      // not copied: the usual in-person case. If the other person had scanned it but their join had not reached this
+      // phone yet (app in background, offline, slow relay), the pending connection was deleted and the connection
+      // could never complete. Now a still-pending invite is shown again; a new one is made only when the last one was
+      // used or was handed out by copy/share (one-time links must not go to two people).
+      val reusable = lastInvite?.let { keylineStillPendingInvite(it) }
+      if (reusable != null && (then != null || !lastInviteHandedOut)) {
+        inviteLink = reusable
+        if (then != null) lastInviteHandedOut = true
+        then?.invoke(reusable)
+        return
+      }
       creating = true
-      createOneTimeInvite(lastInvite.takeIf { !lastInviteHandedOut }) { link, conn ->
+      createOneTimeInvite(null) { link, conn ->
         lastInvite = conn; lastInviteHandedOut = then != null
         inviteLink = link
         creating = false
@@ -548,8 +597,11 @@ private fun HomeHost(userPickerState: MutableStateFlow<AnimatedViewState>, stopp
         if (label == "Invite link") issueInvite { link -> copy("Invite link", link) } else copy(label, v)
       }, onShare = { issueInvite { link -> clipboard.shareText(link) } },
         onVisibility = { setVisibility(it, vis) }, onCreateLink = { issueInvite() }, onClose = close,
-        creatingLink = creating, settings = { HomeSettings() }) {
-        QrScannerView(onResult = { code -> close(); if (KeylineLink.isKeylineLink(code)) PcUiHooks.pendingLink.value = code
+        creatingLink = creating, settings = { HomeSettings() }, onSavedNumbers = { openSavedNumbers() }) {
+        QrScannerView(onResult = { code -> close()
+          val phone = if (KeylineLink.isKeylineLink(code)) null else pc.phonebook.PhoneQr.parse(code)
+          if (phone != null) showPhoneSave(phone)
+          else if (KeylineLink.isKeylineLink(code)) PcUiHooks.pendingLink.value = code
           else withBGApi { planAndConnect(chatModel.remoteHostId(), code, close = null) } })
       }
     }
@@ -603,7 +655,12 @@ private fun HomeHost(userPickerState: MutableStateFlow<AnimatedViewState>, stopp
             onAddUsername = { openDirectorySearch(query.takeIf { isDirectoryQuery(it) } ?: "") },
             onSearchAction = ::searchAction,
             // Each tap makes a fresh one-time invite and copies the Keyline link.
-            onInviteLink = { createOneTimeInvite(lastInvite.takeIf { !lastInviteHandedOut }) { link, conn -> lastInvite = conn; lastInviteHandedOut = true; copy("Invite link", link) } },
+            onInviteLink = {
+              // 1.0.2: reuse the shown-but-not-handed-out invite instead of deleting it (see issueInvite in showProfile).
+              val reusable = lastInvite?.let { keylineStillPendingInvite(it) }?.takeIf { !lastInviteHandedOut }
+              if (reusable != null) { lastInviteHandedOut = true; copy("Invite link", reusable) }
+              else createOneTimeInvite(null) { link, conn -> lastInvite = conn; lastInviteHandedOut = true; copy("Invite link", link) }
+            },
           )
         },
         settings = { HomeSettings() })

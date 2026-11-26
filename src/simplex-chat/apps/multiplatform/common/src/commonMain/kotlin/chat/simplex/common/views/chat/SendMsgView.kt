@@ -1,5 +1,6 @@
 package chat.simplex.common.views.chat
 
+import chat.simplex.common.PcBranding
 import androidx.compose.animation.core.*
 import androidx.compose.desktop.ui.tooling.preview.Preview
 import androidx.compose.foundation.*
@@ -153,7 +154,9 @@ fun SendMsgView(
               else ->
                 RecordVoiceView(recState, stopRecOnNextClick)
             }
-            if (sendLiveMessage != null
+            // Keyline 1.0.2: no "live message" (lightning) button, WhatsApp style.
+            if (!PcBranding.KEYLINE
+              && sendLiveMessage != null
               && updateLiveMessage != null
               && (cs.preview !is ComposePreview.VoicePreview || !stopRecOnNextClick.value)
               && cs.contextItem is ComposeContextItem.NoContextItem
@@ -198,7 +201,7 @@ fun SendMsgView(
                   )
                 }
               }
-              if (chat.simplex.common.PcBranding.KEYLINE && timedMessageAllowed && !cs.editing && cs.preview is ComposePreview.MediaPreview) {
+              if (PcBranding.KEYLINE && timedMessageAllowed && !cs.editing && cs.preview is ComposePreview.MediaPreview) {
                 // View once: a standard timed message that disappears 30 s after the recipient opens it (works with any client
                 // that supports disappearing messages); the full-screen viewer blocks screenshots for timed media.
                 menuItems.add {
@@ -401,15 +404,17 @@ private fun DisallowedVoiceButton(onClick: () -> Unit) {
 
 @Composable
 fun VoiceButtonWithoutPermission(onClick: () -> Unit) {
-  IconButton(onClick, Modifier.size(36.dp)) {
-    Icon(
-      painterResource(MR.images.ic_keyboard_voice_filled),
-      stringResource(MR.strings.icon_descr_record_voice_message),
-      tint = MaterialTheme.colors.primary,
-      modifier = Modifier
-        .size(34.dp)
-        .padding(4.dp)
-    )
+  IconButton(onClick, Modifier.size(if (PcBranding.KEYLINE) 48.dp else 36.dp)) {
+    if (PcBranding.KEYLINE) KeylineMicCircle() else {
+      Icon(
+        painterResource(MR.images.ic_keyboard_voice_filled),
+        stringResource(MR.strings.icon_descr_record_voice_message),
+        tint = MaterialTheme.colors.primary,
+        modifier = Modifier
+          .size(34.dp)
+          .padding(4.dp)
+      )
+    }
   }
 }
 
@@ -429,15 +434,17 @@ private fun StopRecordButton(onClick: () -> Unit) {
 
 @Composable
 private fun RecordVoiceButton(interactionSource: MutableInteractionSource) {
-  IconButton({}, Modifier.size(36.dp), interactionSource = interactionSource) {
-    Icon(
-      painterResource(MR.images.ic_keyboard_voice_filled),
-      stringResource(MR.strings.icon_descr_record_voice_message),
-      tint = MaterialTheme.colors.primary,
-      modifier = Modifier
-        .size(34.dp)
-        .padding(4.dp)
-    )
+  IconButton({}, Modifier.size(if (PcBranding.KEYLINE) 48.dp else 36.dp), interactionSource = interactionSource) {
+    if (PcBranding.KEYLINE) KeylineMicCircle() else {
+      Icon(
+        painterResource(MR.images.ic_keyboard_voice_filled),
+        stringResource(MR.strings.icon_descr_record_voice_message),
+        tint = MaterialTheme.colors.primary,
+        modifier = Modifier
+          .size(34.dp)
+          .padding(4.dp)
+      )
+    }
   }
 }
 
@@ -476,7 +483,7 @@ private fun SendMsgButton(
   val interactionSource = remember { MutableInteractionSource() }
   val ripple = remember { ripple(bounded = false, radius = 24.dp) }
   Box(
-    modifier = Modifier.requiredSize(36.dp)
+    modifier = Modifier.requiredSize(if (PcBranding.KEYLINE) 48.dp else 36.dp)
       .combinedClickable(
         onClick = {
           if (sendToConnect != null) {
@@ -708,6 +715,23 @@ fun PreviewSendMsgViewInProgress() {
       onMessageChange = { _ -> },
       onFilesPasted = {},
       textStyle = textStyle,
+    )
+  }
+}
+
+
+/** Keyline 1.0.2: WhatsApp-size round mic button (48dp), swapped for the send button once there is text. */
+@Composable
+private fun KeylineMicCircle() {
+  Box(
+    Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colors.primary),
+    contentAlignment = Alignment.Center
+  ) {
+    Icon(
+      painterResource(MR.images.ic_keyboard_voice_filled),
+      stringResource(MR.strings.icon_descr_record_voice_message),
+      tint = Color.White,
+      modifier = Modifier.size(26.dp)
     )
   }
 }

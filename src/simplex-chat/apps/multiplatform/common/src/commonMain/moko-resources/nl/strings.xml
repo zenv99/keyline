@@ -570,14 +570,11 @@
     <string name="simplex_link_mode_browser_warning">Het openen van de link in de browser kan de privacy en beveiliging van de verbinding verminderen. Niet vertrouwde Keyline links worden rood weergegeven.</string>
     <string name="contact_developers">Werk de app bij en neem contact op met de ontwikkelaars.</string>
     <string name="sender_may_have_deleted_the_connection_request">De afzender heeft mogelijk het verbindingsverzoek verwijderd.</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Schakel Keyline Vergrendelen in om uw informatie te beschermen. \nU wordt gevraagd de authenticatie te voltooien voordat deze functie wordt ingeschakeld.</string>
-    <string name="la_notice_turn_on">Aanzetten</string>
     <string name="auth_unlock">Ontgrendelen</string>
     <string name="waiting_for_image">Wachten op afbeelding</string>
     <string name="send_live_message">Stuur een livebericht</string>
     <string name="to_start_a_new_chat_help_header">Om een nieuw gesprek te starten</string>
     <string name="unmute_chat">Dempen opheffen</string>
-    <string name="icon_descr_simplex_team">Keyline-Team</string>
     <string name="share_invitation_link">Eenmalige link delen</string>
     <string name="scan_code">Code scannen</string>
     <string name="your_settings">Uw instellingen</string>
@@ -827,7 +824,6 @@
     <string name="error_smp_test_server_auth">Server vereist autorisatie om wachtrijen te maken, controleer wachtwoord</string>
     <string name="set_group_preferences">Groep voorkeuren instellen</string>
     <string name="share_message">Bericht delen…</string>
-    <string name="la_notice_title_simplex_lock">Keyline Vergrendelen</string>
     <string name="save_passphrase_in_keychain">Sla het wachtwoord op in Keychain</string>
     <string name="v4_5_italian_interface_descr">Dank aan de gebruikers – draag bij via Weblate!</string>
     <string name="periodic_notifications_desc">De app haalt regelmatig nieuwe berichten op - het gebruikt een paar procent van de batterij per dag. De app maakt geen gebruik van push meldingen, gegevens van uw apparaat worden niet naar de servers verzonden.</string>
@@ -840,7 +836,6 @@
     <string name="to_preserve_privacy_simplex_has_background_service_instead_of_push_notifications_it_uses_a_few_pc_battery"><![CDATA[Om de privacy te verbeteren, <b>draait Keyline op de achtergrond</b> in plaats van pushmeldingen te gebruiken.]]></string>
     <string name="chat_preferences_you_allow">Jij staat toe</string>
     <string name="you_are_invited_to_group">Je bent uitgenodigd voor de groep</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[U kunt <font color="#0088ff">verbinding maken met Keyline ontwikkelaars om vragen te stellen en updates te ontvangen</font>.]]></string>
     <string name="connection_error_auth_desc">Tenzij uw contact de verbinding heeft verwijderd of deze link al is gebruikt, kan het een bug zijn. Meld het alstublieft. \nOm verbinding te maken, vraagt u uw contact om een andere verbinding link te maken en te controleren of u een stabiele netwerkverbinding heeft.</string>
     <string name="voice_messages_are_prohibited">Spraak berichten zijn niet toegestaan.</string>
     <string name="personal_welcome">Welkom %1$s!</string>
@@ -2488,7 +2483,6 @@
     <string name="badges_error_unexpected">Onverwachte fout: %1$s</string>
     <string name="badges_error_since">Sinds</string>
     <string name="badges_error_last_attempt">Laatste poging</string>
-    <string name="badges_contact_team">Neem contact op met het Keyline team</string>
     <string name="badges_credential_next_check">Volgende controle</string>
     <string name="badges_subscription_disclosure_monthly">Wordt verlengd voor %1$s per maand totdat u het opzegt in Google Play.</string>
     <string name="badges_subscription_disclosure_annual">Wordt verlengd voor %1$s per jaar totdat u het opzegt in Google Play.</string>

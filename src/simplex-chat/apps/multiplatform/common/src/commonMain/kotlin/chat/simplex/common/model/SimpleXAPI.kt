@@ -117,6 +117,9 @@ class AppPreferences {
   val backgroundServiceNoticeShown = mkBoolPreference(SHARED_PREFS_SERVICE_NOTICE_SHOWN, false)
   /** Keyline: one-time cleanup of upstream-branded data kept from earlier versions (see ChatController.keylineBrandMigration). */
   val keylineBrandMigrationDone = mkBoolPreference("KeylineBrandMigrationV1", false)
+  /** Keyline 1.0.1: set after the first start-up sweep that deleted the upstream team card from every profile (the sweep keeps running on every start). */
+  val keylineTeamCardSweepV2 = mkBoolPreference("KeylineTeamCardSweepV2", false)
+  val keylineChatLayoutV1 = mkBoolPreference("KeylineChatLayoutV1", false)
   /** Keyline 1.3.7: Settings → Appearance → "Message fade-in" (default on; kept across updates in the app preferences). */
   val keylineMessageFadeIn = mkBoolPreference("KeylineMessageFadeIn", true)
   val backgroundServiceBatteryNoticeShown = mkBoolPreference(SHARED_PREFS_SERVICE_BATTERY_NOTICE_SHOWN, false)
@@ -281,8 +284,8 @@ class AppPreferences {
   val iosCallKitEnabled = mkBoolPreference(SHARED_PREFS_IOS_CALL_KIT_ENABLED, true)
   val iosCallKitCallsInRecents = mkBoolPreference(SHARED_PREFS_IOS_CALL_KIT_CALLS_IN_RECENTS, false)
 
-  val oneHandUI = mkBoolPreference(SHARED_PREFS_ONE_HAND_UI, true)
-  val chatBottomBar = mkBoolPreference(SHARED_PREFS_CHAT_BOTTOM_BAR, true)
+  val oneHandUI = mkBoolPreference(SHARED_PREFS_ONE_HAND_UI, !chat.simplex.common.PcBranding.KEYLINE)
+  val chatBottomBar = mkBoolPreference(SHARED_PREFS_CHAT_BOTTOM_BAR, !chat.simplex.common.PcBranding.KEYLINE)
   val chatLayout = SharedPreference(
     get = fun() = ChatLayoutMode.fromText(settings.getString(SHARED_PREFS_CHAT_LAYOUT, ChatLayoutMode.Classic.text)),
     set = fun(value: ChatLayoutMode) = settings.putString(SHARED_PREFS_CHAT_LAYOUT, value.text)
@@ -743,6 +746,16 @@ object ChatController {
       }
       apiStartChat()
       appPrefs.chatStopped.set(false)
+      if (chat.simplex.common.PcBranding.KEYLINE) {
+        blockUpstreamTeamCard(null)
+        sweepUpstreamTeamContacts(null)
+        // Keyline 1.0.2: WhatsApp-style chat screen = chat header on top, not the upstream one-hand bottom toolbar.
+        if (!appPrefs.keylineChatLayoutV1.get()) {
+          appPrefs.oneHandUI.set(false)
+          appPrefs.chatBottomBar.set(false)
+          appPrefs.keylineChatLayoutV1.set(true)
+        }
+      }
       if (chat.simplex.common.PcBranding.KEYLINE && !appPrefs.keylineBrandMigrationDone.get()) withLongRunningApi { keylineBrandMigration(null) }
       withLongRunningApi { BadgeStore.presentUnfinished() }
       if (appPrefs.shouldDeleteDatabaseBackups.get()) {
@@ -766,6 +779,7 @@ object ChatController {
       chatModel.chatRunning.value = true
       startReceiver()
       setLocalDeviceName(appPrefs.deviceNameForRemoteAccess.get()!!)
+      if (chat.simplex.common.PcBranding.KEYLINE) blockUpstreamTeamCard(null)
       Log.d(TAG, "startChat: started without user")
     } catch (e: Throwable) {
       Log.e(TAG, "failed starting chat without user $e")
@@ -1045,6 +1059,8 @@ object ChatController {
   }
 
   suspend fun apiCreateActiveUser(rh: Long?, p: Profile?, pastTimestamp: Boolean = false, ctrl: ChatCtrl? = null): User? {
+    // Keyline 1.0.1: make sure the core cannot add the upstream team card to the new profile (see blockUpstreamTeamCard).
+    if (chat.simplex.common.PcBranding.KEYLINE) blockUpstreamTeamCard(rh, ctrl)
     val r = sendCmd(rh, CC.CreateActiveUser(p, pastTimestamp = pastTimestamp), ctrl)
     if (r is API.Result && r.res is CR.ActiveUser) {
       // Keyline: the core adds the upstream team contact card to every new profile; delete it before any screen can load it.
@@ -1069,14 +1085,58 @@ object ChatController {
   }
 
   /** Keyline: deletes the upstream team contact (card or connected) from a profile. Local only: notify = false, nothing is sent. */
-  suspend fun deleteUpstreamTeamContacts(rh: Long?, userId: Long, ctrl: ChatCtrl? = null) {
+  suspend fun deleteUpstreamTeamContacts(rh: Long?, userId: Long, ctrl: ChatCtrl? = null): Int {
+    var deleted = 0
     runCatching {
       val r = sendCmd(rh, CC.ApiGetChats(userId), ctrl)
-      val chats = if (r is API.Result && r.res is CR.ApiChats) r.res.chats else return
+      val chats = if (r is API.Result && r.res is CR.ApiChats) r.res.chats else return 0
       chats.filter(::isUpstreamTeamPresetCard).forEach { c ->
-        sendCmd(rh, CC.ApiDeleteChat(ChatType.Direct, c.chatInfo.apiId, ChatDeleteMode.Full(notify = false)), ctrl)
+        val d = sendCmd(rh, CC.ApiDeleteChat(ChatType.Direct, c.chatInfo.apiId, ChatDeleteMode.Full(notify = false)), ctrl)
+        if (d is API.Error) Log.e(TAG, "deleteUpstreamTeamContacts: user $userId chat ${c.chatInfo.apiId}: ${d.responseType} ${d.details}") else deleted++
       }
     }.onFailure { Log.e(TAG, "deleteUpstreamTeamContacts: ${it.message}") }
+    return deleted
+  }
+
+  /**
+   * Keyline 1.0.1: the upstream core adds its team contact card to EVERY profile it creates (Commands.hs CreateActiveUser ->
+   * createPresetContactCards -> createContact simplexTeamContactProfile), and nothing in the app could stop that, only hide and
+   * delete it afterwards. This adds a trigger to the local (encrypted) chat database that aborts exactly that insert: a
+   * contact_profiles row carrying the team address's own queue id or short-link id. The core already ignores a failure of
+   * createPresetContactCards (catchAllErrors), so profile creation itself is unaffected. Local only, nothing is sent; no crypto.
+   * Installed on every start (IF NOT EXISTS), so a future core migration that rebuilds the table cannot silently drop it.
+   */
+  suspend fun blockUpstreamTeamCard(rh: Long?, ctrl: ChatCtrl? = null): Boolean {
+    if (!chat.simplex.common.PcBranding.KEYLINE || rh != null) return false
+    return runCatching {
+      val cond = chat.simplex.common.KeylineBrand.TEAM_LINK_IDS.joinToString(" OR ") { "NEW.contact_link LIKE '%$it%'" }
+      val r = sendCmd(rh, CC.Console("/sql chat CREATE TRIGGER IF NOT EXISTS $KEYLINE_TEAM_CARD_TRIGGER BEFORE INSERT ON contact_profiles " +
+          "WHEN $cond BEGIN SELECT RAISE(ABORT, 'keyline: upstream team card disabled'); END"), ctrl)
+      val check = sendCmd(rh, CC.Console("/sql chat SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = '$KEYLINE_TEAM_CARD_TRIGGER'"), ctrl)
+      val ok = r !is API.Error && check !is API.Error && check.details.contains(KEYLINE_TEAM_CARD_TRIGGER)
+      Log.d(TAG, "keyline team card block: ${if (ok) "installed" else "FAILED ${r.responseType} ${check.responseType}"}")
+      ok
+    }.getOrElse { Log.e(TAG, "blockUpstreamTeamCard: ${it.message}"); false }
+  }
+
+  /** Keyline 1.0.1: on every start, delete the upstream team contact from every profile (hidden ones too). Local only. */
+  suspend fun sweepUpstreamTeamContacts(rh: Long?) {
+    runCatching {
+      var deleted = 0
+      val users = listUsers(rh)
+      for (u in users) deleted += deleteUpstreamTeamContacts(rh, u.user.userId)
+      appPrefs.keylineTeamCardSweepV2.set(true)
+      // Leftover team profile rows (name, avatar image = the upstream logo) that no contact uses any more.
+      if (rh == null) {
+        val cond = chat.simplex.common.KeylineBrand.TEAM_LINK_IDS.joinToString(" OR ") { "contact_link LIKE '%$it%'" }
+        val r = sendCmd(rh, CC.Console("/sql chat DELETE FROM contact_profiles WHERE ($cond) AND contact_profile_id NOT IN (SELECT contact_profile_id FROM contacts)"))
+        if (r is API.Error) Log.e(TAG, "keyline team profile cleanup: ${r.responseType} ${r.details}")
+      }
+      Log.d(TAG, "keyline team card sweep: ${users.size} profiles, deleted $deleted")
+      if (deleted > 0 && chatModel.currentUser.value != null) withContext(Dispatchers.Main) {
+        chatModel.chatsContext.updateChats(apiGetChats(rh))
+      }
+    }.onFailure { Log.e(TAG, "sweepUpstreamTeamContacts: ${it.message}") }
   }
 
   /**
@@ -9239,6 +9299,9 @@ fun showClientNoticeAlert(server: String, preset: Boolean, expiresAt: Instant?) 
  * (Commands.hs createPresetContactCards -> Internal.hs simplexTeamContactProfile), including the same contact after it was
  * tapped/connected and the team bot's own profile replaced the card's name. Keyline never shows it anywhere.
  */
+/** Keyline 1.0.1: name of the chat-database trigger that stops the core from creating the upstream team card. */
+const val KEYLINE_TEAM_CARD_TRIGGER = "keyline_no_upstream_team_card"
+
 fun isUpstreamTeamPresetCard(chat: Chat): Boolean {
   val ci = chat.chatInfo as? ChatInfo.Direct ?: return false
   return isUpstreamTeamContact(ci.contact)

@@ -24,7 +24,7 @@ import pc.android.R
 
 /** Opening screen: Keyline logo front and centre. No third-party names here (credits live in Settings → Legal). */
 @Composable
-fun KeylineWelcomeScreen(onGetStarted: () -> Unit, onRestore: (() -> Unit)? = null, versionLabel: String = "Keyline 1.0") {
+fun KeylineWelcomeScreen(onGetStarted: () -> Unit, onRestore: (() -> Unit)? = null, versionLabel: String = "Keyline 1.0.2") {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0F1A24), KeylineColors.Obsidian, KeylineColors.Obsidian))).systemBarsPadding().testTag("kl-welcome")) {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.weight(0.9f))

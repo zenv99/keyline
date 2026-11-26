@@ -257,11 +257,9 @@
     <string name="la_enter_app_passcode">Въведете kодa за достъп</string>
     <string name="la_no_app_password">Приложението няма kод за достъп</string>
     <string name="la_lock_mode_passcode">Въвеждане на код за достъп</string>
-    <string name="la_notice_title_simplex_lock">Keyline заключване</string>
     <string name="la_change_app_passcode">Промени kодa за достъп</string>
     <string name="la_lock_mode">Режим на Keyline заключване</string>
     <string name="la_lock_mode_system">Системна идентификация</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">За да защитите информацията си, включете Keyline заключване. \nЩе бъдете подканени да извършите идентификация, преди тази функция да бъде активирана.</string>
     <string name="auth_disable_simplex_lock">Деактивирай Keyline заключване</string>
     <string name="auth_enable_simplex_lock">Активирай Keyline заключване</string>
     <string name="lock_not_enabled">Keyline заключване не е активирано!</string>
@@ -995,7 +993,6 @@
     <string name="info_row_sent_at">Изпратено на</string>
     <string name="icon_descr_address">Keyline Адрес</string>
     <string name="image_descr_simplex_logo">Keyline Лого</string>
-    <string name="icon_descr_simplex_team">Keyline Екип</string>
     <string name="share_address_with_contacts_question">Сподели адреса с контактите?</string>
     <string name="share_link">Сподели линк</string>
     <string name="share_with_contacts">Сподели с контактите</string>
@@ -1232,7 +1229,6 @@
     <string name="connection_error_auth_desc">Освен ако вашият контакт не е изтрил връзката или този линк вече е бил използван, това може да е грешка - моля, докладвайте. \nЗа да се свържете, моля, помолете вашия контакт да създаде друг линк за връзка и проверете дали имате стабилна мрежова връзка.</string>
     <string name="smp_server_test_upload_file">Качи файл</string>
     <string name="you_are_already_connected_to_vName_via_this_link">Вече сте вече свързани с %1$s.</string>
-    <string name="la_notice_turn_on">Включи</string>
     <string name="auth_unlock">Отключи</string>
     <string name="auth_you_will_be_required_to_authenticate_when_you_start_or_resume">Ще трябва да се идентифицирате, когато стартирате или възобновите приложението след 30 секунди във фонов режим.</string>
     <string name="you_are_observer">вие сте наблюдател</string>
@@ -1242,7 +1238,6 @@
     <string name="connect_plan_you_are_admin">Вие сте админ</string>
     <string name="connect_plan_you_are_owner">Вие сте собственик</string>
     <string name="gallery_video_button">Видео</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Можете да <font color="#0088ff">се свържете с разработчиците на Keyline, за да задавате въпроси и да получавате актуализации</font>;.]]></string>
     <string name="contact_wants_to_connect_with_you">иска да се свърже с вас!</string>
     <string name="your_current_profile">Вашият текущ профил</string>
     <string name="icon_descr_video_off">Видеото е изключено</string>

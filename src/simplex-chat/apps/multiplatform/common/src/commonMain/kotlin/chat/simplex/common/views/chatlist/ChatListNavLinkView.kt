@@ -188,6 +188,8 @@ fun ErrorChatListItem() {
 
 suspend fun directChatAction(rhId: Long?, contact: Contact, chatModel: ChatModel) {
   when {
+    // Keyline 1.0.1: never connect to the upstream team address, even if its card is still in an old database.
+    chat.simplex.common.PcBranding.KEYLINE && chat.simplex.common.model.isUpstreamTeamContact(contact) -> return
     contact.isContactCard -> askCurrentOrIncognitoProfileConnectContactViaAddress(chatModel, rhId, contact, close = null, openChat = true)
     else -> openDirectChat(rhId, contact.contactId)
   }

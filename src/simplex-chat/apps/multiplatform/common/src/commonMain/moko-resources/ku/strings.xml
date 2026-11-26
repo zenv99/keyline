@@ -122,7 +122,6 @@
     <string name="image_descr_qr_code">Koda QRyê</string>
     <string name="icon_descr_address">Adresa Keylineê</string>
     <string name="icon_descr_help">arîkarî</string>
-    <string name="icon_descr_simplex_team">Taximê Keylineê</string>
     <string name="image_descr_simplex_logo">Logoya Keylineê</string>
     <string name="icon_descr_email">E-poste</string>
     <string name="icon_descr_more_button">Bêhtir</string>
@@ -841,7 +840,6 @@
     <string name="simplex_link_connection">bi riya %1$s</string>
     <string name="simplex_link_mode_browser">Bi riya browserê</string>
     <string name="notification_preview_new_message">mesaja nû</string>
-    <string name="la_notice_turn_on">Veke</string>
     <string name="content_filter_voice_messages">Mesajên deng</string>
     <string name="your_public_address">Adresa te ya imûmî</string>
     <string name="contact_should_accept">li hêviya qebûlkirinê…</string>

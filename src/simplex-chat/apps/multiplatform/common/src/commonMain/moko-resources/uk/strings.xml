@@ -296,7 +296,6 @@
     <string name="smp_server_test_delete_file">Видалити файл</string>
     <string name="periodic_notifications_disabled">Періодичні сповіщення вимкнено!</string>
     <string name="enter_passphrase_notification_title">Потрібен пароль</string>
-    <string name="la_notice_turn_on">Увімкнути</string>
     <string name="auth_device_authentication_is_not_enabled_you_can_turn_on_in_settings_once_enabled">Аутентифікація пристрою не увімкнена. Ви можете увімкнути блокування Keyline через налаштування, якщо увімкнете аутентифікацію пристрою.</string>
     <string name="auth_device_authentication_is_disabled_turning_off">Аутентифікація пристрою вимкнена. Вимикається блокування Keyline.</string>
     <string name="auth_stop_chat">Зупинити чат</string>
@@ -514,8 +513,6 @@
     <string name="notification_preview_mode_hidden">Приховано</string>
     <string name="notification_preview_mode_message_desc">Показати контакт і повідомлення</string>
     <string name="notification_display_mode_hidden_desc">Сховати контакт і повідомлення</string>
-    <string name="la_notice_title_simplex_lock">Блокування Keyline</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Щоб захистити вашу інформацію, увімкніть блокування Keyline. \nВам буде запропоновано завершити аутентифікацію перед увімкненням цієї функції.</string>
     <string name="auth_log_in_using_credential">Пройдіть аутентифікацію</string>
     <string name="auth_enable_simplex_lock">Увімкнути блокування Keyline</string>
     <string name="lock_not_enabled">Блокування Keyline не увімкнено!</string>
@@ -1044,7 +1041,6 @@
     <string name="text_field_set_contact_placeholder">Встановити ім\'я контакту…</string>
     <string name="choose_file">Файл</string>
     <string name="from_gallery_button">Галерея</string>
-    <string name="icon_descr_simplex_team">Команда Keyline</string>
     <string name="contact_wants_to_connect_with_you">хоче підключитися до вас!</string>
     <string name="settings_section_title_experimenta">Експериментальні функції</string>
     <string name="you_must_use_the_most_recent_version_of_database">Ви повинні використовувати найновішу версію бази даних чату лише на одному пристрої, інакше ви можете припинити отримання повідомлень від деяких контактів.</string>
@@ -1113,7 +1109,6 @@
     <string name="stop_file__action">Зупинити відправлення файлу</string>
     <string name="stop_snd_file__title">Зупинити відправлення файлу?</string>
     <string name="create_group">Створити секретну групу</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Ви можете <font color="#0088ff">підключитися до розробників Keyline, щоб задати будь-які питання і отримувати оновлення</font>.]]></string>
     <string name="desktop_scan_QR_code_from_app_via_scan_QR_code"><![CDATA[💻 на комп\'ютері: скануйте відображений QR-код з додатка за допомогою <b>Сканувати QR-код</b>.]]></string>
     <string name="icon_descr_address">Адреса Keyline</string>
     <string name="show_QR_code">Показати QR-код</string>
@@ -2733,7 +2728,6 @@
     <string name="badges_error_unexpected">Неочікувана помилка: %1$s</string>
     <string name="badges_error_since">Починаючи з</string>
     <string name="badges_error_last_attempt">Остання спроба</string>
-    <string name="badges_contact_team">Зв\'язатися з командою Keyline</string>
     <string name="badges_credential_next_check">Наступна перевірка</string>
     <string name="badges_subscription_disclosure_monthly">Поновлюється за %1$s на місяць, доки ви не скасуєте підписку в Google Play.</string>
     <string name="badges_subscription_disclosure_annual">Поновлюється за %1$s на рік, доки ви не скасуєте підписку в Google Play.</string>

@@ -114,8 +114,9 @@ object KeylineBrand {
   // ---------------- the upstream team preset contact ----------------
 
   /** Server keys / link ids of the upstream team address and its short link (core Internal.hs adminContactReq, SettingsView simplexTeamUri). */
-  private val TEAM_LINK_IDS = listOf(
-    "PQUV2eL0t7OStZOoAsPEV2QYWt4",
+  // 1.0.1: only the team address's own queue id and short-link id. The relay key "PQUV2eL0…" was dropped: it identifies the
+  // preset relay smp6 itself, so it also matched any real person whose address happens to live on that relay.
+  val TEAM_LINK_IDS = listOf(
     "K1rslx-m5bpXVIdMZg9NLUZ_8JBm8xTt",
     "lrdvu2d8A1GumSmoKb2krQmtKhWXq-tyGpHuM7aMwsw",
   )

@@ -238,7 +238,7 @@ private fun PortField(label: String, value: String, onValue: (String) -> Unit, t
 // ---------------- Settings ----------------
 
 data class SettingsUi(val displayName: String, val handle: String, val visibility: ProfileVisibility, val plusStatus: String?, val notif: NotifChoice,
-                      val relaysSummary: String, val version: String = "Keyline 1.0", val showPreviews: Boolean = false)
+                      val relaysSummary: String, val version: String = "Keyline 1.0.2", val showPreviews: Boolean = false)
 
 class SettingsActions(
     val onProfile: () -> Unit = {}, val onVisibility: (ProfileVisibility) -> Unit = {}, val onPlus: () -> Unit = {}, val onNotifications: () -> Unit = {},
@@ -300,12 +300,14 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
                 icon = null,
                 painter = painterResource(R.drawable.ic_aplus_social),
                 title = KeylineTeamApps.APLUS_TITLE,
-                sub = KeylineTeamApps.APLUS_SUBTITLE,
+                sub = KeylineTeamApps.aplusSubtitle(),
                 tag = "kl-set-aplus-social",
+                subMaxLines = 4,
                 onClick = openAplus,
                 iconContentDescription = KeylineTeamApps.APLUS_TITLE,
             )
         }
+        SecureKeyboardCard()
         Group {
             SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
         }
@@ -331,6 +333,7 @@ fun SettingRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     iconContentDescription: String? = null,
+    subMaxLines: Int = 2,
 ) {
     Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 16.dp, vertical = 12.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically) {
@@ -344,7 +347,7 @@ fun SettingRow(
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = KeylineColors.Text, fontSize = 16.sp)
-            sub?.let { Text(it, color = KeylineColors.Muted, fontSize = 13.sp, maxLines = 2) }
+            sub?.let { Text(it, color = KeylineColors.Muted, fontSize = 13.sp, maxLines = subMaxLines) }
         }
         if (trailing != null) trailing() else if (onClick != null) Icon(Icons.Default.KeyboardArrowRight, null, tint = KeylineColors.Dim, modifier = Modifier.testTag("$tag-chevron"))
     }
@@ -373,6 +376,7 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                    onVisibility: (ProfileVisibility) -> Unit, onCreateLink: () -> Unit, onClose: () -> Unit,
                    creatingLink: Boolean = false,
                    settings: @Composable () -> Unit = {},
+                   onSavedNumbers: (() -> Unit)? = null,
                    scanner: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().testTag("kl-profile-sheet")) {
@@ -420,6 +424,12 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                 Box(Modifier.size(280.dp).clip(RoundedCornerShape(24.dp)).background(KeylineColors.Surface).border(2.dp, KeylineColors.Accent, RoundedCornerShape(24.dp)).testTag("kl-scan-frame"),
                     contentAlignment = Alignment.Center) { scanner() }
                 Text("You'll see who it is before anything is sent.", color = KeylineColors.Dim, fontSize = 13.sp)
+                // 1.0.1: phone-number QR codes (tel:, vCard, MECARD, +number) are saved to Keyline's own number list.
+                if (onSavedNumbers != null) {
+                    Text(PHONE_QR_SCAN_HINT, color = KeylineColors.Dim, fontSize = 13.sp, modifier = Modifier.testTag("kl-scan-phone-hint"))
+                    OutlinedButton(onSavedNumbers, shape = CircleShape, modifier = Modifier.testTag("kl-scan-saved-numbers")) {
+                        Icon(Icons.Default.Phone, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Saved phone numbers") }
+                }
             }
             ProfileSheetTab.SETTINGS -> Box(Modifier.fillMaxSize().testTag("kl-sheet-settings")) { settings() }
         }
@@ -561,7 +571,7 @@ val OPEN_SOURCE_CREDITS = listOf(
 )
 
 @Composable
-fun LegalCreditsScreen(onBack: () -> Unit, onFullLicense: (() -> Unit)? = null, version: String = "Keyline 1.0", onRelayConditions: (() -> Unit)? = null) {
+fun LegalCreditsScreen(onBack: () -> Unit, onFullLicense: (() -> Unit)? = null, version: String = "Keyline 1.0.2", onRelayConditions: (() -> Unit)? = null) {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-legal"),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { IconButton(onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text) }
@@ -604,5 +614,33 @@ fun TSatelliteSetupScreen(onBack: () -> Unit, onOpenEnrollment: (() -> Unit)? = 
             Text("Open T-Satellite setup", fontWeight = FontWeight.Bold)
         }
         Text("Opens T-Mobile's official enrollment page. When you finish, just return to Keyline — detection is automatic.", color = KeylineColors.Dim, fontSize = 13.sp)
+    }
+}
+
+
+/** 1.0.2: small dismissible recommendation for our Secure Keyboard, in the existing settings row style. */
+@Composable
+fun SecureKeyboardCard() {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("keyline_ui", android.content.Context.MODE_PRIVATE) }
+    var dismissed by remember { mutableStateOf(prefs.getBoolean(KeylineTeamApps.KEYBOARD_DISMISSED_PREF, false)) }
+    if (dismissed) return
+    Group {
+        SettingRow(
+            icon = null,
+            painter = painterResource(R.drawable.ic_secure_keyboard), // real Secure Keyboard launcher icon (repo mipmap / archonaerospace.com/software)
+            iconContentDescription = "Secure Keyboard",
+            title = KeylineTeamApps.KEYBOARD_TITLE,
+            sub = KeylineTeamApps.keyboardSubtitle(),
+            tag = "kl-set-secure-keyboard",
+            subMaxLines = 4,
+            onClick = { AffiliateLinks.openInCustomTab(ctx, KeylineTeamApps.KEYBOARD_URL); Unit },
+            trailing = {
+                IconButton({ prefs.edit().putBoolean(KeylineTeamApps.KEYBOARD_DISMISSED_PREF, true).apply(); dismissed = true },
+                    Modifier.size(48.dp).testTag("kl-secure-keyboard-dismiss")) {
+                    Icon(Icons.Default.Close, "Dismiss", tint = KeylineColors.Muted)
+                }
+            },
+        )
     }
 }

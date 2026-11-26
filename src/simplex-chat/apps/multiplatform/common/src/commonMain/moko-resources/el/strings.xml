@@ -488,7 +488,6 @@
     <string name="connect_plan_you_are_already_in_group_vName"><![CDATA[Είσαι ήδη στην ομάδα <b>%1$s</b>.]]></string>
     <string name="connect_plan_you_are_already_joining_the_group_vName"><![CDATA[Ήδη προσπαθείς να μπεις στην ομάδα <b>%1$s</b>.]]></string>
     <string name="migrate_from_device_you_must_not_start_database_on_two_device"><![CDATA[Δεν <b>πρέπει να</b> χρησιμοποιείς την ίδια βάση δεδομένων σε δύο συσκευές.]]></string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Μπορείς να <font color="#0088ff">συνδεθείς με τους δημιουργούς του Keyline για να κάνεις ερωτήσεις και να λαμβάνεις ενημερώσεις</font>.]]></string>
     <string name="compose_view_send_contact_request_alert_text"><![CDATA[Θα μπορείς να στέλνεις μηνύματα <b>μόνο αφού γίνει αποδεκτό το αίτημά σου</b>.]]></string>
     <string name="change_automatic_deletion_question">Να αλλάξεις την αυτόματη διαγραφή μηνυμάτων;</string>
     <string name="auth_open_chat_profiles">Αλλαγή των προφίλ συνομιλίας</string>
@@ -1350,7 +1349,6 @@
     <string name="videos_limit_title">Πάρα πολλά βίντεο!</string>
     <string name="to_protect_against_your_link_replaced_compare_codes">Για να προστατευτείς από αντικατάσταση του συνδέσμου σου, μπορείς να συγκρίνεις τους κωδικούς ασφαλείας των επαφών σου.</string>
     <string name="v4_5_private_filenames_descr">Για την προστασία της ζώνης ώρας, τα αρχεία εικόνας/φωνής χρησιμοποιούν UTC ώρα.</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Για να προστατεύσεις τις πληροφορίες σου, ενεργοποίησε το Keyline Lock.\nΘα σου ζητηθεί να ολοκληρώσεις την επαλήθευση ταυτότητας πριν ενεργοποιηθεί αυτή η λειτουργία.</string>
     <string name="private_routing_explanation">Για την προστασία της IP διεύθυνσής σου, η ιδιωτική δρομολόγηση χρησιμοποιεί τους διακομιστές SMP για την παράδοση μηνυμάτων.</string>
     <string name="operator_use_for_messages_receiving">Για λήψη</string>
     <string name="enter_passphrase_notification_desc">Για να λαμβάνεις ειδοποιήσεις, παρακαλώ εισήγαγε τη φράση πρόσβασης της βάσης δεδομένων.</string>
@@ -1365,7 +1363,6 @@
     <string name="network_session_mode_transport_isolation">Απομόνωση μεταφοράς</string>
     <string name="v4_5_transport_isolation">Απομόνωση μεταφοράς</string>
     <string name="servers_info_transport_sessions_section_header">Μεταφορές συνεδριών</string>
-    <string name="la_notice_turn_on">Ενεργοποίηση</string>
     <string name="icon_descr_sent_msg_status_unauthorized_send">μη εξουσιοδοτημένη αποστολή</string>
     <string name="unblock_member_confirmation">Ξεμπλοκάρισμα</string>
     <string name="rcv_group_event_member_unblocked">ξεμπλοκαρισμένο %s</string>
@@ -2166,7 +2163,6 @@
     <string name="simplex_links">Σύνδεσμοι Keyline</string>
     <string name="simplex_links_are_prohibited_in_group">Οι σύνδεσμοι Keyline απαγορεύονται.</string>
     <string name="simplex_links_not_allowed">Οι σύνδεσμοι Keyline δεν επιτρέπονται</string>
-    <string name="la_notice_title_simplex_lock">Keyline Lock</string>
     <string name="chat_lock">Keyline Lock</string>
     <string name="la_lock_mode">Λειτουργία Keyline Lock</string>
     <string name="lock_not_enabled">Το Keyline Lock δεν είναι ενεργοποιημένο!</string>
@@ -2176,7 +2172,6 @@
     <string name="simplex_link_invitation">Πρόσκληση 1-χρήσης Keyline</string>
     <string name="v6_1_better_security_descr">Πρωτόκολλα Keyline που έχουν ελεγχθεί από την Trail of Bits.</string>
     <string name="simplex_link_relay">Σύνδεσμος αναμεταδότη Keyline</string>
-    <string name="icon_descr_simplex_team">Keyline Team</string>
     <string name="v5_3_simpler_incognito_mode">Απλοποιημένη ανώνυμη λειτουργία</string>
     <string name="is_not_verified">%s δεν έχει επαληθευτεί</string>
     <string name="is_verified">%s έχει επαληθευτεί</string>

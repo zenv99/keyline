@@ -9,7 +9,7 @@ Keyline is a modified version of **SimpleX Chat** for Android.
 
 Modifications: Copyright (c) 2026 Keyline. Keyline's modifications are also licensed under the
 GNU Affero General Public License v3.0 (see `LICENSE`). Keyline was changed from the upstream base
-between 23 and 25 November 2026.
+between 23 and 26 November 2026.
 
 Keyline is an independent project. It is not affiliated with, sponsored by, or endorsed by SimpleX
 Chat Ltd. "SimpleX" and "SimpleX Chat" are names of SimpleX Chat Ltd and are used here only to
@@ -24,7 +24,7 @@ files that Keyline added or modified is in `MODIFIED-FILES.md`.
 
 - New application ID `tech.keyline.app`, a `pcTest` release build type (R8, compressed native
   libraries), release signing read from a local properties file that is not part of this repository,
-  and version labels (1.0, versionCode 409).
+  and version labels (1.0.2, versionCode 411).
 - Keyline name, icons, theme and strings in place of the upstream brand in user-visible screens
   (all locales); upstream attribution is kept in Settings → Legal. Upstream fundraising and
   "what's new" screens are hidden, and the preset team contact card is hidden.

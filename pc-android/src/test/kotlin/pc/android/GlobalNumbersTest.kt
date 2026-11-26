@@ -73,10 +73,10 @@ class PoorConnectionPromptTest {
 
     @Test fun prompt_switch_and_dismiss() {
         var switched = 0; var dismissed = 0
-        rule.setContent { KeylineTheme { pc.android.ui.PoorConnectionPrompt(pc.voice.CallQualityMonitor.Reason.PACKET_LOSS, onSwitch = { switched++ }, onDismiss = { dismissed++ }) } }
+        rule.setContent { KeylineTheme { pc.android.ui.PoorConnectionPrompt(pc.voice.CallQualityMonitor.Reason.PACKET_LOSS, onDismiss = { dismissed++ }) } }
         rule.onNodeWithText(pc.android.ui.POOR_CONNECTION_TITLE, useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Audio is dropping.", substring = true, useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("pc-poor-switch").performClick(); assertEquals(1, switched)
+        
+        rule.onNodeWithTag("pc-poor-switch").assertDoesNotExist(); assertEquals(0, switched)
         rule.onNodeWithTag("pc-poor-dismiss").performClick(); assertEquals(1, dismissed)
     }
 
@@ -87,6 +87,6 @@ class PoorConnectionPromptTest {
         assertTrue(rule.onAllNodesWithTag("pc-poor-connection").fetchSemanticsNodes().isEmpty())
         poor = pc.voice.CallQualityMonitor.Reason.RECONNECTS
         rule.onNodeWithTag("pc-poor-connection").assertExists()
-        rule.onNodeWithText("The call keeps reconnecting.", substring = true, useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(pc.android.ui.POOR_CONNECTION_TITLE, useUnmergedTree = true).assertExists() // message only (Zen 11:11)
     }
 }

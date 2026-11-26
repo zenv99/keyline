@@ -210,6 +210,7 @@ actual fun ActiveCallView() {
           is WCallResponse.Ended -> {
             updateActiveCall(call) { it.copy(callState = CallState.Ended) }
             withBGApi { chatModel.callManager.endCall(call) }
+            if (chat.simplex.common.PcBranding.KEYLINE) showCallFailedFallback(call)
           }
           is WCallResponse.Ok -> when (val cmd = apiMsg.command) {
             is WCallCommand.Answer ->

@@ -584,7 +584,6 @@
     <string name="notification_preview_mode_message">Viestin teksti</string>
     <string name="notification_preview_mode_contact_desc">Näytä vain kontakti</string>
     <string name="notification_preview_new_message">uusi viesti</string>
-    <string name="la_notice_title_simplex_lock">Keyline Lock</string>
     <string name="auth_simplex_lock_turned_on">Keyline Lock päällä</string>
     <string name="auth_open_chat_console">Avaa keskustelukonsoli</string>
     <string name="message_delivery_error_title">Viestin toimitusvirhe</string>
@@ -967,8 +966,6 @@
     <string name="you_are_already_connected_to_vName_via_this_link">Olet jo muodostanut yhteyden %1$s kanssa.</string>
     <string name="connection_error_auth_desc">Ellei yhteyshenkilösi poistanut yhteyttä tai tämä linkki oli jo käytössä, se voi olla virhe - ilmoita siitä. \nJos haluat muodostaa yhteyden, pyydä kontaktiasi luomaan toinen yhteyslinkki ja tarkista, että verkkoyhteytesi on vakaa.</string>
     <string name="enter_passphrase_notification_desc">Jos haluat saada ilmoituksia, kirjoita tietokannan tunnuslause</string>
-    <string name="la_notice_turn_on">Kytke päälle</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Suojaa tietosi ottamalla Keyline Lock käyttöön. \nSinua kehotetaan suorittamaan todennus loppuun, ennen kuin tämä ominaisuus otetaan käyttöön.</string>
     <string name="moderate_message_will_be_deleted_warning">Viesti poistetaan kaikilta jäseniltä.</string>
     <string name="personal_welcome">Tervetuloa %1$s!</string>
     <string name="observer_cant_send_message_title">Et voi lähettää viestejä!</string>
@@ -1098,7 +1095,6 @@
     <string name="you_can_turn_on_lock">Voit ottaa Keyline Lockin käyttöön Asetusten kautta.</string>
     <string name="icon_descr_received_msg_status_unread">lukematon</string>
     <string name="image_descr_simplex_logo">Keyline Logo</string>
-    <string name="icon_descr_simplex_team">Keyline Tiimi</string>
     <string name="your_chat_profiles">Keskusteluprofiilisi</string>
     <string name="smp_server_test_upload_file">Lataa tiedosto</string>
     <string name="to_preserve_privacy_simplex_has_background_service_instead_of_push_notifications_it_uses_a_few_pc_battery"><![CDATA[Yksityisyytesi säilyttämiseksi sovelluksessa on push-ilmoitusten sijaan <b>Keyline-taustapalvelu</b> – se kuluttaa muutaman prosentin akusta päivässä.]]></string>
@@ -1113,7 +1109,6 @@
     <string name="waiting_for_video">Odottaa videota</string>
     <string name="switch_receiving_address_desc">Vastaanotto-osoite vaihdetaan toiseen palvelimeen. Osoitteenmuutos tehdään sen jälkeen, kun lähettäjä tulee verkkoon.</string>
     <string name="you_need_to_allow_to_send_voice">Sinun on sallittava kontaktiesi lähettää ääniviestejä, jotta voit lähettää niitä.</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Voit <font color="#0088ff">olla yhteydessä Keylinein -kehittäjiin kysyäksesi kysymyksiä ja saadaksesi päivityksiä</font>.]]></string>
     <string name="you_will_be_connected_when_group_host_device_is_online">Sinut yhdistetään ryhmään, kun ryhmän isännän laite on online-tilassa, odota tai tarkista myöhemmin!</string>
     <string name="you_will_be_connected_when_your_connection_request_is_accepted">Sinut yhdistetään, kun yhteyspyyntösi on hyväksytty, odota tai tarkista myöhemmin!</string>
     <string name="you_will_be_connected_when_your_contacts_device_is_online">Sinut yhdistetään, kun kontaktisi laite on online-tilassa, odota tai tarkista myöhemmin!</string>

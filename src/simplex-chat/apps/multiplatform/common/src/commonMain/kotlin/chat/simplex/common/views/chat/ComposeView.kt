@@ -1,6 +1,8 @@
 @file:UseSerializers(UriSerializer::class, ComposeMessageSerializer::class)
 package chat.simplex.common.views.chat
 
+import androidx.compose.ui.platform.testTag
+import chat.simplex.common.PcBranding
 import SectionItemView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1326,9 +1328,12 @@ fun ComposeView(
           && sendMsgEnabled.value
           && !isGroupAndProhibitedFiles
           && !nextSendGrpInv.value
+    val kl = PcBranding.KEYLINE
     IconButton(
-      attachmentClicked,
-      enabled = attachmentEnabled
+      // Keyline 1.0.2: a disabled attach button used to swallow taps silently (looked broken). It now always responds.
+      if (kl && !attachmentEnabled) ({ showToast(generalGetString(MR.strings.keyline_attach_when_connected)) }) else attachmentClicked,
+      modifier = if (kl) Modifier.size(48.dp).testTag("kl-compose-attach") else Modifier,
+      enabled = attachmentEnabled || kl
     ) {
       Icon(
         painterResource(MR.images.ic_attach_file_filled_500),
@@ -1346,7 +1351,8 @@ fun ComposeView(
     val cInfo = chat.chatInfo
     Row(
       Modifier.padding(start = 3.dp, end = 1.dp, bottom = if (appPlatform.isAndroid) 2.sp.toDp() else 5.sp.toDp() * fontSizeSqrtMultiplier),
-      horizontalArrangement = Arrangement.spacedBy((-8).dp)
+      // Keyline 1.0.2: -8dp made the buttons overlap, so one stole the other's taps. Full 48dp targets, no overlap.
+      horizontalArrangement = Arrangement.spacedBy(if (PcBranding.KEYLINE) 0.dp else (-8).dp)
     ) {
       val msg = composeState.value.message.text.trim()
       val showAttachment = cInfo !is ChatInfo.Direct || cInfo.contact.profile.peerType != ChatPeerType.Bot || cInfo.featureEnabled(ChatFeature.Files)
@@ -1852,7 +1858,7 @@ fun ComposeView(
         Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.Bottom) {
           ComposeActionButtons()
           val broadcastPlaceholder = (chat.chatInfo as? ChatInfo.Group)?.groupInfo?.let { gi ->
-            if (gi.useRelays && gi.membership.memberRole >= GroupMemberRole.Owner && chat.chatInfo.groupChatScope() == null) generalGetString(MR.strings.compose_view_broadcast)
+            if (!PcBranding.KEYLINE && gi.useRelays && gi.membership.memberRole >= GroupMemberRole.Owner && chat.chatInfo.groupChatScope() == null) generalGetString(MR.strings.compose_view_broadcast)
             else null
           }
           SendMsgView_(disableSendButton = disableSendButton, placeholder = broadcastPlaceholder)

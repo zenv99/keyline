@@ -107,9 +107,6 @@
     <string name="notification_preview_new_message">nowa wiadomość</string>
     <string name="notification_preview_mode_message_desc">Pokaż kontakt i wiadomość</string>
     <string name="notification_preview_mode_contact_desc">Pokaż tylko kontakt</string>
-    <string name="la_notice_title_simplex_lock">Blokada Keyline</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Aby chronić swoje informacje, włącz funkcję blokady Keyline. \nPrzed włączeniem tej funkcji zostanie wyświetlony monit uwierzytelniania.</string>
-    <string name="la_notice_turn_on">Włącz</string>
     <string name="auth_disable_simplex_lock">Wyłącz blokadę Keyline</string>
     <string name="auth_enable_simplex_lock">Włącz blokadę Keyline</string>
     <string name="auth_log_in_using_credential">Zaloguj się przy użyciu swoich poświadczeń</string>
@@ -944,14 +941,12 @@
     <string name="to_verify_compare">Aby zweryfikować szyfrowanie end-to-end z Twoim kontaktem porównaj (lub zeskanuj) kod na waszych urządzeniach.</string>
     <string name="smp_servers_use_server_for_new_conn">Użyj dla nowych połączeń</string>
     <string name="connection_error_auth_desc">O ile Twój kontakt nie usunął połączenia lub ten link był już użyty, może to być błąd - zgłoś go. \nAby się połączyć, poproś Twój kontakt o utworzenie kolejnego linku połączenia i sprawdź, czy masz stabilne połączenie z siecią.</string>
-    <string name="icon_descr_simplex_team">Drużyna Keyline</string>
     <string name="network_use_onion_hosts_prefer">Gdy dostępny</string>
     <string name="v4_2_auto_accept_contact_requests_desc">Z opcjonalną wiadomością powitalną.</string>
     <string name="group_info_section_title_num_members">%1$s CZŁONKÓW</string>
     <string name="simplex_service_notification_title">serwis Keyline</string>
     <string name="contact_wants_to_connect_via_call">%1$s chce się z Tobą połączyć przez</string>
     <string name="you_are_already_connected_to_vName_via_this_link">Jesteś już połączony z %1$s.</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Możesz <font color="#0088ff">połączyć się z deweloperami Keyline aby zadać wszelkie pytania i otrzymywać aktualizacje</font>.]]></string>
     <string name="you_can_share_group_link_anybody_will_be_able_to_connect">Możesz udostępnić link lub kod QR - każdy będzie mógł dołączyć do grupy. Nie stracisz członków grupy, jeśli później ją usuniesz.</string>
     <string name="you_must_use_the_most_recent_version_of_database">Musisz używać najnowszej wersji bazy danych czatu TYLKO na jednym urządzeniu, w przeciwnym razie możesz przestać otrzymywać wiadomości od niektórych kontaktów.</string>
     <string name="you_can_start_chat_via_setting_or_by_restarting_the_app">Możesz rozpocząć czat poprzez Ustawienia aplikacji / Bazę danych lub poprzez ponowne uruchomienie aplikacji.</string>
@@ -2609,7 +2604,6 @@
     <string name="badges_error_unexpected">Nieoczekiwany błąd: %1$s</string>
     <string name="badges_error_since">Od</string>
     <string name="badges_error_last_attempt">Ostatnia próba</string>
-    <string name="badges_contact_team">Skontaktuj się z zespołem Keyline</string>
     <string name="badges_credential_next_check">Następne sprawdzenie</string>
     <string name="badges_subscription_disclosure_monthly">Odnawia się za %1$s miesięcznie, dopóki nie anulujesz jej w Google Play.</string>
     <string name="badges_subscription_disclosure_annual">Odnawia się za %1$s rocznie, dopóki nie anulujesz jej w Google Play.</string>

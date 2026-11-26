@@ -510,11 +510,9 @@
     <string name="simplex_service_notification_title">Serviço do Keyline</string>
     <string name="large_file">Ficheiro grande!</string>
     <string name="icon_descr_image_snd_complete">Imagem enviada</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Pode <font color="#0088ff">ligar-se aos programadores do Keyline para colocar quaisquer dúvidas e receber atualizações</font>.]]></string>
     <string name="gallery_image_button">Imagem</string>
     <string name="gallery_video_button">Vídeo</string>
     <string name="icon_descr_address">Endereço Keyline</string>
-    <string name="icon_descr_simplex_team">Equipa Keyline</string>
     <string name="learn_more">Saber mais</string>
     <string name="email_invite_subject">Vamos conversar no Keyline</string>
     <string name="icon_descr_video_off">Vídeo desligado</string>
@@ -1332,9 +1330,6 @@
     <string name="notifications_mode_off">Executa quando a aplicação está aberta</string>
     <string name="notification_display_mode_hidden_desc">Ocultar contacto e mensagem</string>
     <string name="error_showing_desktop_notification">Erro ao mostrar a notificação, contacte os programadores.</string>
-    <string name="la_notice_title_simplex_lock">Bloqueio Keyline</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Para proteger as suas informações, ative o Bloqueio Keyline.\nSerá pedido que conclua a autenticação antes de esta funcionalidade ser ativada.</string>
-    <string name="la_notice_turn_on">Ativar</string>
     <string name="la_lock_mode">Modo de bloqueio Keyline</string>
     <string name="auth_simplex_lock_turned_on">Bloqueio Keyline ativado</string>
     <string name="auth_unlock">Desbloquear</string>
@@ -1693,7 +1688,6 @@
     <string name="markdown_in_messages">Markdown nas mensagens</string>
     <string name="chat_with_the_founder">Enviar perguntas e ideias</string>
     <string name="send_us_an_email">Envie-nos um e-mail</string>
-    <string name="follow_simplex_network_news">Siga as notícias da rede Keyline</string>
     <string name="chat_lock">Bloqueio Keyline</string>
     <string name="message_servers">Servidores de mensagens</string>
     <string name="smp_servers_preset_address">Endereço do servidor predefinido</string>
@@ -2966,7 +2960,6 @@
     <string name="badges_error_unexpected">Erro inesperado: %1$s</string>
     <string name="badges_error_since">Desde</string>
     <string name="badges_error_last_attempt">Última tentativa</string>
-    <string name="badges_contact_team">Contactar a equipa do Keyline</string>
     <string name="badges_credential_next_check">Próxima verificação</string>
     <string name="supporter_perks">Vantagens de apoiante</string>
     <string name="v7_1_supporter_badge_title">Distintivos de apoiante</string>

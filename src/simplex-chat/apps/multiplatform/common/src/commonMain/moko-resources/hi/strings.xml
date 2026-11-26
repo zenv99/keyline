@@ -61,7 +61,6 @@
     <string name="snd_group_event_user_left">आप चले गए</string>
     <string name="unknown_error">अज्ञात त्रुटि</string>
     <string name="chat_preferences_you_allow">आप आज्ञा दें</string>
-    <string name="la_notice_turn_on">चालू करो</string>
     <string name="unknown_message_format">अज्ञात संदेश प्रारूप</string>
     <string name="personal_welcome">स्वागत %1$s!</string>
     <string name="callstate_starting">शुरुआत</string>

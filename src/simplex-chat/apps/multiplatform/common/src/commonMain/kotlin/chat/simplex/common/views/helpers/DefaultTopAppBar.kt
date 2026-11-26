@@ -33,6 +33,7 @@ fun DefaultAppBar(
   onSearchValueChanged: (String) -> Unit = {},
   searchTrailingContent: @Composable (() -> Unit)? = null,
   buttons: @Composable RowScope.() -> Unit = {},
+  titleStart: Boolean = false,
 ) {
   // If I just disable clickable modifier when don't need it, it will stop passing clicks to search. Replacing the whole modifier
   val modifier = if (!showSearch) {
@@ -102,7 +103,7 @@ fun DefaultAppBar(
         },
         navigationIcon = navigationButton,
         buttons = if (!showSearch) buttons else {{}},
-        centered = !showSearch && (title != null || !onTop),
+        centered = !titleStart && !showSearch && (title != null || !onTop),
         onTop = onTop,
       )
       AppBarDivider(onTop, title != null || fixedTitleText != null, connection)

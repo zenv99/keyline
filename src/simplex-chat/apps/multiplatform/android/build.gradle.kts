@@ -52,7 +52,7 @@ android {
         }
     }
 
-    // Keyline production release signing. The JKS lives only in a local keys-local directory (not in this repository)
+    // Keyline production release signing. The JKS lives only in /workspace/private-calling/keys-local
     // (gitignored). Without the properties file the pcTest variant is simply unsigned.
     val pcKeyProps = Properties().apply {
         val release = rootProject.file("../../../../keys-local/release-keystore.properties")
@@ -180,9 +180,9 @@ androidComponents {
         v.applicationId.set("tech.keyline.app")
         v.packaging.jniLibs.useLegacyPackaging.set(true)
     }
-    // Keyline 1.0: every variant reports versionName "1.0" and versionCode 409 (1.3.8 was 408, 1.3.7 was 407, 1.3.6 was 406, 1.3.5 was 405, 1.3.4 was 404, 1.3.3 was 403, 1.3.2 was 402, 1.3.1 was 401, 1.3 was 400) (the earlier 1.0-1.2 public APKs shipped as 399);
+    // Keyline 1.0.2: versionName "1.0.2", versionCode 411 (1.0.1-test was 410, 1.0 was 409, 1.3.8 was 408, 1.3.7 was 407, 1.3.6 was 406, 1.3.5 was 405, 1.3.4 was 404, 1.3.3 was 403, 1.3.2 was 402, 1.3.1 was 401, 1.3 was 400) (the earlier 1.0-1.2 public APKs shipped as 399);
     // the SimpleX core version is shown in-app as "core x.y.z"
-    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set("1.0"); it.versionCode.set(409) } }
+    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set("1.0.2"); it.versionCode.set(411) } }
 }
 
 // The graph is checked rather than the requested task, because every aggregate task
@@ -231,6 +231,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Keyline brand guard: real chat-core fixtures decoded with the app model under Robolectric (KeylineCoreFreshProfileTest)
     testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("fr.acinq.secp256k1:secp256k1-kmp-jni-jvm:0.19.0") // 1.0.2 connect-path test: host JNI for the username directory
     testImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")

@@ -325,7 +325,6 @@
     <string name="simplex_address">Adresă Keyline</string>
     <string name="core_simplexmq_version">transport: v%s (%2s)</string>
     <string name="simplex_links_not_allowed">Linkurile Keyline nu sunt permise</string>
-    <string name="icon_descr_simplex_team">Echipa Keyline</string>
     <string name="shutdown_alert_question">Opriți?</string>
     <string name="simplex_link_contact">Adresă de contact Keyline</string>
     <string name="simplex_link_group">Link pentru grup Keyline</string>
@@ -1799,7 +1798,6 @@
     <string name="network_socks_proxy">Proxy SOCKS</string>
     <string name="network_proxy_username">Nume de utilizator</string>
     <string name="periodic_notifications_desc">Aplicația preia mesajele noi periodic și consumă câteva procente din baterie pe zi. Aplicația nu folosește notificări push, așadar datele de pe dispozitivul tău nu sunt trimise către servere.</string>
-    <string name="la_notice_title_simplex_lock">Blocare Keyline</string>
     <string name="file_error_auth">Cheie greșită sau adresă necunoscută a fragmentului de fișier - cel mai probabil fișierul este șters.</string>
     <string name="videos_limit_title">Prea multe videoclipuri!</string>
     <string name="icon_descr_video_snd_complete">Videoclip trimis</string>
@@ -1903,7 +1901,6 @@
     <string name="view_conditions">Vizualizează condițiile</string>
     <string name="notification_preview_mode_contact_desc">Afișează doar contactul</string>
     <string name="auth_unlock">Deblocare</string>
-    <string name="la_notice_turn_on">Porniți</string>
     <string name="auth_stop_chat">Oprește chatul</string>
     <string name="message_deleted_or_not_received_error_desc">Acest mesaj a fost șters sau nu a fost încă primit.</string>
     <string name="moderate_message_will_be_marked_warning">Mesajul va fi marcat ca moderat pentru toți membrii.</string>
@@ -2024,7 +2021,6 @@
     <string name="this_string_is_not_a_connection_link">Acest șir de caractere nu este un link!</string>
     <string name="remote_ctrl_error_timeout">S-a atins timpul de expirare la conectarea la desktop</string>
     <string name="to_protect_against_your_link_replaced_compare_codes">Pentru a te proteja împotriva înlocuirii linkului tău, poți compara codurile de securitate ale contactelor.</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Pentru a-ți proteja informațiile, activează Blocare Keyline.\nVa trebui să finalizezi autentificarea înainte de a activa această funcție.</string>
     <string name="connection_error_auth_desc">Dacă persoana ta de contact nu a șters conexiunea sau dacă acest link a mai fost folosit, este posibil să fie o eroare. Te rugăm să o raportezi.\nPentru a te conecta, roagă persoana ta de contact să creeze un nou link și asigură-te că ai o conexiune stabilă la internet.</string>
     <string name="incognito_info_share">Când partajezi un profil incognito cu cineva, acest profil va fi folosit pentru grupurile la care te invită.</string>
     <string name="voice_message">Mesaj vocal</string>
@@ -2244,7 +2240,6 @@
     <string name="acknowledged">Confirmat</string>
     <string name="acknowledgement_errors">Erori de confirmare</string>
     <string name="auth_you_will_be_required_to_authenticate_when_you_start_or_resume">Vi se va solicita să vă autentificați când porniți sau reluați aplicația după 30 de secunde în fundal.</string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[Poți <font color="#0088ff">să te conectezi la dezvoltatorii Keyline pentru a le adresa orice întrebări și pentru a primi actualizări</font>.]]></string>
     <string name="button_add_friends">Adaugă prieteni</string>
     <string name="button_add_team_members">Adaugă membri echipei</string>
     <string name="connect_plan_chat_already_exists">Conversația există deja!</string>
@@ -2606,7 +2601,6 @@
     <string name="badges_error_unexpected">Eroare neașteptată: %1$s</string>
     <string name="badges_error_since">Din</string>
     <string name="badges_error_last_attempt">Ultima încercare</string>
-    <string name="badges_contact_team">Contactează echipa Keyline</string>
     <string name="badges_credential_next_check">Următoarea verificare</string>
     <string name="badges_subscription_disclosure_monthly">Se reînnoiește la %1$s pe lună până când îl anulezi în Google Play.</string>
     <string name="badges_subscription_disclosure_annual">Se reînnoiește la %1$s pe an până când îl anulezi în Google Play.</string>

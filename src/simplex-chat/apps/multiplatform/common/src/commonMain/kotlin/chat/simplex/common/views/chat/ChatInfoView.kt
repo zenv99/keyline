@@ -835,14 +835,27 @@ fun LocalAliasEditor(
   val state = remember(chatId) {
     mutableStateOf(TextFieldValue(initialValue))
   }
+  // Keyline 1.0.1: the last value handed to updateValue, so a Save check mark shows while the text differs from it.
+  val savedValue = remember(chatId) { mutableStateOf(initialValue) }
   var updatedValueAtLeastOnce = remember { false }
+  val focusManager = LocalFocusManager.current
+  val keyboard = LocalSoftwareKeyboardController.current
+  fun saveNow() {
+    val v = state.value.text
+    updateValue(v)
+    savedValue.value = v
+    focusManager.clearFocus()
+    keyboard?.hide()
+    showToast(generalGetString(MR.strings.local_alias_saved))
+  }
   val modifier = if (center)
     Modifier.padding(horizontal = if (!leadingIcon) DEFAULT_PADDING else 0.dp).widthIn(min = 100.dp)
   else
     Modifier.padding(horizontal = if (!leadingIcon) DEFAULT_PADDING else 0.dp).fillMaxWidth()
-  Row(Modifier.fillMaxWidth(), horizontalArrangement = if (center) Arrangement.Center else Arrangement.Start) {
+  val unsaved = state.value.text != savedValue.value
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = if (center) Arrangement.Center else Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
     DefaultBasicTextField(
-      modifier,
+      if (center) modifier else modifier.weight(1f, fill = true),
       state,
       {
         Text(
@@ -857,10 +870,15 @@ fun LocalAliasEditor(
       color = MaterialTheme.colors.secondary,
       focus = focus,
       textStyle = TextStyle.Default.copy(textAlign = if (state.value.text.isEmpty() || !center) TextAlign.Start else TextAlign.Center),
-      keyboardActions = KeyboardActions(onDone = { updateValue(state.value.text) })
+      keyboardActions = KeyboardActions(onDone = { saveNow() })
     ) {
       state.value = it
       updatedValueAtLeastOnce = true
+    }
+    if (unsaved) {
+      IconButton(::saveNow, Modifier.size(40.dp)) {
+        Icon(painterResource(MR.images.ic_check), generalGetString(MR.strings.save_verb), tint = MaterialTheme.colors.primary)
+      }
     }
   }
   LaunchedEffect(chatId) {
@@ -871,7 +889,7 @@ fun LocalAliasEditor(
       .conflate() // get the latest value
       .filter { it == state.value && it != prevValue } // don't process old ones
       .collect {
-        updateValue(it.text)
+        updateValue(it.text) // autosave stays as a backup; the Save check mark stays until the user confirms (tap or Done)
         prevValue = it
       }
   }

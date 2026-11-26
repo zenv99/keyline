@@ -538,7 +538,6 @@
     <string name="if_you_received_simplex_invitation_link_you_can_open_in_browser">Keyline 초대 링크를 받으면 브라우저에서 참여할 수 있어요 :</string>
     <string name="image_descr_link_preview">링크 미리보기 이미지</string>
     <string name="image_descr_qr_code">QR 코드</string>
-    <string name="icon_descr_simplex_team">Keyline 팀</string>
     <string name="icon_descr_video_snd_complete">동영상 보내짐</string>
     <string name="icon_descr_video_asked_to_receive">동영상 수신 요청됨</string>
     <string name="icon_descr_waiting_for_video">동영상 기다리는 중</string>
@@ -580,8 +579,6 @@
     <string name="live">라이브</string>
     <string name="moderated_description">조정됨</string>
     <string name="network_error_desc">%1$s 에서 네트워크 연결 상태를 확인한 후 다시 시도하세요.</string>
-    <string name="la_notice_title_simplex_lock">Keyline 잠금</string>
-    <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">정보를 보호하려면 Keyline 잠금을 켜세요. \n이 기능이 활성화하기 전에 인증을 완료하라는 메시지가 표시될 거예요.</string>
     <string name="notification_new_contact_request">새로운 대화 요청</string>
     <string name="notification_preview_mode_hidden">숨겨짐</string>
     <string name="notification_preview_mode_contact_desc">대화 상대 이름만 표시</string>
@@ -589,7 +586,6 @@
     <string name="notifications_mode_off">앱이 열릴 때 실행</string>
     <string name="notifications_mode_periodic">주기적으로 실행됨</string>
     <string name="notification_display_mode_hidden_desc">연락처 이름 및 메시지 숨기기</string>
-    <string name="la_notice_turn_on">켜기</string>
     <string name="message_delivery_error_desc">대화 상대가 나와의 연결을 삭제했을 가능성이 커요.</string>
     <string name="message_delivery_error_title">메시지 전송 오류</string>
     <string name="moderate_verb">조정</string>
@@ -1409,7 +1405,6 @@
     <string name="turn_off_battery_optimization"><![CDATA[다음 대화 상자에서 <b>허용</b>을 선택하면 알림을 즉시 받을 수 있습니다.]]></string>
     <string name="system_restricted_background_warn"><![CDATA[알림을 활성화하려면 <b>앱 설정에서 앱 배터리 사용량</b> / <b>제한 없음</b> 을 선택하십시오.]]></string>
     <string name="remote_host_error_inactive"><![CDATA[모바일 <b>%s</b> 이 현재 비활성화됨]]></string>
-    <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[<font color="#0088ff">Keyline 개발자에게 연결하여 질문하고 업데이트를 받을 수 있습니다</font>.]]></string>
     <string name="remote_host_was_disconnected_toast"><![CDATA[모바일 <b>%s</b> 이 연결 끊김]]></string>
     <string name="open_on_mobile_and_scan_qr_code"><![CDATA[모바일 앱 <i>에서 데스크톱에서</i> 사용을 열고 QR 코드를 스캔합니다.]]></string>
     <string name="remote_host_error_timeout"><![CDATA[모바일에 연결하는 동안 시간이 초과했습니다 <b>%s</b>]]></string>

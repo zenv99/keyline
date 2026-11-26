@@ -320,9 +320,10 @@
   <string name="error_showing_desktop_notification">Error showing notification, contact developers.</string>
 
   <!-- local authentication notice - SimpleXAPI.kt -->
-  <string name="la_notice_title_simplex_lock">Keyline Lock</string>
-  <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">To protect your information, turn on Keyline Lock.\nYou will be prompted to complete authentication before this feature is enabled.</string>
-  <string name="la_notice_turn_on">Turn on</string>
+  <string name="la_notice_title_simplex_lock">Enable biometrics?</string>
+  <string name="la_notice_to_protect_your_information_turn_on_simplex_lock_you_will_be_prompted_to_complete_authentication_before_this_feature_is_enabled">Protect Keyline with your fingerprint, face or phone PIN, or a Keyline passcode. You\'ll confirm once to turn it on.</string>
+  <string name="la_notice_turn_on">Enable biometrics</string>
+  <string name="la_notice_not_now">Not now</string>
   <string name="la_lock_mode">Keyline Lock mode</string>
   <string name="la_lock_mode_system">System authentication</string>
   <string name="la_lock_mode_passcode">Passcode entry</string>
@@ -402,6 +403,7 @@
   <string name="simplex_name_sales_footer">Crowdfunding investors can reserve names before the sale starts:</string>
   <string name="remove_name">Remove name</string>
   <string name="save_verb">Save</string>
+  <string name="local_alias_saved">Name saved</string>
   <string name="edit_verb">Edit</string>
   <string name="info_menu">Info</string>
   <string name="search_verb">Search</string>
@@ -834,7 +836,7 @@
 
   <!-- help - ChatHelpView.kt -->
   <string name="thank_you_for_installing_simplex">Thank you for installing Keyline!</string>
-  <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[You can <font color="#0088ff">connect to Keyline developers to ask any questions and to receive updates</font>.]]></string>
+  <string name="you_can_connect_to_simplex_chat_founder"><![CDATA[You can <font color="#0088ff">connect to the upstream project's developers</font>.]]></string>
   <string name="to_start_a_new_chat_help_header">To start a new chat</string>
   <string name="chat_help_tap_button">Tap button</string>
   <string name="above_then_preposition_continuation">above, then:</string>
@@ -918,7 +920,7 @@
   <string name="image_descr_qr_code">QR Code</string>
   <string name="icon_descr_address">Keyline Address</string>
   <string name="icon_descr_help">help</string>
-  <string name="icon_descr_simplex_team">Keyline Team</string>
+  <string name="icon_descr_simplex_team">Upstream project team</string>
   <string name="image_descr_simplex_logo">Keyline Logo</string>
   <string name="icon_descr_email">Email</string>
   <string name="icon_descr_more_button">More</string>
@@ -1038,7 +1040,7 @@
   <string name="markdown_in_messages">Markdown in messages</string>
   <string name="chat_with_the_founder">Send questions and ideas</string>
   <string name="send_us_an_email">Send us email</string>
-  <string name="follow_simplex_network_news">Follow Keyline network News</string>
+  <string name="follow_simplex_network_news">Follow upstream network news</string>
   <string name="chat_lock">Keyline Lock</string>
   <string name="chat_console">Chat console</string>
   <string name="message_servers">Message servers</string>
@@ -3313,7 +3315,7 @@
   <string name="badges_error_unexpected">Unexpected error: %1$s</string>
   <string name="badges_error_since">Since</string>
   <string name="badges_error_last_attempt">Last attempt</string>
-  <string name="badges_contact_team">Contact Keyline team</string>
+  <string name="badges_contact_team">Contact the upstream project team</string>
   <string name="badges_credential_next_check">Next check</string>
   <string name="badges_subscription_disclosure_monthly">Renews at %1$s a month until you cancel it in Google Play.</string>
   <string name="badges_subscription_disclosure_annual">Renews at %1$s a year until you cancel it in Google Play.</string>
@@ -3373,4 +3375,11 @@
   <string name="v7_1_flat_layout_descr">Enable in Appearance settings.</string>
   <string name="v7_1_4_security_audit">New security audit by Trail of Bits</string>
   <string name="v7_1_4_security_audit_descr">Please ask your contacts to upgrade.\nReport will be public soon.</string>
+  <string name="keyline_status_connected">Connected</string>
+  <string name="keyline_status_pending">Waiting to connect…</string>
+  <string name="keyline_status_not_active">Not connected</string>
+  <string name="keyline_group_members">%d members</string>
+  <string name="keyline_chat_info">Contact info</string>
+  <string name="keyline_call_when_connected">You can call once you are connected.</string>
+  <string name="keyline_attach_when_connected">You can send photos and files once you are connected.</string>
 </resources>
