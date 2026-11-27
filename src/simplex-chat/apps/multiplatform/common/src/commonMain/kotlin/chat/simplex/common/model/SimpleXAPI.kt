@@ -1407,6 +1407,9 @@ object ChatController {
     val e = (r as? API.Error)?.err
     if (pagination is ChatPagination.Around && e is ChatError.ChatErrorStore && e.storeError is StoreError.ChatItemNotFound) {
       showQuotedItemDoesNotExistAlert()
+    } else if (chat.simplex.common.PcBranding.KEYLINE && e is ChatError.ChatErrorChat && e.errorType is ChatErrorType.ChatNotStarted) {
+      // KeyLine 2.0.1: engine not running -> no alert; the chat list shows "Chats are paused, tap to turn on".
+      withContext(Dispatchers.Main) { chatModel.chatRunning.value = false }
     } else {
       // KeyLine 2.0.1: name the reason in the alert (error type only: no message text or JSON), so a screenshot is enough to diagnose.
       val reason = if (e != null && e !is ChatError.ChatErrorInvalidJSON) e.string else r.responseType

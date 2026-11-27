@@ -857,7 +857,8 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
             onReply = { r -> byId[r.id]?.let { open(it, scope) } },
             optionsMenu = { r, showMenu -> byId[r.id]?.let { KeylineChatListMenu(it, showMenu) } },
             onGetConnected = { openGetConnected() },
-            deliveryFix = deliveryFix, onDeliveryFix = onDeliveryFix)
+            deliveryFix = deliveryFix, onDeliveryFix = onDeliveryFix,
+            chatsPaused = chatModel.chatRunning.value == false, onTurnOnChats = { chat.simplex.common.platform.keylineTurnOnChats() })
         },
         calls = { q ->
           val direct = chats.mapNotNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.let { c -> it to c } }

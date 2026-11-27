@@ -17,9 +17,12 @@ class KeylineConsentStart201Test {
   private val api get() = src("common/src/commonMain/kotlin/chat/simplex/common/model/SimpleXAPI.kt")
 
   @Test fun start_after_consent_runs_in_its_own_job() {
-    val f = core.substring(core.indexOf("fun keylineStartAfterConsent()"))
+    val a = core.substring(core.indexOf("fun keylineStartAfterConsent()"))
+    assertTrue(a.substring(0, a.indexOf("\n}\n")).contains("return keylineTurnOnChats()"))
+    val f = core.substring(core.indexOf("fun keylineTurnOnChats()"))
     val body = f.substring(0, f.indexOf("\n}\n"))
     assertFalse("not a suspend fun of the caller's scope", core.contains("suspend fun keylineStartAfterConsent"))
+    assertTrue("never before consent", body.contains("if (keylineConsentBlocksStart()) return null"))
     assertTrue(body.contains("return withBGApi {"))
     assertTrue(body.indexOf("withBGApi {") < body.indexOf("chatController.startChat(user)"))
     assertTrue("a failed start can be retried", body.contains("catch (e: Throwable) {\n      keylineChatWaitingForConsent.value = true"))
@@ -28,6 +31,13 @@ class KeylineConsentStart201Test {
   @Test fun failed_to_load_chat_alert_names_the_reason_without_content() {
     val f = api.substring(api.indexOf("suspend fun apiGetChat(rh: Long?"))
     val body = f.substring(0, f.indexOf("\n  }\n"))
+    // chatNotStarted: no alert, the chat list bar instead
+    val paused = body.indexOf("e.errorType is ChatErrorType.ChatNotStarted")
+    assertTrue(paused in 0 until body.indexOf("MR.strings.failed_to_parse_chat_title"))
+    assertTrue(body.contains("withContext(Dispatchers.Main) { chatModel.chatRunning.value = false }"))
+    val ui = src("common/src/androidMain/kotlin/chat/simplex/common/views/keyline/KeylineAppUi.android.kt")
+    assertTrue(ui.contains("chatsPaused = chatModel.chatRunning.value == false, onTurnOnChats = { chat.simplex.common.platform.keylineTurnOnChats() }"))
+    assertEquals("Chats are paused, tap to turn on", pc.android.home.CHATS_PAUSED_LINE)
     assertTrue(body.contains("if (e != null && e !is ChatError.ChatErrorInvalidJSON) e.string else r.responseType"))
     assertTrue(body.contains("generalGetString(MR.strings.contact_developers) + \"\\n\\n\" + reason.take(200)"))
   }

@@ -271,15 +271,25 @@ fun keylineConsentBlocksStart(): Boolean =
 fun keylineStartAfterConsent(): Job? {
   if (!keylineChatWaitingForConsent.value) return null
   keylineChatWaitingForConsent.value = false
+  return keylineTurnOnChats()
+}
+
+/**
+ * KeyLine 2.0.1: starts the chat engine in its own app-level job. Used after Agree and by the chat list's
+ * "Chats are paused, tap to turn on" bar. Before consent it does nothing (the consent screen is shown instead).
+ */
+fun keylineTurnOnChats(): Job? {
+  if (keylineConsentBlocksStart()) return null
   return withBGApi {
     try {
       val user = chatModel.currentUser.value ?: chatController.apiGetActiveUser(null)
       if (user == null) { keylineChatWaitingForConsent.value = true; return@withBGApi }
       chatController.startChat(user)
+      withContext(Dispatchers.Main) { chatModel.chatRunning.value = true } // also when the core was already running
       platform.androidChatInitializedAndStarted()
     } catch (e: Throwable) {
       keylineChatWaitingForConsent.value = true
-      Log.e(TAG, "keylineStartAfterConsent: ${e.stackTraceToString()}")
+      Log.e(TAG, "keylineTurnOnChats: ${e.stackTraceToString()}")
     }
   }
 }
