@@ -462,6 +462,18 @@ fun homeDeliveryFix(choice: NotifChoice, status: NotifDeliveryStatus): HomeDeliv
     else -> null
 }
 
+/** KeyLine 2.0.1: chat list bar while the chat engine is not running (replaces the "Failed to load chat" alert). */
+const val CHATS_PAUSED_LINE = "Chats are paused, tap to turn on"
+
+/** KeyLine 2.0.1: the whole bar is the tap target; same surface, outline and text style as the home delivery row. */
+@Composable
+fun ChatsPausedRow(onTurnOn: () -> Unit) = Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("kl-chats-paused")) {
+    Text(CHATS_PAUSED_LINE, color = KeylineColors.Text, fontSize = 14.sp, lineHeight = 19.sp,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).background(KeylineColors.Surface)
+            .border(1.dp, KeylineColors.Outline, RoundedCornerShape(14.dp)).clickable(onClick = onTurnOn).padding(12.dp)
+            .testTag("kl-chats-paused-button"))
+}
+
 /** The home banner: the same status row as Settings → Notifications (no new colours or layout). */
 @Composable
 fun HomeDeliveryFixRow(fix: HomeDeliveryFix, onFix: () -> Unit) = Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("kl-home-delivery-fix")) {
