@@ -38,7 +38,7 @@ import pc.security.BadgeState
 
 const val SEARCH_PLACEHOLDER = "Search contacts and groups"
 
-enum class HomeTab(val label: String) { CALLS("Calls"), NUMBERS("Numbers"), CHATS("Chats"), CONTACTS("Contacts") }
+enum class HomeTab(val label: String) { CALLS("Calls"), NUMBERS("Numbers"), CHATS("Chats"), CONTACTS("More") } // KeyLine 2.1: the Contacts tab is now "More" (Contacts + Mesh network); enum name kept for tags/tests
 enum class ChatKind { DIRECT, PRIVATE_GROUP, PUBLIC_GROUP, NOTES, REQUEST, PENDING }
 data class ChatRowUi(val id: String, val title: String, val preview: String, val time: String, val unread: Int = 0,
                      val kind: ChatKind = ChatKind.DIRECT, val muted: Boolean = false, val avatar: ImageBitmap? = null,
@@ -87,8 +87,12 @@ fun KeylineHomeScreen(
     showGetANumber: Boolean = pc.android.KeylineFeatures.GET_A_NUMBER,
     /** Keyline 2.0: the existing privacy-status chip (quiet lock, or the amber/red chip), shown on the Chats top bar. */
     privacyChip: (@Composable () -> Unit)? = null,
+    /** KeyLine 2.1: the Mesh network section of the More tab (offline screen; see KeylineMesh.kt). */
+    mesh: @Composable () -> Unit = { MeshNetworkScreenForApp() },
+    initialMoreSection: MoreSection = MoreSection.CONTACTS,
 ) {
     var fabOpen by remember { mutableStateOf(fabExpandedInitially) }
+    var moreSection by rememberSaveable { mutableStateOf(initialMoreSection) }
     var commMode by rememberSaveable { mutableStateOf(initialCommMode) }
     val goTab: (HomeTab) -> Unit = { fabOpen = false; onTab(it) }
     Scaffold(
@@ -106,12 +110,12 @@ fun KeylineHomeScreen(
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (tab == HomeTab.CHATS || tab == HomeTab.CALLS || tab == HomeTab.CONTACTS) {
+            if (tab == HomeTab.CHATS || tab == HomeTab.CALLS || (tab == HomeTab.CONTACTS && moreSection == MoreSection.CONTACTS)) {
                 KeylineSearchBar(query, onQuery)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalCommMode provides commMode, LocalConnectionTransport provides transport) {
                 when (tab) {
-                    HomeTab.CHATS -> chats(query); HomeTab.CALLS -> calls(query); HomeTab.NUMBERS -> if (showGetANumber) numbers() else chats(query); HomeTab.CONTACTS -> contacts(query)
+                    HomeTab.CHATS -> chats(query); HomeTab.CALLS -> calls(query); HomeTab.NUMBERS -> if (showGetANumber) numbers() else chats(query); HomeTab.CONTACTS -> MoreTab(moreSection, { moreSection = it }, contacts = { contacts(query) }, mesh = mesh)
                 }
             } }
         }
@@ -159,7 +163,7 @@ fun KeylineSearchBar(query: String, onQuery: (String) -> Unit) {
 fun KeylineBottomBar(tab: HomeTab, onTab: (HomeTab) -> Unit, unreadChats: Int, missedCalls: Int, showNumbers: Boolean = pc.android.KeylineFeatures.GET_A_NUMBER) {
     NavigationBar(containerColor = KeylineColors.Surface, tonalElevation = 0.dp, modifier = Modifier.testTag("kl-bottom-nav")) {
         HomeTab.entries.filter { it != HomeTab.NUMBERS || showNumbers }.forEach { t ->
-            val icon: ImageVector = when (t) { HomeTab.CHATS -> KeylineIcons.Chat; HomeTab.CALLS -> Icons.Default.Call; HomeTab.NUMBERS -> KeylineIcons.Dialpad; HomeTab.CONTACTS -> KeylineIcons.Group }
+            val icon: ImageVector = when (t) { HomeTab.CHATS -> KeylineIcons.Chat; HomeTab.CALLS -> Icons.Default.Call; HomeTab.NUMBERS -> KeylineIcons.Dialpad; HomeTab.CONTACTS -> MoreIcons.More }
             val badge = when (t) { HomeTab.CHATS -> unreadChats; HomeTab.CALLS -> missedCalls; else -> 0 }
             NavigationBarItem(selected = t == tab, onClick = { onTab(t) }, modifier = Modifier.testTag("kl-tab-${t.name.lowercase()}"),
                 icon = { BadgedBox(badge = { if (badge > 0) Badge(containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk) { Text(if (badge > 99) "99+" else "$badge") } }) { Icon(icon, null) } },

@@ -26,7 +26,7 @@ class PushNavHygieneTest {
     }
 
     @Test fun bottom_nav_is_exactly_calls_numbers_chats_contacts() {
-        assertEquals(listOf("Calls", "Numbers", "Chats", "Contacts"), HomeTab.entries.map { it.label })
+        assertEquals(listOf("Calls", "Numbers", "Chats", "More"), HomeTab.entries.map { it.label }) // 2.1: Contacts tab renamed More
         assertFalse(HomeTab.entries.any { it.name == "SETTINGS" })
     }
 
