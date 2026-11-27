@@ -11,7 +11,7 @@ plugins {
 }
 
 // Keyline release version name; also used for the release APK file names (keyline-<version>-<abi>.apk).
-val keylineVersionName = "2.0"
+val keylineVersionName = "2.0.1"
 
 android {
     compileSdk = 36
@@ -193,7 +193,8 @@ androidComponents {
     // the SimpleX core version is shown in-app as "core x.y.z"
     // Keyline 2.0 (27 Nov 2026: the next public release is versionName "2.0"): versionCode 421, so it updates over any
     // 420 test build already installed (and stays distinguishable from the 418 "1.1.0" test APKs).
-    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(421) } }
+    // KeyLine 2.0.1: versionCode 422, installs over the 2.0 test build (421); fix-only (engine start after the 1.x consent sheet).
+    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(422) } }
 }
 
 // The graph is checked rather than the requested task, because every aggregate task

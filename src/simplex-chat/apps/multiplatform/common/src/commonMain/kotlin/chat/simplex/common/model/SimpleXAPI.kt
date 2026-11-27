@@ -1408,7 +1408,9 @@ object ChatController {
     if (pagination is ChatPagination.Around && e is ChatError.ChatErrorStore && e.storeError is StoreError.ChatItemNotFound) {
       showQuotedItemDoesNotExistAlert()
     } else {
-      AlertManager.shared.showAlertMsg(generalGetString(MR.strings.failed_to_parse_chat_title), generalGetString(MR.strings.contact_developers))
+      // KeyLine 2.0.1: name the reason in the alert (error type only: no message text or JSON), so a screenshot is enough to diagnose.
+      val reason = if (e != null && e !is ChatError.ChatErrorInvalidJSON) e.string else r.responseType
+      AlertManager.shared.showAlertMsg(generalGetString(MR.strings.failed_to_parse_chat_title), generalGetString(MR.strings.contact_developers) + "\n\n" + reason.take(200))
     }
     return null
   }
