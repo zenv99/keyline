@@ -64,4 +64,19 @@ class KeylineMesh21Test {
         rule.onNodeWithTag("kl-mesh-trademark").assertExists()
         rule.onNodeWithTag("kl-mesh-warning").assertExists()
     }
+
+    @Test fun gear_offline_links_on_tap_and_vpn_notice() {
+        val opened = mutableListOf<String>(); var toMesh = 0
+        rule.setContent { KeylineTheme { GearScreen(openUrl = { opened += it }, onOpenMesh = { toMesh++ }, country = "AE") } }
+        assertTrue("nothing may open on its own", opened.isEmpty())
+        rule.onNodeWithTag("kl-gear-vpn-law").assertTextEquals(GearCopy.VPN_LAW_HERE)
+        rule.onNodeWithTag("kl-gear-shop-travel_router").performClick()
+        assertEquals(listOf(GearLinks.TRAVEL_ROUTER!!.url), opened)
+        // placeholder (non-affiliate) links never show the commission line
+        rule.onNodeWithTag("kl-gear-disclosure-travel_router").assertTextEquals(GearCopy.SOLD_BY)
+        rule.onNodeWithTag("kl-gear").performScrollToNode(hasTestTag("kl-gear-open-mesh"))
+        rule.onNodeWithTag("kl-gear-open-mesh").performClick()
+        assertEquals(1, toMesh)
+        assertFalse(GearCatalog.vpnRestricted("PH")); assertTrue(GearCatalog.vpnRestricted("cn"))
+    }
 }
