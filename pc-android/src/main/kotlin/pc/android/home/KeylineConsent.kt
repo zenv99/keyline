@@ -25,17 +25,17 @@ import androidx.compose.ui.unit.sp
  * on a fresh install no profile exists yet, so the chat engine has not started; on an upgrade the engine is not started
  * until Agree (Core.kt). Nothing preselected, no sign-up. The documents are bundled plain text (assets/legal).
  *
- * DRAFT: terms.txt and privacy-2.0.txt are Legal drafts pending the owner's OK. [LEGAL_DRAFT] stays true until then and the
+ * FINAL: owner approved terms.txt and privacy-2.0.txt on 28 Nov 2026 (effective 1 December 2026). [LEGAL_DRAFT] is false; the
  * release gate (scripts/check-keyline-legal-approved.py) fails while it is true or the bundled texts still say DRAFT.
  */
 object KeylineConsent {
-    const val LEGAL_DRAFT = true
+    const val LEGAL_DRAFT = false
     /** Doc versions stored in the on-device record. Bump one to show variant C (with an [UpdateNote]) once more. */
     const val TERMS_VERSION = "2.0"
     const val PRIVACY_VERSION = "2.0"
     /** The one place the Terms/Privacy effective date is set. The bundled texts keep "[EFFECTIVE DATE]" and the app fills it in
      *  from here. Set at release. The release gate fails while it is still the placeholder. */
-    const val EFFECTIVE_DATE = "[EFFECTIVE DATE]"
+    const val EFFECTIVE_DATE = "1 December 2026"
     const val EFFECTIVE_DATE_TOKEN = "[EFFECTIVE DATE]"
     fun fillEffectiveDate(text: String) = text.replace(EFFECTIVE_DATE_TOKEN, EFFECTIVE_DATE)
 

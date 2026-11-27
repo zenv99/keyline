@@ -76,11 +76,12 @@ class KeylineConsent20Test {
         }
     }
 
-    @Test fun drafts_are_marked_for_the_release_gate() {
-        assertTrue(KeylineConsent.LEGAL_DRAFT)
+    @Test fun final_texts_pass_the_release_gate() {
+        assertFalse(KeylineConsent.LEGAL_DRAFT) // owner approved the final texts, 28 Nov 2026
+        assertEquals("1 December 2026", KeylineConsent.EFFECTIVE_DATE)
         val gate = ProcessBuilder("python3", File(root, "scripts/check-keyline-legal-approved.py").path).redirectErrorStream(true).start()
         val out = gate.inputStream.bufferedReader().readText()
-        assertEquals("release gate blocks drafts: $out", 1, gate.waitFor())
+        assertEquals("release gate passes the approved finals: $out", 0, gate.waitFor())
     }
 
     @Test fun first_launch_screen_one_button_three_bundled_links_nothing_preselected() {

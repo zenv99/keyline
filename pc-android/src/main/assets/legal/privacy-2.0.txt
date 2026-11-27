@@ -75,9 +75,9 @@ your device in an encrypted local database. A backup, if you make one,
 is a file you save yourself. You choose a password for it. The file is
 not uploaded to KeyLine.
 The Android app does not include a crash reporter or an analytics SDK.
-A static scan of the published KeyLine 1.3.6 APK found 0 of 432 Exodus
-Privacy tracker signatures, and no Firebase, Google Mobile Services,
-Sentry, ACRA, or similar crash-reporting classes.
+A scan of the KeyLine 2.0 APK found no Firebase, Google Mobile
+Services, Sentry, ACRA, Crashlytics, Facebook or similar tracking,
+analytics or crash-reporting classes.
 If you turn on always-on notifications, KeyLine keeps a background
 connection from this phone so messages and calls can arrive while the
 app is closed. That path does not use Google push services.

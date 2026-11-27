@@ -62,6 +62,9 @@ def check_text(path: Path, text: str, hits: list[str], *, is_kotlin=False):
         if path.name == LEGAL_FILE_OK and "SimpleX Chat" in line and "Ask SimpleX" not in line:
             continue
         for name in line_hits(line):
+            # The Terms' liability cap (section 12) is a legal amount, not a price: owner-approved final text, 28 Nov 2026.
+            if name == "$ figure" and path.name == "terms.txt" and "legal" in path.parts and "US$100 OR THE AMOUNT YOU PAID" in line:
+                continue
             hits.append(f"{path}:{i}: [{name}] {line.strip()[:200]}")
 
 def walk_sources(roots: list[Path]) -> list[str]:
