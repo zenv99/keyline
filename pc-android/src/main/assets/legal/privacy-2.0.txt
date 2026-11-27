@@ -1,0 +1,310 @@
+KEYLINE PRIVACY POLICY
+Version 2.0. Effective date: [EFFECTIVE DATE]
+
+KeyLine (the Android app, package tech.keyline.app, and the website
+keyline.tech)
+
+This policy is issued by L Fry, doing business as KeyLine. KeyLine is
+an independent venture. It is not owned by or affiliated with Archon
+Aerospace Inc. The controller's full legal identity is available on
+request through the contact routes below.
+
+KeyLine is an app for using the SimpleX network.
+
+WE DON'T SELL YOUR DATA
+We don't sell your personal data. We don't sell it for money, and we
+don't share it for cross-context behavioral advertising. We don't rent
+or trade it, and we don't run ads or analytics in the app. If you tap
+a partner offer, you leave KeyLine and that partner's privacy policy
+applies. Some links in the app and on this site to third-party number
+and eSIM providers are affiliate links. If you buy through one,
+KeyLine may earn a commission. When you open such a link, the provider
+or its affiliate network collects information on its own site (for
+example, that the visit came from KeyLine) under its own privacy
+policy. KeyLine does not send them your chats, contacts, or any
+identifier from the app. Each affiliate link in the app is labelled
+where it appears. A legal demand is not a sale.
+
+THE SHORT VERSION
+- You can use KeyLine without a phone number, email address, or
+  account.
+- Your chats, keys, and contacts stay on your phone, encrypted.
+- Chats, private groups and calls are end-to-end encrypted, so
+  KeyLine cannot read them. Public groups are not end-to-end
+  encrypted (see Public groups).
+- Relays that help deliver messages or calls are run by third parties.
+  They can see your IP address (for messages, unless Extra security:
+  Tor is on), and the timing and size of encrypted traffic, but not
+  the contents of chats, private groups or calls. Public group posts
+  are the exception (see Public groups).
+- Calls connect directly by default, so the other person may see your
+  IP address. If a direct connection fails, or you turn on Always use
+  relay, the call goes through a relay run by SimpleX Chat Ltd. The
+  relay can see your IP address and how long the call lasts, but not
+  what you say.
+- KeyLine does not use @usernames, and it does not publish or look up
+  names on a public directory.
+- The legal texts are built into the app. You can read them before the
+  app connects to anything. Your acceptance is recorded only on your
+  phone.
+- If you open a partner offer in the app, you leave KeyLine and that
+  partner's own privacy policy applies.
+
+NO PHONE NUMBER, EMAIL, OR ACCOUNT
+KeyLine does not ask for a phone number or email address to sign up.
+The app creates a cryptographic key on your device. That key is your
+identity. There is no KeyLine login and no cloud account for us to
+look up.
+
+FIRST LAUNCH, LEGAL TEXTS AND YOUR CONSENT
+The KeyLine Terms of Use, this Privacy Policy, and links to the relay
+operators' Conditions of Use are shown on the first screen of the app.
+The KeyLine texts are bundled in the app, so you can read them offline.
+The app does not contact any server, including relays and keyline.tech,
+until you tap "Agree and continue".
+When you tap it, the app stores a consent record on your phone: the
+identifier of the relay operators' Conditions you accepted, the
+versions of the KeyLine Terms and Privacy Policy, and the date and
+time. This record stays on your phone. It is not sent to KeyLine, and
+we cannot see it. If the terms change in a material way, the app asks
+you again.
+
+WHAT STAYS ON YOUR PHONE
+Chats, contacts, media, keys, and your consent record are stored on
+your device in an encrypted local database. A backup, if you make one,
+is a file you save yourself. You choose a password for it. The file is
+not uploaded to KeyLine.
+The Android app does not include a crash reporter or an analytics SDK.
+A static scan of the published KeyLine 1.3.6 APK found 0 of 432 Exodus
+Privacy tracker signatures, and no Firebase, Google Mobile Services,
+Sentry, ACRA, or similar crash-reporting classes.
+If you turn on always-on notifications, KeyLine keeps a background
+connection from this phone so messages and calls can arrive while the
+app is closed. That path does not use Google push services.
+By default, KeyLine may fetch a preview of a web link you send or
+receive. That request goes to the website in the link, not to us. You
+can turn link previews off in settings.
+
+MESSAGES AND RELAYS
+KeyLine delivers messages through an open-source messaging protocol.
+Messages in chats and private groups are end-to-end encrypted. Preset
+message and file relays are
+run by third parties, not by KeyLine:
+- SimpleX Chat Ltd, on servers under simplex.im
+- InFlux Technologies Limited (Flux), on servers under
+  simplexonflux.com
+These operators are named in the app under Settings > Legal, and they
+have their own privacy policies and conditions of use
+(https://simplex.chat/privacy/).
+A relay can see that a device connected to it (including the device's
+IP address, unless you have turned on a local Tor or SOCKS proxy), and
+the time and size of encrypted traffic. It cannot read the contents
+of chat or private-group messages. By default, KeyLine uses two-hop routing for messaging, so a
+single default relay is not supposed to see both ends of a
+conversation. Messaging uses Tor only if you turn on Extra security:
+Tor (off by default) or a local SOCKS proxy such as Orbot.
+
+PUBLIC GROUPS
+Public groups are open to anyone who has the link, so they work
+differently from chats and private groups. Posts in a public group are
+not end-to-end encrypted. They are delivered through relay servers
+(chat relays), and those relays can read the posts they carry and
+keep copies. A public group you create in KeyLine uses two chat relays
+run by SimpleX Chat Ltd by default. A public group you join by link
+uses the relays its owner chose, which may be run by SimpleX Chat Ltd,
+by the owner, or by others. How long chat relays keep posts is set by
+each relay operator and is not published. The group's name, picture and description, and the
+profile you post with, are stored on the relays and on members'
+devices. By design, chat relays are not supposed to see your IP
+address, because members reach them through the messaging relays
+described above, which can see your IP address but not the posts.
+KeyLine does not run or moderate public groups; each group's owner
+moderates it. Treat anything you post in a public group as public.
+Use a private group for private conversations. The app shows a notice
+when you create, join or open a public group.
+
+USERNAMES
+KeyLine does not use @usernames. The app does not publish a name to a
+public directory, and it does not look up other people by @username.
+
+VOICE AND VIDEO CALLS
+Calls use WebRTC. On new installs, calls try to connect directly
+between the two phones by default, so the other person may see your IP
+address. A call goes through a relay instead if a direct connection
+isn't possible, or if you turn on Always use relay. If you installed
+an earlier version with relay turned on, that setting stays on until
+you change it. If Tor is off and no VPN is on when you start or
+accept a call, KeyLine offers to turn on Always use relay. The default relay is
+turn.simplex.im, run by SimpleX Chat Ltd, a third party, not KeyLine.
+The relay can see both callers' IP addresses, when the call happens and
+how long it lasts, but not what you say. How long the relay operator
+keeps this information is set by that operator, not by KeyLine.
+If you and the other person both turn on Extra security: Tor, voice
+calls go only over Tor, so the relay and the other person should not
+see your IP address. If Tor can't connect, the call ends instead of
+switching to a relay, and KeyLine offers to send a voice message over
+Tor. If you have Tor on but the other person doesn't, or for any video
+call (video never uses Tor), the call always goes through the relay
+and never connects directly. That call does not go over Tor, so the
+other person does not see your IP address, but the relay sees both
+people's real IP addresses, when the call happens and how long it
+lasts. KeyLine tells you this before the call.
+Calls add KeyLine's own end-to-end encryption layer when both phones
+support it. If the other person's app does not add that layer, KeyLine
+warns you before the call goes on. If your phone cannot add it (for
+example because Android System WebView is outdated), the call still
+goes on, KeyLine tells you on the call screen, and the call is
+protected only by WebRTC's standard encryption, which still encrypts
+the call between the two phones.
+KeyLine is not a phone service and cannot call emergency numbers.
+Ordinary carrier or PSTN calls, if you use a partner phone number, are
+not private. The phone company can see the numbers, the time, and the
+audio.
+
+PARTNER CARDS AND OTHER APPS
+The app can show optional cards for travel eSIMs sold by Maya Mobile
+(Mobile Maya Inc), Airalo (AirGSM Pte. Ltd.), and Saily (Nord
+Security), and an optional phone number sold by Saily. Tapping a card
+opens the partner's website in a browser tab. You leave the KeyLine
+app. Any purchase, account, or identity check (Saily requires an ID
+and a selfie) is handled by the partner under that partner's privacy
+policy, not ours. You do not need a partner number or eSIM to use
+KeyLine app-to-app calling and chat.
+Some links to third-party number and eSIM providers are affiliate
+links. If you buy through one, KeyLine may earn a commission. Each
+affiliate link in the app is labelled where it appears.
+Settings also has a "More from our team" row for A+ Social. Tapping it
+opens an external page (aplussocial.tech). A+ Social is a separate app
+with its own privacy policy.
+
+THIS WEBSITE
+keyline.tech is hosted on Cloudflare Pages. The pages themselves load
+no analytics pixels, no external fonts, and no third-party scripts.
+The homepage includes static site-verification meta tags for the
+Impact affiliate network; those tags do not load a script when you
+open the page.
+As the host, Cloudflare may process standard request information (such
+as IP address, time, and the URL you asked for) under Cloudflare's own
+terms. Responses also enable Cloudflare Network Error Logging for
+failed requests only (success_fraction is 0). We do not run our own
+analytics on the site. We have not independently audited every log
+setting on the Cloudflare account.
+If you email us, we will have the contents of that email.
+
+DO NOT TRACK
+Our site does not track you across other websites, so it does not
+change behaviour based on browser Do Not Track or Global Privacy
+Control signals; there is nothing for those signals to switch off.
+
+WHAT WE DON'T SHARE, AND WHEN WE WOULD
+We do not share your chats, contacts, or keys with anyone, because we
+do not have them. Posts in public groups are readable by the relays
+that carry them and by members; KeyLine does not hold them.
+We would disclose information if we are legally required to do so,
+for example in response to a valid court order, warrant, or other
+binding legal process. In practice we have little to hand over about a
+particular KeyLine user: we do not hold message contents, contact
+lists, consent records, or a user account directory. We may have
+website request logs held by our hosting provider, and emails you send
+to us.
+KeyLine does not run servers that carry your messages or calls. The
+only service KeyLine itself operates is this website, keyline.tech,
+hosted on Cloudflare Pages. It serves the public site, a version file
+at /latest.json, and pages for KeyLine invite links. It does not carry
+messages or calls. The default call relay turn.simplex.im is run by a
+third party, SimpleX Chat Ltd, not KeyLine. Third-party relay
+operators, Cloudflare, and any partner you choose to buy from have
+their own records and their own legal obligations. We cannot speak for
+them.
+A legal demand is not a sale of data.
+
+CHILDREN
+KeyLine is not directed at children under 13, and KeyLine is for
+people 13 and older. A child under 13 may use KeyLine only with a
+parent's or guardian's permission and supervision, with the parent or
+guardian accepting the Terms for the child, and only where the relay
+operators' conditions also allow it. The preset relay operators'
+Conditions currently require users to be at least 13, so with the
+default relays KeyLine may not be used by children under 13.
+What KeyLine collects from children: nothing. KeyLine does not
+knowingly collect personal information from children under 13, or
+from anyone, through the app. The app does not ask for a name, age,
+birthday, phone number, email address or location, and the consent
+screen does not ask for or store an age. Chats, contacts, profile
+names and pictures stay on the phone. KeyLine does not run the relays;
+relay operators can see IP addresses and traffic timing, as described
+above, under their own policies.
+If we learn that a child under 13 has sent KeyLine personal
+information (for example by contacting us), we will delete it.
+Parents and guardians: your child's KeyLine data is only on the
+child's phone, so you can review it there. To delete it, tap the
+profile picture (top right) > Settings > All settings > Chat data >
+Delete database, then confirm Delete. That removes the profile,
+contacts, messages, files and keys from that phone. The on-device
+consent record and app preferences stay until you clear them in
+Android Settings > Apps > KeyLine > Storage > Clear storage, or
+uninstall KeyLine. Also delete any backup file you saved. None of this
+removes: copies of messages and
+files already delivered to contacts' phones; messages still waiting
+on messaging relays for delivery, which the preset messaging relays
+delete once delivered or after 21 days; posts in public groups, held
+by the chat relays and members for as long as their operators and
+members keep them; or
+anything shared with partners or websites outside KeyLine. KeyLine
+cannot delete those, because it does not hold them.
+Age rules differ by law. In the United States, COPPA applies to
+children under 13. Under the GDPR, the age at which a child may give
+their own consent in relation to information-society services is 16,
+unless a Member State has lowered it (not below 13). Indonesia's
+Personal Data Protection Law (Pasal 25) requires parental consent for
+processing a child's personal data. The Indonesian age threshold is
+not settled; it is often treated as under 18.
+
+PRIVACY LAWS
+If you are in the EEA, the UK, or Indonesia, you may have rights over
+personal data we hold, including access, correction, deletion,
+restriction, objection, portability, and withdrawal of consent. You
+may also lodge a complaint with a supervisory authority.
+Indonesia's Personal Data Protection Law (Law No. 27 of 2022) also
+includes those rights and, in the event of a personal-data-protection
+failure, requires written notice to the data subject and the authority
+within 3x24 hours (Pasal 46). Under the GDPR, we would also notify the
+competent supervisory authority (Article 33) and, where required,
+affected people (Article 34) of a personal-data breach.
+The personal data we may hold is limited: emails you send us, and
+standard website request logs processed by our host, Cloudflare. We do
+not hold your chats, keys, consent record, or a user account.
+Lawful bases. We process emails you send us to answer them (our
+legitimate interest in responding, GDPR Art. 6(1)(f)) and where the
+law requires us to keep or disclose information (Art. 6(1)(c)). Our
+host processes website request logs to deliver and secure the site
+(legitimate interest).
+Retention. We keep emails for as long as needed to deal with your
+request, and normally delete them within 24 months unless we must keep
+them longer by law. Website request logs are kept by Cloudflare under
+its own retention settings; we do not export or keep them.
+International transfers. The operator is outside the EEA and UK, and
+Cloudflare, SimpleX Chat Ltd, InFlux Technologies Limited, and public
+relays may process data in other countries. Where we transfer personal
+data ourselves, we rely on the provider's standard contractual clauses
+or an adequacy mechanism, such as the EU-US Data Privacy Framework
+where the provider is certified. Relays you connect to from the app
+are chosen by your app settings and are run by their own operators.
+Data protection officer and representatives. We have not designated a
+data protection officer. We have not designated an EU or UK
+representative under GDPR Article 27.
+This section describes how the product is designed. It is not a
+certification, a formal compliance assessment, or legal advice.
+
+CHANGES
+If we change this policy, we will post the updated text at
+https://keyline.tech/privacy and update the date at the top. If a
+change is material, we will also say so on that page, and the app will
+ask you to review it.
+
+CONTACT
+Controller: L Fry, doing business as KeyLine. The controller's full
+legal identity is available on request.
+Email: privacy@keyline.tech
+You can also reach it from the app: Settings > Legal > Contact KeyLine.
+Postal address: available on request.

@@ -1,0 +1,680 @@
+KeyLine open-source licenses
+
+KeyLine is free software under the GNU Affero General Public License version 3 (AGPL-3.0). It is a modified version of SimpleX Chat (app and core), © SimpleX Chat Ltd, AGPL-3.0. Complete source for this version: github.com/zenv99/keyline (tag v2.0).
+
+This list is generated from the build: the Android runtime libraries (Gradle), the chat core's Haskell packages (cabal plan) and the native libraries in the app. Full texts of the BSD-3-Clause licenses for Tor, tor-android and WebRTC follow the lists. The full AGPL-3.0 text is under Legal, Read the full AGPL-3.0 licence.
+
+ANDROID LIBRARIES (276)
+
+androidx.activity:activity 1.9.1: The Apache Software License, Version 2.0
+androidx.activity:activity-compose 1.9.1: The Apache Software License, Version 2.0
+androidx.activity:activity-ktx 1.9.1: The Apache Software License, Version 2.0
+androidx.annotation:annotation 1.9.1: The Apache Software License, Version 2.0
+androidx.annotation:annotation-experimental 1.4.1: The Apache Software License, Version 2.0
+androidx.annotation:annotation-jvm 1.9.1: The Apache Software License, Version 2.0
+androidx.appcompat:appcompat 1.7.0: The Apache Software License, Version 2.0
+androidx.appcompat:appcompat-resources 1.7.0: The Apache Software License, Version 2.0
+androidx.arch.core:core-common 2.2.0: The Apache Software License, Version 2.0
+androidx.arch.core:core-runtime 2.2.0: The Apache Software License, Version 2.0
+androidx.autofill:autofill 1.0.0: The Apache Software License, Version 2.0
+androidx.biometric:biometric 1.2.0-alpha05: The Apache Software License, Version 2.0
+androidx.camera:camera-camera2 1.5.1: The Apache Software License, Version 2.0
+androidx.camera:camera-core 1.5.1: The Apache Software License, Version 2.0 / BSD License
+androidx.camera:camera-lifecycle 1.5.1: The Apache Software License, Version 2.0
+androidx.camera:camera-video 1.5.1: The Apache Software License, Version 2.0
+androidx.camera:camera-view 1.5.1: The Apache Software License, Version 2.0
+androidx.camera.featurecombinationquery:featurecombinationquery 1.5.1: The Apache Software License, Version 2.0
+androidx.cardview:cardview 1.0.0: The Apache Software License, Version 2.0
+androidx.collection:collection 1.5.0: The Apache Software License, Version 2.0
+androidx.collection:collection-jvm 1.5.0: The Apache Software License, Version 2.0
+androidx.collection:collection-ktx 1.5.0: The Apache Software License, Version 2.0
+androidx.compose.animation:animation 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.animation:animation-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.animation:animation-core 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.animation:animation-core-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.foundation:foundation 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.foundation:foundation-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.foundation:foundation-layout 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.foundation:foundation-layout-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.material:material 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.material:material-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.material:material-icons-core 1.7.8: The Apache Software License, Version 2.0
+androidx.compose.material:material-icons-core-android 1.7.8: The Apache Software License, Version 2.0
+androidx.compose.material:material-icons-extended 1.7.6: The Apache Software License, Version 2.0
+androidx.compose.material:material-icons-extended-android 1.7.6: The Apache Software License, Version 2.0
+androidx.compose.material:material-ripple 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.material:material-ripple-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.material3:material3 1.3.2: The Apache Software License, Version 2.0
+androidx.compose.material3:material3-android 1.3.2: The Apache Software License, Version 2.0
+androidx.compose.runtime:runtime 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.runtime:runtime-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.runtime:runtime-saveable 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.runtime:runtime-saveable-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-geometry 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-geometry-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-graphics 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-graphics-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-text 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-text-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-tooling-preview 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-tooling-preview-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-unit 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-unit-android 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-util 1.8.2: The Apache Software License, Version 2.0
+androidx.compose.ui:ui-util-android 1.8.2: The Apache Software License, Version 2.0
+androidx.concurrent:concurrent-futures 1.1.0: The Apache Software License, Version 2.0
+androidx.concurrent:concurrent-futures-ktx 1.1.0: The Apache Software License, Version 2.0
+androidx.constraintlayout:constraintlayout 2.1.4: The Apache Software License, Version 2.0
+androidx.constraintlayout:constraintlayout-core 1.0.4: The Apache Software License, Version 2.0
+androidx.coordinatorlayout:coordinatorlayout 1.1.0: The Apache Software License, Version 2.0
+androidx.core:core 1.13.1: The Apache Software License, Version 2.0
+androidx.core:core-ktx 1.13.1: The Apache Software License, Version 2.0
+androidx.cursoradapter:cursoradapter 1.0.0: The Apache Software License, Version 2.0
+androidx.customview:customview 1.1.0: The Apache Software License, Version 2.0
+androidx.customview:customview-poolingcontainer 1.0.0: The Apache Software License, Version 2.0
+androidx.documentfile:documentfile 1.0.0: The Apache Software License, Version 2.0
+androidx.drawerlayout:drawerlayout 1.1.1: The Apache Software License, Version 2.0
+androidx.dynamicanimation:dynamicanimation 1.0.0: The Apache Software License, Version 2.0
+androidx.emoji2:emoji2 1.4.0: The Apache Software License, Version 2.0
+androidx.emoji2:emoji2-emojipicker 1.4.0: The Apache Software License, Version 2.0
+androidx.emoji2:emoji2-views-helper 1.4.0: The Apache Software License, Version 2.0
+androidx.exifinterface:exifinterface 1.3.7: The Apache Software License, Version 2.0
+androidx.fragment:fragment 1.5.4: The Apache Software License, Version 2.0
+androidx.fragment:fragment-ktx 1.5.4: The Apache Software License, Version 2.0
+androidx.graphics:graphics-path 1.0.1: The Apache Software License, Version 2.0
+androidx.interpolator:interpolator 1.0.0: The Apache Software License, Version 2.0
+androidx.legacy:legacy-support-core-utils 1.0.0: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-common 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-common-java8 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-common-jvm 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-livedata 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-livedata-core 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-livedata-core-ktx 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-process 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-runtime 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-runtime-android 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-runtime-compose 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-runtime-compose-android 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-runtime-ktx 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-runtime-ktx-android 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-service 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-viewmodel 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-viewmodel-android 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-viewmodel-ktx 2.8.7: The Apache Software License, Version 2.0
+androidx.lifecycle:lifecycle-viewmodel-savedstate 2.8.7: The Apache Software License, Version 2.0
+androidx.loader:loader 1.0.0: The Apache Software License, Version 2.0
+androidx.localbroadcastmanager:localbroadcastmanager 1.1.0: The Apache Software License, Version 2.0
+androidx.media:media 1.6.0: The Apache Software License, Version 2.0
+androidx.navigation:navigation-common 2.5.3: The Apache Software License, Version 2.0
+androidx.navigation:navigation-common-ktx 2.5.3: The Apache Software License, Version 2.0
+androidx.navigation:navigation-fragment 2.5.3: The Apache Software License, Version 2.0
+androidx.navigation:navigation-fragment-ktx 2.5.3: The Apache Software License, Version 2.0
+androidx.navigation:navigation-runtime 2.5.3: The Apache Software License, Version 2.0
+androidx.navigation:navigation-runtime-ktx 2.5.3: The Apache Software License, Version 2.0
+androidx.navigation:navigation-ui 2.5.3: The Apache Software License, Version 2.0
+androidx.navigation:navigation-ui-ktx 2.5.3: The Apache Software License, Version 2.0
+androidx.print:print 1.0.0: The Apache Software License, Version 2.0
+androidx.profileinstaller:profileinstaller 1.4.0: The Apache Software License, Version 2.0
+androidx.recyclerview:recyclerview 1.3.0: The Apache Software License, Version 2.0
+androidx.resourceinspection:resourceinspection-annotation 1.0.1: The Apache Software License, Version 2.0
+androidx.room:room-common 2.5.0: The Apache Software License, Version 2.0
+androidx.room:room-ktx 2.5.0: The Apache Software License, Version 2.0
+androidx.room:room-runtime 2.5.0: The Apache Software License, Version 2.0
+androidx.savedstate:savedstate 1.2.1: The Apache Software License, Version 2.0
+androidx.savedstate:savedstate-ktx 1.2.1: The Apache Software License, Version 2.0
+androidx.slidingpanelayout:slidingpanelayout 1.2.0: The Apache Software License, Version 2.0
+androidx.sqlite:sqlite 2.3.0: The Apache Software License, Version 2.0
+androidx.sqlite:sqlite-framework 2.3.0: The Apache Software License, Version 2.0
+androidx.startup:startup-runtime 1.1.1: The Apache Software License, Version 2.0
+androidx.tracing:tracing 1.2.0: The Apache Software License, Version 2.0
+androidx.tracing:tracing-ktx 1.2.0: The Apache Software License, Version 2.0
+androidx.transition:transition 1.4.1: The Apache Software License, Version 2.0
+androidx.vectordrawable:vectordrawable 1.1.0: The Apache Software License, Version 2.0
+androidx.vectordrawable:vectordrawable-animated 1.1.0: The Apache Software License, Version 2.0
+androidx.versionedparcelable:versionedparcelable 1.1.1: The Apache Software License, Version 2.0
+androidx.viewpager:viewpager 1.0.0: The Apache Software License, Version 2.0
+androidx.viewpager2:viewpager2 1.0.0: The Apache Software License, Version 2.0
+androidx.webkit:webkit 1.11.0: The Apache Software License, Version 2.0
+androidx.window:window 1.0.0: The Apache Software License, Version 2.0
+androidx.work:work-multiprocess 2.9.1: The Apache Software License, Version 2.0
+androidx.work:work-runtime 2.9.1: The Apache Software License, Version 2.0
+androidx.work:work-runtime-ktx 2.9.1: The Apache Software License, Version 2.0
+com.charleskorn.kaml:kaml 0.59.0: The Apache License, Version 2.0
+com.charleskorn.kaml:kaml-jvm 0.59.0: The Apache License, Version 2.0
+com.github.ajalt.colormath:colormath 3.2.0: The MIT License
+com.github.ajalt.colormath:colormath-jvm 3.2.0: The MIT License
+com.godaddy.android.colorpicker:compose-color-picker-jvm 0.7.0: The MIT License (MIT)
+com.google.accompanist:accompanist-drawablepainter 0.32.0: The Apache Software License, Version 2.0
+com.google.accompanist:accompanist-permissions 0.34.0: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer 2.19.1: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer-common 2.19.1: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer-container 2.19.1: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer-core 2.19.1: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer-dash 2.19.1: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer-database 2.19.1: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer-datasource 2.19.1: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer-decoder 2.19.1: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer-extractor 2.19.1: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer-hls 2.19.1: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer-rtsp 2.19.1: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer-smoothstreaming 2.19.1: The Apache Software License, Version 2.0
+com.google.android.exoplayer:exoplayer-ui 2.19.1: The Apache Software License, Version 2.0
+com.google.android.material:material 1.8.0: The Apache Software License, Version 2.0
+com.google.auto.value:auto-value-annotations 1.6.3: Apache 2.0
+com.google.code.findbugs:jsr305 3.0.2: The Apache Software License, Version 2.0
+com.google.errorprone:error_prone_annotations 2.15.0: Apache 2.0
+com.google.guava:failureaccess 1.0.1: The Apache Software License, Version 2.0
+com.google.guava:guava 31.1-android: Apache License, Version 2.0
+com.google.guava:listenablefuture 9999.0-empty-to-avoid-conflict-with-guava: The Apache Software License, Version 2.0
+com.google.j2objc:j2objc-annotations 1.3: The Apache Software License, Version 2.0
+com.google.protobuf:protobuf-java 3.23.2: BSD-3-Clause
+com.google.zxing:core 3.5.3: The Apache Software License, Version 2.0
+com.jakewharton:process-phoenix 3.0.0: The Apache Software License, Version 2.0
+com.mikepenz:multiplatform-markdown-renderer 0.34.0: Apache-2.0
+com.mikepenz:multiplatform-markdown-renderer-android 0.34.0: Apache-2.0
+com.mikepenz:multiplatform-markdown-renderer-m2 0.34.0: Apache-2.0
+com.mikepenz:multiplatform-markdown-renderer-m2-android 0.34.0: Apache-2.0
+com.russhwolf:multiplatform-settings 1.1.1: The Apache Software License, Version 2.0
+com.russhwolf:multiplatform-settings-android 1.1.1: The Apache Software License, Version 2.0
+com.squareup.okhttp3:okhttp 4.12.0: The Apache Software License, Version 2.0
+com.squareup.okio:okio 3.9.0: The Apache Software License, Version 2.0
+com.squareup.okio:okio-jvm 3.9.0: The Apache Software License, Version 2.0
+commons-io:commons-io 2.13.0: Apache-2.0
+dev.icerock.moko:graphics 0.10.2: Apache-2.0
+dev.icerock.moko:graphics-android 0.10.2: Apache-2.0
+dev.icerock.moko:resources 0.27.1: Apache-2.0
+dev.icerock.moko:resources-android 0.27.1: Apache-2.0
+dev.icerock.moko:resources-compose 0.27.1: Apache-2.0
+dev.icerock.moko:resources-compose-android 0.27.1: Apache-2.0
+fr.acinq.secp256k1:secp256k1-kmp 0.19.0: Apache License v2.0
+fr.acinq.secp256k1:secp256k1-kmp-jni-android 0.19.0: Apache License v2.0
+fr.acinq.secp256k1:secp256k1-kmp-jni-common 0.19.0: Apache License v2.0
+fr.acinq.secp256k1:secp256k1-kmp-jvm 0.19.0: Apache License v2.0
+info.guardianproject:jtorctl 0.4.5.7: BSD-3-clause
+info.guardianproject:tor-android 0.4.8.19: The 3-Clause BSD License
+io.coil-kt:coil 2.6.0: The Apache License, Version 2.0
+io.coil-kt:coil-base 2.6.0: The Apache License, Version 2.0
+io.coil-kt:coil-compose 2.6.0: The Apache License, Version 2.0
+io.coil-kt:coil-compose-base 2.6.0: The Apache License, Version 2.0
+io.coil-kt:coil-gif 2.6.0: The Apache License, Version 2.0
+it.krzeminski:snakeyaml-engine-kmp 2.7.5: Apache-2.0
+it.krzeminski:snakeyaml-engine-kmp-jvm 2.7.5: Apache-2.0
+net.lingala.zip4j:zip4j 2.11.5: Apache License, Version 2.0
+net.sf.trove4j:trove4j 3.0.3: GNU Lesser General Public License 2.1
+net.thauvin.erik.urlencoder:urlencoder-lib 1.5.0: The Apache License, Version 2.0
+net.thauvin.erik.urlencoder:urlencoder-lib-jvm 1.5.0: The Apache License, Version 2.0
+org.apache.commons:commons-compress 1.21: Apache License, Version 2.0
+org.boofcv:boofcv-android 1.1.3: The Apache License, Version 2.0
+org.boofcv:boofcv-core 1.1.3: The Apache License, Version 2.0
+org.boofcv:boofcv-feature 1.1.3: The Apache License, Version 2.0
+org.boofcv:boofcv-geo 1.1.3: The Apache License, Version 2.0
+org.boofcv:boofcv-io 1.1.3: The Apache License, Version 2.0
+org.boofcv:boofcv-ip 1.1.3: The Apache License, Version 2.0
+org.boofcv:boofcv-ip-multiview 1.1.3: The Apache License, Version 2.0
+org.boofcv:boofcv-learning 1.1.3: The Apache License, Version 2.0
+org.boofcv:boofcv-recognition 1.1.3: The Apache License, Version 2.0
+org.boofcv:boofcv-reconstruction 1.1.3: The Apache License, Version 2.0
+org.boofcv:boofcv-sfm 1.1.3: The Apache License, Version 2.0
+org.boofcv:boofcv-types 1.1.3: The Apache License, Version 2.0
+org.bouncycastle:bcprov-jdk18on 1.87: Bouncy Castle Licence
+org.checkerframework:checker-qual 3.12.0: The MIT License
+org.ddogleg:ddogleg 0.23.2: The Apache License, Version 2.0
+org.deepboof:io 0.5.2: The Apache License, Version 2.0
+org.deepboof:learning 0.5.2: The Apache License, Version 2.0
+org.deepboof:main 0.5.2: The Apache License, Version 2.0
+org.deepboof:models 0.5.2: The Apache License, Version 2.0
+org.ejml:ejml-cdense 0.43.1: The Apache License, Version 2.0
+org.ejml:ejml-core 0.43.1: The Apache License, Version 2.0
+org.ejml:ejml-ddense 0.43.1: The Apache License, Version 2.0
+org.ejml:ejml-dsparse 0.43.1: The Apache License, Version 2.0
+org.ejml:ejml-fdense 0.43.1: The Apache License, Version 2.0
+org.ejml:ejml-fsparse 0.43.1: The Apache License, Version 2.0
+org.ejml:ejml-simple 0.43.1: The Apache License, Version 2.0
+org.ejml:ejml-zdense 0.43.1: The Apache License, Version 2.0
+org.georegression:georegression 0.27.0: The Apache License, Version 2.0
+org.jetbrains:annotations 23.0.0: The Apache Software License, Version 2.0
+org.jetbrains:markdown 0.7.3: The Apache Software License, Version 2.0
+org.jetbrains:markdown-jvm 0.7.3: The Apache Software License, Version 2.0
+org.jetbrains.androidx.lifecycle:lifecycle-common 2.8.4: The Apache Software License, Version 2.0
+org.jetbrains.androidx.lifecycle:lifecycle-runtime 2.8.4: The Apache Software License, Version 2.0
+org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose 2.8.4: The Apache Software License, Version 2.0
+org.jetbrains.androidx.lifecycle:lifecycle-viewmodel 2.8.4: The Apache Software License, Version 2.0
+org.jetbrains.compose.animation:animation 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.animation:animation-core 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.annotation-internal:annotation 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.collection-internal:collection 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.foundation:foundation 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.foundation:foundation-layout 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.material:material 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.material:material-icons-core 1.7.3: The Apache Software License, Version 2.0
+org.jetbrains.compose.material:material-icons-extended 1.7.3: The Apache Software License, Version 2.0
+org.jetbrains.compose.material:material-ripple 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.runtime:runtime 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.runtime:runtime-saveable 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.ui:ui 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.ui:ui-geometry 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.ui:ui-graphics 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.ui:ui-text 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.ui:ui-tooling-preview 1.3.0: The Apache Software License, Version 2.0
+org.jetbrains.compose.ui:ui-unit 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.compose.ui:ui-util 1.8.2: The Apache Software License, Version 2.0
+org.jetbrains.kotlin:kotlin-stdlib 2.1.21: The Apache License, Version 2.0
+org.jetbrains.kotlin:kotlin-stdlib-common 2.1.21: The Apache License, Version 2.0
+org.jetbrains.kotlin:kotlin-stdlib-jdk7 1.9.0: The Apache License, Version 2.0
+org.jetbrains.kotlin:kotlin-stdlib-jdk8 1.9.0: The Apache License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-collections-immutable 0.3.8: The Apache License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-collections-immutable-jvm 0.3.8: The Apache License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-coroutines-android 1.8.1: The Apache Software License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-coroutines-bom 1.8.1: The Apache Software License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-coroutines-core 1.8.1: The Apache Software License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm 1.8.1: The Apache Software License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-coroutines-guava 1.8.1: The Apache Software License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-datetime 0.5.0: The Apache License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-datetime-jvm 0.5.0: The Apache License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-serialization-bom 1.6.3: The Apache Software License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-serialization-core 1.6.3: The Apache Software License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-serialization-core-jvm 1.6.3: The Apache Software License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-serialization-json 1.6.3: The Apache Software License, Version 2.0
+org.jetbrains.kotlinx:kotlinx-serialization-json-jvm 1.6.3: The Apache Software License, Version 2.0
+org.jsoup:jsoup 1.17.2: The MIT License
+org.jspecify:jspecify 1.0.0: The Apache License, Version 2.0
+org.rauschig:jarchivelib 1.2.0: Apache 2
+org.yaml:snakeyaml 2.2: Apache License, Version 2.0
+
+CHAT CORE: HASKELL PACKAGES (194)
+
+HUnit 1.6.2.0: BSD3
+JuicyPixels 3.3.8: BSD3
+JuicyPixels-jpeg-turbo 0.1.0.0: BSD-3-Clause (© 2024 IC Rainbow, 2026 SimpleX Chat Ltd)
+JuicyPixels-spng 0.1.0.0: BSD-3-Clause AND BSD-2-Clause AND libpng-2.0 AND MIT (© 2026 SimpleX Chat Ltd)
+JuicyPixels-stbir 0.1.0.0: BSD-3-Clause AND (MIT OR Unlicense) (© Jorge L Rodriguez, Michael Tolly, 2026 SimpleX Chat Ltd)
+OneTuple 0.4.1.1: BSD3 (© (c) John Dorsey 2008)
+Only 0.1: BSD3
+QuickCheck 2.14.3: BSD3 (© 2000-2019 Koen Claessen, 2006-2008 Björn Bringert, 2009-2019 Nick Smallbone)
+SHA 1.6.4.4: BSD3
+StateVar 1.2.2: BSD3 (© Copyright (C) 2014-2015 Edward A. Kmett, 2009-2021 Sven Panne)
+aeson 2.2.1.0: BSD3 (© (c) 2011-2016 Bryan O'Sullivan)
+ansi-terminal 0.11.5: BSD3
+ansi-terminal-types 0.11.5: BSD3
+ansi-wl-pprint 0.6.9: BSD3
+appar 0.1.8: BSD3
+array 0.5.5.0: BSD3
+asn1-encoding 0.9.6: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+asn1-parse 0.9.5: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+asn1-types 0.3.4: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+assoc 1.1: BSD3
+async 2.2.5: BSD3 (© (c) Simon Marlow 2012)
+attoparsec 0.14.4: BSD3
+attoparsec-aeson 2.2.0.1: BSD3 (© (c) 2011-2016 Bryan O'Sullivan)
+auto-update 0.1.6: MIT
+base 4.18.1.0: BSD-3-Clause
+base-orphans 0.9.1: MIT (© (c) 2012-2017 Simon Hengel,)
+base64-bytestring 1.2.1.0: BSD3 (© 2010-2020 Bryan O'Sullivan et al.)
+basement 0.0.16: BSD3 (© 2015-2017 Vincent Hanquez <vincent@snarc.org>)
+bifunctors 5.6.1: BSD3 (© Copyright (C) 2008-2016 Edward A. Kmett)
+binary 0.8.9.1: BSD-3-Clause
+bitvec 1.1.5.0: BSD3 (© 2019-2022 Andrew Lelechenko, 2012-2016 James Cook)
+blaze-builder 0.4.2.3: BSD3 (© (c) 2010-2014 Simon Meier)
+blaze-html 0.9.1.2: BSD3
+blaze-markup 0.8.3.0: BSD3
+blaze-textual 0.2.3.1: BSD3 (© Copyright 2011 MailRank, Inc.)
+bsb-http-chunked 0.0.0.4: BSD3 (© (c) 2010-2014 Simon Meier)
+byteorder 1.0.4: BSD3
+bytestring 0.11.5.2: BSD3 (© Copyright (c) Don Stewart          2005-2009,)
+bytestring-builder 0.10.8.2.0: BSD3 (© (c) 2010 Jasper Van der Jeugt)
+call-stack 0.4.0: MIT
+case-insensitive 1.2.1.0: BSD3 (© 2011 Bas van Dijk)
+cereal 0.5.8.3: BSD3
+clock 0.8.4: BSD3 (© Copyright © Cetin Sert 2009-2023, Eugene Kirpichov 2010, Finn Espen Gundersen 2013, Gerolf Seitz 2013, Mathieu Boespflug 2014 2015, Chris Done 2015, Dimitri Sabadie 2015, Christian Burger 2015, Mario Longobardi 2016, Alexander Vershilov 2021.)
+colour 2.3.6: MIT
+comonad 5.0.8: BSD3 (© Copyright (C) 2008-2014 Edward A. Kmett,)
+composition 1.0.2.2: BSD3
+conduit 1.3.5: MIT
+conduit-extra 1.3.6: MIT
+constraints 0.13.4: BSD2 (© Copyright (C) 2011-2015 Edward A. Kmett)
+containers 0.6.7: BSD3
+contravariant 1.5.5: BSD3 (© Copyright (C) 2007-2015 Edward A. Kmett)
+cookie 0.4.6: MIT
+cryptohash-md5 0.11.101.0: BSD3 (© Vincent Hanquez, Herbert Valerio Riedel)
+cryptohash-sha1 0.11.101.0: BSD3 (© Vincent Hanquez, Herbert Valerio Riedel)
+crypton 0.34: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+crypton-connection 0.3.1: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+crypton-x509 1.7.6: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+crypton-x509-store 1.6.9: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+crypton-x509-system 1.6.7: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+crypton-x509-validation 1.6.12: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+cryptostore 0.3.0.1: BSD3 (© Olivier Chéron)
+data-default 0.7.1.1: BSD3
+data-default-class 0.1.2.0: BSD3
+data-default-instances-containers 0.0.1: BSD3
+data-default-instances-dlist 0.0.1: BSD3
+data-default-instances-old-locale 0.0.1: BSD3
+data-fix 0.3.2: BSD3
+deepseq 1.4.8.1: BSD3
+digest 0.0.1.7: BSD2 (© (c) 2009 Eugene Kirpichov)
+direct-sqlcipher 2.3.28: BSD3 (© Copyright (c) 2012 - 2014 Irene Knapp,)
+directory 1.3.8.1: BSD-3-Clause
+distributive 0.6.2.1: BSD3 (© Copyright (C) 2011-2016 Edward A. Kmett)
+dlist 1.0: BSD3 (© 2006-2009 Don Stewart, 2013-2020 Sean Leather, 2017-2020 Oleg Grenrus, contributors)
+easy-file 0.2.5: BSD3
+email-validate 2.3.2.19: BSD3
+entropy 0.4.1.10: BSD3 (© Thomas DuBuisson <thomas.dubuisson@gmail.com>)
+exceptions 0.10.7: BSD3 (© Copyright (C) 2013-2015 Edward A. Kmett)
+fast-logger 3.2.2: BSD3
+file-embed 0.0.15.0: BSD2
+filepath 1.4.100.4: BSD-3-Clause (© Neil Mitchell 2005-2020, Julain Ospald 2021-2022)
+generically 0.1.1: BSD3 (© 2022 Oleg Grenrus)
+ghc-bignum 1.3: BSD3
+ghc-boot-th 9.6.3: BSD3
+ghc-prim 0.10.0: BSD-3-Clause
+hashable 1.4.3.0: BSD3
+hourglass 0.2.12: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+http-client 0.7.15: MIT
+http-client-tls 0.3.6.3: MIT
+http-date 0.0.11: BSD3
+http-types 0.12.4: BSD-3-Clause (© (C) 2011 Aristid Breitkreuz)
+http2 4.2.2: BSD3
+indexed-traversable 0.1.3: BSD2
+indexed-traversable-instances 0.1.1.2: BSD2
+ini 0.4.1: BSD3 (© 2013 Chris Done)
+integer-conversion 0.1.0.1: BSD-3-Clause (© (c) 2023 Oleg Grenrus)
+integer-gmp 1.1: BSD3
+integer-logarithms 1.0.3.1: MIT (© (c) 2011 Daniel Fischer, 2017-2020 Oleg Grenrus, Andrew Lelechenko)
+iproute 1.7.12: BSD3
+iso8601-time 0.1.5: MIT (© 2013 Niklas Hambüchen <mail@nh2.me>)
+jpeg-turbo 0.1.0.0: BSD-3-Clause AND IJG AND Zlib (© 2024 IC Rainbow, 2026 SimpleX Chat Ltd)
+libyaml 0.1.2: BSD3
+lifted-base 0.2.3.12: BSD3 (© (c) 2011-2012 Bas van Dijk, Anders Kaseorg)
+memory 0.18.0: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+mime-types 0.1.2.0: MIT
+monad-control 1.0.3.1: BSD3 (© (c) 2011 Bas van Dijk, Anders Kaseorg)
+monad-logger 0.3.40: MIT
+monad-loops 0.4.3: PublicDomain
+mono-traversable 1.0.15.3: MIT
+mtl 2.3.1: BSD-3-Clause
+network 3.1.4.0: BSD3
+network-byte-order 0.1.7: BSD3
+network-info 0.2.1: BSD3
+network-transport 0.5.6: BSD3 (© Well-Typed LLP)
+network-udp 0.0.0: BSD3
+network-uri 2.6.4.2: BSD3
+old-locale 1.0.0.7: BSD3
+old-time 1.1.0.4: BSD3
+optparse-applicative 0.16.1.0: BSD3 (© (c) 2012-2017 Paolo Capriotti <paolo@capriotti.io>)
+parsec 3.1.16.1: BSD2
+pem 0.2.4: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+pretty 1.1.3.6: BSD3
+prettyprinter 1.7.1: BSD2
+primitive 0.8.0.0: BSD3 (© (c) Roman Leshchinskiy 2009-2012)
+process 1.6.17.0: BSD3
+psqueues 0.2.8.0: BSD3
+random 1.2.1.1: BSD3
+record-hasfield 1.0: BSD3 (© Adam Gundry and Neil Mitchell 2018-2019)
+recv 0.1.0: BSD3
+resourcet 1.3.0: BSD3
+rts 1.0.2: BSD-3-Clause (GHC)
+safe-exceptions 0.1.7.4: MIT (© 2016 FP Complete)
+scientific 0.3.7.0: BSD3
+semialign 1.3: BSD3
+semigroupoids 6.0.0.1: BSD2 (© Copyright (C) 2011-2015 Edward A. Kmett)
+simple-logger 0.1.1: MIT
+simple-sendfile 0.2.32: BSD3
+simplex-chat 7.1.4.0: AGPL-3 (© 2020-22 simplex.chat)
+simplexmq 7.1.0.18: AGPL-3.0-only (© 2020-2022 simplex.chat)
+socks 0.6.1: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+split 0.2.4: BSD3 (© (c) Brent Yorgey, Louis Wasserman 2008-2012)
+splitmix 0.1.0.5: BSD3
+sqlcipher-simple 0.4.18.1: BSD3 (© (c) 2011 MailRank, Inc.,)
+stm 2.5.1.0: BSD3
+stm-chans 3.0.0.9: BSD-3-Clause (© 2011–2023 wren romano)
+streaming-commons 0.2.2.6: MIT
+strict 0.5: BSD3 (© (c) 2006-2008 by Roman Leshchinskiy)
+tagged 0.8.8: BSD3 (© 2009-2015 Edward A. Kmett)
+template-haskell 2.20.0.0: BSD3
+temporary 1.3: BSD3
+terminal 0.2.0.0: BSD3 (© 2018 Lars Petersen)
+text 2.0.2: BSD-2-Clause (© 2009-2011 Bryan O'Sullivan, 2008-2009 Tom Harper, 2021 Andrew Lelechenko)
+text-iso8601 0.1: BSD3 (© Oleg Grenrus <oleg.grenrus@iki.fi>)
+text-short 0.1.5: BSD3
+th-abstraction 0.6.0.0: ISC (© 2017 Eric Mertens)
+th-compat 0.1.4: BSD3 (© (C) 2020 Ryan Scott)
+th-lift 0.8.4: BSD3 (© © 2006 Ian Lynagh, © 2010-2019 Mathieu Boespflug, © 2019 Ryan Scott)
+th-lift-instances 0.1.20: BSD3 (© Copyright (C) 2013-2020 Benno Fünfstück)
+these 1.2: BSD3
+time 1.12.2: BSD-2-Clause
+time-compat 1.9.6.1: BSD3
+time-manager 0.0.1: MIT
+tls 1.9.0: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
+tls-session-manager 0.0.4: BSD3
+transformers 0.6.1.0: BSD3
+transformers-base 0.4.6: BSD3 (© 2011 Mikhail Vorozhtsov <mikhail.vorozhtsov@gmail.com>,)
+transformers-compat 0.7.2: BSD3 (© Copyright (C) 2012-2015 Edward A. Kmett)
+type-equality 1: BSD3
+typed-process 0.2.11.1: MIT
+unix 2.8.1.0: BSD3
+unix-compat 0.7.1: BSD3
+unix-time 0.4.11: BSD3
+unliftio 0.2.25.0: MIT (© 2017 FP Complete)
+unliftio-core 0.2.1.0: MIT (© 2017-2020 FP Complete)
+unordered-containers 0.2.19.1: BSD3 (© 2010-2014 Johan Tibell)
+uri-bytestring 0.3.3.1: BSD3 (© Soostone Inc.)
+uuid 1.3.15: BSD3 (© (c) 2008-2014 Antoine Latter)
+uuid-types 1.0.5.1: BSD3 (© (c) 2017-2018 Herbert Valerio Riedel)
+vault 0.3.1.5: BSD3 (© (c) Heinrich Apfelmus 2011-2013)
+vector 0.13.1.0: BSD3 (© (c) Roman Leshchinskiy 2008-2012,)
+vector-algorithms 0.9.0.1: BSD3 (© (c) 2008,2009,2010,2011,2012,2013,2014,2015 Dan Doel)
+vector-stream 0.1.0.0: BSD3 (© (c) Roman Leshchinskiy 2008-2012)
+wai 3.2.4: MIT
+wai-app-static 3.1.8: MIT
+wai-extra 3.1.13.0: MIT
+wai-logger 2.4.0: BSD3
+warp 3.3.30: MIT
+warp-tls 3.4.7: MIT
+websockets 0.12.7.3: BSD3 (© (c) 2010-2011 Siniša Biđin)
+witherable 0.4.2: BSD-3-Clause (© Copyright (c) 2014 Fumiaki Kinoshita)
+word8 0.1.3: BSD3
+yaml 0.11.11.2: BSD3
+zip 2.2.1: BSD-3-Clause
+zlib 0.6.3.0: BSD3 (© (c) 2006-2016 Duncan Coutts)
+zstd 0.1.3.0: BSD3 (© (c) 2016-present, Facebook, Inc. All rights reserved.; 2019 Luis Pedro Coelho)
+
+NATIVE LIBRARIES
+
+OpenSSL 3.0.10 (in libsimplex.so) and OpenSSL 3.5.3 (in libtor.so): Apache-2.0
+SQLCipher (in libsimplex.so): BSD-3-Clause (SQLite itself is public domain)
+GNU MP (GMP) (in libsimplex.so, libsupport.so; Haskell big integers): LGPL-3.0-or-later or GPL-2.0-or-later
+GNU libiconv (in libsimplex.so, libsupport.so): LGPL-2.1-or-later
+libffi (in libsimplex.so): MIT
+zlib 1.3 / 1.3.1 (in libsimplex.so, libtor.so): Zlib
+zstd (in libsimplex.so, libtor.so): BSD-3-Clause
+XZ Utils / liblzma (in libtor.so): 0BSD / public domain
+libevent (in libtor.so): BSD-3-Clause
+Tor (libtor.so): BSD-3-Clause
+libsecp256k1 (libsecp256k1-jni.so): MIT
+WebRTC (Android System WebView, used for calls): BSD-3-Clause
+
+TOR: LICENSE
+
+This file contains the license for Tor,
+        a free software project to provide anonymity on the Internet.
+   The licenses for other components used by Tor are listed separately,
+                       in LICENSES/third-party.txt.
+       For more information about Tor, see https://www.torproject.org/.
+             If you got this file as a part of a larger bundle,
+        there may be other license terms that you should be aware of.
+===============================================================================
+Tor is distributed under the "3-clause BSD" license, a commonly used
+software license that means Tor is both free software and open source:
+Copyright (c) 2001-2004, Roger Dingledine
+Copyright (c) 2004-2006, Roger Dingledine, Nick Mathewson
+Copyright (c) 2007-2019, The Tor Project, Inc.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+    * Neither the names of the copyright owners nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+TOR-ANDROID: LICENSE
+
+This file contains the license for Orbot, a free software project to
+provide anonymity on the Internet from a Google Android smartphone.
+It also lists the licenses for other components used by Orbot, including 
+Tor, Privoxy, and iptables.
+For more information about Orbot, see https://guardianproject.info/apps/orbot
+If you got this file as a part of a larger bundle, there may be other
+license terms that you should be aware of.
+===============================================================================
+Orbot is distributed under this license (aka the 3-clause BSD license)
+Copyright (c) 2009-2010, Nathan Freitas, The Guardian Project
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+    * Neither the names of the copyright owners nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*****
+===============================================================================
+Orbot includes the Obfs4 pluggable transport:
+https://gitweb.torproject.org/pluggable-transports/obfs4.git
+Copyright (c) 2014, Yawning Angel <yawning at torproject dot org>
+All rights reserved.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+ * Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+ * Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+===============================================================================
+Orbot contains a binary distribution of Privoxy (http://www.privoxy.org/)
+Copyright © 2001-2010 by Privoxy Developers <ijbswa-developers@lists.sourceforge.net>
+http://www.privoxy.org/user-manual/copyright.html
+Some source code is based on code Copyright © 1997 by Anonymous Coders and Junkbusters, Inc. 
+and licensed under the GNU General Public License.
+Privoxy is free software; you can redistribute it and/or modify it under the terms of the 
+GNU General Public License, version 2, as published by the Free Software Foundation.
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; 
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. 
+See the GNU General Public License for details.
+http://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+******
+Orbot contains a binary distribution of Tor:
+                    This file contains the license for Tor,
+        a free software project to provide anonymity on the Internet.
+        It also lists the licenses for other components used by Tor.
+       For more information about Tor, see https://www.torproject.org/.
+             If you got this file as a part of a larger bundle,
+        there may be other license terms that you should be aware of.
+===============================================================================
+Tor is distributed under this license:
+Copyright (c) 2001-2004, Roger Dingledine
+Copyright (c) 2004-2006, Roger Dingledine, Nick Mathewson
+Copyright (c) 2007-2009, The Tor Project, Inc.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+    * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+    * Neither the names of the copyright owners nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+===============================================================================
+If you got Tor as a static binary with OpenSSL included, then you should know:
+ "This product includes software developed by the OpenSSL Project
+ for use in the OpenSSL Toolkit (http://www.openssl.org/)"
+===============================================================================
+"This program uses the IP-to-Country Database provided by
+WebHosting.Info (http://www.webhosting.info), available from
+http://ip-to-country.webhosting.info."
+See the src/config/geoip file in particular.
+===============================================================================
+
+WEBRTC: LICENSE
+
+Copyright (c) 2011, The WebRTC project authors. All rights reserved.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

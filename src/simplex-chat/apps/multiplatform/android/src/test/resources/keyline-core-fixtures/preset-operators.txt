@@ -1,0 +1,3 @@
+1 (simplex). SimpleX Chat (SimpleX Chat Ltd), domains: simplex.im, servers: enabled, conditions: required
+The new conditions will be accepted for SimpleX Chat Ltd at 2026-12-26 05:07:42.472252487 UTC
+

@@ -1,0 +1,8 @@
+{"data":[
+ {"record_type":"available_phone_number","phone_number":"+12125550142","vanity_format":null,"best_effort":false,"quickship":true,"reservable":true,
+  "region_information":[{"region_type":"country_code","region_name":"US"},{"region_type":"rate_center","region_name":"NWYRCYZN01"},{"region_type":"state","region_name":"NY"}],
+  "cost_information":{"upfront_cost":"1.00","monthly_cost":"1.00","currency":"USD"},"features":[{"name":"sms"},{"name":"mms"},{"name":"voice"}]},
+ {"record_type":"available_phone_number","phone_number":"+12125550177","vanity_format":null,"best_effort":false,"quickship":false,"reservable":false,
+  "region_information":[{"region_type":"rate_center","region_name":"NWYRCYZN01"},{"region_type":"state","region_name":"NY"}],
+  "cost_information":{"upfront_cost":"1.00","monthly_cost":"1.00","currency":"USD"},"features":[{"name":"voice"}]}],
+ "metadata":{"total_results":2,"best_effort_results":0}}

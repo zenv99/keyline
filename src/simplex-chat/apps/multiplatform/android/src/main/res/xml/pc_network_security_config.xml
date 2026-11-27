@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- pc hardening (M6). Applies to the Java/Kotlin network stack (OkHttp, HttpURLConnection, WebView); SimpleX's Haskell core
+     does its own TLS with pinned server identities and is unaffected.
+     - No cleartext anywhere, except .onion hosts (Tor already gives end-to-end encryption + authentication to the onion key).
+     - Only the system CA store; user-installed CAs are NOT trusted (stops MITM via a planted CA profile). -->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="false">
+    <trust-anchors>
+      <certificates src="system" />
+    </trust-anchors>
+  </base-config>
+  <domain-config cleartextTrafficPermitted="true">
+    <domain includeSubdomains="true">onion</domain>
+  </domain-config>
+</network-security-config>

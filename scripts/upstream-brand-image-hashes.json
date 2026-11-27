@@ -1,0 +1,324 @@
+[
+ {
+  "sha": "2a06fc90e1cdc8dcbff500828995a7d386b87396e7af2ba38e3ae239b3eca989",
+  "w": 7525554339841273961,
+  "b": 10812795479554002582,
+  "name": "apps/multiplatform/android/src/main/res/drawable-hdpi/icon.png"
+ },
+ {
+  "sha": "c3acb05a12106b17a29809682384f9b746d6528ac02fac24fa2eb59232721176",
+  "w": null,
+  "b": 10812804275647549078,
+  "name": "apps/multiplatform/android/src/main/res/drawable-hdpi/ntf_icon.png"
+ },
+ {
+  "sha": "96abd0f1b023714773b837fae94eb6fd1b69ca60c41f4088315c722f597bca0e",
+  "w": null,
+  "b": 5281962932380192077,
+  "name": "apps/multiplatform/android/src/main/res/drawable-hdpi/ntf_service_icon.png"
+ },
+ {
+  "sha": "7f54a017cd295951966528f5871f17c7936bdf48102e24e424ff7227d685415b",
+  "w": null,
+  "b": 10812804275647549078,
+  "name": "apps/multiplatform/android/src/main/res/drawable-mdpi/ntf_icon.png"
+ },
+ {
+  "sha": "544459b1f8a2291222adb338ff667382e1841d42b9beebbade14dd65b4fe0113",
+  "w": null,
+  "b": null,
+  "name": "apps/multiplatform/android/src/main/res/drawable-mdpi/ntf_service_icon.png"
+ },
+ {
+  "sha": "c9561fc7559d3724abda4069aa12e4458c6c7b29a28939d2260b853a7c7bf189",
+  "w": null,
+  "b": 10812804275647549078,
+  "name": "apps/multiplatform/android/src/main/res/drawable-xhdpi/ntf_icon.png"
+ },
+ {
+  "sha": "18f343b358220e9c93a0ee7e0a064cc3aef18a5cc9817a808f0dd4fd7771644c",
+  "w": null,
+  "b": 5570193308531903821,
+  "name": "apps/multiplatform/android/src/main/res/drawable-xhdpi/ntf_service_icon.png"
+ },
+ {
+  "sha": "4cca514cd1b4525f9656f8e8d207780ae7fca796595f7b5443c7fc525c223241",
+  "w": null,
+  "b": 10812804275647549078,
+  "name": "apps/multiplatform/android/src/main/res/drawable-xxhdpi/ntf_icon.png"
+ },
+ {
+  "sha": "0906d6a2c553da4cd9258f9289bb1e9f17e445b40385d375240c239d0aaa9f21",
+  "w": null,
+  "b": 5281962932380192077,
+  "name": "apps/multiplatform/android/src/main/res/drawable-xxhdpi/ntf_service_icon.png"
+ },
+ {
+  "sha": "6667ae6c3634540c03fc7bf53e7579e419c9ff184e978024bafbbdea850dc08a",
+  "w": null,
+  "b": 10812804275647549078,
+  "name": "apps/multiplatform/android/src/main/res/drawable-xxxhdpi/ntf_icon.png"
+ },
+ {
+  "sha": "2157c03d093f837b9e74417f7bb3a6420dd8d61ac2a0a4f1601fa62a0229f781",
+  "w": null,
+  "b": 5570193308531903821,
+  "name": "apps/multiplatform/android/src/main/res/drawable-xxxhdpi/ntf_service_icon.png"
+ },
+ {
+  "sha": "6eef87c6e5296571a9b43c764ec926b619dc80fc5d7057c67aba74e6dce6863c",
+  "w": 156047390088378882,
+  "b": 132179683216508161,
+  "name": "apps/multiplatform/android/src/main/res/drawable/logo.png"
+ },
+ {
+  "sha": "ff6bb428f9555fa81f47222a44101347f01c61a5148543b54db6218573f56e96",
+  "w": 10430449680543826066,
+  "b": 132182986063332609,
+  "name": "apps/multiplatform/android/src/main/res/drawable/logo_light.png"
+ },
+ {
+  "sha": "12844566d9464d9f9752e00c1be64ede55cd47208dd467ec489e8d1f0d468059",
+  "w": 372025036777875862,
+  "b": 5560171807642904909,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-hdpi/icon.png"
+ },
+ {
+  "sha": "f12c71687d26dba797a4d0b15871070e5f3c21e032129d1c86c71f98784c7c98",
+  "w": 12292097115387958954,
+  "b": 7608353502788425265,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-hdpi/icon_dark_blue.png"
+ },
+ {
+  "sha": "ceb5e518ff296107134173af9c93a671ff418880d09b487ff2de3d114f6c8401",
+  "w": 1411400415526622739,
+  "b": 1411400415526622739,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-hdpi/icon_dark_blue_foreground.png"
+ },
+ {
+  "sha": "2536739e414f53ea973dce774f8123c9df638692b3a8c50703a6b604b8ca689f",
+  "w": 17353651614187967600,
+  "b": 3104753909242877459,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-hdpi/icon_dark_blue_round.png"
+ },
+ {
+  "sha": "e66af7d63c2c213a6d7f8477639d7643b1daa8cd3dc1c3d066da20532304535f",
+  "w": 7525554339841273961,
+  "b": 10812804275647549078,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-hdpi/icon_foreground.png"
+ },
+ {
+  "sha": "bc134a735c4c3f979c956cf085a668cc4c774768d0a0f7139d60cf2abf6c9469",
+  "w": 10099800231898147540,
+  "b": 1093024289259727631,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-hdpi/icon_round.png"
+ },
+ {
+  "sha": "105ac5de5662cb087671f0d35519aad459301c2b290a847416963a6528153a32",
+  "w": 660255412929587605,
+  "b": 389757960444864581,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-mdpi/icon.png"
+ },
+ {
+  "sha": "8fdc63c93f3630806af40fe914d4f228d0ea06c6b4fda41d4b80c963fead9a7f",
+  "w": 12292166794240366250,
+  "b": 2996667518720775699,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-mdpi/icon_dark_blue.png"
+ },
+ {
+  "sha": "618e7cb8e3e1af699c26bc96fae36ca055afa26a821e161f9b34e4f988b6704b",
+  "w": 1411400415526622739,
+  "b": 1411400415526622739,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-mdpi/icon_dark_blue_foreground.png"
+ },
+ {
+  "sha": "65cb39ca352cac10557788393b390fe6469c6e4297976b70c01444dcc21c33df",
+  "w": 8130280123452544112,
+  "b": 3140782672436893459,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-mdpi/icon_dark_blue_round.png"
+ },
+ {
+  "sha": "85d2fb98bab76bc59a96534385607412ce1a1a674d1b557ff14ec69154379da1",
+  "w": 7525554339841273961,
+  "b": 10812795479554002582,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-mdpi/icon_foreground.png"
+ },
+ {
+  "sha": "6033e64cce77f649eeb3ef93a5f12d43271280856e14988f762145d8b701291e",
+  "w": 14711486250325551828,
+  "b": 1093024289259727631,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-mdpi/icon_round.png"
+ },
+ {
+  "sha": "c7528ae63bcb9d9f6ada1c71d4dfc1fd0f7ec08d0c84766c47739b6e5eaae301",
+  "w": 372025036777875862,
+  "b": 389757960444864581,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xhdpi/icon.png"
+ },
+ {
+  "sha": "3f1f7764d47bffe60d032f3520a81b3fcd8b3bea3b442b098950d5e2d12fc1ed",
+  "w": 12292097115387893418,
+  "b": 2996667484361037361,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xhdpi/icon_dark_blue.png"
+ },
+ {
+  "sha": "babe002e3ef50f0f76a6fe36ff12cd215638e7295c6caa011e7b23185c00c967",
+  "w": 1411400415526622739,
+  "b": 1411400415526622739,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xhdpi/icon_dark_blue_foreground.png"
+ },
+ {
+  "sha": "313594ed68c0035c935949def7174f97492fde18bb77890904e407b2a0b21816",
+  "w": 17353721983607428208,
+  "b": 3105035350394640179,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xhdpi/icon_dark_blue_round.png"
+ },
+ {
+  "sha": "ad9eed4a3b998a9aefa12f31c532a6d34c7a92c60a41b5666b0788b4998e5fab",
+  "w": 7525554339841273961,
+  "b": 10812804275647549078,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xhdpi/icon_foreground.png"
+ },
+ {
+  "sha": "9d920a39d5935554d5133ce2a00d640ad144efde9bbc1c518be104aa54f4d573",
+  "w": 14711486250325535444,
+  "b": 1093024289259727631,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xhdpi/icon_round.png"
+ },
+ {
+  "sha": "9d59ae0922c85c231c0c01aaa0ca7e87470900291d12071439662e17186e67ed",
+  "w": 2966098422143281558,
+  "b": 389757960444864581,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xxhdpi/icon.png"
+ },
+ {
+  "sha": "56d7ac7beea95c1a0e1c77f841cd4803248dc9435cf04a111d1ee018a396c1fa",
+  "w": 12292097115387958954,
+  "b": 2996667484361037361,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xxhdpi/icon_dark_blue.png"
+ },
+ {
+  "sha": "2d1b1d7dc0b903843a6b59e46992a744774cce50f73ca428ca3256899f423f0f",
+  "w": 1411400415526622739,
+  "b": 1411400415526622739,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xxhdpi/icon_dark_blue_foreground.png"
+ },
+ {
+  "sha": "00f91e0ad4b66f761731e7983e98593e70b3b036547f00f53775e2f47c9c70e0",
+  "w": 17353721983607428208,
+  "b": 3105035350394640171,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xxhdpi/icon_dark_blue_round.png"
+ },
+ {
+  "sha": "a9da739a5b3e5f8f3a00e4556a13363ec71a7ad1a8467578cb86dcb9deb8ecb0",
+  "w": 7525554339841273961,
+  "b": 10812804275647549078,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xxhdpi/icon_foreground.png"
+ },
+ {
+  "sha": "823ce5628f4c61b9c042f073b817bbb0398ecf4e9d683aef2f0561d0f74b6372",
+  "w": 16729098883387550420,
+  "b": 1093024289259727631,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xxhdpi/icon_round.png"
+ },
+ {
+  "sha": "40fc460693f37e713e9194a2faf8fe415598d17cb821f76d4e6f9a8757c45d8f",
+  "w": 7577784440570669462,
+  "b": 389757960444864581,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xxxhdpi/icon.png"
+ },
+ {
+  "sha": "d707ce2c1e7a14d7fa3dc773dc7798e428e9c37d0a34fc503a92132aa431f810",
+  "w": 12868557867691316906,
+  "b": 7608353502788425265,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xxxhdpi/icon_dark_blue.png"
+ },
+ {
+  "sha": "ecb3097c532fb201174a5a624848fad7ebba6b4a2ab812adc8346968b377ff11",
+  "w": 1411400415526622739,
+  "b": 1411400415526622739,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xxxhdpi/icon_dark_blue_foreground.png"
+ },
+ {
+  "sha": "5c9920300f22c3e778d9b38667ddf77fde3ad9bcc3ba739c90e126bda8305db0",
+  "w": 17353651614863250544,
+  "b": 3141064147413604139,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xxxhdpi/icon_dark_blue_round.png"
+ },
+ {
+  "sha": "1d181fb4d7aee7dcc12d2d0362809b45825b65d2d21666311223e4a59a34f413",
+  "w": 7525554339841273961,
+  "b": 10812804275647549078,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xxxhdpi/icon_foreground.png"
+ },
+ {
+  "sha": "74ad7bdba51f033dc86c977fb9c8e173173a2f6d23a88a037f3cbcbc02a4f267",
+  "w": 16731355082053118676,
+  "b": 1093024289259727631,
+  "name": "apps/multiplatform/android/src/main/res/mipmap-xxxhdpi/icon_round.png"
+ },
+ {
+  "sha": "49f401679eaa2c988906e3596b3c7298ca4c7476855fc6183311f2aecea86ef1",
+  "name": "apps/multiplatform/common/src/commonMain/moko-resources/images/ic_simplex.svg"
+ },
+ {
+  "sha": "a2ffc5da7b08101074ed72e03f0c1be9cba56428d79bdce3226205c1413de797",
+  "w": 1411400415526622739,
+  "b": 1411400415526622739,
+  "name": "apps/multiplatform/common/src/commonMain/moko-resources/images/ic_simplex_dark@4x.png"
+ },
+ {
+  "sha": "588423452958c043c6505f83d5670e6aacaf7a888f200b9a75741c9cbf2ee043",
+  "w": 7525554339841273961,
+  "b": 12423376164778830024,
+  "name": "apps/multiplatform/common/src/commonMain/moko-resources/images/ic_simplex_light@4x.png"
+ },
+ {
+  "sha": "f2c4fc9d8f10dccb06d8722c34f4315485f300d39121c962fcf298ef946b642e",
+  "name": "apps/multiplatform/common/src/commonMain/moko-resources/images/ic_simplex_tray_dot.svg"
+ },
+ {
+  "sha": "21ac93417a48be60449b10275d3ea5309f1322b344ab962e7f850bcf57e49843",
+  "name": "apps/multiplatform/common/src/commonMain/moko-resources/images/ic_simplex_tray_dot_light.svg"
+ },
+ {
+  "sha": "bc4c36ed70c6018eed941b3d9a935a808095ca65db31e6f6378da1b23f8d83fc",
+  "name": "apps/multiplatform/common/src/commonMain/moko-resources/images/ic_simplex_tray_light.svg"
+ },
+ {
+  "sha": "1d181fb4d7aee7dcc12d2d0362809b45825b65d2d21666311223e4a59a34f413",
+  "w": 7525554339841273961,
+  "b": 10812804275647549078,
+  "name": "apps/multiplatform/common/src/commonMain/moko-resources/images/icon_foreground_common@4x.png"
+ },
+ {
+  "sha": "6eef87c6e5296571a9b43c764ec926b619dc80fc5d7057c67aba74e6dce6863c",
+  "w": 156047390088378882,
+  "b": 132179683216508161,
+  "name": "apps/multiplatform/common/src/commonMain/moko-resources/images/logo@4x.png"
+ },
+ {
+  "sha": "ff6bb428f9555fa81f47222a44101347f01c61a5148543b54db6218573f56e96",
+  "w": 10430449680543826066,
+  "b": 132182986063332609,
+  "name": "apps/multiplatform/common/src/commonMain/moko-resources/images/logo_light@4x.png"
+ },
+ {
+  "sha": "8e8f09eadc59c351f1e66427e32d34648f49124b1e321aa6c667ed39c904d597",
+  "w": null,
+  "b": null,
+  "name": "apps/multiplatform/common/src/commonMain/moko-resources/images/vertical_logo@1x.png"
+ },
+ {
+  "sha": "d1bc610ca3c6e743520b91da11b4fc9e1a675f6fe54f2bbad8f3c42180ae1fc0",
+  "w": 5498135714493189452,
+  "b": 3653178728314548786,
+  "name": "apps/multiplatform/common/src/commonMain/moko-resources/images/vertical_logo@2x.png"
+ },
+ {
+  "sha": "c7f19f90ce7d50992cd611a977932d4e0b8f585abfac0a3125179367f79ee273",
+  "w": 5498276451981544780,
+  "b": 3653179827834565170,
+  "name": "apps/multiplatform/common/src/commonMain/moko-resources/images/vertical_logo@3x.png"
+ }
+]

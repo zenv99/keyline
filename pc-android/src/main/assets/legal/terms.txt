@@ -1,0 +1,200 @@
+KEYLINE TERMS OF USE
+Version 2.0. Effective date: [EFFECTIVE DATE]
+
+These Terms are an agreement between you and L Fry, doing business as
+KeyLine ("KeyLine", "we", "us"). KeyLine is an independent venture. It
+is not owned by or affiliated with Archon Aerospace Inc.
+
+1. ACCEPTING THESE TERMS
+When you first open the KeyLine app, you are asked to tap "Agree and
+continue". By tapping it, you agree to these Terms and to the KeyLine
+Privacy Policy, and you accept the Conditions of Use of the preset
+relay operators (see section 4). The app does not connect to any
+server until you tap it. If you do not agree, tap "Close app" and do
+not use the app. Using keyline.tech is also subject to these Terms.
+
+2. WHO CAN USE KEYLINE
+KeyLine is for people 13 and older.
+If you are 13 or older but under the age at which the law where you
+live lets you agree to these Terms yourself, a parent or legal
+guardian must agree to them for you.
+A child under 13 may use KeyLine only if (a) a parent or legal
+guardian gives permission, supervises the child's use, and accepts
+these Terms for the child, and (b) the Conditions of Use of the relay
+operators the app connects to also allow it. The preset relay
+operators' Conditions currently require users to be at least 13, so
+with the default relays KeyLine may not be used by children under 13.
+A parent or guardian who accepts these Terms for a child is
+responsible for the child's use of KeyLine.
+KeyLine is not directed at children under 13. KeyLine does not ask for
+or store anyone's age, and does not knowingly collect personal
+information from children under 13 (see the Privacy Policy).
+You may not use KeyLine if you are barred from doing so by the laws
+that apply to you, including sanctions laws (section 10).
+
+3. WHAT KEYLINE IS
+KeyLine is a private messaging and calling app for Android, and the
+website keyline.tech. You can use it without a phone number, email
+address or account. The app creates encryption keys on your phone;
+those keys are your identity. Messages in chats and private groups,
+and app-to-app calls, are end-to-end encrypted. Posts in public groups
+are not end-to-end encrypted: the relay servers that carry them can
+read them, and anyone with the link can join and read them.
+KeyLine does not run servers that carry your messages or calls. The
+only service KeyLine operates is the website keyline.tech.
+
+4. THE SIMPLEX NETWORK AND THIRD-PARTY OPERATORS
+KeyLine is an app for using the SimpleX network.
+Messages, files and call relays use servers run by third parties,
+including SimpleX Chat Ltd and InFlux Technologies Limited (Flux).
+Their Conditions of Use (https://simplex.chat/privacy/) are a separate
+agreement between you and those operators. KeyLine is not a party to
+them and does not control those servers.
+KeyLine is not affiliated with, endorsed by, or sponsored by SimpleX
+Chat Ltd. "SimpleX" is used only to describe the network KeyLine works
+with. KeyLine does not sell, rent or charge for access to those
+operators' servers.
+
+5. NOT A PHONE SERVICE. NO EMERGENCY CALLS.
+KeyLine is not a telephone service, a phone company or a carrier. It
+is not interconnected VoIP. KEYLINE CANNOT CALL 911, 112 OR ANY OTHER
+EMERGENCY NUMBER, and it cannot send your location to emergency
+services. Keep another way to call for help, such as a regular phone.
+KeyLine app-to-app calls do not connect to the public telephone
+network.
+
+6. PARTNER OFFERS AND AFFILIATE LINKS
+The app and site may show offers for eSIMs, phone numbers, VPNs and
+similar products (for example from Saily or Proton). Those products
+are sold and provided only by the partner, under the partner's own
+terms and privacy policy. KeyLine is not a reseller, agent or carrier
+for them and does not sell, provide, bill for or support them. Some
+links are affiliate links: if you buy through one, KeyLine may earn a
+commission. Affiliate links are labelled where they appear.
+A call made with a partner phone number over the normal phone network
+is not a KeyLine encrypted call.
+
+7. YOUR CONTENT AND YOUR RESPONSIBILITY
+You own what you send. KeyLine runs no relays and cannot see, review
+or recover what you send. Chats and private groups are end-to-end
+encrypted. Posts in public groups can be read by the relay servers
+that carry them and by anyone who joins, so treat them as public.
+KeyLine does not run or moderate public groups. Each public group's
+owner moderates it, and relay operators may act on illegal content
+under their own conditions. You are responsible for what you send, for your phone, your keys and any
+backup you make. If you lose your phone or delete the app without a
+backup, your chats cannot be restored by us. People you message can
+keep copies of what you send them.
+
+8. LAWFUL USE ONLY
+Use KeyLine only for lawful purposes. Do not use it, or help others
+use it, to:
+- break any law, or infringe anyone's rights (privacy, publicity,
+  intellectual property or other rights);
+- send illegal content, or harass, threaten or exploit anyone,
+  including any content that sexually exploits children;
+- send spam or bulk automated messages;
+- attack, overload, probe or gain unauthorised access to keyline.tech,
+  relay servers or other people's devices;
+- collect information about other users without their permission.
+This section limits how you use our website, our support and the
+relay network. It does not restrict your rights in the software under
+section 9.
+
+9. SOFTWARE LICENCE (AGPLv3)
+The KeyLine app software is licensed under the GNU Affero General
+Public License, version 3 (AGPLv3), including code from SimpleX Chat.
+The licence text and copyright notices are in the app under Settings >
+Legal, with a link to the source code. NOTHING IN THESE TERMS LIMITS,
+CONDITIONS OR ADDS RESTRICTIONS TO YOUR RIGHTS UNDER AGPLv3. If these
+Terms conflict with AGPLv3 as to the software, AGPLv3 wins. These
+Terms govern your use of keyline.tech, our downloads and support, and
+your dealings with us. The AGPLv3 does not give rights to the KeyLine
+name or logo.
+
+10. EXPORT CONTROLS AND SANCTIONS
+KeyLine contains encryption software and is subject to United States
+export control and sanctions laws and may be subject to others. You
+may not download, use, export or re-export KeyLine, or make a donation
+to KeyLine, in violation of those laws, including if you are located
+in, or ordinarily resident in, a country or region under comprehensive
+US sanctions, or are on a US government restricted-party list.
+
+11. DISCLAIMER OF WARRANTIES
+YOU USE KEYLINE AND KEYLINE.TECH AT YOUR OWN RISK. THEY ARE PROVIDED
+"AS IS" AND "AS AVAILABLE", WITHOUT WARRANTIES OF ANY KIND, WHETHER
+EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT, TO THE FULLEST EXTENT
+ALLOWED BY LAW. WE DO NOT PROMISE THAT KEYLINE WILL BE UNINTERRUPTED,
+ERROR-FREE, SECURE OR FREE OF HARMFUL CODE, OR THAT ANY MESSAGE OR
+CALL WILL BE DELIVERED. WE ARE NOT RESPONSIBLE FOR RELAY OPERATORS,
+PARTNERS, OTHER USERS OR OTHER THIRD PARTIES.
+
+12. LIMITATION OF LIABILITY
+TO THE FULLEST EXTENT ALLOWED BY LAW, KEYLINE WILL NOT BE LIABLE FOR
+ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, EXEMPLARY OR PUNITIVE
+DAMAGES, OR FOR LOST PROFITS, DATA OR GOODWILL, ARISING FROM THESE
+TERMS OR YOUR USE OF KEYLINE, EVEN IF TOLD THEY WERE POSSIBLE.
+KEYLINE'S TOTAL LIABILITY FOR ALL CLAIMS IS LIMITED TO THE GREATER OF
+US$100 OR THE AMOUNT YOU PAID KEYLINE IN THE 12 MONTHS BEFORE THE
+CLAIM.
+Nothing in these Terms limits or excludes liability for death or
+personal injury caused by negligence, for fraud, for gross negligence
+or wilful misconduct, or for anything else that cannot be limited
+under applicable law.
+
+13. HOLD HARMLESS
+To the extent allowed by law, you agree to hold harmless and indemnify
+KeyLine against claims, losses and reasonable costs (including legal
+fees) brought by third parties that arise from your breach of these
+Terms or your unlawful use of KeyLine. This does not apply to the
+extent the claim is caused by KeyLine's own fault, and it does not
+apply where consumer law where you live does not allow it.
+
+14. ENDING THESE TERMS
+You can stop at any time by deleting the app and its data and not
+using keyline.tech. KeyLine has no accounts, so there is nothing for
+us to suspend or close. We may stop offering the website, downloads,
+updates or support, or refuse support to anyone who breaks these
+Terms. Sections 7, 9, 11, 12, 13, 15, 16 and 17 survive.
+
+15. CHANGES TO THESE TERMS
+We may update these Terms. We will post the new version at
+keyline.tech/terms with a new effective date. If a change is material,
+the app will show it and ask you to tap "Agree and continue" again
+before it reconnects. If you do not agree, you can stop using KeyLine.
+Changes do not apply to disputes that arose before the change.
+
+16. GOVERNING LAW AND DISPUTES
+These Terms are governed by the laws of the State of Wyoming, USA,
+without regard to its conflict-of-laws rules. Any dispute that is not
+resolved informally will be decided by the state or federal courts
+located in Wyoming, and you and KeyLine consent to their
+jurisdiction.
+This choice of law and courts does not take away any protection you
+have under the mandatory consumer laws of the country or state where
+you live. If those laws let you bring a claim in the courts where you
+live, you may do so.
+These Terms contain no arbitration agreement and no class-action
+waiver.
+Before filing a claim, please contact KeyLine (section 18) and give us
+30 days to try to resolve it informally. If a legal deadline would
+pass during those 30 days, you may file before it does.
+
+17. GENERAL
+Severability: if any part of these Terms is found unenforceable, the
+rest stays in effect, and that part is enforced to the maximum extent
+allowed.
+Entire agreement: these Terms and the KeyLine Privacy Policy are the
+whole agreement between you and KeyLine about KeyLine. They do not
+replace the AGPLv3 licence for the software, or the relay operators'
+Conditions of Use, which are separate.
+No waiver: if we do not enforce a term, we have not waived it.
+Assignment: we may transfer these Terms to a company that takes over
+KeyLine (for example a KeyLine LLC); you may not transfer them.
+
+18. CONTACT
+L Fry, doing business as KeyLine
+Email: privacy@keyline.tech
+You can also reach it from the app: Settings > Legal > Contact KeyLine.
+Postal address: available on request.

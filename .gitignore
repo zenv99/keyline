@@ -1,0 +1,21 @@
+# Build outputs and caches
+**/build/
+**/.gradle/
+**/.kotlin/
+**/.cxx/
+**/node_modules/
+dist-newstyle/
+*.apk
+*.aab
+
+# Local machine settings and signing material (never commit)
+local.properties
+keys-local/
+*.jks
+*.keystore
+*.p12
+.env
+.dev.vars
+
+# Prebuilt chat-core libraries (see BUILDING.md, step 3)
+src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/
