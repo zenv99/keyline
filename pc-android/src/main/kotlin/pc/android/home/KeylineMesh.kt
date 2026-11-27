@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * KeyLine 2.1: the "More" tab (replaces the Contacts tab) with two sections, Contacts and Mesh network.
+ * KeyLine 2.1: the "More" tab (replaces the Contacts tab) with three sections: Contacts, Mesh network and Gear (KeylineGear.kt).
  *
  * Privacy rule for the Mesh section (same promise as 2.0, "nothing connects before Agree"): this screen makes NO network
  * request of its own. Everything shown here is bundled text. The live map opens in the user's browser only when they tap
@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.sp
  * The app only says "Works with Meshtastic" (nominative use) and shows the attribution line below.
  */
 
-enum class MoreSection(val label: String) { CONTACTS("Contacts"), MESH("Mesh network") }
+enum class MoreSection(val label: String) { CONTACTS("Contacts"), MESH("Mesh network"), GEAR("Gear") }
 
 object MeshCopy {
     const val TITLE = "Mesh network"
@@ -134,7 +134,8 @@ internal object MoreIcons {
 
 /** The "More" tab: a section switcher on top, then Contacts (the existing list) or the Mesh network screen. */
 @Composable
-fun MoreTab(section: MoreSection, onSection: (MoreSection) -> Unit, contacts: @Composable () -> Unit, mesh: @Composable () -> Unit) {
+fun MoreTab(section: MoreSection, onSection: (MoreSection) -> Unit, contacts: @Composable () -> Unit, mesh: @Composable () -> Unit,
+            gear: @Composable () -> Unit = { GearScreenForApp(onOpenMesh = { onSection(MoreSection.MESH) }) }) {
     Column(Modifier.fillMaxSize().testTag("kl-more")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MoreSection.entries.forEach { s ->
@@ -150,7 +151,7 @@ fun MoreTab(section: MoreSection, onSection: (MoreSection) -> Unit, contacts: @C
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (section) { MoreSection.CONTACTS -> contacts(); MoreSection.MESH -> mesh() }
+            when (section) { MoreSection.CONTACTS -> contacts(); MoreSection.MESH -> mesh(); MoreSection.GEAR -> gear() }
         }
     }
 }

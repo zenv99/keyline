@@ -89,6 +89,8 @@ fun KeylineHomeScreen(
     privacyChip: (@Composable () -> Unit)? = null,
     /** KeyLine 2.1: the Mesh network section of the More tab (offline screen; see KeylineMesh.kt). */
     mesh: @Composable () -> Unit = { MeshNetworkScreenForApp() },
+    /** KeyLine 2.1: the Gear section of the More tab (offline screen; see KeylineGear.kt). Its argument switches to Mesh network. */
+    gear: (@Composable (openMesh: () -> Unit) -> Unit)? = null,
     initialMoreSection: MoreSection = MoreSection.CONTACTS,
 ) {
     var fabOpen by remember { mutableStateOf(fabExpandedInitially) }
@@ -115,7 +117,8 @@ fun KeylineHomeScreen(
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalCommMode provides commMode, LocalConnectionTransport provides transport) {
                 when (tab) {
-                    HomeTab.CHATS -> chats(query); HomeTab.CALLS -> calls(query); HomeTab.NUMBERS -> if (showGetANumber) numbers() else chats(query); HomeTab.CONTACTS -> MoreTab(moreSection, { moreSection = it }, contacts = { contacts(query) }, mesh = mesh)
+                    HomeTab.CHATS -> chats(query); HomeTab.CALLS -> calls(query); HomeTab.NUMBERS -> if (showGetANumber) numbers() else chats(query); HomeTab.CONTACTS -> MoreTab(moreSection, { moreSection = it }, contacts = { contacts(query) }, mesh = mesh,
+                        gear = { val open = { moreSection = MoreSection.MESH }; if (gear != null) gear(open) else GearScreenForApp(onOpenMesh = open) })
                 }
             } }
         }
