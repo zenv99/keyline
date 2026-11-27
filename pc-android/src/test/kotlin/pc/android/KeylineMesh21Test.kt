@@ -19,8 +19,10 @@ class KeylineMesh21Test {
 
     @Test fun regions_table() {
         assertEquals("PH_915", MeshRegions.find("ph")!!.regions.first())
-        assertTrue(MeshRegions.summary(MeshRegions.find("PH")!!).startsWith("Use PH_915"))
-        assertEquals("Use TH (920–925 MHz)", MeshRegions.summary(MeshRegions.find("TH")!!))
+        assertEquals("Use 915 MHz · also 868 MHz, 433 MHz", MeshRegions.summary(MeshRegions.find("PH")!!))
+        assertEquals("Use 920–925 MHz", MeshRegions.summary(MeshRegions.find("TH")!!))
+        // no region code is ever shown to the user
+        MeshRegions.countries.forEach { c -> assertFalse(c.name, Regex("""\b[A-Z]{2,}(_[0-9]+)?\b""").containsMatchIn(MeshRegions.summary(c).removePrefix("Use "))) }
         assertEquals(MeshCopy.UNKNOWN_REGION, MeshRegions.summary(MeshRegions.find("ID")!!))
         assertNull(MeshRegions.find("ZZ"))
         // every region code we show is a real code with a band entry
@@ -54,7 +56,7 @@ class KeylineMesh21Test {
         rule.onNodeWithTag("kl-mesh-picker").assertExists()
         rule.onNodeWithTag("kl-search-input").performTextInput("Phil")
         rule.onNodeWithTag("kl-mesh-pick-PH").performClick()
-        rule.onNodeWithTag("kl-mesh-band").assertTextContains("PH_915", substring = true)
+        rule.onNodeWithTag("kl-mesh-band").assertTextContains("915 MHz", substring = true)
         rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-mesh-map"))
         rule.onNodeWithTag("kl-mesh-map").performClick()
         assertEquals(listOf(MeshLinks.LIVE_MAP), opened)
