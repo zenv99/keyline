@@ -763,19 +763,12 @@ object ChatController {
       }
       apiStartChat()
       appPrefs.chatStopped.set(false)
-      // Keyline 1.0.5: an install that ran an earlier Keyline version has one of these set (fresh installs have neither).
-      val keylineUpgraded = appPrefs.keylineBrandMigrationDone.get() || appPrefs.keylineTeamCardSweepV2.get()
       if (chat.simplex.common.PcBranding.KEYLINE) {
         blockUpstreamTeamCard(null)
-        val presetChatsRemoved = sweepUpstreamTeamContacts(null)
-        if (!appPrefs.keylineCorrection105Shown.get()) {
-          if (keylineUpgraded || presetChatsRemoved > 0) withContext(Dispatchers.Main) {
-            chat.simplex.common.KeylineCorrection.show { appPrefs.keylineCorrection105Shown.set(true) }
-          } else {
-            // fresh install: nothing to correct; mark it so a later start (when the sweep pref is set) doesn't show it
-            appPrefs.keylineCorrection105Shown.set(true)
-          }
-        }
+        sweepUpstreamTeamContacts(null)
+        // 2.0.1 (owner, 28 Nov 2026): the in-app "What's new: a correction" pop-up is no longer shown. The old builds
+        // were withdrawn; the leftover preset chats are still deleted silently by the sweep above.
+        appPrefs.keylineCorrection105Shown.set(true)
         // Keyline 1.0.2: WhatsApp-style chat screen = chat header on top, not the upstream one-hand bottom toolbar.
         if (!appPrefs.keylineChatLayoutV1.get()) {
           appPrefs.oneHandUI.set(false)
