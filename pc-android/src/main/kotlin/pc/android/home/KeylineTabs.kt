@@ -302,6 +302,8 @@ class SettingsActions(
     val onCopyPermanentLink: () -> Unit = {},
     val onExtraSecurityTor: (Boolean) -> Unit = {},
     val onGetConnected: () -> Unit = {},
+    /** 2.1: Settings → Chat data (run/stop chats, export, import, delete). */
+    val onChatData: () -> Unit = {},
 )
 
 @Composable
@@ -317,6 +319,8 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             }
             Icon(KeylineIcons.Qr, "My QR", tint = KeylineColors.Accent)
         }
+        // KeyLine 2.1 (owner, 28 Nov 2026): Settings grouped by topic; Chat data is a top-level row (it was two levels deep).
+        SectionHeader("Account")
         Group {
             SettingRow(KeylineIcons.Globe, GetConnectedCopy.TITLE, GetConnectedCopy.SETTINGS_SUB, "kl-set-get-connected", onClick = a.onGetConnected)
         }
@@ -332,40 +336,48 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
                         modifier = Modifier.testTag("kl-permanent-link-switch")) })
             }
         }
-        if (pc.android.KeylineFeatures.PLUS_ENABLED) {
-            // Re-enable: restore the Settings Plus row from src/plus. No Plus copy ships in the customer APK.
-        }
         Group {
-            SettingRow(Icons.Default.Phone, "Transfer from old phone", "Move your KeyLine account from another device", "kl-set-transfer", onClick = a.onTransfer)
             SettingRow(Icons.Default.Lock, "Back up my account", "Save an encrypted copy of your account", "kl-set-backup", onClick = a.onBackup)
-            // Keyline 2.0: first launch skips the welcome screen, so its "Already have Keyline? Restore" lives here now.
+            SettingRow(Icons.Default.Phone, "Transfer from old phone", "Move your KeyLine account from another device", "kl-set-transfer", onClick = a.onTransfer)
             SettingRow(Icons.Default.Lock, RESTORE_ROW_TITLE, RESTORE_ROW_SUB, "kl-set-restore", onClick = a.onRestore)
+        }
+        SectionHeader("Chats")
+        Group {
+            SettingRow(KeylineIcons.Chat, "Chat data", "Turn chats on or off, export, import or delete your chats", "kl-set-chat-data", onClick = a.onChatData, subMaxLines = 3)
+            SettingRow(Icons.Default.DateRange, "Disappearing messages", "Allow disappearing messages only if your contact allows them.", "kl-set-disappearing", onClick = a.onDisappearingMessages, subMaxLines = 3)
             SettingRow(Icons.Default.Notifications, "Show notification previews", "When off, the lock screen only shows New message or Incoming call", "kl-set-previews",
                 trailing = { Switch(ui.showPreviews, { a.onShowPreviews(it) },
                     colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-previews-switch")) })
             SettingRow(KeylineIcons.Battery, "Notifications (Advanced)", ui.notif.title, "kl-set-notifications", onClick = a.onNotifications)
-            SettingRow(KeylineIcons.Relay, "Network & Relays (Advanced)", ui.relaysSummary, "kl-set-network", onClick = a.onNetwork)
-            SettingRow(KeylineIcons.Globe, "T-Satellite eSIM", "Set up Starlink Direct-to-Cell backup and return to KeyLine.", "kl-set-satellite", onClick = a.onSatellite)
+        }
+        SectionHeader("Privacy & security")
+        Group {
             SettingRow(KeylineIcons.Shield, "Privacy & security", "App lock, screen protection, delivery receipts", "kl-set-privacy", onClick = a.onPrivacy)
             SettingRow(KeylineIcons.Shield, EXTRA_TOR_TITLE, EXTRA_TOR_SUB, "kl-set-extra-tor", subMaxLines = 8, // Legal 14.1 subtitle is 3 sentences: never truncate
                 trailing = { Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ privacyInfo = true }, Modifier.testTag("kl-extra-tor-info")) { Icon(Icons.Default.Info, YOUR_PRIVACY_INFO_DESC, tint = KeylineColors.Muted) }
                     Switch(ui.extraSecurityTor, { a.onExtraSecurityTor(it) },
                     colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-extra-tor-switch")) } })
-            // Panic wipe PIN Settings row is behind KeylinePrivacyFlags.SHOW_PANIC_WIPE_PIN
-            // (off for 1.0.5 until proven on a real Android runtime). Keep in sync with
-            // chat.simplex.common.views.keyline.KeylinePrivacyFlags.
+            // Panic wipe PIN Settings row is behind KeylinePrivacyFlags.SHOW_PANIC_WIPE_PIN (keep in sync).
             if (SHOW_PANIC_WIPE_PIN) {
               SettingRow(Icons.Default.Delete, "Panic wipe PIN", "A second PIN that erases your chats, keys and files on this device.", "kl-set-panic-wipe", onClick = a.onPanicWipe)
             }
-            SettingRow(Icons.Default.DateRange, "Disappearing messages", "Allow disappearing messages only if your contact allows them.", "kl-set-disappearing", onClick = a.onDisappearingMessages, subMaxLines = 3)
-            SettingRow(Icons.Default.Face, "Appearance", "Dark (obsidian)", "kl-set-appearance", onClick = a.onAppearance)
-            SettingRow(Icons.Default.Build, "All settings", "Database, profiles, chat preferences", "kl-set-all", onClick = a.onAllSettings)
         }
+        SectionHeader("Network")
+        Group {
+            SettingRow(KeylineIcons.Relay, "Network & Relays (Advanced)", ui.relaysSummary, "kl-set-network", onClick = a.onNetwork)
+            SettingRow(KeylineIcons.Globe, "T-Satellite eSIM", "Set up Starlink Direct-to-Cell backup and return to KeyLine.", "kl-set-satellite", onClick = a.onSatellite)
+        }
+        SectionHeader("Appearance")
+        Group {
+            SettingRow(Icons.Default.Face, "Appearance", "Dark (obsidian)", "kl-set-appearance", onClick = a.onAppearance)
+        }
+        SectionHeader("About")
         Group {
             // Keyline 2.0 (Legal): "Support", not "Donate"; only when this flavor has addresses (foss), never on google/Play.
             if (pc.support.Donations.available) SettingRow(Icons.Default.Favorite, pc.support.Donations.TITLE, "Voluntary BTC or XMR support, never required", "kl-set-donate", onClick = a.onDonate)
             SettingRow(Icons.Default.Info, "About KeyLine", ui.version, "kl-set-about", onClick = a.onAbout)
+            SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
         }
         val ctx = LocalContext.current
         val openAplus: () -> Unit = a.onAplusSocial ?: { AffiliateLinks.openInCustomTab(ctx, KeylineTeamApps.APLUS_URL); Unit }
@@ -389,8 +401,9 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             )
         }
         if (KeylineTeamApps.showSecureKeyboard()) SecureKeyboardCard() // hidden in 2.0.2 until the keyboard has its own page
+        SectionHeader("Advanced")
         Group {
-            SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
+            SettingRow(Icons.Default.Build, "All settings", "Every option, including profiles and chat preferences", "kl-set-all", onClick = a.onAllSettings)
         }
         Spacer(Modifier.height(16.dp))
     }

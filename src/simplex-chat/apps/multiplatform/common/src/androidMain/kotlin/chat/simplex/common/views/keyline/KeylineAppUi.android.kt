@@ -726,6 +726,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
           }
         },
         onAppearance = { settingsModal { AppearanceView(it) } },
+        onChatData = { settingsModal { chat.simplex.common.views.database.DatabaseView() } }, // 2.1: top-level Settings row
         onAllSettings = { ModalManager.start.showModalCloseable { close -> SettingsView(chatModel, AppLock::setPerformLA, close) } },
         onAbout = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { AboutKeylineScreen(chat.simplex.common.PcBranding.DISPLAY_NAME, close) } } },
         onLegal = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { LegalCreditsScreen(close, onFullLicense = ::openAgplLicence, version = chat.simplex.common.PcBranding.DISPLAY_NAME, consentRecord = KeylineConsentStore.record()) } } },

@@ -79,4 +79,12 @@ class KeylineMesh21Test {
         assertEquals(1, toMesh)
         assertFalse(GearCatalog.vpnRestricted("PH")); assertTrue(GearCatalog.vpnRestricted("cn"))
     }
+
+    @Test fun settings_has_top_level_chat_data() {
+        var opened = 0
+        rule.setContent { KeylineTheme { KeylineSettingsTab(KeylineSamples.settings, SettingsActions(onChatData = { opened++ })) } }
+        rule.onNodeWithTag("kl-set-chat-data").performScrollTo().performClick()
+        assertEquals(1, opened)
+        listOf("ACCOUNT", "CHATS", "PRIVACY & SECURITY", "NETWORK", "ABOUT", "ADVANCED").forEach { rule.onNodeWithText(it).assertExists() }
+    }
 }
