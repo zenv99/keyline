@@ -107,6 +107,9 @@ actual fun PlatformTextField(
   }
 
   val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  // Keyline: the keyboard's Send (Secure Keyboard's big key) sends the message, WhatsApp style.
+  val sendDisabledNow by rememberUpdatedState(sendMsgButtonDisabled)
+  val sendNow by rememberUpdatedState(onDone)
   AndroidView(modifier = Modifier, factory = { context ->
     val editText = @SuppressLint("AppCompatCustomView") object: EditText(context) {
       override fun setOnReceiveContentListener(
@@ -141,6 +144,20 @@ actual fun PlatformTextField(
     editText.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     editText.maxLines = 16
     editText.inputType = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or editText.inputType
+    // Keyline: declare Send to the keyboard, as WhatsApp does. The box stays multiline and Enter still
+    // adds a new line (IME_FLAG_NO_ENTER_ACTION); a keyboard's own Send key or Send action sends.
+    // Without this no keyboard could send from Keyline, with text or with only an emoji (Zen, Nov 28).
+    editText.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND or
+        android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION
+    editText.setOnEditorActionListener { _, actionId, _ ->
+      if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND && !sendDisabledNow &&
+        !editText.text.isNullOrBlank()) {
+        sendNow()
+        true
+      } else {
+        false
+      }
+    }
     editText.setTextColor(textColor.toArgb())
     editText.textSize = textStyle.value.fontSize.value * appPrefs.fontScale.get()
     editText.background = ColorDrawable(Color.Transparent.toArgb())

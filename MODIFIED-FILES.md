@@ -62,6 +62,7 @@ A	apps/multiplatform/android/src/test/resources/keyline-core-fixtures/roundtrip-
 A	apps/multiplatform/android/src/test/resources/keyline-core-fixtures/roundtrip-invitation.core
 M	apps/multiplatform/common/build.gradle.kts
 M	apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/platform/Images.android.kt
+M	apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/platform/PlatformTextField.android.kt
 M	apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/views/call/CallView.android.kt
 A	apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/views/call/PcCallFlow.android.kt
 A	apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/views/call/PcCallSecurity.android.kt
