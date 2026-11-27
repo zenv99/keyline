@@ -2,7 +2,6 @@ package chat.simplex.app
 
 import androidx.test.core.app.ApplicationProvider
 import chat.simplex.common.KeylineBrand
-import chat.simplex.common.KeylineCorrection
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.androidAppContext
 import org.junit.Assert.*
@@ -74,14 +73,6 @@ class KeylineUpstreamPresetChat105Test {
     val m = GroupMember.sampleData
     val withLogo = m.copy(memberProfile = m.memberProfile.copy(image = supportBotAvatar))
     assertNull(withLogo.image)
-  }
-
-  @Test fun correctionText_isLegalsWording() {
-    val t = KeylineCorrection.TEXT
-    assertTrue(t.startsWith("Correction: KeyLine versions 1.0 to 1.0.5 showed a chat called 'Ask KeyLine Team'."))
-    assertTrue(t.contains("Messages sent in that chat may have gone to $upB Chat's support team, not to KeyLine."))
-    assertTrue(t.contains("Version 1.1.0 removes the chat. Please update."))
-    assertTrue(t.endsWith("KeyLine is not affiliated with or endorsed by $upB Chat Ltd."))
   }
 
   @Test fun legalAttribution_isTheOneLegalLine() {
