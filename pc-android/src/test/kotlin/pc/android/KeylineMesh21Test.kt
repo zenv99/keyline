@@ -1,0 +1,65 @@
+package pc.android
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.*
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import pc.android.home.*
+
+/** KeyLine 2.1: More tab (Contacts + Mesh network) and the offline Mesh screen. */
+@RunWith(RobolectricTestRunner::class) @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class KeylineMesh21Test {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun regions_table() {
+        assertEquals("PH_915", MeshRegions.find("ph")!!.regions.first())
+        assertTrue(MeshRegions.summary(MeshRegions.find("PH")!!).startsWith("Use PH_915"))
+        assertEquals("Use TH (920–925 MHz)", MeshRegions.summary(MeshRegions.find("TH")!!))
+        assertEquals(MeshCopy.UNKNOWN_REGION, MeshRegions.summary(MeshRegions.find("ID")!!))
+        assertNull(MeshRegions.find("ZZ"))
+        // every region code we show is a real code with a band entry
+        MeshRegions.countries.flatMap { it.regions }.forEach { assertTrue("no band for $it", MeshRegions.bands.containsKey(it)) }
+        assertEquals(MeshRegions.countries.size, MeshRegions.countries.map { it.iso }.toSet().size)
+    }
+
+    @Test fun more_tab_switches_sections_and_hides_search_on_mesh() {
+        rule.setContent { KeylineTheme {
+            var tab by remember { mutableStateOf(HomeTab.CONTACTS) }; var q by remember { mutableStateOf("") }
+            KeylineHomeScreen(KeylineSamples.me, tab, { tab = it }, q, { q = it }, onProfile = {}, onNewAction = {},
+                chats = {}, calls = {}, numbers = {}, contacts = { query -> ContactsTab(KeylineSamples.contacts, query) }, settings = {},
+                mesh = { MeshNetworkScreen(openUrl = {}) })
+        } }
+        rule.onNodeWithTag("kl-tab-contacts").assertExists()
+        rule.onNodeWithText("More").assertExists()
+        rule.onNodeWithTag("kl-search").assertExists()
+        rule.onAllNodesWithTag("kl-contact-row", useUnmergedTree = true).assertCountEquals(KeylineSamples.contacts.size)
+        rule.onNodeWithTag("kl-more-mesh").performClick()
+        rule.onNodeWithTag("kl-mesh").assertExists()
+        rule.onNodeWithTag("kl-search").assertDoesNotExist()
+        rule.onNodeWithTag("kl-more-contacts").performClick()
+        rule.onNodeWithTag("kl-search").assertExists()
+    }
+
+    @Test fun mesh_screen_opens_links_only_on_tap_and_picks_country() {
+        val opened = mutableListOf<String>()
+        rule.setContent { KeylineTheme { MeshNetworkScreen(openUrl = { opened += it }) } }
+        assertTrue("nothing may open on its own", opened.isEmpty())
+        rule.onNodeWithTag("kl-mesh-country").performClick()
+        rule.onNodeWithTag("kl-mesh-picker").assertExists()
+        rule.onNodeWithTag("kl-search-input").performTextInput("Phil")
+        rule.onNodeWithTag("kl-mesh-pick-PH").performClick()
+        rule.onNodeWithTag("kl-mesh-band").assertTextContains("PH_915", substring = true)
+        rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-mesh-map"))
+        rule.onNodeWithTag("kl-mesh-map").performClick()
+        assertEquals(listOf(MeshLinks.LIVE_MAP), opened)
+        rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-mesh-trademark"))
+        rule.onNodeWithTag("kl-mesh-trademark").assertExists()
+        rule.onNodeWithTag("kl-mesh-warning").assertExists()
+    }
+}
