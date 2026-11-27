@@ -104,13 +104,14 @@ object MeshRegions {
 
     fun find(iso: String?): MeshCountry? = countries.firstOrNull { it.iso.equals(iso, ignoreCase = true) }
 
-    /** One line for the country card, e.g. "Use PH_915 (915 MHz) · also PH_868, PH_433". */
+    /** Frequency shown to the user for a region code (codes themselves are never shown). */
+    fun mhz(code: String): String = bands[code] ?: code.substringAfterLast('_').let { if (it.all(Char::isDigit)) "$it MHz" else it }
+
+    /** One line for the country card, e.g. "Use 915 MHz · also 868 MHz, 433 MHz". Region codes are not shown (owner, 28 Nov 2026). */
     fun summary(c: MeshCountry): String {
         if (c.regions.isEmpty()) return MeshCopy.UNKNOWN_REGION
-        val first = c.regions.first()
-        val band = bands[first]?.let { " ($it)" } ?: ""
-        val also = c.regions.drop(1).takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = " · also ") ?: ""
-        return "Use $first$band$also"
+        val also = c.regions.drop(1).takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = " · also ") { mhz(it) } ?: ""
+        return "Use ${mhz(c.regions.first())}$also"
     }
 }
 
@@ -216,7 +217,7 @@ fun MeshNetworkScreen(openUrl: (String) -> Unit, initialCountry: String? = null)
             MeshCard {
                 Text("3 · Set it up and join the map", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
-                Text("Install the radio's companion app, set the region" + (country?.regions?.firstOrNull()?.let { " to $it" } ?: "") +
+                Text("Install the radio's companion app, choose the " + (country?.regions?.firstOrNull()?.let { MeshRegions.mhz(it) + " option for your country" } ?: "region for your country") +
                     ", then turn on map reporting if you want your node on the public map.", color = KeylineColors.Text, fontSize = 14.sp)
                 Spacer(Modifier.height(12.dp))
                 MeshButton("Step-by-step setup guide", "kl-mesh-setup") { openUrl(MeshLinks.SETUP_GUIDE) }

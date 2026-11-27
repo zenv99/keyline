@@ -59,12 +59,12 @@ function pick(d) {
   let band;
   if (!regs) band = `<p class="warn">KeyLine doesn't have a confirmed band for ${esc(name)} yet. Check your local radio rules before you transmit.</p>`;
   else if (!regs.length) band = `<p class="warn">No confirmed Meshtastic band for ${esc(name)} yet. Check your local radio rules before you transmit.</p>`;
-  else band = `<p class="band">Use <b>${regs[0]}</b>${BANDS[regs[0]] ? " (" + BANDS[regs[0]] + ")" : ""}${regs.length > 1 ? " · also " + regs.slice(1).join(", ") : ""}</p>`;
+  else band = `<p class="band">Use <b>${BANDS[regs[0]]}</b>${regs.length > 1 ? " · also " + regs.slice(1).map(r => BANDS[r]).join(", ") : ""}</p>`;
   const near = nodes.length ? nodes.filter(n => geoContains(d, [n.lon, n.lat])).length : null;
   el.innerHTML = `<h2>${esc(name)}</h2>${band}
     ${near === null ? "" : `<p class="near"><b>${near}</b> public nodes on the map here</p>`}
     <ol><li>Get a radio: starter board, pocket unit or solar rooftop node.</li>
-    <li>Set its region${regs && regs.length ? " to <b>" + regs[0] + "</b>" : ""} in the radio's companion app.</li>
+    <li>In the radio's companion app, choose the ${regs && regs.length ? "<b>" + BANDS[regs[0]] + "</b> option" : "region"} for your country.</li>
     <li>Turn on map reporting if you want your node on the map.</li></ol>
     <p><a class="btn" href="https://meshtastic.org/docs/hardware/devices/" rel="noopener noreferrer">See compatible radios</a>
     <a class="btn ghost" href="https://meshtastic.org/docs/getting-started/initial-config/" rel="noopener noreferrer">Setup guide</a></p>`;
