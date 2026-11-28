@@ -646,7 +646,8 @@ fun ChatInfoLayout(
     if (contact.ready && contact.active) {
       SectionView(title = stringResource(MR.strings.conn_stats_section_title_servers)) {
         val chatSubStatus = chatModel.chatSubStatus.value
-        if (chatSubStatus != null) {
+        // Established/healthy "connected" is not presence; hide it. Keep connecting and error rows.
+        if (chatSubStatus != null && keylineShowContactNetworkStatus(chatSubStatus)) {
           SectionItemView({
             AlertManager.shared.showAlertMsg(
               generalGetString(MR.strings.network_status),
@@ -1126,6 +1127,10 @@ fun InfoViewActionButton(
     }
   }
 }
+
+/** True only for problem states. An Active ("connected") subscription is not shown. */
+fun keylineShowContactNetworkStatus(status: SubscriptionStatus): Boolean =
+  status !is SubscriptionStatus.Active
 
 @Composable
 fun SubStatusRow(subStatus: SubscriptionStatus) {
