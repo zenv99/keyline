@@ -19,7 +19,7 @@ class KeylineAplusSocialTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun download_intent_is_action_view_and_self_updating_url() {
-        assertEquals("https://aplussocial.tech/download", AplusSocialCopy.DOWNLOAD_URL)
+        assertEquals("https://aplussocial.tech/android-beta", AplusSocialCopy.DOWNLOAD_URL)
         val i = aplusDownloadIntent()
         assertEquals(Intent.ACTION_VIEW, i.action)
         assertEquals(AplusSocialCopy.DOWNLOAD_URL, i.data.toString())

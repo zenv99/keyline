@@ -46,7 +46,7 @@ object AplusSocialCopy {
     const val DOWNLOAD = "Download"
     const val OPENS_IN_BROWSER = "Opens in your browser."
     /** Official download path. Self-updating: the site can point this URL at the newest package. */
-    const val DOWNLOAD_URL = "https://aplussocial.tech/download"
+    const val DOWNLOAD_URL = "https://aplussocial.tech/android-beta"
 }
 
 fun aplusDownloadIntent(url: String = AplusSocialCopy.DOWNLOAD_URL): Intent =
