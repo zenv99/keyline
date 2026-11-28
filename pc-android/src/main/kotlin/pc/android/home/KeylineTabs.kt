@@ -388,7 +388,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
                 iconContentDescription = KeylineTeamApps.APLUS_TITLE,
             )
         }
-        SecureKeyboardCard()
+        if (KeylineTeamApps.showSecureKeyboard()) SecureKeyboardCard() // hidden in 2.0.2 until the keyboard has its own page
         Group {
             SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
         }
@@ -829,7 +829,7 @@ fun SecureKeyboardCard() {
     Group {
         SettingRow(
             icon = null,
-            painter = painterResource(R.drawable.ic_secure_keyboard), // real Secure Keyboard launcher icon (repo mipmap / archonaerospace.com/software)
+            painter = painterResource(R.drawable.ic_secure_keyboard), // real Secure Keyboard launcher icon (repo mipmap)
             iconContentDescription = "Secure Keyboard",
             title = KeylineTeamApps.KEYBOARD_TITLE,
             sub = KeylineTeamApps.keyboardSubtitle(),

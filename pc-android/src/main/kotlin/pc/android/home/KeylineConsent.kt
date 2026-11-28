@@ -86,7 +86,7 @@ object KeylineConsent {
         "By tapping \"Agree and continue\", you confirm that you are 13 or older (and, if the law where you live requires it, a parent or guardian agrees to these terms for you), and you agree to:",
     )
     const val A_DECLINE = "Close app"
-    const val A_SMALL_PRINT = "You can read all of these now, before anything connects. KeyLine source code (AGPLv3): Settings > Legal > Source code."
+    const val A_SMALL_PRINT = "You can read all of these now, before the app connects to any relay. KeyLine source code (AGPLv3): Settings > Legal > Source code."
 
     // B. ONE-TIME SHEET FOR EXISTING 1.x USERS
     const val B_TITLE = "Updated terms for KeyLine"

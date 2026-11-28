@@ -24,6 +24,9 @@ import java.io.File
 @Config(sdk = [34], qualifiers = "w411dp-h1500dp-night-xxhdpi")
 class SecureKeyboard102Test {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    @org.junit.Before fun showHiddenCard() { pc.android.home.KeylineTeamApps.secureKeyboardForTests = true }
+    @org.junit.After fun hideCardAgain() { pc.android.home.KeylineTeamApps.secureKeyboardForTests = false }
+    @Test fun card_hidden_in_the_app() { assertFalse(pc.android.home.KeylineTeamApps.SHOW_SECURE_KEYBOARD) }
     private val out = System.getenv("PC_SCREENSHOT_DIR")?.let { File(it).apply { mkdirs() } }
     private fun capture(name: String) {
         if (out == null) return
@@ -44,7 +47,7 @@ class SecureKeyboard102Test {
         rule.onNodeWithText("Get a secure keyboard. Don't give every keypress to Google or Apple.", substring = true).assertExists()
         rule.onAllNodesWithText("$", substring = true).assertCountEquals(0)
         assertNull(KeylineTeamApps.KEYBOARD_PRICE)
-        assertEquals("https://www.archonaerospace.com/software", KeylineTeamApps.KEYBOARD_URL)
+        assertEquals("", KeylineTeamApps.KEYBOARD_URL) // 2.0.2: no outside company link; card hidden in the app
         rule.onNodeWithTag("kl-set-secure-keyboard").performScrollTo()
         capture("1.0.2-secure-keyboard-card")
         rule.onNodeWithTag("kl-secure-keyboard-dismiss").performClick()
@@ -53,7 +56,7 @@ class SecureKeyboard102Test {
         assertTrue(rule.activity.getSharedPreferences("keyline_ui", 0).getBoolean(KeylineTeamApps.KEYBOARD_DISMISSED_PREF, false))
     }
 
-    /** 1.0.2: "More from our team": real Secure Keyboard logo and A+ Social's real features (from archonaerospace.com/software). */
+    /** 1.0.2: "More from our team": real Secure Keyboard logo and A+ Social's real features (from the team's software page). */
     @Test fun team_section_logo_and_aplus_features() {
         rule.activity.getSharedPreferences("keyline_ui", 0).edit().clear().commit()
         rule.setContent { PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

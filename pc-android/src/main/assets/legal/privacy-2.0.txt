@@ -4,10 +4,9 @@ Version 2.0. Effective date: [EFFECTIVE DATE]
 KeyLine (the Android app, package tech.keyline.app, and the website
 keyline.tech)
 
-This policy is issued by L Fry, doing business as KeyLine. KeyLine is
-an independent venture. It is not owned by or affiliated with Archon
-Aerospace Inc. The controller's full legal identity is available on
-request through the contact routes below.
+This policy is issued by L Fry, doing business as KeyLine. The
+controller's full legal identity is available on request through the
+contact routes below.
 
 KeyLine is an app for using the SimpleX network.
 
@@ -45,8 +44,8 @@ THE SHORT VERSION
 - KeyLine does not use @usernames, and it does not publish or look up
   names on a public directory.
 - The legal texts are built into the app. You can read them before the
-  app connects to anything. Your acceptance is recorded only on your
-  phone.
+  app starts messaging or connects to any relay. Your acceptance is
+  recorded only on your phone.
 - If you open a partner offer in the app, you leave KeyLine and that
   partner's own privacy policy applies.
 
@@ -60,8 +59,10 @@ FIRST LAUNCH, LEGAL TEXTS AND YOUR CONSENT
 The KeyLine Terms of Use, this Privacy Policy, and links to the relay
 operators' Conditions of Use are shown on the first screen of the app.
 The KeyLine texts are bundled in the app, so you can read them offline.
-The app does not contact any server, including relays and keyline.tech,
-until you tap "Agree and continue".
+The app is built so that it does not start messaging or connect to
+message or call relays, or to keyline.tech, until you tap "Agree and
+continue". Android itself, and the store or site you installed KeyLine
+from, may make their own connections; KeyLine does not control those.
 When you tap it, the app stores a consent record on your phone: the
 identifier of the relay operators' Conditions you accepted, the
 versions of the KeyLine Terms and Privacy Policy, and the date and

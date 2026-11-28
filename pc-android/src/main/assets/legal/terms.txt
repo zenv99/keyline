@@ -2,16 +2,15 @@ KEYLINE TERMS OF USE
 Version 2.0. Effective date: [EFFECTIVE DATE]
 
 These Terms are an agreement between you and L Fry, doing business as
-KeyLine ("KeyLine", "we", "us"). KeyLine is an independent venture. It
-is not owned by or affiliated with Archon Aerospace Inc.
+KeyLine ("KeyLine", "we", "us").
 
 1. ACCEPTING THESE TERMS
 When you first open the KeyLine app, you are asked to tap "Agree and
 continue". By tapping it, you agree to these Terms and to the KeyLine
 Privacy Policy, and you accept the Conditions of Use of the preset
-relay operators (see section 4). The app does not connect to any
-server until you tap it. If you do not agree, tap "Close app" and do
-not use the app. Using keyline.tech is also subject to these Terms.
+relay operators (see section 4). Until you tap it, the app does not
+start messaging or connect to message or call relays. If you do not
+agree, tap "Close app" and do not use the app. Using keyline.tech is also subject to these Terms.
 
 2. WHO CAN USE KEYLINE
 KeyLine is for people 13 and older.
