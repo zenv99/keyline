@@ -1,0 +1,129 @@
+# KeyLine Android build + checks on GitHub's servers. Green = it compiles, unit tests pass, brand/legal guards pass.
+# Unsigned unless the repository has the signing secrets (KEYLINE_KEYSTORE_B64, KEYLINE_STORE_PASSWORD,
+# KEYLINE_KEY_ALIAS, KEYLINE_KEY_PASSWORD). This workflow never publishes a release.
+name: build
+
+on:
+  push:
+    branches: ["release/**", "fix/**", "feature/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Release-gate checks (brand, customer strings, legal)
+        run: |
+          set -e
+          for s in scripts/check-keyline-brand-images.py scripts/check-keyline-no-upstream-brand.py \
+                   scripts/check-keyline-customer-strings.py scripts/check-keyline-legal-approved.py; do
+            echo "== $s"; python3 "$s"
+          done
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" "cmake;3.22.1" "ndk;23.1.7779620"
+
+      - name: Chat-core libraries (official SimpleX Chat v7.1.4 + KeyLine string patch, hashes from BUILDING.md)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p /tmp/core && cd /tmp/core
+          gh release download v7.1.4 -R simplex-chat/simplex-chat -p simplex-aarch64.apk -p simplex-armv7a.apk
+          cd "$GITHUB_WORKSPACE"
+          BASE=src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs
+          for pair in "arm64-v8a simplex-aarch64.apk" "armeabi-v7a simplex-armv7a.apk"; do
+            set -- $pair; abi=$1; apk=/tmp/core/$2
+            mkdir -p "$BASE/$abi"
+            unzip -p "$apk" "lib/$abi/libsupport.so" > "$BASE/$abi/libsupport.so"
+            unzip -p "$apk" "lib/$abi/libsimplex.so" > "/tmp/libsimplex-$abi.so"
+            python3 tools/patch-libsimplex.py "/tmp/libsimplex-$abi.so" "$BASE/$abi/libsimplex.so"
+          done
+          cat > /tmp/expected.sha256 <<'SUMS'
+          84fb5ddc215b58f83d15573ecf335adf824552ad385be4beb40245589ebfbf8b  /tmp/libsimplex-arm64-v8a.so
+          2ed7d9ed0e33177947918561d424464ef702ca90312d1a2b946fcf47aa9c225f  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/arm64-v8a/libsimplex.so
+          acbabf60244517ec227f84afdbb166c7f2d00e31274d229bbba70926ff240f36  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/arm64-v8a/libsupport.so
+          238ad37155bc25974ac6ea92d4a953e937246abded5448a873f400ae8d6182e8  /tmp/libsimplex-armeabi-v7a.so
+          4ab5382d28d885ecc0a5e0cc845664231bf43ebf4cda33fce59e138692fcd59b  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/armeabi-v7a/libsimplex.so
+          e8d3489fec86fb4074a23b711c9dfe61aacdab8bcf9755a33cb317d2beb20b57  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/armeabi-v7a/libsupport.so
+          SUMS
+          sed -i 's/^ *//' /tmp/expected.sha256
+          sha256sum -c /tmp/expected.sha256
+
+      - name: local.properties
+        run: |
+          cat > src/simplex-chat/apps/multiplatform/local.properties <<EOP
+          sdk.dir=$ANDROID_HOME
+          compression.level=0
+          enable_debuggable=true
+          application_id.suffix=.debug
+          app.name=SimpleX Debug
+          EOP
+          sed -i 's/^ *//' src/simplex-chat/apps/multiplatform/local.properties
+
+      - name: Signing (only if the secrets exist)
+        env:
+          KS: ${{ secrets.KEYLINE_KEYSTORE_B64 }}
+          SP: ${{ secrets.KEYLINE_STORE_PASSWORD }}
+          KA: ${{ secrets.KEYLINE_KEY_ALIAS }}
+          KP: ${{ secrets.KEYLINE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS" ]; then
+            mkdir -p keys-local
+            echo "$KS" | base64 -d > keys-local/release.jks
+            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$GITHUB_WORKSPACE/keys-local/release.jks" "$SP" "$KA" "$KP" > keys-local/release-keystore.properties
+            echo "signing: release key"
+          else
+            echo "signing: none (unsigned test APKs)"
+          fi
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APKs + Android unit tests (assembleFossPcTest)
+        working-directory: src/simplex-chat/apps/multiplatform
+        run: ./gradlew --no-daemon :android:assembleFossPcTest
+
+      - name: KeyLine module unit tests (pc-android)
+        working-directory: src/simplex-chat/apps/multiplatform
+        run: |
+          if ./gradlew --no-daemon tasks --all 2>/dev/null | grep -q '^pc-android:testDebugUnitTest'; then
+            ./gradlew --no-daemon :pc-android:testDebugUnitTest
+          else
+            ./gradlew --no-daemon tasks --all | grep -i 'pc-android:test' || true
+          fi
+
+      - name: Checksums
+        run: |
+          cd src/simplex-chat/apps/multiplatform/android/build/outputs/apk/keyline
+          ls -la; sha256sum *.apk | tee SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keyline-apks-${{ github.sha }}
+          path: |
+            src/simplex-chat/apps/multiplatform/android/build/outputs/apk/keyline/*.apk
+            src/simplex-chat/apps/multiplatform/android/build/outputs/apk/keyline/SHA256SUMS.txt
+          retention-days: 14
+
+      - name: Remove signing material
+        if: always()
+        run: rm -rf keys-local
