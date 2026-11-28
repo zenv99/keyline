@@ -31,11 +31,18 @@ class KeylineInviteSession221Test {
         assertEquals(setOf(1), got.toSet())
     }
 
-    @Test fun concurrent_mixed_show_and_copy_still_one() = runBlocking {
+    @Test fun concurrent_copies_create_exactly_one() = runBlocking {
         val f = Fixture()
-        val got = listOf(false, true, false, true).map { h -> async(Dispatchers.Default) { f.session.obtain(h) } }.awaitAll()
+        val got = (1..4).map { async(Dispatchers.Default) { f.session.obtain(handOut = true) } }.awaitAll()
         assertEquals(1, f.created.size)
         assertEquals(setOf(1), got.toSet())
+    }
+
+    @Test fun concurrent_show_and_copy_at_most_one_per_copy_plus_one_shown() = runBlocking {
+        // copy-then-show legitimately makes a second link (the copied one went to someone); never one per request
+        val f = Fixture()
+        listOf(false, true, false, true, false).map { h -> async(Dispatchers.Default) { f.session.obtain(h) } }.awaitAll()
+        assertTrue(f.created.size <= 3) // 2 copies + 1 shown at most
     }
 
     @Test fun shown_invite_is_reused_every_time_it_is_shown_again() = runBlocking {
