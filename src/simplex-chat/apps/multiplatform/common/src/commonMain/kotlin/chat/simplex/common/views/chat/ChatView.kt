@@ -1733,30 +1733,31 @@ fun ChatInfoToolbarTitle(cInfo: ChatInfo, imageSize: Dp = 40.dp, iconColor: Colo
 }
 
 /**
- * Keyline 1.0.2: one status line under the name, WhatsApp style. Green "Connected" only when the contact's connection is
- * established both ways (Contact.ready = connection status Ready, and active); otherwise it says pending. Groups show their
- * member count; channels and everything else show nothing (no "N subscriber" line, no brand word).
+ * KeyLine: one status line under the name. An established contact shows nothing.
+ * "Connected" only meant the handshake was ready, not that the person is online,
+ * and KeyLine has no presence. Keep problem states (waiting to connect, not connected).
+ * Groups show their member count; channels and everything else show nothing.
  */
-@Composable
-fun KeylineToolbarStatus(cInfo: ChatInfo) {
-  val (text, color) = when (cInfo) {
-    is ChatInfo.Direct -> when {
-      cInfo.contact.ready && cInfo.contact.active -> generalGetString(MR.strings.keyline_status_connected) to KeylineConnectedGreen
-      !cInfo.contact.active -> generalGetString(MR.strings.keyline_status_not_active) to MaterialTheme.colors.secondary
-      else -> generalGetString(MR.strings.keyline_status_pending) to MaterialTheme.colors.secondary
-    }
-    is ChatInfo.ContactConnection -> generalGetString(MR.strings.keyline_status_pending) to MaterialTheme.colors.secondary
-    is ChatInfo.Group -> if (!cInfo.groupInfo.useRelays && cInfo.groupInfo.groupSummary.currentMembers > 0)
-      String.format(generalGetString(MR.strings.keyline_group_members), cInfo.groupInfo.groupSummary.currentMembers) to MaterialTheme.colors.secondary
-      else null to MaterialTheme.colors.secondary
-    else -> null to MaterialTheme.colors.secondary
+fun keylineToolbarStatusText(cInfo: ChatInfo): String? = when (cInfo) {
+  is ChatInfo.Direct -> when {
+    cInfo.contact.ready && cInfo.contact.active -> null
+    !cInfo.contact.active -> generalGetString(MR.strings.keyline_status_not_active)
+    else -> generalGetString(MR.strings.keyline_status_pending)
   }
-  if (text != null) {
-    Text(text, Modifier.testTag("kl-chat-status"), style = MaterialTheme.typography.body2, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-  }
+  is ChatInfo.ContactConnection -> generalGetString(MR.strings.keyline_status_pending)
+  is ChatInfo.Group -> if (!cInfo.groupInfo.useRelays && cInfo.groupInfo.groupSummary.currentMembers > 0)
+    String.format(generalGetString(MR.strings.keyline_group_members), cInfo.groupInfo.groupSummary.currentMembers)
+    else null
+  else -> null
 }
 
-val KeylineConnectedGreen = Color(0xFF25A244)
+@Composable
+fun KeylineToolbarStatus(cInfo: ChatInfo) {
+  val text = keylineToolbarStatusText(cInfo)
+  if (text != null) {
+    Text(text, Modifier.testTag("kl-chat-status"), style = MaterialTheme.typography.body2, color = MaterialTheme.colors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+}
 
 fun keylineBannerNeedsAction(chatInfo: ChatInfo): Boolean = when (chatInfo) {
   is ChatInfo.Direct -> (chatInfo.contact.nextConnectPrepared && chatInfo.contact.preparedContact?.uiConnLinkType != null) || chatInfo.contact.nextAcceptContactRequest

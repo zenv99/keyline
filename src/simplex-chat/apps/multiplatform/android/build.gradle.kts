@@ -11,7 +11,7 @@ plugins {
 }
 
 // Keyline release version name; also used for the release APK file names (keyline-<version>-<abi>.apk).
-val keylineVersionName = "2.2.1"
+val keylineVersionName = "2.2.2"
 
 android {
     compileSdk = 36
@@ -196,7 +196,8 @@ androidComponents {
     // KeyLine 2.0.1: versionCode 422, installs over the 2.0 test build (421); fix-only (engine start after the 1.x consent sheet).
     // KeyLine 2.2: versionCode 425. (2.1 = 424; 423 was reserved for 2.0.2.)
     // KeyLine 2.2.1 (test): versionCode 426. One gate for one-time invites + phantom-invite cleanup, Time format setting.
-    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(426) } }
+    // KeyLine 2.2.2 (test): versionCode 427. Hide "Connected" under an established contact (chat header and contact info).
+    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(427) } }
 }
 
 // The graph is checked rather than the requested task, because every aggregate task
