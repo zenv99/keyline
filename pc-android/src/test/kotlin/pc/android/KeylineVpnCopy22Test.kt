@@ -1,10 +1,13 @@
-package pc.security
+package pc.android
 
-import kotlin.test.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import pc.security.*
 
 /** KeyLine 2.2: call security lines say why, and reflect this phone's VPN (never the other person's). */
 class KeylineVpnCopy22Test {
-    @AfterTest fun reset() { BadgeEngine.Copy.localVpnOn = false }
+    @After fun reset() { BadgeEngine.Copy.localVpnOn = false }
 
     private val direct = CallSecurityInputs(Transport.DIRECT, e2eConfirmed = true, keyChanged = false, millisSinceStart = 5000)
 
@@ -22,7 +25,7 @@ class KeylineVpnCopy22Test {
 
     @Test fun ip_lines_say_the_other_persons_vpn_cant_be_seen() {
         val lines = BadgeEngine.Copy.reasonLines(BadgeEngine.evaluate(direct), "Ana")
-        assertTrue(lines.contains(BadgeEngine.Copy.peerVpnNote("Ana")), lines.toString())
+        assertTrue(lines.toString(), lines.contains(BadgeEngine.Copy.peerVpnNote("Ana")))
         val secureLines = BadgeEngine.Copy.reasonLines(BadgeEngine.evaluate(
             CallSecurityInputs(Transport.ONION_DIRECT, true, true, false, null, false, millisSinceStart = 5000)), "Ana")
         assertFalse(secureLines.contains(BadgeEngine.Copy.peerVpnNote("Ana")))

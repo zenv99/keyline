@@ -117,19 +117,10 @@ jobs:
             ./gradlew --no-daemon tasks --all | grep -i 'pc-android:test' || true
           fi
 
-      - name: Security engine tests (pc-identity)
-        working-directory: src/simplex-chat/apps/multiplatform
-        run: |
-          if ./gradlew --no-daemon tasks --all 2>/dev/null | grep -q '^pc-identity:test '; then
-            ./gradlew --no-daemon :pc-identity:test
-          else
-            ./gradlew --no-daemon tasks --all | grep -i 'pc-identity:test' || echo "no pc-identity test task"
-          fi
-
       - name: Test failure details
         if: failure()
         run: |
-          for f in $(grep -l "<failure" pc-android/build/test-results/testDebugUnitTest/*.xml pc-identity/build/test-results/test/*.xml 2>/dev/null); do
+          for f in $(grep -l "<failure" pc-android/build/test-results/testDebugUnitTest/*.xml 2>/dev/null); do
             echo "== $f"; grep -A15 "<failure" "$f" | head -40
           done
 
