@@ -25,11 +25,14 @@ class UsernamesRemoved110Test {
         File(d, "settings.v1").writeBytes(CanonicalWriter("pc-android-settings-v1").opt("bGVnYWN5LWNsYWlt").strList(listOf("wss://relay.example.invalid"))
             .opt(null).u8(0).opt("simplex:/contact#x").opt(null).opt(null).opt(null).opt("123").toByteArray())
         val st = repo.settings()
-        assertEquals(listOf("wss://relay.example.invalid"), st.relays); assertEquals("simplex:/contact#x", st.contactAddress); assertEquals(123L, st.backupDoneAt)
+        assertEquals(123L, st.backupDoneAt)
         repo.saveSettings(st)
-        val bytes = File(d, "settings.v1").readBytes()
-        assertFalse(String(bytes, Charsets.ISO_8859_1).contains("bGVnYWN5LWNsYWlt"))
+        val text = String(File(d, "settings.v1").readBytes(), Charsets.ISO_8859_1)
+        assertFalse(text.contains("bGVnYWN5LWNsYWlt"))
+        assertFalse(text.contains("wss://relay.example.invalid"))
+        assertFalse(text.contains("simplex:/contact#x"))
         assertEquals(st, repo.settings())
+        assertEquals(123L, repo.settings().backupDoneAt)
     }
 
     @Test fun leftover_outbox_and_listing_from_username_builds_are_deleted_never_sent() {

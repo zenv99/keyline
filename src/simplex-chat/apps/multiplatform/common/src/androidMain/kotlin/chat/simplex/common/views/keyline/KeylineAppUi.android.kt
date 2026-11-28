@@ -15,6 +15,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import chat.simplex.common.helpers.requiresIgnoringBattery
 import android.content.Context
+import androidx.work.WorkManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -527,6 +528,7 @@ private object KeylineIdentity {
   fun repo(ctx: Context): IdentityRepository = repoInstance ?: IdentityRepository(File(ctx.noBackupFilesDir, "pc-identity"), PrivateNumberActivity.wrapperFactory(ctx)).also { repoInstance = it }
   suspend fun load(ctx: Context) = withContext(Dispatchers.IO) {
     if (id != null) return@withContext
+    runCatching { WorkManager.getInstance(ctx).cancelUniqueWork("pc-heartbeat") }
     runCatching {
       val repo = repo(ctx)
       val s = repo.load() ?: repo.create()

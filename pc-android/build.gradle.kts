@@ -48,8 +48,6 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
-    implementation("androidx.work:work-runtime-ktx:2.9.1")          // used only to cancel leftover heartbeat work from older builds
-
     implementation("androidx.activity:activity-compose:1.9.1")
     implementation("androidx.compose.ui:ui:1.8.2")
     implementation("androidx.compose.foundation:foundation:1.8.2")
@@ -63,7 +61,6 @@ dependencies {
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.compose.ui:ui-test-junit4:1.8.2")
     testImplementation("fr.acinq.secp256k1:secp256k1-kmp-jni-jvm:0.19.0") // host JNI for Robolectric
-    testImplementation("androidx.work:work-testing:2.9.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest:1.8.2")
 
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

@@ -20,7 +20,6 @@ dependencies {
     implementation("fr.acinq.secp256k1:secp256k1-kmp-jni-common:0.19.0")
     testRuntimeOnly("fr.acinq.secp256k1:secp256k1-kmp-jni-jvm:0.19.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3") // same version as SimpleX common; parsing only, no plugin
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")                 // WebSocket client for Nostr relays (same version SimpleX desktop uses); works on JVM + Android
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
 }
