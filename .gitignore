@@ -19,3 +19,19 @@ keys-local/
 
 # Prebuilt chat-core libraries (see BUILDING.md, step 3)
 src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/
+
+# Secrets (never commit)
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.p8
+*.pem
+key.properties
+keystore.properties
+google-services.json
+service-account*.json
+.dev.vars
+keys-local/
