@@ -126,6 +126,8 @@ class AppPreferences {
   val keylineChatLayoutV1 = mkBoolPreference("KeylineChatLayoutV1", false)
   /** Keyline 1.3.7: Settings → Appearance → "Message fade-in" (default on; kept across updates in the app preferences). */
   val keylineMessageFadeIn = mkBoolPreference("KeylineMessageFadeIn", true)
+  /** Keyline 2.2.1: Settings > Appearance > Time format. "phone" (default) | "12h" | "24h". See KeylineTimeFormat. */
+  val keylineTimeFormat = mkStrPreference("KeylineTimeFormat", "phone")
   val backgroundServiceBatteryNoticeShown = mkBoolPreference(SHARED_PREFS_SERVICE_BATTERY_NOTICE_SHOWN, false)
   val autoRestartWorkerVersion = mkIntPreference(SHARED_PREFS_AUTO_RESTART_WORKER_VERSION, 0)
   // Keyline 2.0 (27 Nov 2026): relay OFF by default for new installs; the no-VPN prompt offers it before a call.
