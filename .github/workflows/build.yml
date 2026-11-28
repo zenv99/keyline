@@ -38,10 +38,12 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: android-actions/setup-android@v3
-
-      - name: Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" "cmake;3.22.1" "ndk;23.1.7779620"
+      - name: Android SDK packages (runner's preinstalled SDK)
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" "cmake;3.22.1" "ndk;23.1.7779620" > /tmp/sdk.log || { tail -40 /tmp/sdk.log; exit 1; }
+          tail -3 /tmp/sdk.log
 
       - name: Chat-core libraries (official SimpleX Chat v7.1.4 + KeyLine string patch, hashes from BUILDING.md)
         env:
