@@ -21,12 +21,19 @@ import chat.simplex.common.ui.theme.*
 import chat.simplex.common.views.helpers.*
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.*
+import chat.simplex.common.views.chat.VOICE_WAVE_UNPLAYED_MIX
+import chat.simplex.common.views.chat.VoiceWaveform
+import chat.simplex.common.views.chat.rememberVoicePeaks
 import chat.simplex.res.*
 import dev.icerock.moko.resources.ImageResource
 import kotlinx.coroutines.flow.*
 import kotlin.math.*
 
 // TODO refactor https://github.com/simplex-chat/simplex-chat/pull/1451#discussion_r1033429901
+
+// KeyLine 2.2: waveform width grows with duration, up to one minute.
+private const val VOICE_WAVE_MIN_WIDTH = 96f
+private const val VOICE_WAVE_MAX_WIDTH = 168f
 
 @Composable
 fun CIVoiceView(
@@ -89,7 +96,9 @@ fun CIVoiceView(
           durationText(time / 1000)
         }
       }
-      VoiceLayout(file, ci, text, audioPlaying, progress, duration, brokenAudio, sent, hasText, classicWithText, timedMessagesTTL, showViaProxy, showTimestamp, sizeMultiplier, play, pause, longClick, { chatModel.openWhenReceived(file, smallView); receiveFile(it) }) {
+      // KeyLine 2.2: waveform from peaks decoded on this device (null = keep the slider, e.g. chat-list preview or desktop)
+      val peaks = if (smallView || brokenAudio) null else rememberVoicePeaks(fileSource.value).value
+      VoiceLayout(file, ci, text, audioPlaying, progress, duration, brokenAudio, sent, hasText, classicWithText, timedMessagesTTL, showViaProxy, showTimestamp, sizeMultiplier, play, pause, longClick, { chatModel.openWhenReceived(file, smallView); receiveFile(it) }, peaks) {
         AudioPlayer.seekTo(it, progress, fileSource.value?.filePath)
       }
       if (smallView) {
@@ -131,12 +140,30 @@ private fun VoiceLayout(
   pause: () -> Unit,
   longClick: () -> Unit,
   receiveFile: (Long) -> Unit,
+  peaks: FloatArray?,
   onProgressChanged: (Int) -> Unit,
 ) {
   @Composable
   fun RowScope.Slider(backgroundColor: Color, padding: PaddingValues = PaddingValues(horizontal = DEFAULT_PADDING_HALF)) {
     var movedManuallyTo by rememberSaveable(file.fileId) { mutableStateOf(-1) }
-    if (audioPlaying.value || progress.value > 0 || movedManuallyTo == progress.value) {
+    if (peaks != null && sizeMultiplier == 1f) {
+      // KeyLine 2.2: iOS-style waveform, always visible; played part in the accent, moving playhead, tap/drag to seek.
+      val primary = MaterialTheme.colors.primary
+      val unplayed = primary.mixWith(backgroundColor.copy(1f).mixWith(MaterialTheme.colors.background, backgroundColor.alpha), VOICE_WAVE_UNPLAYED_MIX)
+      val seconds = duration.value / 1000
+      val waveWidth = (VOICE_WAVE_MIN_WIDTH + (VOICE_WAVE_MAX_WIDTH - VOICE_WAVE_MIN_WIDTH) * (seconds.coerceIn(0, 60) / 60f))
+      VoiceWaveform(
+        peaks,
+        progress = if (duration.value > 0) progress.value.toFloat() / duration.value else 0f,
+        playedColor = primary,
+        unplayedColor = unplayed,
+        playheadColor = MaterialTheme.colors.onBackground,
+        showPlayhead = audioPlaying.value || progress.value > 0,
+        contentDescription = String.format(generalGetString(MR.strings.voice_message_with_duration), durationText(seconds)),
+        modifier = Modifier.weight(1f, fill = false).padding(padding).width(waveWidth.dp).height(36.sp.toDp()),
+        onSeek = { f -> onProgressChanged((f * duration.value).toInt()) }
+      )
+    } else if (audioPlaying.value || progress.value > 0 || movedManuallyTo == progress.value) {
       val dp4 = with(LocalDensity.current) { 4.dp.toPx() }
       val primary = MaterialTheme.colors.primary
       val inactiveTrackColor =
