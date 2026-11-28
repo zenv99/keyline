@@ -126,6 +126,11 @@ class AppPreferences {
   val keylineChatLayoutV1 = mkBoolPreference("KeylineChatLayoutV1", false)
   /** Keyline 1.3.7: Settings → Appearance → "Message fade-in" (default on; kept across updates in the app preferences). */
   val keylineMessageFadeIn = mkBoolPreference("KeylineMessageFadeIn", true)
+  /** Keyline 2.2.1: Settings > Appearance > Time format. "phone" (default) | "12h" | "24h". See KeylineTimeFormat. */
+  val keylineTimeFormat = mkStrPreference("KeylineTimeFormat", "phone")
+  /** Keyline 2.2.1: one-time cleanup of phantom pending invites (KeylinePhantomInvites). Since = first start of 2.2.1 (ms). */
+  val keylinePhantomInviteCleanupSince = mkLongPreference("KeylinePhantomInviteCleanupSince", 0L)
+  val keylinePhantomInviteCleanupDone = mkBoolPreference("KeylinePhantomInviteCleanup221Done", false)
   val backgroundServiceBatteryNoticeShown = mkBoolPreference(SHARED_PREFS_SERVICE_BATTERY_NOTICE_SHOWN, false)
   val autoRestartWorkerVersion = mkIntPreference(SHARED_PREFS_AUTO_RESTART_WORKER_VERSION, 0)
   // Keyline 2.0 (27 Nov 2026): relay OFF by default for new installs; the no-VPN prompt offers it before a call.
@@ -777,6 +782,9 @@ object ChatController {
         }
       }
       if (chat.simplex.common.PcBranding.KEYLINE && !appPrefs.keylineAliasUndoV1.get()) withLongRunningApi { keylineBrandMigration(null) }
+      if (chat.simplex.common.PcBranding.KEYLINE && !appPrefs.keylinePhantomInviteCleanupDone.get()) withLongRunningApi {
+        chat.simplex.common.KeylinePhantomInvites.runOnce(chatModel.chats.value.filter { it.remoteHostId == null })
+      }
       withLongRunningApi { BadgeStore.presentUnfinished() }
       if (appPrefs.shouldDeleteDatabaseBackups.get()) {
         deleteDatabaseBackups()

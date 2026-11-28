@@ -551,8 +551,11 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                    foreverLink: String? = null,
                    /** 2.2: turn the forever link on (asks first). Null hides the One-time / Forever switch. */
                    onTurnOnForever: (() -> Unit)? = null,
+                   /** Called when the My QR tab is on screen (first open and every return to it): the only time an invite link is needed. */
+                   onMyQrShown: () -> Unit = {},
                    scanner: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
+    LaunchedEffect(tab) { if (tab == ProfileSheetTab.MY_QR) onMyQrShown() }
     var forever by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().testTag("kl-profile-sheet")) {
         Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(KeylineColors.Outline)) }
@@ -807,7 +810,9 @@ const val CONTACT_LABEL = "Contact KeyLine"
 
 @Composable
 fun LegalCreditsScreen(onBack: () -> Unit, onFullLicense: (() -> Unit)? = null, version: String = "KeyLine 1.0.2",
-                       consentRecord: KeylineConsent.Record? = null) {
+                       consentRecord: KeylineConsent.Record? = null,
+                       /** Date and time of the consent record; the app passes its Time format setting (default: the phone's own format). */
+                       formatDateTime: (Long) -> String = { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)) }) {
     var licenses by rememberSaveable { mutableStateOf(false) }
     var doc by rememberSaveable { mutableStateOf<KeylineConsent.Doc?>(null) }
     if (licenses) { FullLicensesScreen(onBack = { licenses = false }); return }
@@ -838,7 +843,7 @@ fun LegalCreditsScreen(onBack: () -> Unit, onFullLicense: (() -> Unit)? = null, 
         val uri = androidx.compose.ui.platform.LocalUriHandler.current
         TextButton({ runCatching { uri.openUri(CONTACT_URI) } }, modifier = Modifier.testTag("kl-legal-contact")) { Text(CONTACT_LABEL, color = KeylineColors.Blue) }
         consentRecord?.let { r ->
-            val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(r.acceptedAtMs))
+            val date = formatDateTime(r.acceptedAtMs)
             Text("Accepted on this phone: Terms of Use ${r.termsVersion}, Privacy Policy ${r.privacyVersion}, relay operators' conditions #${r.conditionsId}, $date.",
                 color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-legal-consent-record"))
         }

@@ -113,6 +113,7 @@ fun AppearanceScope.AppearanceLayout(
         SettingsPreferenceItem(icon = null, stringResource(MR.strings.chat_bottom_bar), ChatModel.controller.appPrefs.chatBottomBar)
       }
       if (chat.simplex.common.PcBranding.KEYLINE) KeylineMessageFadeInItem()
+      if (chat.simplex.common.PcBranding.KEYLINE) KeylineTimeFormatItem()
     }
 
     SectionDividerSpaced()
@@ -192,4 +193,17 @@ fun KeylineMessageFadeInItem() {
       modifier = Modifier.testTag("kl-message-fade-in")
     )
   }
+}
+
+/** Keyline 2.2.1: "Time format" (Phone setting / 12-hour (AM/PM) / 24-hour). Default Phone setting. */
+@Composable
+fun KeylineTimeFormatItem() {
+  val mode = remember { derivedStateOf { chat.simplex.common.KeylineTimeFormat.Mode.fromKey(appPrefs.keylineTimeFormat.state.value) } }
+  ExposedDropDownSettingRow(
+    chat.simplex.common.KeylineTimeFormat.TITLE,
+    chat.simplex.common.KeylineTimeFormat.Mode.values().map { it to it.label },
+    mode,
+    minWidth = 220.dp,
+    onSelected = { appPrefs.keylineTimeFormat.set(it.key) }
+  )
 }

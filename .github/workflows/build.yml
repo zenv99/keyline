@@ -102,6 +102,22 @@ jobs:
             echo "signing: none (unsigned test APKs)"
           fi
 
+      # Robolectric downloads its android-all(-instrumented) jars into ~/.m2 at test time (MavenArtifactFetcher).
+      # Cache them, keyed on the Robolectric version, so a download hiccup cannot fail the unit tests.
+      - name: Robolectric version
+        id: robolectric
+        run: |
+          v=$(grep -ohE 'org\.robolectric:robolectric:[0-9.]+' pc-android/build.gradle.kts src/simplex-chat/apps/multiplatform/android/build.gradle.kts | sed 's/.*://' | sort -u | paste -sd- -)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Robolectric android-all jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-${{ runner.os }}-${{ steps.robolectric.outputs.version }}
+          restore-keys: robolectric-android-all-${{ runner.os }}-
+
+      # Gradle dependency + build caching (setup-gradle caches ~/.gradle between runs)
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build APKs + Android unit tests (assembleFossPcTest)
