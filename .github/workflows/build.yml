@@ -117,6 +117,13 @@ jobs:
             ./gradlew --no-daemon tasks --all | grep -i 'pc-android:test' || true
           fi
 
+      - name: Test failure details
+        if: failure()
+        run: |
+          for f in $(grep -l "<failure" pc-android/build/test-results/testDebugUnitTest/*.xml 2>/dev/null); do
+            echo "== $f"; grep -A15 "<failure" "$f" | head -40
+          done
+
       - name: Checksums
         run: |
           cd src/simplex-chat/apps/multiplatform/android/build/outputs/apk/keyline

@@ -55,7 +55,11 @@ class KeylineMesh21Test {
         rule.onNodeWithTag("kl-mesh-country").performClick()
         rule.onNodeWithTag("kl-mesh-picker").assertExists()
         rule.onAllNodesWithTag("kl-mesh-pick-AU").onFirst().performClick() // first row (alphabetical), always on screen
-        rule.onNodeWithTag("kl-mesh-band").assertTextContains("915–928 MHz", substring = true)
+        rule.waitForIdle()
+        rule.onNodeWithTag("kl-mesh-picker").assertDoesNotExist()
+        val band = rule.onNodeWithTag("kl-mesh-band", useUnmergedTree = true).fetchSemanticsNode()
+            .config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString { it.text }
+        assertTrue("band text was: $band", band?.contains("915–928 MHz") == true)
         rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-mesh-map"))
         rule.onNodeWithTag("kl-mesh-map").performClick()
         assertEquals(listOf(MeshLinks.LIVE_MAP), opened)
