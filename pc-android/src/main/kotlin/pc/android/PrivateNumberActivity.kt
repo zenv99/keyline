@@ -63,7 +63,7 @@ fun PrivateNumberApp(repo: IdentityRepository, plus: PlusLicenseStore? = null, n
     var privateCalls by remember { mutableStateOf(voicePrefs.getBoolean("onion_default", false)) }
     var plusStatus by remember { mutableStateOf(plus?.status()) }; var plusMsg by remember { mutableStateOf<String?>(null) }; var plusOk by remember { mutableStateOf(false) }
     var inbox by remember { mutableStateOf(state?.let { repo.inbox(it) }) }; var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(state) { state?.let { inbox = repo.inbox(it); runCatching { HeartbeatWorker.schedule(ctx) } } }
+    LaunchedEffect(state) { state?.let { inbox = repo.inbox(it) } }
     fun go(s: Screen) { error = null; screen = s }
     fun work(block: suspend () -> Unit) { busy = true; scope.launch { try { block() } catch (e: Exception) { error = e.message ?: e.javaClass.simpleName } finally { busy = false } } }
     fun inboxChanged() { inbox?.let { repo.saveInbox(it) }; tick++ }

@@ -273,15 +273,4 @@ class GlueAndWorkerTest {
         assertNull(QrDecoder.decode(ByteArray(w * h) { 0x80.toByte() }, w, h))
     }
 
-    @Test fun heartbeat_worker_skips_without_relays_and_publishes_with_them() = kotlinx.coroutines.runBlocking {
-        val repo = IdentityRepository(File(ctx.noBackupFilesDir, "hb" + System.nanoTime()), SoftWrapper()); repo.create()
-        HeartbeatWorker.repoFactory = { repo }
-        val sent = mutableListOf<String>(); HeartbeatWorker.publisher = { url, _, ev -> sent += url; ev.isNotEmpty() }
-        val w = androidx.work.testing.TestListenableWorkerBuilder<HeartbeatWorker>(ctx).build()
-        assertEquals("skipped: no relays configured", w.doWork().outputData.getString("status")); assertTrue(sent.isEmpty())
-        repo.saveSettings(repo.settings().copy(relays = listOf("ws://127.0.0.1:4747/"), contactAddress = "simplex:/contact#test"))
-        assertTrue(w.doWork().outputData.getString("status")!!.startsWith("ok: 1/1"))
-        assertEquals(listOf("ws://127.0.0.1:4747/"), sent)
-        assertEquals("not-due", w.doWork().outputData.getString("status")); assertEquals(1, sent.size)
-    }
 }

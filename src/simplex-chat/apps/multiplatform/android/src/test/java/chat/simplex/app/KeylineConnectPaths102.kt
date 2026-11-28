@@ -12,7 +12,6 @@ import org.robolectric.annotation.Config
 import pc.android.IdentityRepository
 import pc.android.ui.Qr
 import pc.android.ui.QrDecoder
-import pc.identity.NostrEvent
 import pc.identity.SeedWrapper
 import pc.links.KeylineLink
 import java.io.File

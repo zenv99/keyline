@@ -16,26 +16,29 @@ class IdentityRepository(private val dir: File, private val wrapper: SeedWrapper
     }
     data class Contact(val name: String, val trust: ContactTrust, val verifiedAt: Long?)
     /**
-     * relays: explicit relays for the reachability heartbeat only (EMPTY, the default = nothing is sent anywhere). socksPort: Tor SOCKS for
-     * .onion relays. powBits: legacy field, kept in settings encoding; first-contact PoW is disabled (24 Nov 2026).
+     * powBits: legacy field, kept in settings encoding; first-contact PoW is disabled (24 Nov 2026).
      * 1.1.0: the old @username slot in settings.v1 is skipped on read and written empty (usernames removed 27 Nov 2026).
+     * Directory relays, SOCKS port, contact address and heartbeat fields are also skipped on read and written empty
+     * (Nostr directory publish removed 28 Nov 2026).
      */
-    data class Settings(val relays: List<String> = emptyList(), val socksPort: Int? = null,
-                        val powBits: Int = pc.inbox.PowParams.DEFAULT.bits, val contactAddress: String? = null,
-                        val lastHeartbeatAt: Long? = null, val lastHeartbeatResult: String? = null, val backupPromptDismissedAt: Long? = null, val backupDoneAt: Long? = null) {
+    data class Settings(val powBits: Int = pc.inbox.PowParams.DEFAULT.bits,
+                        val backupPromptDismissedAt: Long? = null, val backupDoneAt: Long? = null) {
         val powParams get() = pc.inbox.PowParams(pc.inbox.PowParams.DEFAULT.memKiB, pc.inbox.PowParams.DEFAULT.iterations, powBits)
     }
 
     private val file = File(dir, "identity.v1"); private val contactsFile = File(dir, "contacts.v1"); private val settingsFile = File(dir, "settings.v1")
 
     fun settings(): Settings = if (!settingsFile.exists()) Settings() else CanonicalReader(settingsFile.readBytes(), "pc-android-settings-v1").run {
-        opt() /* legacy @username slot, ignored */; val relays = strList(); val socks = opt()?.toInt(); val bits = u8()
-        val addr = opt(); val hbAt = opt()?.toLong(); val hbRes = opt(); val bpd = opt()?.toLong(); val bd = opt()?.toLong(); end()
-        Settings(relays, socks, bits, addr, hbAt, hbRes, bpd, bd)
+        opt() /* legacy @username slot, ignored */; strList() /* legacy directory relays, ignored */; opt() /* legacy socksPort */
+        val bits = u8()
+        opt() /* legacy contactAddress */; opt() /* lastHeartbeatAt */; opt() /* lastHeartbeatResult */
+        val bpd = opt()?.toLong(); val bd = opt()?.toLong(); end()
+        Settings(bits, bpd, bd)
     }
     fun saveSettings(st: Settings) { dir.mkdirs(); val tmp = File(dir, "settings.v1.tmp")
-        tmp.writeBytes(CanonicalWriter("pc-android-settings-v1").opt(null).strList(st.relays).opt(st.socksPort?.toString()).u8(st.powBits)
-            .opt(st.contactAddress).opt(st.lastHeartbeatAt?.toString()).opt(st.lastHeartbeatResult)
+        // Write empty directory slots so an upgrade wipes any relays or contact address left by an older build.
+        tmp.writeBytes(CanonicalWriter("pc-android-settings-v1").opt(null).strList(emptyList()).opt(null).u8(st.powBits)
+            .opt(null).opt(null).opt(null)
             .opt(st.backupPromptDismissedAt?.toString()).opt(st.backupDoneAt?.toString()).toByteArray()); check(tmp.renameTo(settingsFile)) }
     // 1.1.0 (27 Nov 2026): usernames removed. No username claims, no directory listing, no relay traffic for names.
     // Files left by older builds (outbox.v1, listing.v1) are only deleted, never read or sent.
@@ -74,7 +77,7 @@ class IdentityRepository(private val dir: File, private val wrapper: SeedWrapper
         return s
     }
 
-    /** Key rotation: new identity, cross-signed key-move (old -> new). Caller republishes the record/binding/heartbeat. */
+    /** Key rotation: new identity, cross-signed key-move (old -> new). */
     fun rotate(s: State, reason: String): Pair<State, KeyMove> {
         val (nk, move) = KeyMove.rotate(s.identity, s.counter, clock(), reason)
         val ns = withHint(State(nk, Crypto.newSecpKey(), s.counter, "", s.previous + s.publicKey, s.moves + move, clock()))
@@ -116,19 +119,6 @@ class IdentityRepository(private val dir: File, private val wrapper: SeedWrapper
     fun inbox(s: State): pc.inbox.RequestInbox = if (inboxFile.exists()) pc.inbox.RequestInbox.decode(inboxFile.readBytes(), s.publicKey, clock = clock).also { it.params = settings().powParams }
         else pc.inbox.RequestInbox(settings().powParams, me = s.publicKey, clock = clock)
     fun saveInbox(i: pc.inbox.RequestInbox) { dir.mkdirs(); val tmp = File(dir, "inbox.v1.tmp"); tmp.writeBytes(i.encode()); check(tmp.renameTo(inboxFile)) }
-
-    // ---- records for the directory (M4 heartbeat) ----
-    /** Builds the signed records to publish now: reachability, key binding, heartbeat. (A leftover PoW capability string may still be encoded; it is not enforced.) */
-    fun recordsToPublish(s: State, now: Long = clock()): List<NostrEvent>? {
-        val st = settings(); val addr = st.contactAddress ?: return null
-        val f = RecordFactory(s.identity, s.counter)
-        val rec = f.reachability(now, addr, caps = listOf("voice-relay", st.powParams.capability()))
-        val bind = KeyBinding.create(s.identity, s.nostrSecret, s.counter, now)
-        val hb = f.heartbeat(now, rec, bind)
-        save(s)
-        val ev = mutableListOf(ReachabilityEvents.reachabilityEvent(s.nostrSecret, rec, bind, s.hint, now), ReachabilityEvents.heartbeatEvent(s.nostrSecret, hb, bind, s.hint, now))
-        return ev
-    }
 
     // ---- contacts (trust state shown by the badge) ----
     fun contacts(): List<Contact> = if (!contactsFile.exists()) emptyList() else CanonicalReader(contactsFile.readBytes(), "pc-android-contacts-v1").run {
