@@ -113,7 +113,7 @@ actual fun PlatformTextField(
   val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   // The EditText is made once, so its editor-action listener must read the current values. Read
   // directly, it kept those of the first frame: the box was empty then, sending was disabled, and
-  // the keyboard's Send never sent (Zen, Nov 28: "keyline send button failing still").
+  // the keyboard's Send never sent (reported 28 Nov 2026).
   val sendEnabledNow by rememberUpdatedState(sendMsgEnabled)
   val sendDisabledNow by rememberUpdatedState(sendMsgButtonDisabled)
   val sendNow by rememberUpdatedState(onDone)
