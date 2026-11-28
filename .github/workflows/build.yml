@@ -124,17 +124,16 @@ jobs:
             echo "== $f"; grep -A15 "<failure" "$f" | head -40
           done
 
-      - name: Checksums
+      - name: Collect APKs + checksums
         run: |
-          cd src/simplex-chat/apps/multiplatform/android/build/outputs/apk/keyline
-          ls -la; sha256sum *.apk | tee SHA256SUMS.txt
+          mkdir -p out
+          find src/simplex-chat/apps/multiplatform/android/build/outputs -name '*.apk' -print -exec cp {} out/ \;
+          cd out && ls -la && sha256sum *.apk | tee SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
         with:
           name: keyline-apks-${{ github.sha }}
-          path: |
-            src/simplex-chat/apps/multiplatform/android/build/outputs/apk/keyline/*.apk
-            src/simplex-chat/apps/multiplatform/android/build/outputs/apk/keyline/SHA256SUMS.txt
+          path: out/
           retention-days: 14
 
       - name: Remove signing material
