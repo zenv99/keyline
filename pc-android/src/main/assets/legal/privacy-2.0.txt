@@ -15,8 +15,9 @@ We don't sell your personal data. We don't sell it for money, and we
 don't share it for cross-context behavioral advertising. We don't rent
 or trade it, and we don't run ads or analytics in the app. If you tap
 a partner offer, you leave KeyLine and that partner's privacy policy
-applies. Some links in the app and on this site to third-party number
-and eSIM providers are affiliate links. If you buy through one,
+applies. Some links in the app and on this site to third-party
+products (for example eSIMs, phone numbers, travel routers, VPNs and
+security gear) are affiliate links. If you buy through one,
 KeyLine may earn a commission. When you open such a link, the provider
 or its affiliate network collects information on its own site (for
 example, that the visit came from KeyLine) under its own privacy
@@ -174,6 +175,11 @@ KeyLine app-to-app calling and chat.
 Some links to third-party number and eSIM providers are affiliate
 links. If you buy through one, KeyLine may earn a commission. Each
 affiliate link in the app is labelled where it appears.
+The More tab has a Mesh network section (a guide to small LoRa radios)
+and a Gear section (travel routers and privacy gear sold by others).
+Both are built into the app and make no network request of their own.
+A shop link, guide, video or the live mesh map opens in your browser
+only when you tap it, and then that website's own policy applies.
 Settings also has a "More from our team" row for A+ Social. Tapping it
 opens an external page (aplussocial.tech). A+ Social is a separate app
 with its own privacy policy.
@@ -239,8 +245,8 @@ If we learn that a child under 13 has sent KeyLine personal
 information (for example by contacting us), we will delete it.
 Parents and guardians: your child's KeyLine data is only on the
 child's phone, so you can review it there. To delete it, tap the
-profile picture (top right) > Settings > All settings > Chat data >
-Delete database, then confirm Delete. That removes the profile,
+profile picture (top right) > Settings > Chat data > Delete database,
+then confirm Delete. That removes the profile,
 contacts, messages, files and keys from that phone. The on-device
 consent record and app preferences stay until you clear them in
 Android Settings > Apps > KeyLine > Storage > Clear storage, or

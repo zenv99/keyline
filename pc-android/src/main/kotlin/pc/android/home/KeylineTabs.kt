@@ -457,8 +457,9 @@ const val NOTIF_BATTERY_LINE = "Battery is not set to Unrestricted, so Android m
 const val NOTIF_BATTERY_BUTTON = "Set battery to Unrestricted"
 const val NOTIF_ALL_OK_LINE = "Notifications are allowed and battery is Unrestricted."
 // Keyline 1.1.0 (Legal review): Android 14+ can switch off full-screen call alerts per app.
-const val NOTIF_FULLSCREEN_LINE = "Full-screen call alerts are off, so incoming calls may only show as a small notification."
-const val NOTIF_FULLSCREEN_BUTTON = "Allow full-screen calls"
+// 2.1 (owner): plain wording; Android's own name for this is "full-screen notifications".
+const val NOTIF_FULLSCREEN_LINE = "Incoming calls can't ring on your lock screen yet. They only show as a small notification."
+const val NOTIF_FULLSCREEN_BUTTON = "Let calls ring"
 
 /**
  * Keyline 2.0 : one-tap fix on home when Instant or Battery saver can't work. SimplexService does not start
@@ -470,8 +471,7 @@ fun homeDeliveryFix(choice: NotifChoice, status: NotifDeliveryStatus): HomeDeliv
     choice == NotifChoice.OFF -> null
     !status.notificationsAllowed -> HomeDeliveryFix.NOTIFICATIONS
     !status.batteryUnrestricted -> HomeDeliveryFix.BATTERY
-    // RECOMMENDATION.md Phase A: Android 14+ full-screen call alerts off = calls may not ring on a locked screen
-    !status.fullScreenCallsAllowed -> HomeDeliveryFix.FULL_SCREEN
+    // 2.1 (owner): the call-ringing permission is no longer nagged on the chat list; it stays in Settings > Notifications.
     else -> null
 }
 
@@ -541,6 +541,8 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                    creatingLink: Boolean = false,
                    settings: @Composable () -> Unit = {},
                    onSavedNumbers: (() -> Unit)? = null,
+                   /** 2.1: edit your name and profile photo (null hides the button). */
+                   onEditProfile: (() -> Unit)? = null,
                    scanner: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().testTag("kl-profile-sheet")) {
@@ -562,8 +564,13 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
         when (tab) {
             ProfileSheetTab.MY_QR -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Avatar(me.displayName, me.avatar, 72.dp, ring = true)
+                Box(Modifier.clip(CircleShape).then(if (onEditProfile != null) Modifier.clickable(onClick = onEditProfile) else Modifier).testTag("kl-profile-avatar")) {
+                    Avatar(me.displayName, me.avatar, 72.dp, ring = true)
+                }
                 Text(me.displayName, color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                if (onEditProfile != null) TextButton(onEditProfile, modifier = Modifier.testTag("kl-edit-profile")) {
+                    Text(if (me.avatar == null) "Add photo / edit name" else "Change photo / edit name", color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CopyChip("ID " + me.keylineId, "kl-copy-id") { onCopy("KeyLine ID", me.keylineId) }
                 }

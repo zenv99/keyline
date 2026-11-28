@@ -27,7 +27,7 @@ class HomeDeliveryFix20Test {
         }
         assertNull(homeDeliveryFix(NotifChoice.OFF, NotifDeliveryStatus(false, false)))
         // Android 14+ full-screen call alerts off: third priority
-        assertEquals(HomeDeliveryFix.FULL_SCREEN, homeDeliveryFix(NotifChoice.INSTANT, ok.copy(fullScreenCallsAllowed = false)))
+        assertNull(homeDeliveryFix(NotifChoice.INSTANT, ok.copy(fullScreenCallsAllowed = false))) // 2.1: not shown on home
         assertEquals(HomeDeliveryFix.BATTERY, homeDeliveryFix(NotifChoice.INSTANT, ok.copy(batteryUnrestricted = false, fullScreenCallsAllowed = false)))
     }
 
