@@ -1,0 +1,58 @@
+name: Leak scan
+# Fails on committed secrets (full history), live-verified secrets, and tokens or key files inside APKs.
+# Call it from a release workflow with `needs:` or mark "Leak scan" as a required check.
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  release:
+    types: [created, published, prereleased]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  leak-scan:
+    name: Leak scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: gitleaks (full history)
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks git . --log-opts="--all" --redact --no-banner --exit-code 1
+
+      - name: trufflehog (verified secrets only)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/trufflesecurity/trufflehog/main/scripts/install.sh | sh -s -- -b /usr/local/bin v3.88.0
+          trufflehog git "file://$PWD" --only-verified --fail --no-update
+
+      - name: APK token grep (release assets and any APK in the repo)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/apks
+          if [ "${{ github.event_name }}" = "release" ]; then
+            gh release download "${{ github.event.release.tag_name }}" -R "${{ github.repository }}" -p '*.apk' -D /tmp/apks || true
+          fi
+          find . -name '*.apk' -not -path './.git/*' -exec cp {} /tmp/apks/ \; 2>/dev/null || true
+          bad=0
+          for a in /tmp/apks/*.apk; do
+            [ -f "$a" ] || continue
+            echo "scanning $(basename "$a")"
+            if unzip -p "$a" 2>/dev/null | grep -aqE -e 'github_pat_[A-Za-z0-9_]{30,}|gh[pousr]_[A-Za-z0-9]{36}|sk_live_[A-Za-z0-9]{10,}|rk_live_[A-Za-z0-9]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'; then
+              echo "::error::secret-like token found inside $(basename "$a")"; bad=1; fi
+            d=$(mktemp -d); unzip -qo "$a" -d "$d" 2>/dev/null || true
+            for f in $(find "$d" -type f \( -name '*.dex' \) ); do
+              if grep -aqE -e 'github_pat_[A-Za-z0-9_]{30,}|gh[pousr]_[A-Za-z0-9]{36}|sk_live_[A-Za-z0-9]{10,}|rk_live_[A-Za-z0-9]{10,}' "$f"; then echo "::error::token in dex of $(basename "$a")"; bad=1; fi
+            done
+            if find "$d" -type f \( -iname '*.jks' -o -iname '*.keystore' -o -iname '*.p12' -o -iname '*.pem' -o -iname 'google-services.json' -o -name '.env' \) | grep -q .; then
+              echo "::error::key or secret file packaged in $(basename "$a")"; bad=1; fi
+            rm -rf "$d"
+          done
+          exit $bad
