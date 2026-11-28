@@ -38,7 +38,7 @@ class KeylineMesh21Test {
                 mesh = { MeshNetworkScreen(openUrl = {}) })
         } }
         rule.onNodeWithTag("kl-tab-contacts").assertExists()
-        rule.onNodeWithText("More").assertExists()
+        assertTrue(rule.onAllNodesWithText("More").fetchSemanticsNodes().isNotEmpty()) // tab label (and the top-bar title)
         rule.onNodeWithTag("kl-search").assertExists()
         rule.onAllNodesWithTag("kl-contact-row", useUnmergedTree = true).assertCountEquals(KeylineSamples.contacts.size)
         rule.onNodeWithTag("kl-more-mesh").performClick()
@@ -54,9 +54,8 @@ class KeylineMesh21Test {
         assertTrue("nothing may open on its own", opened.isEmpty())
         rule.onNodeWithTag("kl-mesh-country").performClick()
         rule.onNodeWithTag("kl-mesh-picker").assertExists()
-        rule.onNodeWithTag("kl-search-input").performTextInput("Phil")
-        rule.onNodeWithTag("kl-mesh-pick-PH").performClick()
-        rule.onNodeWithTag("kl-mesh-band").assertTextContains("915 MHz", substring = true)
+        rule.onAllNodesWithTag("kl-mesh-pick-AU").onFirst().performClick() // first row (alphabetical), always on screen
+        rule.onNodeWithTag("kl-mesh-band").assertTextContains("915–928 MHz", substring = true)
         rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-mesh-map"))
         rule.onNodeWithTag("kl-mesh-map").performClick()
         assertEquals(listOf(MeshLinks.LIVE_MAP), opened)

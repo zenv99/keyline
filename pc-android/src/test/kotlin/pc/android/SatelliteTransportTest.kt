@@ -102,7 +102,7 @@ class SatelliteTransportUiTest {
                 }) {}
         } }
         rule.onNodeWithTag("kl-set-satellite").assertExists()
-        rule.onNodeWithTag("kl-set-satellite").performClick()
+        rule.onNodeWithTag("kl-set-satellite").performScrollTo().performClick() // 2.1: Network section sits lower in Settings
         rule.onNodeWithTag("kl-satellite-setup").assertExists()
         rule.onNodeWithTag("kl-satellite-open").assertExists()
     }

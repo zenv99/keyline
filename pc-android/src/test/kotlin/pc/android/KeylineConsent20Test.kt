@@ -63,10 +63,11 @@ class KeylineConsent20Test {
         assertTrue(p.contains("- InFlux Technologies Limited (Flux), on servers under simplexonflux.com"))
     }
 
+    /** 2.1: the owner-approved finals (28 Nov 2026), effective 28 November 2026; update these hashes with any text change. */
     @Test fun bundled_legal_texts_are_the_14_1_approved_versions() {
         fun sha(d: String) = java.security.MessageDigest.getInstance("SHA-256").digest(File(root, "pc-android/src/main/assets/legal/$d").readBytes()).joinToString("") { "%02x".format(it) }
-        assertEquals("23ae3f46e01326aeb33de2e496bf7674f0923d12188ba8650d544e64dacd5856", sha("terms.txt"))
-        assertEquals("956ff38299ce120be2b8d8d3938d73bbb3fe3acc5193b621343a3e73b891c2f1", sha("privacy-2.0.txt"))
+        assertEquals("9e2790c6cb3ede85e6ce20acd3abdebf453afc0ab69071cce9b9df9ccf795c8c", sha("terms.txt"))
+        assertEquals("deb31716c2b6a082e3ff23b003682d27bc210d21d684952c009b423e5b67f2e4", sha("privacy-2.0.txt"))
     }
 
     @Test fun bundled_final_texts_have_no_draft_markers() {
