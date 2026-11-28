@@ -82,6 +82,9 @@ jobs:
           app.name=SimpleX Debug
           EOP
           sed -i 's/^ *//' src/simplex-chat/apps/multiplatform/local.properties
+          # CI only: the repo's 2 GB Gradle heap is too small for lint + R8 on the release APK
+          sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx10g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/' src/simplex-chat/apps/multiplatform/gradle.properties
+          sed -i 's/^kotlin.daemon.jvmargs=.*/kotlin.daemon.jvmargs=-Xmx3g/' src/simplex-chat/apps/multiplatform/gradle.properties
 
       - name: Signing (only if the secrets exist)
         env:
@@ -103,7 +106,7 @@ jobs:
 
       - name: Build APKs + Android unit tests (assembleFossPcTest)
         working-directory: src/simplex-chat/apps/multiplatform
-        run: ./gradlew --no-daemon :android:assembleFossPcTest
+        run: ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx10g -XX:MaxMetaspaceSize=1g" :android:assembleFossPcTest
 
       - name: KeyLine module unit tests (pc-android)
         working-directory: src/simplex-chat/apps/multiplatform
