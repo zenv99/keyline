@@ -3,7 +3,9 @@ package pc.android.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -25,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * KeyLine 2.1: the "More" tab (replaces the Contacts tab) with three sections: Contacts, Mesh network and Gear (KeylineGear.kt).
+ * KeyLine 2.1: the "More" tab (replaces the Contacts tab) with sections: Contacts, A+ Social, Mesh network and Gear (KeylineGear.kt).
  *
  * Privacy rule for the Mesh section (same promise as 2.0, "nothing connects before Agree"): this screen makes NO network
  * request of its own. Everything shown here is bundled text. The live map opens in the user's browser only when they tap
@@ -35,7 +37,7 @@ import androidx.compose.ui.unit.sp
  * The app only says "Works with Meshtastic" (nominative use) and shows the attribution line below.
  */
 
-enum class MoreSection(val label: String) { CONTACTS("Contacts"), MESH("Mesh network"), GEAR("Gear") }
+enum class MoreSection(val label: String) { CONTACTS("Contacts"), APLUS("A+ Social"), MESH("Mesh network"), GEAR("Gear") }
 
 object MeshCopy {
     const val TITLE = "Mesh network"
@@ -135,9 +137,12 @@ internal object MoreIcons {
 /** The "More" tab: a section switcher on top, then Contacts (the existing list) or the Mesh network screen. */
 @Composable
 fun MoreTab(section: MoreSection, onSection: (MoreSection) -> Unit, contacts: @Composable () -> Unit, mesh: @Composable () -> Unit,
+            aplus: @Composable () -> Unit = { AplusSocialScreenForApp() },
             gear: @Composable () -> Unit = { GearScreenForApp(onOpenMesh = { onSection(MoreSection.MESH) }) }) {
     Column(Modifier.fillMaxSize().testTag("kl-more")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Horizontal scroll so the fourth chip (A+ Social, next to Contacts) is not clipped. Chip style is unchanged.
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MoreSection.entries.forEach { s ->
                 val selected = s == section
                 Box(Modifier.clip(CircleShape)
@@ -151,7 +156,12 @@ fun MoreTab(section: MoreSection, onSection: (MoreSection) -> Unit, contacts: @C
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (section) { MoreSection.CONTACTS -> contacts(); MoreSection.MESH -> mesh(); MoreSection.GEAR -> gear() }
+            when (section) {
+                MoreSection.CONTACTS -> contacts()
+                MoreSection.APLUS -> aplus()
+                MoreSection.MESH -> mesh()
+                MoreSection.GEAR -> gear()
+            }
         }
     }
 }
