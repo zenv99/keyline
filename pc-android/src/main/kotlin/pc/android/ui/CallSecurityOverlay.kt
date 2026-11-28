@@ -5,6 +5,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Text
+import androidx.compose.ui.platform.testTag
 import pc.android.AlertSignal
 import pc.security.*
 
@@ -38,6 +40,11 @@ fun PcCallSecurityOverlay(inputs: CallSecurityInputs, contactName: String, alert
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         PcTheme(dark = true, dynamic = false) {
             SecurityBadge(result, contactName)
+            // KeyLine 2.2: when a call isn't fully secure, say why right away (no tap needed)
+            if (showing.isEmpty() && (result.state == BadgeState.PARTIAL || result.state == BadgeState.NOT_SECURE))
+                Text(BadgeEngine.Copy.sentence(result, contactName), color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp).testTag("pc-badge-why"))
             if (showing.isNotEmpty()) AnomalyBanner(result.copy(banner = showing), contactName, onEndCall = onEndCall,
                 onAcceptNewKey = { onAcceptNewKey(); dismissed = dismissed + Anomaly.KEY_CHANGED + Anomaly.KEY_ROTATED },
                 onDismiss = { dismissed = dismissed + showing }, modifier = Modifier.padding(top = 12.dp))

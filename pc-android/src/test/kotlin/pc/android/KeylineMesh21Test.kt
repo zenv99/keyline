@@ -90,4 +90,19 @@ class KeylineMesh21Test {
         assertEquals(1, opened)
         listOf("ACCOUNT", "CHATS", "PRIVACY & SECURITY", "NETWORK", "ABOUT", "ADVANCED").forEach { rule.onNodeWithText(it).assertExists() }
     }
+
+    @Test fun shop_cards_buy_on_tap_and_band_warning() {
+        val opened = mutableListOf<String>()
+        rule.setContent { KeylineTheme { MeshNetworkScreen(openUrl = { opened += it }, initialCountry = "PH") } }
+        assertTrue(opened.isEmpty())
+        rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-shop-buy-t1000e"))
+        rule.onNodeWithTag("kl-shop-buy-t1000e").performClick()
+        assertEquals(listOf(MeshShopLinks.T1000E.url), opened)
+        rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-setup-step-4"))
+        rule.onNodeWithTag("kl-setup-step-3").assertExists()
+        assertTrue(MeshShop.covers(MeshRegions.find("PH")))
+        assertFalse(MeshShop.covers(MeshRegions.find("CN")))
+        assertTrue(MeshShop.steps("915 MHz")[2].body.contains("915 MHz"))
+        assertEquals(4, MeshShop.products.size)
+    }
 }

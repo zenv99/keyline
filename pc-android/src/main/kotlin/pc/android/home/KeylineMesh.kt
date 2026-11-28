@@ -204,22 +204,19 @@ fun MeshNetworkScreen(openUrl: (String) -> Unit, initialCountry: String? = null)
         item {
             MeshCard {
                 Text("2 · Get a radio", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                MeshDevices.starter.forEach { d ->
-                    Spacer(Modifier.height(10.dp))
-                    Text(d.kind, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text(d.examples, color = KeylineColors.Accent, fontSize = 13.sp)
-                    Text(d.why, color = KeylineColors.Muted, fontSize = 13.sp)
-                }
+                // KeyLine 2.2: shop cards with pictures and a Buy button (KeylineMeshShop.kt)
+                MeshShopCards(openUrl, country)
                 Spacer(Modifier.height(12.dp))
-                MeshButton("See compatible radios", "kl-mesh-devices") { openUrl(MeshLinks.DEVICES) }
+                MeshButton("See all compatible radios", "kl-mesh-devices") { openUrl(MeshLinks.DEVICES) }
             }
         }
         item {
             MeshCard {
-                Text("3 · Set it up and join the map", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(6.dp))
-                Text("Install the radio's companion app, choose the " + (country?.regions?.firstOrNull()?.let { MeshRegions.mhz(it) + " option for your country" } ?: "region for your country") +
-                    ", then turn on map reporting if you want your node on the public map.", color = KeylineColors.Text, fontSize = 14.sp)
+                Text("3 · Set it up in 5 minutes", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                // KeyLine 2.2: picture-by-picture setup
+                MeshSetupSteps(country?.regions?.firstOrNull()?.let { MeshRegions.mhz(it) })
+                Spacer(Modifier.height(8.dp))
+                Text("Want your radio on the public map? Turn on map reporting in the Meshtastic app.", color = KeylineColors.Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
                 MeshButton("Step-by-step setup guide", "kl-mesh-setup") { openUrl(MeshLinks.SETUP_GUIDE) }
                 Spacer(Modifier.height(8.dp))

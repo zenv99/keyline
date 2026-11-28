@@ -69,6 +69,8 @@ fun PcCallSecurity(call: Call, endCall: () -> Unit) {
     ipSharedWithPeer = PcFasterCall.ipShared(call)) // Keyline 1.0.5: "Faster call" sent our candidates to the peer
   // Keyline 1.0.5: with the user's own ICE servers the relay isn't SimpleX Chat's: the badge says "a relay"
   BadgeEngine.Copy.customRelayServers = getIceServers() != null
+  // KeyLine 2.2: IP lines say "your VPN's IP address" when this phone's VPN is on (the other person's VPN can't be seen)
+  BadgeEngine.Copy.localVpnOn = detectVpn() == pc.security.PrivacyStatus.Vpn.ON
   val pc = (if (PcCallFlow.installed) PcCallFlow.stateFor(call.contact.contactId) else null)
     // Keyline 1.0.5, Tor only: before the onion attempt starts (caller waiting for the offer), say "Connecting over Tor…"
     ?: if (PcCallFlow.torOnlyActive() && call.initialCallType == CallMediaType.Audio && !connected && !PcCallFlow.mixedRelayNote(call.contact.contactId)) PcCallFlow.connectingOverTor else null

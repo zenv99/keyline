@@ -11,7 +11,7 @@ plugins {
 }
 
 // Keyline release version name; also used for the release APK file names (keyline-<version>-<abi>.apk).
-val keylineVersionName = "2.1"
+val keylineVersionName = "2.2"
 
 android {
     compileSdk = 36
@@ -194,8 +194,8 @@ androidComponents {
     // Keyline 2.0 (27 Nov 2026: the next public release is versionName "2.0"): versionCode 421, so it updates over any
     // 420 test build already installed (and stays distinguishable from the 418 "1.1.0" test APKs).
     // KeyLine 2.0.1: versionCode 422, installs over the 2.0 test build (421); fix-only (engine start after the 1.x consent sheet).
-    // KeyLine 2.1: versionCode 424 (423 is reserved for the 2.0.2 legal-final build). More tab, Mesh, Gear, settings, profile photo.
-    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(424) } }
+    // KeyLine 2.2: versionCode 425. (2.1 = 424; 423 was reserved for 2.0.2.)
+    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(425) } }
 }
 
 // The graph is checked rather than the requested task, because every aggregate task

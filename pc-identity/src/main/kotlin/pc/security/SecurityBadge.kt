@@ -87,9 +87,9 @@ object BadgeEngine {
             r.state == BadgeState.SECURE -> "Private: encrypted end to end and routed through Tor."
             r.state == BadgeState.NOT_SECURE && Reason.PSTN in r.reasons -> "Regular phone call: the phone company can hear it."
             r.state == BadgeState.NOT_SECURE -> "Encryption can't be confirmed. Don't share anything sensitive."
-            Reason.ONION_FALLBACK in r.reasons -> "Encrypted end to end. Tor couldn't connect, so a ${relayName()} carries this call and can see your IP address."
-            Reason.RELAY_SEES_IP in r.reasons -> "Encrypted end to end, through a ${relayName()}, which can see your IP address."
-            Reason.PEER_SEES_IP in r.reasons -> "Encrypted end to end, directly: $name can see your IP address."
+            Reason.ONION_FALLBACK in r.reasons -> "Encrypted end to end. Tor couldn't connect, so a ${relayName()} carries this call and can see ${ipSeen()}."
+            Reason.RELAY_SEES_IP in r.reasons -> "Encrypted end to end, through a ${relayName()}, which can see ${ipSeen()}."
+            Reason.PEER_SEES_IP in r.reasons -> "Encrypted end to end, directly: $name can see ${ipSeen()}."
             Reason.E2E_LAYER_OFF in r.reasons -> "Encrypted, but update Android System WebView for full protection."
             else -> "Encrypted end to end, through Tor, but not fully confirmed yet."
         }
@@ -123,6 +123,14 @@ object BadgeEngine {
         /** "SimpleX Chat relay (third party)" with the default servers, plain "relay" with custom ones (used after "a"/"the"). */
         fun relayName(): String = if (customRelayServers) "relay" else RELAY_NAME
 
+        /** KeyLine 2.2: true while THIS phone routes traffic through a VPN (set by the call screen). The other person's
+         *  VPN can't be seen from here, so it is never assumed. */
+        @Volatile var localVpnOn: Boolean = false
+        /** What the other side or the relay actually sees: with a VPN on, the VPN's address, not the user's real one. */
+        fun ipSeen(): String = if (localVpnOn) "your VPN's IP address, not your real one" else "your IP address"
+        /** KeyLine 2.2: shown with any IP line, because users ask whether the app knows the other person's VPN. */
+        fun peerVpnNote(name: String) = "KeyLine can only check this phone's VPN. It can't tell whether $name uses one."
+
         /** Keyline 1.0.5 (Legal review): shown while a Tor-only call is being set up. */
         const val CONNECTING_OVER_TOR = "Connecting over Tor…"
 
@@ -132,14 +140,16 @@ object BadgeEngine {
          */
         fun reasonLines(r: BadgeResult, name: String): List<String> {
             val shown = setOf(sentence(r, name)) + r.banner.map { banner(it, name) }
-            return r.reasons.map { reason(it, name) }.filter { it !in shown }.distinct()
+            val lines = r.reasons.map { reason(it, name) }.filter { it !in shown }.distinct()
+            val ipLine = r.reasons.any { it == Reason.RELAY_SEES_IP || it == Reason.PEER_SEES_IP || it == Reason.ONION_FALLBACK || it == Reason.ICE_OPEN }
+            return if (ipLine) lines + peerVpnNote(name) else lines
         }
 
         fun reason(r: Reason, name: String) = when (r) {
             Reason.CONNECTING_TOR -> CONNECTING_OVER_TOR
             Reason.ONION_FALLBACK -> "Tor couldn't connect in time, so this call uses a ${relayName()}."
-            Reason.RELAY_SEES_IP -> "Your audio is encrypted, but the ${relayName()} can see your IP address and when the call happens. Tor routing isn't active for this call."
-            Reason.PEER_SEES_IP -> "Your audio is encrypted, but $name's device can see your IP address."
+            Reason.RELAY_SEES_IP -> "Your audio is encrypted, but the ${relayName()} can see ${ipSeen()} and when the call happens. Tor routing isn't active for this call."
+            Reason.PEER_SEES_IP -> "Your audio is encrypted, but $name's device can see ${ipSeen()}."
             Reason.E2E_LAYER_OFF -> "Your audio is encrypted between the two devices, but the extra end-to-end layer is off because this phone's Android System WebView is outdated. Update it to turn it on."
             Reason.ICE_OPEN -> "A direct network connection is open for this call, which could reveal your IP address."
             Reason.TOR_UNCONFIRMED -> "Tor routing for this call isn't confirmed yet."
