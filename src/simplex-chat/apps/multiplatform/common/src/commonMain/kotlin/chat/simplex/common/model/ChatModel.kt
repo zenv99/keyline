@@ -4135,10 +4135,9 @@ fun getTimestampText(t: Instant, shortFormat: Boolean = false): String {
   val period = now.date.minus(time.date)
   val recent = now.date == time.date ||
       (period.years == 0 && period.months == 0 && period.days == 1 && now.hour < 12 && time.hour >= 18 )
-  val dateFormatter =
-    if (recent || shortFormat) {
-      DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-    } else {
+  // Keyline 2.2.1: times honour Settings > Appearance > Time format (Phone setting / 12-hour / 24-hour)
+  if (recent || shortFormat) return chat.simplex.common.KeylineTimeFormat.time(time.toJavaLocalDateTime())
+  val dateFormatter = run {
       val dayMonthFormat = when (Locale.getDefault().country) {
         "US" -> "M/dd"
         "DE" -> "dd.MM"
@@ -4154,7 +4153,6 @@ fun getTimestampText(t: Instant, shortFormat: Boolean = false): String {
       DateTimeFormatter.ofPattern(
        if (now.year == time.year) dayMonthFormat else dayMonthYearFormat
       )
-//      DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
     }
   return time.toJavaLocalDateTime().format(dateFormatter)
 }
@@ -4162,8 +4160,7 @@ fun getTimestampText(t: Instant, shortFormat: Boolean = false): String {
 fun localTimestamp(t: Instant): String {
   val tz = TimeZone.currentSystemDefault()
   val ts: LocalDateTime = t.toLocalDateTime(tz)
-  val dateFormatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
-  return ts.toJavaLocalDateTime().format(dateFormatter)
+  return chat.simplex.common.KeylineTimeFormat.dateTime(ts.toJavaLocalDateTime())
 }
 
 fun localDate(t: Instant): String {

@@ -73,10 +73,17 @@ object KeylineAppUi {
     chat.simplex.common.KeylineMessageFadeIn.systemAnimationsOff = {
       runCatching { android.provider.Settings.Global.getFloat(androidAppContext.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
     }
+    // Time format > Phone setting follows the phone's own 24-hour switch (Settings > System > Date & time). Cached for 3 s: it is read per timestamp.
+    var phone24At = 0L; var phone24 = false
+    chat.simplex.common.KeylineTimeFormat.phoneIs24Hour = {
+      val now = System.nanoTime()
+      if (now - phone24At > 3_000_000_000L || phone24At == 0L) { phone24 = runCatching { android.text.format.DateFormat.is24HourFormat(androidAppContext) }.getOrDefault(false); phone24At = now }
+      phone24
+    }
     PcUiHooks.welcome = { WelcomeHost() }
     PcUiHooks.setup = { SetupHost() }
     PcUiHooks.home = { picker, stopped -> HomeHost(picker, stopped) }
-    PcUiHooks.legal = { close -> KeylineTheme { LegalCreditsScreen(close, onFullLicense = ::openAgplLicence, version = chat.simplex.common.PcBranding.DISPLAY_NAME, consentRecord = KeylineConsentStore.record()) } }
+    PcUiHooks.legal = { close -> KeylineTheme { LegalCreditsScreen(close, onFullLicense = ::openAgplLicence, version = chat.simplex.common.PcBranding.DISPLAY_NAME, consentRecord = KeylineConsentStore.record(), formatDateTime = chat.simplex.common.KeylineTimeFormat::dateTimeShort) } }
     PcUiHooks.privacyTitle = { PrivacyStatusTitleControl() }
     // Keyline 2.0: VPN state for the no-VPN call prompt (TRANSPORT_VPN; unknown = null, never treated as a VPN)
     chat.simplex.common.views.call.PcCallHooks.relayStatusLine = {
@@ -411,7 +418,7 @@ private fun timeOf(t: Instant?): String {
   t ?: return ""
   val tz = TimeZone.currentSystemDefault(); val d = t.toLocalDateTime(tz); val today = Clock.System.now().toLocalDateTime(tz).date
   return when {
-    d.date == today -> "%02d:%02d".format(d.hour, d.minute)
+    d.date == today -> chat.simplex.common.KeylineTimeFormat.time(d.toJavaLocalDateTime()) // Settings > Appearance > Time format
     d.date.toEpochDays() == today.toEpochDays() - 1 -> "Yesterday"
     today.toEpochDays() - d.date.toEpochDays() < 7 -> d.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() }
     else -> d.date.toJavaLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT))
@@ -594,22 +601,33 @@ private suspend fun dropUnusedInvite(conn: PendingContactConnection?) {
   }.onFailure { Log.e(TAG, "drop unused invite: ${it.message}") }
 }
 
+/** Creates the pending one-time invitation (Keyline-branded keyline.tech / keyline:// link) and adds it to the chat list. */
+private suspend fun createInviteNow(): PendingContactConnection? {
+  val (r, alert) = chatModel.controller.apiAddContact(chatModel.remoteHostId(), incognito = chatModel.controller.appPrefs.incognito.get())
+  return withContext(Dispatchers.Main) {
+    if (r != null) { chatModel.chatsContext.updateContactConnection(chatModel.remoteHostId(), r.second); r.second }
+    else { alert?.invoke(); null }
+  }
+}
+
 /**
- * A fresh one-time invitation (Keyline-branded keyline.tech / keyline:// link). Replaces [previous] if it was unused,
- * so the chat list does not fill with leftover pending invites.
+ * The ONE gate for one-time invitations (phantom "you invited a contact" rows, 28 Nov 2026): single flight, an invite that
+ * was only shown is reused, a handed-out one is reused only for a double tap, and a new one is made only when needed.
+ * See [KeylineInviteSession]. Every screen that needs an invite link (profile QR, More > Invite link chip, More > Link
+ * sheet) must go through [keylineIssueInvite]; nothing else may call apiAddContact.
  */
-private fun createOneTimeInvite(previous: PendingContactConnection? = null, then: (String, PendingContactConnection) -> Unit) {
+private val keylineInviteSession = KeylineInviteSession<PendingContactConnection>(
+  create = ::createInviteNow,
+  stillPending = { keylineStillPendingInvite(it) != null },
+  delete = ::dropUnusedInvite,
+)
+
+/** [handOut] = the user is copying / sharing the link now (false = just showing the QR). [onDone] runs on the main thread; null if it failed. */
+private fun keylineIssueInvite(handOut: Boolean, onDone: (String?) -> Unit) {
   withBGApi {
-    dropUnusedInvite(previous)
-    val (r, alert) = chatModel.controller.apiAddContact(chatModel.remoteHostId(), incognito = chatModel.controller.appPrefs.incognito.get())
-    if (r != null) {
-      withContext(Dispatchers.Main) {
-        chatModel.chatsContext.updateContactConnection(chatModel.remoteHostId(), r.second)
-        then(r.first.simplexChatUri(short = true), r.second)
-      }
-    } else {
-      withContext(Dispatchers.Main) { alert?.invoke() }
-    }
+    val conn = keylineInviteSession.obtain(handOut)
+    val link = conn?.let { keylineStillPendingInvite(it) }
+    withContext(Dispatchers.Main) { onDone(link) }
   }
 }
 
@@ -677,11 +695,6 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
   val rows = remember(chats) { chats.map(::rowOf) }
   val byId = remember(chats) { chats.associateBy { it.id } }
   val copy: (String, String) -> Unit = { label, v -> clipboard.setText(AnnotatedString(v)); showToast("$label copied") }
-  var lastInvite by remember { mutableStateOf<PendingContactConnection?>(null) }
-  // 1.3.7: an invite that was copied or shared is never dropped (its recipient may open it later). Only an invite that
-  // was just shown and then replaced is cleaned up.
-  var lastInviteHandedOut by remember { mutableStateOf(false) }
-
   fun settingsModal(c: @Composable (ChatModel) -> Unit) = ModalManager.start.showModal(settings = true, cardScreen = true) { c(chatModel) }
   val showSettingsModal: (@Composable (ChatModel) -> Unit) -> (() -> Unit) = { v -> { settingsModal(v) } }
   var openProfile: (ProfileSheetTab) -> Unit = {}
@@ -729,7 +742,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         onChatData = { settingsModal { chat.simplex.common.views.database.DatabaseView() } }, // 2.1: top-level Settings row
         onAllSettings = { ModalManager.start.showModalCloseable { close -> SettingsView(chatModel, AppLock::setPerformLA, close) } },
         onAbout = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { AboutKeylineScreen(chat.simplex.common.PcBranding.DISPLAY_NAME, close) } } },
-        onLegal = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { LegalCreditsScreen(close, onFullLicense = ::openAgplLicence, version = chat.simplex.common.PcBranding.DISPLAY_NAME, consentRecord = KeylineConsentStore.record()) } } },
+        onLegal = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { LegalCreditsScreen(close, onFullLicense = ::openAgplLicence, version = chat.simplex.common.PcBranding.DISPLAY_NAME, consentRecord = KeylineConsentStore.record(), formatDateTime = chat.simplex.common.KeylineTimeFormat::dateTimeShort) } } },
         onDonate = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { SupportDonateScreen(onCopy = copy, onBack = close) } } },
         onTransfer = { ModalManager.fullscreen.showCustomModal { close -> MigrateToDeviceView(close) } },
         onRestore = { ModalManager.fullscreen.showCustomModal { close -> KeylineRestoreFlow(onClose = close) } },
@@ -801,35 +814,22 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
   fun showProfile(t: ProfileSheetTab = ProfileSheetTab.MY_QR) = ModalManager.fullscreen.showCustomModal { close ->
     var inviteLink by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
+    // 2.2.1 phantom-invite fix: this sheet no longer makes an invite when it opens. It asks for one only when the My QR tab is
+    // on screen (not for Scan QR or Settings), and keylineIssueInvite reuses / single-flights (see KeylineInviteSession).
+    // (1.0.2: an invite that is on screen is never deleted and replaced, so a scan that is still on its way can finish.)
     fun issueInvite(then: ((String) -> Unit)? = null) {
-      if (creating) return
-      // Keyline 1.0.2 connect fix: the invite on screen (or just copied) is reused, never deleted and replaced. Before,
-      // every opening of this sheet DELETED the previous QR invite (dropUnusedInvite) whenever it had only been shown,
-      // not copied: the usual in-person case. If the other person had scanned it but their join had not reached this
-      // phone yet (app in background, offline, slow relay), the pending connection was deleted and the connection
-      // could never complete. Now a still-pending invite is shown again; a new one is made only when the last one was
-      // used or was handed out by copy/share (one-time links must not go to two people).
-      val reusable = lastInvite?.let { keylineStillPendingInvite(it) }
-      if (reusable != null && (then != null || !lastInviteHandedOut)) {
-        inviteLink = reusable
-        if (then != null) lastInviteHandedOut = true
-        then?.invoke(reusable)
-        return
-      }
+      if (then == null && (creating || inviteLink != null)) return
       creating = true
-      createOneTimeInvite(null) { link, conn ->
-        lastInvite = conn; lastInviteHandedOut = then != null
-        inviteLink = link
+      keylineIssueInvite(handOut = then != null) { link ->
         creating = false
-        then?.invoke(link)
+        if (link != null) { inviteLink = link; then?.invoke(link) }
       }
     }
-    LaunchedEffect(Unit) { issueInvite() }
     KeylineTheme {
       ProfileQrSheet(me.copy(link = inviteLink), t, onCopy = { label, v ->
         if (label == "Invite link") issueInvite { link -> copy("Invite link", link) } else copy(label, v)
       }, onShare = { issueInvite { link -> clipboard.shareText(link) } },
-        onCreateLink = { issueInvite() }, onClose = close,
+        onCreateLink = { issueInvite() }, onClose = close, onMyQrShown = { issueInvite() },
         creatingLink = creating, settings = { HomeSettings() }, onSavedNumbers = { openSavedNumbers() },
         // 2.1: name and profile photo, through the existing profile editor (photo picker, crop, size limit)
         onEditProfile = { close(); ModalManager.fullscreen.showCustomModal { c -> chat.simplex.common.views.usersettings.UserProfileView(chatModel, c) } },
@@ -896,13 +896,9 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
             },
             onScanQr = { openProfile(ProfileSheetTab.SCAN) },
             onSearchAction = ::searchAction,
-            // Each tap makes a fresh one-time invite and copies the Keyline link.
-            onInviteLink = {
-              // 1.0.2: reuse the shown-but-not-handed-out invite instead of deleting it (see issueInvite in showProfile).
-              val reusable = lastInvite?.let { keylineStillPendingInvite(it) }?.takeIf { !lastInviteHandedOut }
-              if (reusable != null) { lastInviteHandedOut = true; copy("Invite link", reusable) }
-              else createOneTimeInvite(null) { link, conn -> lastInvite = conn; lastInviteHandedOut = true; copy("Invite link", link) }
-            },
+            // Copies a one-time Keyline invite link. Goes through the shared invite gate: a second tap right after the first
+            // copies the same link instead of making a second pending invite.
+            onInviteLink = { keylineIssueInvite(handOut = true) { link -> if (link != null) copy("Invite link", link) } },
             optionsMenu = { ct, showMenu ->
               chats.firstOrNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.contactId == ct.key }?.let { KeylineChatListMenu(it, showMenu) }
             },
