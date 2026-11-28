@@ -535,6 +535,10 @@ fun NotificationModeScreen(current: NotifChoice, onPick: (NotifChoice) -> Unit, 
 
 enum class ProfileSheetTab { MY_QR, SCAN, SETTINGS }
 
+/** 2.2: Profile & QR link-kind copy. */
+const val FOREVER_HINT = "Anyone with this link can reach you until you turn it off. Use One-time for people you meet once."
+const val FOREVER_OFF_HINT = "A forever link keeps working for everyone you give it to, until you turn it off."
+
 @Composable
 fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR, onCopy: (label: String, value: String) -> Unit, onShare: (String) -> Unit,
                    onCreateLink: () -> Unit, onClose: () -> Unit,
@@ -543,8 +547,13 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                    onSavedNumbers: (() -> Unit)? = null,
                    /** 2.1: edit your name and profile photo (null hides the button). */
                    onEditProfile: (() -> Unit)? = null,
+                   /** 2.2: the forever (permanent) contact link, or null while it is off. */
+                   foreverLink: String? = null,
+                   /** 2.2: turn the forever link on (asks first). Null hides the One-time / Forever switch. */
+                   onTurnOnForever: (() -> Unit)? = null,
                    scanner: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
+    var forever by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().testTag("kl-profile-sheet")) {
         Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(KeylineColors.Outline)) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -574,7 +583,33 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CopyChip("ID " + me.keylineId, "kl-copy-id") { onCopy("KeyLine ID", me.keylineId) }
                 }
-                if (me.link != null) {
+                // 2.2: One-time / Forever switch above the QR code
+                if (onTurnOnForever != null) Row(Modifier.clip(CircleShape).background(KeylineColors.SurfaceHigh).padding(4.dp).testTag("kl-link-kind")) {
+                    listOf(false to "One-time", true to "Forever").forEach { (isForever, label) ->
+                        val sel = forever == isForever
+                        Box(Modifier.clip(CircleShape).background(if (sel) KeylineColors.Accent else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable { forever = isForever }.padding(horizontal = 20.dp, vertical = 8.dp)
+                            .testTag(if (isForever) "kl-link-forever" else "kl-link-onetime")) {
+                            Text(label, color = if (sel) KeylineColors.AccentInk else KeylineColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        }
+                    }
+                }
+                if (forever && onTurnOnForever != null) {
+                    if (foreverLink != null) {
+                        QrCode(foreverLink, "My forever KeyLine QR code", 230.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton({ onCopy("Permanent contact link", foreverLink) }, shape = CircleShape, modifier = Modifier.testTag("kl-copy-forever")) {
+                                Icon(KeylineIcons.Copy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Copy link") }
+                            Button({ onShare(foreverLink) }, shape = CircleShape, colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) {
+                                Icon(Icons.Default.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Share") }
+                        }
+                        Text(FOREVER_HINT, color = KeylineColors.Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.testTag("kl-forever-hint"))
+                    } else {
+                        Text(FOREVER_OFF_HINT, color = KeylineColors.Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Button(onTurnOnForever, shape = CircleShape, modifier = Modifier.testTag("kl-turn-on-forever"),
+                            colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) { Text("Turn on forever link") }
+                    }
+                } else if (me.link != null) {
                     QrCode(me.link, "My KeyLine QR code", 230.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton({ onCopy("Invite link", me.link) }, shape = CircleShape) { Icon(KeylineIcons.Copy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Copy link") }

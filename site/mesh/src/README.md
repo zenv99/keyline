@@ -10,7 +10,7 @@ Rebuild after editing `globe.js`:
 
 then paste `globe.min.js` into the `<script>` block of `../index.html`.
 
-Live nodes: set `window.KEYLINE_NODES_URL` (same origin) to an endpoint returning `[{"lat":..,"lon":..}]`
+Live nodes: `nodes.json` next to the page (built every 6 hours by `.github/workflows/mesh-map.yml` onto the `mesh-data` branch, together with a copy of this page). Override with `window.KEYLINE_NODES_URL` (same origin) returning `[{"lat":..,"lon":..}]`
 built from the public Meshtastic MQTT feed (only nodes whose owners enabled map reporting; positions
 rounded; honor removal requests). Unset = no network request at all.
 

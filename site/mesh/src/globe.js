@@ -19,10 +19,9 @@ const C = {"608":["Philippines",["PH_915","PH_868","PH_433"]],"360":["Indonesia"
   "724":["Spain",["EU_868","EU_433"]],"380":["Italy",["EU_868","EU_433"]],"528":["Netherlands",["EU_868","EU_433"]],
   "804":["Ukraine",["UA_868","UA_433"]]};
 
-// Live nodes: set window.KEYLINE_NODES_URL to a KeyLine-run endpoint that serves
-// [{lat, lon}] for nodes their owners chose to report (approximate positions only).
-// Unset = no live layer; the page then makes no network request at all.
-const NODES_URL = window.KEYLINE_NODES_URL || "";
+// Live nodes: nodes.json next to this page ([{lat, lon, seen}], rounded to ~1 km, only nodes whose owners turned on
+// map reporting). Override with window.KEYLINE_NODES_URL (same origin only: the CSP allows connect-src 'self').
+const NODES_URL = window.KEYLINE_NODES_URL || "nodes.json"; // same origin: built by .github/workflows/mesh-map.yml
 
 const countries = feature(world, world.objects.countries).features;
 const svg = select("#globe"), W = 640, H = 640;
@@ -85,7 +84,7 @@ render();
 if (NODES_URL) fetch(NODES_URL, { credentials: "omit", referrerPolicy: "no-referrer" }).then(r => r.json())
   .then(list => { nodes = list.filter(n => Number.isFinite(n.lat) && Number.isFinite(n.lon));
     document.getElementById("count").textContent = nodes.length.toLocaleString() + " public nodes"; render(); })
-  .catch(() => { document.getElementById("count").textContent = "Live nodes unavailable right now"; });
+  .catch(() => { document.getElementById("count").textContent = "Live node map coming soon"; });
 else document.getElementById("count").textContent = "Live node map coming soon";
 
 // Deep link: keyline.tech/mesh#608 opens with that country (ISO numeric) selected.

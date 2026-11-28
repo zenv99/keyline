@@ -1,0 +1,42 @@
+# KeyLine mesh map data: every 6 hours, collect public Meshtastic MAP REPORTS (opt-in by node owners), keep only rounded
+# positions (no IDs or names), and publish them as nodes.json on the `mesh-data` branch for keyline.tech/mesh.
+name: mesh-map
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:                       # runs once when the collector changes (schedules only run from the default branch)
+    paths: ["tools/mesh-nodes.py", ".github/workflows/mesh-map.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mesh-map
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Previous data
+        run: |
+          git fetch --depth 1 origin mesh-data 2>/dev/null && git show origin/mesh-data:nodes.json > /tmp/old.json || echo "[]" > /tmp/old.json
+      - name: Collect (10 minutes)
+        run: |
+          pip install --quiet "meshtastic==2.7.5" "paho-mqtt>=2,<3"
+          python3 tools/mesh-nodes.py /tmp/old.json /tmp/nodes.json 600
+      - name: Publish to mesh-data branch
+        run: |
+          set -e
+          mkdir -p /tmp/pub && cd /tmp/pub
+          git init -q && git checkout -q -b mesh-data
+          cp /tmp/nodes.json nodes.json
+          cp "$GITHUB_WORKSPACE/site/mesh/index.html" index.html
+          printf '# KeyLine mesh map data\n\nRounded positions (about 1 km) of Meshtastic nodes whose owners turned on map reporting. No IDs or names. Updated every 6 hours by .github/workflows/mesh-map.yml.\n' > README.md
+          git -c user.name="KeyLine" -c user.email="zenv99@users.noreply.github.com" add -A
+          git -c user.name="KeyLine" -c user.email="zenv99@users.noreply.github.com" commit -q -m "mesh map data $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" mesh-data
