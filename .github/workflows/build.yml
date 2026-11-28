@@ -27,6 +27,7 @@ jobs:
       - name: Release-gate checks (brand, customer strings, legal)
         run: |
           set -e
+          pip install --quiet pillow
           for s in scripts/check-keyline-brand-images.py scripts/check-keyline-no-upstream-brand.py \
                    scripts/check-keyline-customer-strings.py scripts/check-keyline-legal-approved.py; do
             echo "== $s"; python3 "$s"
