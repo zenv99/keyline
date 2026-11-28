@@ -111,6 +111,12 @@ actual fun PlatformTextField(
   }
 
   val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  // The EditText is made once, so its editor-action listener must read the current values. Read
+  // directly, it kept those of the first frame: the box was empty then, sending was disabled, and
+  // the keyboard's Send never sent (Zen, Nov 28: "keyline send button failing still").
+  val sendEnabledNow by rememberUpdatedState(sendMsgEnabled)
+  val sendDisabledNow by rememberUpdatedState(sendMsgButtonDisabled)
+  val sendNow by rememberUpdatedState(onDone)
   AndroidView(modifier = Modifier, factory = { context ->
     val editText = @SuppressLint("AppCompatCustomView") object: EditText(context) {
       override fun setOnReceiveContentListener(
@@ -148,7 +154,7 @@ actual fun PlatformTextField(
     editText.imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_ENTER_ACTION
     editText.setOnEditorActionListener { _, actionId, _ ->
       if (actionId == EditorInfo.IME_ACTION_SEND) {
-        if (sendMsgEnabled && !sendMsgButtonDisabled && editText.text.isNotBlank()) onDone()
+        if (sendEnabledNow && !sendDisabledNow && editText.text.isNotBlank()) sendNow()
         true
       } else false
     }
