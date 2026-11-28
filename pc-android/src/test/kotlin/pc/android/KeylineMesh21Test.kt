@@ -58,7 +58,7 @@ class KeylineMesh21Test {
         rule.waitForIdle()
         rule.onNodeWithTag("kl-mesh-picker").assertDoesNotExist()
         val band = rule.onNodeWithTag("kl-mesh-band", useUnmergedTree = true).fetchSemanticsNode()
-            .config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString { it.text }
+            .config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString { t -> t.text }
         assertTrue("band text was: $band", band?.contains("915–928 MHz") == true)
         rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-mesh-map"))
         rule.onNodeWithTag("kl-mesh-map").performClick()
