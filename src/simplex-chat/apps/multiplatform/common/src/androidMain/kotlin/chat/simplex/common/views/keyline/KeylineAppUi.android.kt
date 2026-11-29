@@ -113,6 +113,47 @@ object KeylineCallLog {
   /** Keyline 1.1.0: route of the last connected call (Tor / relay / direct), so the Calls list names it exactly. */
   fun recordRoute(contactId: Long, r: pc.android.home.CallRoute?) { prefs.edit().apply { if (r == null) remove("route.$contactId") else putString("route.$contactId", r.name) }.apply() }
   fun route(contactId: Long): pc.android.home.CallRoute? = prefs.getString("route.$contactId", null)?.let { runCatching { pc.android.home.CallRoute.valueOf(it) }.getOrNull() }
+
+  /** 2.2.4: persist recent calls so the Calls tab is not empty after the last chat item is a text. */
+  fun recordRecent(row: pc.android.home.CallRowUi) {
+    val list = recentCalls().toMutableList()
+    list.removeAll { it.id == row.id || (it.contactKey == row.contactKey && it.time == row.time) }
+    list.add(0, row)
+    prefs.edit().putString("call.log.v1", list.take(50).joinToString("\n") {
+      listOf(it.id, it.contactKey, it.name.replace("|", " "), it.time.replace("|", " "), it.dir.name, it.video, (it.badge.name), it.route?.name ?: "").joinToString("|")
+    }).apply()
+  }
+  fun recordFromCall(call: chat.simplex.common.views.call.Call, outgoing: Boolean) {
+    val c = call.contact
+    val instant = call.connectedAt ?: kotlinx.datetime.Clock.System.now()
+    val id = call.callUUID?.ifBlank { null } ?: "call:${c.contactId}:${instant.toEpochMilliseconds()}"
+    val dir = if (outgoing) pc.android.home.CallDir.OUT else pc.android.home.CallDir.IN
+    recordRecent(
+      pc.android.home.CallRowUi(
+        id, c.contactId, c.chatViewName, timeOf(instant), dir, call.hasVideo,
+        badge(c.contactId) ?: pc.security.BadgeState.CHECKING, route(c.contactId)
+      )
+    )
+  }
+
+  fun clearForTest() { prefs.edit().remove("call.log.v1").apply() }
+
+  fun recentCalls(): List<pc.android.home.CallRowUi> {
+    val raw = prefs.getString("call.log.v1", "") ?: return emptyList()
+    if (raw.isBlank()) return emptyList()
+    return raw.lineSequence().mapNotNull { line ->
+      val p = line.split("|")
+      if (p.size < 7) return@mapNotNull null
+      runCatching {
+        pc.android.home.CallRowUi(
+          p[0], p[1].toLong(), p[2], p[3],
+          pc.android.home.CallDir.valueOf(p[4]), p[5].toBoolean(),
+          runCatching { pc.security.BadgeState.valueOf(p[6]) }.getOrDefault(pc.security.BadgeState.CHECKING),
+          route = p.getOrNull(7)?.ifBlank { null }?.let { runCatching { pc.android.home.CallRoute.valueOf(it) }.getOrNull() },
+        )
+      }.getOrNull()
+    }.toList()
+  }
 }
 
 private fun NotifChoice.mode() = when (this) { NotifChoice.BATTERY_SAVER -> NotificationsMode.PERIODIC; NotifChoice.INSTANT -> NotificationsMode.SERVICE; NotifChoice.OFF -> NotificationsMode.OFF }
@@ -603,6 +644,17 @@ private suspend fun dropUnusedInvite(conn: PendingContactConnection?) {
   }.onFailure { Log.e(TAG, "drop unused invite: ${it.message}") }
 }
 
+/** Pending connections listed under Profile & QR / More > Link — never on home Chats. */
+private fun pendingInviteUiOf(chat: Chat): pc.android.home.PendingInviteUi? {
+  val c = (chat.chatInfo as? ChatInfo.ContactConnection)?.contactConnection ?: return null
+  val title = when {
+    c.viaContactUri && c.groupLinkId != null -> "Group link"
+    c.viaContactUri -> "Address request"
+    else -> "One-time invite"
+  }
+  return pc.android.home.PendingInviteUi(chat.id, title, "Waiting for them to connect")
+}
+
 /** Creates the pending one-time invitation (Keyline-branded keyline.tech / keyline:// link) and adds it to the chat list. */
 private suspend fun createInviteNow(): PendingContactConnection? {
   val (r, alert) = chatModel.controller.apiAddContact(chatModel.remoteHostId(), incognito = chatModel.controller.appPrefs.incognito.get())
@@ -613,10 +665,10 @@ private suspend fun createInviteNow(): PendingContactConnection? {
 }
 
 /**
- * The ONE gate for one-time invitations (phantom "you invited a contact" rows, 28 Nov 2026): single flight, an invite that
- * was only shown is reused, a handed-out one is reused only for a double tap, and a new one is made only when needed.
- * See [KeylineInviteSession]. Every screen that needs an invite link (profile QR, More > Invite link chip, More > Link
- * sheet) must go through [keylineIssueInvite]; nothing else may call apiAddContact.
+ * The ONE gate for one-time invitations. 2.2.4: a pending connection is created only when the user taps Create, Copy
+ * or Share ([createIfNeeded]); opening My QR never creates one. See [KeylineInviteSession]. Every screen that needs
+ * an invite link (profile QR, More > Invite link chip, More > Link sheet) must go through [keylineIssueInvite];
+ * nothing else may call apiAddContact.
  */
 private val keylineInviteSession = KeylineInviteSession<PendingContactConnection>(
   create = ::createInviteNow,
@@ -624,10 +676,10 @@ private val keylineInviteSession = KeylineInviteSession<PendingContactConnection
   delete = ::dropUnusedInvite,
 )
 
-/** [handOut] = the user is copying / sharing the link now (false = just showing the QR). [onDone] runs on the main thread; null if it failed. */
-private fun keylineIssueInvite(handOut: Boolean, onDone: (String?) -> Unit) {
+/** [handOut] = the user is copying / sharing the link now. [createIfNeeded] defaults to [handOut]. [onDone] runs on the main thread; null if it failed. */
+private fun keylineIssueInvite(handOut: Boolean, createIfNeeded: Boolean = handOut, onDone: (String?) -> Unit) {
   withBGApi {
-    val conn = keylineInviteSession.obtain(handOut)
+    val conn = keylineInviteSession.obtain(handOut, createIfNeeded)
     val link = conn?.let { keylineStillPendingInvite(it) }
     withContext(Dispatchers.Main) { onDone(link) }
   }
@@ -693,9 +745,12 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
   // 1.1.0 (27 Nov 2026): no usernames. The profile shows the Keyline ID; contacts are added by one-time invite link or QR only.
   val handle = "ID " + (keylineId ?: "…")
   val me = MeUi(name, handle, keylineId ?: "…", null, avatar(user?.image))
-  val chats = chatModel.chats.value.filter { !it.chatInfo.chatDeleted && !isUpstreamTeamPresetCard(it) }
+  val allChats = chatModel.chats.value.filter { !it.chatInfo.chatDeleted && !isUpstreamTeamPresetCard(it) }
+  // 2.2.4: pending contact connections stay off home Chats (reachable under Profile & QR / More > Link).
+  val chats = allChats.filter { !chat.simplex.common.KeylinePhantomInvites.hideFromHome(it.chatInfo) }
   val rows = remember(chats) { chats.map(::rowOf) }
   val byId = remember(chats) { chats.associateBy { it.id } }
+  val pendingInvites = remember(allChats) { allChats.mapNotNull(::pendingInviteUiOf) }
   val copy: (String, String) -> Unit = { label, v -> clipboard.setText(AnnotatedString(v)); showToast("$label copied") }
   fun settingsModal(c: @Composable (ChatModel) -> Unit) = ModalManager.start.showModal(settings = true, cardScreen = true) { c(chatModel) }
   val showSettingsModal: (@Composable (ChatModel) -> Unit) -> (() -> Unit) = { v -> { settingsModal(v) } }
@@ -816,13 +871,12 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
   fun showProfile(t: ProfileSheetTab = ProfileSheetTab.MY_QR) = ModalManager.fullscreen.showCustomModal { close ->
     var inviteLink by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
-    // 2.2.1 phantom-invite fix: this sheet no longer makes an invite when it opens. It asks for one only when the My QR tab is
-    // on screen (not for Scan QR or Settings), and keylineIssueInvite reuses / single-flights (see KeylineInviteSession).
+    // 2.2.4: My QR on screen may reuse an existing pending invite, but must not create one. Create / Copy / Share do.
     // (1.0.2: an invite that is on screen is never deleted and replaced, so a scan that is still on its way can finish.)
-    fun issueInvite(then: ((String) -> Unit)? = null) {
+    fun issueInvite(createIfNeeded: Boolean = true, then: ((String) -> Unit)? = null) {
       if (then == null && (creating || inviteLink != null)) return
       creating = true
-      keylineIssueInvite(handOut = then != null) { link ->
+      keylineIssueInvite(handOut = then != null, createIfNeeded = createIfNeeded) { link ->
         creating = false
         if (link != null) { inviteLink = link; then?.invoke(link) }
       }
@@ -831,8 +885,10 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
       ProfileQrSheet(me.copy(link = inviteLink), t, onCopy = { label, v ->
         if (label == "Invite link") issueInvite { link -> copy("Invite link", link) } else copy(label, v)
       }, onShare = { issueInvite { link -> clipboard.shareText(link) } },
-        onCreateLink = { issueInvite() }, onClose = close, onMyQrShown = { issueInvite() },
+        onCreateLink = { issueInvite(createIfNeeded = true) }, onClose = close,
+        onMyQrShown = { issueInvite(createIfNeeded = false) },
         creatingLink = creating, settings = { HomeSettings() }, onSavedNumbers = { openSavedNumbers() },
+        pendingInvites = pendingInvites, onDeletePending = { id -> allChats.firstOrNull { it.id == id }?.let { requestDeleteChat(it) } },
         // 2.1: name and profile photo, through the existing profile editor (photo picker, crop, size limit)
         onEditProfile = { close(); ModalManager.fullscreen.showCustomModal { c -> chat.simplex.common.views.usersettings.UserProfileView(chatModel, c) } },
         // 2.2: One-time / Forever switch; the forever link is the opt-in permanent contact link (same as Settings)
@@ -854,7 +910,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         privacyChip = { PrivacyStatusTitleControl() }, // Keyline 2.0: the existing privacy chip, now on the Keyline home top bar
         onNewAction = { a -> if (a == NewAction.GET_NUMBER) openNumberPicker() else newAction(a) },
         onAddNumber = openNumberPicker,
-        unreadChats = chats.count { it.chatStats.unreadCount > 0 },
+        unreadChats = chat.simplex.common.KeylinePhantomInvites.unreadHomeBadge(allChats),
         missedCalls = chats.count { ch -> ch.chatInfo is ChatInfo.Direct && ch.chatStats.unreadCount > 0 &&
           (ch.chatItems.lastOrNull()?.content as? CIContent.RcvCall)?.status == CICallStatus.Missed },
         chats = { q ->
@@ -869,8 +925,10 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         },
         calls = { q ->
           val direct = chats.mapNotNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.let { c -> it to c } }
-          val recent = direct.mapNotNull { (chat, c) ->
-            val ci = chat.chatItems.lastOrNull() ?: return@mapNotNull null
+          // 2.2.4: a later text message used to hide the call (only lastOrNull was checked). Scan call items
+          // and merge the local call log so a finished call still appears.
+          val fromItems = direct.mapNotNull { (chat, c) ->
+            val ci = chat.chatItems.lastOrNull { it.content is CIContent.SndCall || it.content is CIContent.RcvCall } ?: return@mapNotNull null
             val (dir, missed) = when (val cc = ci.content) {
               is CIContent.SndCall -> CallDir.OUT to false
               is CIContent.RcvCall -> (if (cc.status == CICallStatus.Missed) CallDir.MISSED else CallDir.IN) to (cc.status == CICallStatus.Missed)
@@ -878,6 +936,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
             }
             CallRowUi(chat.id, c.contactId, c.chatViewName, timeOf(ci.meta.itemTs), dir, false, (if (missed) null else KeylineCallLog.badge(c.contactId)) ?: BadgeState.CHECKING, route = if (missed) null else KeylineCallLog.route(c.contactId))
           }
+          val recent = (KeylineCallLog.recentCalls() + fromItems).distinctBy { "${it.contactKey}|${it.time}|${it.dir}" }
           CallsTab(recent, direct.filter { it.second.ready && it.second.active }.map { ContactUi(it.second.contactId, it.second.chatViewName) }, q, onSearchAction = ::searchAction, onGetConnected = { openGetConnected() }) { id, video ->
             direct.firstOrNull { it.second.contactId == id }?.let { (chat, _) ->
               startChatCall(chat.remoteHostId, chat.chatInfo, if (video) CallMediaType.Video else CallMediaType.Audio)

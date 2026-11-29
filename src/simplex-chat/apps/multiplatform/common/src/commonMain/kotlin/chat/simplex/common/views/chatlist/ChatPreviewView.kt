@@ -31,6 +31,7 @@ import chat.simplex.common.model.ChatController.appPrefs
 import chat.simplex.common.model.GroupInfo
 import chat.simplex.common.platform.*
 import chat.simplex.common.views.chat.*
+import chat.simplex.common.views.chat.isPendingViewOnceMedia
 import chat.simplex.common.views.newchat.planAndConnect
 import chat.simplex.common.views.chat.item.*
 import chat.simplex.res.*
@@ -309,7 +310,7 @@ fun ChatPreviewView(
   fun chatItemContentPreview(chat: Chat, ci: ChatItem?) {
     val mc = ci?.content?.msgContent
     val provider by remember(chat.id, ci?.id, ci?.file?.fileStatus) {
-      mutableStateOf({ providerForGallery(chat.chatItems, ci?.id ?: 0) {} })
+      mutableStateOf({ providerForGallery(chat.chatItems, ci?.id ?: 0, chat) {} })
     }
     val uriHandler = LocalUriHandler.current
     // Media in the chat list has no menu, so a menu opened from it must close at once, or the media stays revealed.
@@ -330,16 +331,16 @@ fun ChatPreviewView(
         }
       }
       is MsgContent.MCImage -> SmallContentPreview {
-        CIImageView(image = mc.image, file = ci.file, provider, noMenu, smallView = true) {
+        CIImageView(image = mc.image, file = ci.file, provider, noMenu, smallView = true, receiveFile = {
           val user = chatModel.currentUser.value ?: return@CIImageView
           withBGApi { chatModel.controller.receiveFile(chat.remoteHostId, user, it) }
-        }
+        }, viewOncePending = ci.isPendingViewOnceMedia())
       }
       is MsgContent.MCVideo -> SmallContentPreview {
-        CIVideoView(image = mc.image, mc.duration, file = ci.file, provider, noMenu, smallView = true) {
+        CIVideoView(image = mc.image, mc.duration, file = ci.file, provider, noMenu, smallView = true, receiveFile = {
           val user = chatModel.currentUser.value ?: return@CIVideoView
           withBGApi { chatModel.controller.receiveFile(chat.remoteHostId, user, it) }
-        }
+        }, viewOncePending = ci.isPendingViewOnceMedia())
       }
       is MsgContent.MCVoice -> SmallContentPreviewVoice() {
         CIVoiceView(mc.duration, ci.file, ci.meta.itemEdited, ci.chatDir.sent, hasText = false, ci, cInfo.timedMessagesTTL, showViaProxy = false, showTimestamp = true, smallView = true, longClick = {}) {

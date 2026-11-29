@@ -781,38 +781,69 @@ fun ChatView(
             openGroupLink = { groupInfo -> openGroupLink(view = view, groupInfo = groupInfo, rhId = chatRh, close = { ModalManager.end.closeModals() }) },
             markItemsRead = { itemsIds ->
               withBGApi {
+                val pending = KeylineViewOnce.hasPending((chatModel.getChat(chatInfo.id)?.chatItems ?: emptyList()))
+                val ids = if (pending) {
+                  val skip = (chatModel.getChat(chatInfo.id)?.chatItems ?: emptyList())
+                    .filter { it.isPendingViewOnceMedia() }.map { it.id }.toSet()
+                  itemsIds.filter { it !in skip }
+                } else itemsIds
+                if (ids.isEmpty()) return@withBGApi
                 withContext(Dispatchers.Main) {
-                  chatModel.chatsContext.markChatItemsRead(chatRh, chatInfo.id, itemsIds)
+                  chatModel.chatsContext.markChatItemsRead(chatRh, chatInfo.id, ids)
                   ntfManager.cancelNotificationsForChat(chatInfo.id)
                   val updatedChatInfo = chatModel.controller.apiChatItemsRead(
                     chatRh,
                     chatInfo.chatType,
                     chatInfo.apiId,
                     chatInfo.groupChatScope(),
-                    itemsIds
+                    ids
                   )
                   if (updatedChatInfo != null) {
                     chatModel.chatsContext.updateChatInfo(chatRh, updatedChatInfo)
                   }
                 }
                 withContext(Dispatchers.Main) {
-                  chatModel.secondaryChatsContext.value?.markChatItemsRead(chatRh, chatInfo.id, itemsIds)
+                  chatModel.secondaryChatsContext.value?.markChatItemsRead(chatRh, chatInfo.id, ids)
                 }
               }
             },
             markChatRead = {
               withBGApi {
-                withContext(Dispatchers.Main) {
-                  chatModel.chatsContext.markChatItemsRead(chatRh, chatInfo.id)
-                  ntfManager.cancelNotificationsForChat(chatInfo.id)
-                  chatModel.controller.apiChatRead(
-                    chatRh,
-                    chatInfo.chatType,
-                    chatInfo.apiId
-                  )
-                }
-                withContext(Dispatchers.Main) {
-                  chatModel.secondaryChatsContext.value?.markChatItemsRead(chatRh, chatInfo.id)
+                val items = chatModel.getChat(chatInfo.id)?.chatItems ?: emptyList()
+                if (KeylineViewOnce.hasPending(items)) {
+                  val ids = KeylineViewOnce.readableIds(items)
+                  if (ids.isNotEmpty()) {
+                    withContext(Dispatchers.Main) {
+                      chatModel.chatsContext.markChatItemsRead(chatRh, chatInfo.id, ids)
+                      ntfManager.cancelNotificationsForChat(chatInfo.id)
+                      val updatedChatInfo = chatModel.controller.apiChatItemsRead(
+                        chatRh,
+                        chatInfo.chatType,
+                        chatInfo.apiId,
+                        chatInfo.groupChatScope(),
+                        ids
+                      )
+                      if (updatedChatInfo != null) {
+                        chatModel.chatsContext.updateChatInfo(chatRh, updatedChatInfo)
+                      }
+                    }
+                    withContext(Dispatchers.Main) {
+                      chatModel.secondaryChatsContext.value?.markChatItemsRead(chatRh, chatInfo.id, ids)
+                    }
+                  }
+                } else {
+                  withContext(Dispatchers.Main) {
+                    chatModel.chatsContext.markChatItemsRead(chatRh, chatInfo.id)
+                    ntfManager.cancelNotificationsForChat(chatInfo.id)
+                    chatModel.controller.apiChatRead(
+                      chatRh,
+                      chatInfo.chatType,
+                      chatInfo.apiId
+                    )
+                  }
+                  withContext(Dispatchers.Main) {
+                    chatModel.secondaryChatsContext.value?.markChatItemsRead(chatRh, chatInfo.id)
+                  }
                 }
               }
             },
@@ -2074,7 +2105,7 @@ fun BoxScope.ChatItemsList(
       LocalViewConfiguration provides remember(viewConfiguration) { viewConfiguration.bigTouchSlop() }
     ) {
       val provider = {
-        providerForGallery(reversedChatItems.value.asReversed(), cItem.id) { indexInReversed ->
+        providerForGallery(reversedChatItems.value.asReversed(), cItem.id, chat) { indexInReversed ->
           itemScope.launch {
             listState.value.scrollToItem(
               min(reversedChatItems.value.lastIndex, indexInReversed + 1),
@@ -3760,6 +3791,7 @@ sealed class ProviderMedia {
 fun providerForGallery(
   chatItems: List<ChatItem>,
   cItemId: Long,
+  chat: Chat? = null,
   scrollTo: (Int) -> Unit
 ): ImageGalleryProvider {
   fun canShowMedia(item: ChatItem): Boolean =
@@ -3818,11 +3850,18 @@ fun providerForGallery(
       initialChatId = item.second.id
     }
 
+    override fun shouldSecurePage(index: Int): Boolean {
+      val internalIndex = initialIndex - index
+      val item = item(internalIndex, initialChatId)?.second ?: return false
+      return KeylineViewOnce.shouldSecureViewer(item)
+    }
+
     override fun scrollToStart() {
       initialIndex = 0
     }
 
     override fun onDismiss(index: Int) {
+      KeylineViewOnce.onViewerClosed(chat)
       val internalIndex = initialIndex - index
       val item = item(internalIndex, initialChatId)
       val indexInChatItems = item?.first ?: return

@@ -35,8 +35,16 @@ fun CIVideoView(
   imageProvider: () -> ImageGalleryProvider,
   showMenu: MutableState<Boolean>,
   smallView: Boolean = false,
-  receiveFile: (Long) -> Unit
+  receiveFile: (Long) -> Unit,
+  viewOncePending: Boolean = false,
+  onViewOnceOpen: (() -> Unit)? = null,
 ) {
+  if (viewOncePending) {
+    ViewOnceMediaPlaceholder(smallView) {
+      onViewOnceOpen?.invoke()
+    }
+    return
+  }
   val blurred = remember { mutableStateOf(appPrefs.privacyMediaBlurRadius.get() > 0) }
   val preview = remember(image) { base64ToBitmap(image) }
   Box(

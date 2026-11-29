@@ -38,8 +38,16 @@ fun CIImageView(
   imageProvider: () -> ImageGalleryProvider,
   showMenu: MutableState<Boolean>,
   smallView: Boolean,
-  receiveFile: (Long) -> Unit
+  receiveFile: (Long) -> Unit,
+  viewOncePending: Boolean = false,
+  onViewOnceOpen: (() -> Unit)? = null,
 ) {
+  if (viewOncePending) {
+    ViewOnceMediaPlaceholder(smallView) {
+      onViewOnceOpen?.invoke()
+    }
+    return
+  }
   val blurred = remember { mutableStateOf(appPrefs.privacyMediaBlurRadius.get() > 0) }
   val previewBitmap = remember(image) { base64ToBitmap(image) }
   @Composable
@@ -294,3 +302,30 @@ expect fun SimpleAndAnimatedImageView(
   blurred: State<Boolean>,
   ImageView: @Composable (painter: Painter, onClick: () -> Unit) -> Unit
 )
+
+
+@Composable
+fun ViewOnceMediaPlaceholder(smallView: Boolean, onOpen: () -> Unit) {
+  val w = if (smallView) 48.dp else 180.dp
+  val h = if (smallView) 48.dp else 140.dp
+  Box(
+    Modifier
+      .size(w, h)
+      .background(Color(0xFF1A1F2B))
+      .clickable(onClick = onOpen),
+    contentAlignment = Alignment.Center
+  ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Icon(
+        painterResource(MR.images.ic_visibility_off),
+        contentDescription = "View once",
+        modifier = Modifier.size(if (smallView) 18.dp else 32.dp),
+        tint = Color.White
+      )
+      if (!smallView) {
+        Spacer(Modifier.height(8.dp))
+        Text("View once", color = Color.White, style = MaterialTheme.typography.body2)
+      }
+    }
+  }
+}

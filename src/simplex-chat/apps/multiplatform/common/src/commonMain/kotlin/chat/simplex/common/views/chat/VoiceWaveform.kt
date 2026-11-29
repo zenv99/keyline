@@ -23,6 +23,7 @@ import java.io.File
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /**
  * KeyLine 2.2: iOS-style voice waveform. Peaks are computed on this device from the
@@ -32,7 +33,7 @@ object VoicePeaks {
   /** Resolution peaks are decoded at; views resample down to the bars that fit. */
   const val DECODE_BARS = 96
   /** Quietest bar height, as a fraction, so silence still draws as a thin bar. */
-  const val MIN_LEVEL = 0.08f
+  const val MIN_LEVEL = 0.06f
   /** Bottom of the dB scale mapped to [MIN_LEVEL]. */
   const val FLOOR_DB = -50f
 
@@ -66,8 +67,9 @@ object VoicePeaks {
     val top = levels.maxOrNull() ?: return levels
     if (top <= MIN_LEVEL) return FloatArray(levels.size) { MIN_LEVEL }
     return FloatArray(levels.size) { i ->
-      val t = (levels[i] - MIN_LEVEL) / (top - MIN_LEVEL)
-      (MIN_LEVEL + (1f - MIN_LEVEL) * t).coerceIn(MIN_LEVEL, 1f)
+      val t = ((levels[i] - MIN_LEVEL) / (top - MIN_LEVEL)).coerceIn(0f, 1f)
+      // Perceptual contrast so mid-range speech does not collapse into one blob.
+      (MIN_LEVEL + (1f - MIN_LEVEL) * t.pow(0.62f)).coerceIn(MIN_LEVEL, 1f)
     }
   }
 
@@ -193,9 +195,11 @@ fun VoiceWaveform(
     val mid = size.height / 2f
     val r = CornerRadius(barW / 2f, barW / 2f)
     val playedX = x0 + used * p
+    // Min height is a thin line, not the bar width — using barW here made short bubbles look like one blob.
+    val minH = max(2f, size.height * VoicePeaks.MIN_LEVEL)
     for (i in 0 until count) {
       val x = x0 + i * (barW + gap)
-      val h = max(barW, size.height * bars[i])
+      val h = max(minH, size.height * bars[i])
       val color = if (x + barW / 2f <= playedX) playedColor else unplayedColor
       drawRoundRect(color, Offset(x, mid - h / 2f), Size(barW, h), r)
     }
@@ -218,9 +222,10 @@ fun LiveVoiceWaveform(levels: List<Float>, color: Color, latestColor: Color, mod
     val shown = if (levels.size > count) levels.subList(levels.size - count, levels.size) else levels
     val mid = size.height / 2f
     val r = CornerRadius(barW / 2f, barW / 2f)
+    val minH = max(2f, size.height * VoicePeaks.MIN_LEVEL)
     shown.forEachIndexed { i, lv ->
       val x = i * (barW + gap)
-      val h = max(barW, size.height * lv.coerceIn(VoicePeaks.MIN_LEVEL, 1f))
+      val h = max(minH, size.height * lv.coerceIn(VoicePeaks.MIN_LEVEL, 1f))
       drawRoundRect(if (i == shown.lastIndex) latestColor else color, Offset(x, mid - h / 2f), Size(barW, h), r)
     }
   }

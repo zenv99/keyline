@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import pc.android.home.KeylineSocial
 import pc.android.home.KeylineTeamApps
 import pc.android.net.AffiliateLinks
 
@@ -15,6 +16,7 @@ class KeylineTeamAppsTest {
     @Test fun playListingUsesProjectPackageId() {
         assertEquals("aplussocial.tech", KeylineTeamApps.APLUS_PACKAGE)
         assertEquals("https://aplussocial.tech", KeylineTeamApps.APLUS_URL)
+        assertEquals("https://www.archonaerospace.com/software#ventures", KeylineTeamApps.APLUS_SOFTWARE_URL)
         assertEquals("A+ Social", KeylineTeamApps.APLUS_TITLE)
         assertEquals("See who's nearby on a map and chat right away. No swiping, no matching.", KeylineTeamApps.APLUS_SUBTITLE)
         assertFalse(KeylineTeamApps.aplusSubtitle().contains("Google Play"))

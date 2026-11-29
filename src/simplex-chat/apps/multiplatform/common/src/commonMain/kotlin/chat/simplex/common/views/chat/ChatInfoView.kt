@@ -1,5 +1,7 @@
 package chat.simplex.common.views.chat
 
+import chat.simplex.common.PcBranding
+
 import InfoRow
 import InfoRowEllipsis
 import SectionBottomSpacer
@@ -573,14 +575,24 @@ fun ChatInfoLayout(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        SearchButton(modifier = Modifier.fillMaxWidth(0.25f), chat, contact, close, onSearchClicked)
-        AudioCallButton(modifier = Modifier.fillMaxWidth(0.33f), chat, contact, connStats)
-        VideoButton(modifier = Modifier.fillMaxWidth(0.5f), chat, contact, connStats)
-        MuteButton(modifier = Modifier.fillMaxWidth(1f), chat, contact)
+        if (PcBranding.KEYLINE) {
+          AudioCallButton(modifier = Modifier.fillMaxWidth(0.33f), chat, contact, connStats)
+          VideoButton(modifier = Modifier.fillMaxWidth(0.5f), chat, contact, connStats)
+          SearchButton(modifier = Modifier.fillMaxWidth(1f), chat, contact, close, onSearchClicked)
+        } else {
+          SearchButton(modifier = Modifier.fillMaxWidth(0.25f), chat, contact, close, onSearchClicked)
+          AudioCallButton(modifier = Modifier.fillMaxWidth(0.33f), chat, contact, connStats)
+          VideoButton(modifier = Modifier.fillMaxWidth(0.5f), chat, contact, connStats)
+          MuteButton(modifier = Modifier.fillMaxWidth(1f), chat, contact)
+        }
       }
     }
 
     SectionDividerSpaced()
+
+    if (PcBranding.KEYLINE) {
+      KeylineWhatsAppContactRows(chat, contact, close, verifyClicked, connectionCode)
+    }
 
     if (customUserProfile != null) {
       SectionView(generalGetString(MR.strings.incognito)) {
@@ -594,7 +606,7 @@ fun ChatInfoLayout(
 
     SectionView {
       if (contact.ready && contact.active) {
-        if (connectionCode != null) {
+        if (connectionCode != null && !PcBranding.KEYLINE) {
           VerifyCodeButton(contact.verified, verifyClicked)
         }
         ContactPreferencesButton(openPreferences)
@@ -706,6 +718,13 @@ fun ChatInfoLayout(
         }
       }
     }
+
+    if (PcBranding.KEYLINE) {
+      SectionDividerSpaced()
+      SectionView {
+        KeylineBlockContactRow(chat, contact)
+      }
+    }
     SectionBottomSpacer()
   }
 }
@@ -716,7 +735,9 @@ fun ChatInfoHeader(cInfo: ChatInfo, contact: Contact) {
     Modifier.padding(horizontal = DEFAULT_PADDING),
     horizontalAlignment = Alignment.CenterHorizontally
   ) {
-    ChatInfoImage(cInfo, size = 192.dp, iconColor = if (isInDarkTheme()) GroupDark else SettingsSecondaryLight)
+    Box(Modifier.clickable { openProfilePhoto(cInfo.image) }.testTag("kl-contact-photo")) {
+      ChatInfoImage(cInfo, size = 192.dp, iconColor = if (isInDarkTheme()) GroupDark else SettingsSecondaryLight)
+    }
     val displayName = contact.profile.displayName.trim()
     val badge = cInfo.nameBadge
     val text = buildAnnotatedString {

@@ -379,27 +379,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             SettingRow(Icons.Default.Info, "About KeyLine", ui.version, "kl-set-about", onClick = a.onAbout)
             SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
         }
-        val ctx = LocalContext.current
-        val openAplus: () -> Unit = a.onAplusSocial ?: { AffiliateLinks.openInCustomTab(ctx, KeylineTeamApps.APLUS_URL); Unit }
-        Text(
-            KeylineTeamApps.SECTION_TITLE,
-            color = KeylineColors.Muted,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 4.dp, start = 4.dp, bottom = 0.dp).testTag("kl-set-team-apps"),
-        )
-        Group {
-            SettingRow(
-                icon = null,
-                painter = painterResource(R.drawable.ic_aplus_social),
-                title = KeylineTeamApps.APLUS_TITLE,
-                sub = KeylineTeamApps.aplusSubtitle(),
-                tag = "kl-set-aplus-social",
-                subMaxLines = 4,
-                onClick = openAplus,
-                iconContentDescription = KeylineTeamApps.APLUS_TITLE,
-            )
-        }
+        // 2.2.4: A+ Social moved to the More tab (Social, immediately right of Gear). No settings row.
         if (KeylineTeamApps.showSecureKeyboard()) SecureKeyboardCard() // hidden in 2.0.2 until the keyboard has its own page
         SectionHeader("Advanced")
         Group {
@@ -535,6 +515,9 @@ fun NotificationModeScreen(current: NotifChoice, onPick: (NotifChoice) -> Unit, 
 
 enum class ProfileSheetTab { MY_QR, SCAN, SETTINGS }
 
+/** A pending contact connection listed under Profile & QR / More > Link (never on home Chats). */
+data class PendingInviteUi(val id: String, val title: String, val subtitle: String)
+
 /** 2.2: Profile & QR link-kind copy. */
 const val FOREVER_HINT = "Anyone with this link can reach you until you turn it off. Use One-time for people you meet once."
 const val FOREVER_OFF_HINT = "A forever link keeps working for everyone you give it to, until you turn it off."
@@ -551,8 +534,11 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                    foreverLink: String? = null,
                    /** 2.2: turn the forever link on (asks first). Null hides the One-time / Forever switch. */
                    onTurnOnForever: (() -> Unit)? = null,
-                   /** Called when the My QR tab is on screen (first open and every return to it): the only time an invite link is needed. */
+                   /** Called when the My QR tab is on screen. Must not create a new invite; may reuse one already made. */
                    onMyQrShown: () -> Unit = {},
+                   /** Unaccepted invites, shown here instead of on home Chats. */
+                   pendingInvites: List<PendingInviteUi> = emptyList(),
+                   onDeletePending: (String) -> Unit = {},
                    scanner: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     LaunchedEffect(tab) { if (tab == ProfileSheetTab.MY_QR) onMyQrShown() }
@@ -624,6 +610,25 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                 } else Button(onCreateLink, enabled = !creatingLink, shape = CircleShape, modifier = Modifier.testTag("kl-create-link"),
                     colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) {
                     Text(if (creatingLink) "Creating invite…" else "Create a one-time invite")
+                }
+                if (pendingInvites.isNotEmpty()) {
+                    Text("Waiting to connect", color = KeylineColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("kl-pending-invites"))
+                    Text("These one-time invites are not shown in Chats. They are removed after a day if nobody joins.",
+                        color = KeylineColors.Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    pendingInvites.forEach { p ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KeylineColors.Surface)
+                            .padding(horizontal = 14.dp, vertical = 10.dp).testTag("kl-pending-row-${p.id}"),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(p.title, color = KeylineColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text(p.subtitle, color = KeylineColors.Muted, fontSize = 13.sp)
+                            }
+                            TextButton({ onDeletePending(p.id) }, modifier = Modifier.testTag("kl-pending-delete-${p.id}")) {
+                                Text("Delete", color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                 }
             }
             ProfileSheetTab.SCAN -> Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {

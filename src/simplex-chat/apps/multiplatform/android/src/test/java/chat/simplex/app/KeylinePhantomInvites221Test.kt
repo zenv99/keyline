@@ -70,9 +70,10 @@ class KeylinePhantomInvites221Test {
   @Test fun one_time_flag_and_upstream_delete_api_wiring() {
     val api = File("../common/src/commonMain/kotlin/chat/simplex/common/model/SimpleXAPI.kt").readText()
     assertTrue(api.contains("mkBoolPreference(\"KeylinePhantomInviteCleanup221Done\", false)"))
-    assertTrue(api.contains("!appPrefs.keylinePhantomInviteCleanupDone.get()) withLongRunningApi"))
     val src = File("../common/src/commonMain/kotlin/chat/simplex/common/KeylinePhantomInvites.kt").readText()
     assertTrue(src.contains("if (appPrefs.keylinePhantomInviteCleanupDone.get()) return 0"))
     assertTrue(src.contains("ChatController.deleteChat(it)"))
+    // 2.2.4 still keeps the 2.2.1 helper; startChat now always calls migrateAndSweep (see KeylinePhantomInvites224Test).
+    assertTrue(api.contains("KeylinePhantomInvites.migrateAndSweep("))
   }
 }

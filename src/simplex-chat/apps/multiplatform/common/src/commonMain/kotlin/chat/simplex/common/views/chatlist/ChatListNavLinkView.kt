@@ -23,6 +23,7 @@ import chat.simplex.common.model.ChatModel.controller
 import chat.simplex.common.platform.*
 import chat.simplex.common.ui.theme.*
 import chat.simplex.common.views.chat.*
+import chat.simplex.common.views.chat.KeylineViewOnce
 import chat.simplex.common.views.chat.group.*
 import chat.simplex.common.views.chat.item.ItemAction
 import chat.simplex.common.views.chat.item.previewDate
@@ -646,17 +647,38 @@ fun markChatRead(c: Chat) {
   var chat = c
   withApi {
     if (chat.chatStats.unreadCount > 0) {
-      withContext(Dispatchers.Main) {
-        chatModel.chatsContext.markChatItemsRead(chat.remoteHostId, chat.chatInfo.id)
+      val items = chat.chatItems
+      if (KeylineViewOnce.hasPending(items)) {
+        val ids = KeylineViewOnce.readableIds(items)
+        if (ids.isNotEmpty()) {
+          withContext(Dispatchers.Main) {
+            chatModel.chatsContext.markChatItemsRead(chat.remoteHostId, chat.chatInfo.id, ids)
+            chatModel.secondaryChatsContext.value?.markChatItemsRead(chat.remoteHostId, chat.chatInfo.id, ids)
+          }
+          val updated = chatModel.controller.apiChatItemsRead(
+            chat.remoteHostId,
+            chat.chatInfo.chatType,
+            chat.chatInfo.apiId,
+            chat.chatInfo.groupChatScope(),
+            ids
+          )
+          if (updated != null) {
+            withContext(Dispatchers.Main) { chatModel.chatsContext.updateChatInfo(chat.remoteHostId, updated) }
+          }
+        }
+      } else {
+        withContext(Dispatchers.Main) {
+          chatModel.chatsContext.markChatItemsRead(chat.remoteHostId, chat.chatInfo.id)
+        }
+        withContext(Dispatchers.Main) {
+          chatModel.secondaryChatsContext.value?.markChatItemsRead(chat.remoteHostId, chat.chatInfo.id)
+        }
+        chatModel.controller.apiChatRead(
+          chat.remoteHostId,
+          chat.chatInfo.chatType,
+          chat.chatInfo.apiId
+        )
       }
-      withContext(Dispatchers.Main) {
-        chatModel.secondaryChatsContext.value?.markChatItemsRead(chat.remoteHostId, chat.chatInfo.id)
-      }
-      chatModel.controller.apiChatRead(
-        chat.remoteHostId,
-        chat.chatInfo.chatType,
-        chat.chatInfo.apiId
-      )
       chat = chatModel.getChat(chat.id) ?: return@withApi
     }
     if (chat.chatStats.unreadChat) {

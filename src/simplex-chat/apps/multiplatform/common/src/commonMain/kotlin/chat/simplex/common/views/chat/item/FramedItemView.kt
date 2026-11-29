@@ -1,5 +1,8 @@
 package chat.simplex.common.views.chat.item
 
+import chat.simplex.common.views.chat.isPendingViewOnceMedia
+import chat.simplex.common.views.chat.KeylineViewOnce
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.*
@@ -400,7 +403,9 @@ fun FramedItemView(
                 is MsgContent.MCImage -> {
                   val provider = imageProvider ?: return@PriorityLayout
                   Box(Modifier.layoutId(CHAT_IMAGE_LAYOUT_ID).then(mediaModifier)) {
-                    CIImageView(image = mc.image, file = ci.file, provider, showMenu, false, receiveFile)
+                    CIImageView(image = mc.image, file = ci.file, provider, showMenu, false, receiveFile,
+                      viewOncePending = ci.isPendingViewOnceMedia(),
+                      onViewOnceOpen = { KeylineViewOnce.markOpened(chat, ci) })
                   }
                   if (mc.text == "" && !ci.meta.isLive) {
                     if (!terminal) metaColor = Color.White
@@ -411,7 +416,9 @@ fun FramedItemView(
                 is MsgContent.MCVideo -> {
                   val provider = imageProvider ?: return@PriorityLayout
                   Box(Modifier.layoutId(CHAT_IMAGE_LAYOUT_ID).then(mediaModifier)) {
-                    CIVideoView(image = mc.image, mc.duration, file = ci.file, provider, showMenu, smallView = false, receiveFile = receiveFile)
+                    CIVideoView(image = mc.image, mc.duration, file = ci.file, provider, showMenu, smallView = false, receiveFile = receiveFile,
+                      viewOncePending = ci.isPendingViewOnceMedia(),
+                      onViewOnceOpen = { KeylineViewOnce.markOpened(chat, ci) })
                   }
                   if (mc.text == "" && !ci.meta.isLive) {
                     if (!terminal) metaColor = Color.White

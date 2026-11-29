@@ -62,8 +62,8 @@ class KeylineHomeTest {
         rule.onAllNodesWithText("simplex", substring = true, ignoreCase = true).assertCountEquals(0)
         // tabs
         rule.onNodeWithTag("kl-tab-calls").performClick()
-        rule.onAllNodesWithText(CALL_ROUTE_TOR, useUnmergedTree = true).onFirst().assertExists()
-        rule.onAllNodesWithText(CALL_ROUTE_DIRECT, useUnmergedTree = true).onFirst().assertExists()
+        rule.onAllNodesWithTag("kl-secure-call", useUnmergedTree = true).onFirst().assertExists()
+        rule.onAllNodesWithText(SECURE_CALL_LABEL, useUnmergedTree = true).onFirst().assertExists()
         rule.onAllNodesWithTag("kl-video-call").fetchSemanticsNodes().let { assertEquals(KeylineSamples.contacts.size, it.size) }
         rule.onNodeWithTag("kl-tab-numbers").performClick()
         rule.onNodeWithTag("kl-numbers-get").assertIsDisplayed()
@@ -294,24 +294,27 @@ class KeylineHomeTest {
         rule.onNodeWithText(FULL_LICENSES_TITLE).assertExists()
     }
 
-    @Test fun settings_has_aplus_social_row_above_legal() {
-        var opened = 0
+    @Test fun settings_no_longer_has_aplus_social_row() {
         rule.setContent { KeylineTheme {
-            KeylineSettingsTab(KeylineSamples.settings, SettingsActions(onAplusSocial = { opened++ }))
+            KeylineSettingsTab(KeylineSamples.settings, SettingsActions())
         } }
-        rule.onNodeWithTag("kl-set-team-apps").performScrollTo().assertExists()
-        rule.onNodeWithText("More from our team").assertExists()
-        rule.onNodeWithTag("kl-set-aplus-social").performScrollTo().assertExists()
-        rule.onNodeWithText("A+ Social").assertExists()
-        rule.onNodeWithText(KeylineTeamApps.aplusSubtitle()).assertExists()
-        rule.onNodeWithTag("kl-set-aplus-social-chevron", useUnmergedTree = true).assertExists()
-        // Legal is after the cross-promo section; no banners/popups/badges.
         rule.onNodeWithTag("kl-set-legal").performScrollTo().assertExists()
-        rule.onNodeWithText("Legal & open-source credits").assertExists()
-        rule.onNodeWithText("New", substring = false, ignoreCase = false).assertDoesNotExist()
-        rule.onAllNodesWithText("badge", substring = true, ignoreCase = true).assertCountEquals(0)
-        rule.onNodeWithTag("kl-set-aplus-social").performClick()
-        assertEquals(1, opened)
+        rule.onNodeWithTag("kl-set-aplus-social").assertDoesNotExist()
+        rule.onNodeWithTag("kl-set-team-apps").assertDoesNotExist()
+    }
+
+    @Test fun more_tab_has_social_right_of_gear() {
+        rule.setContent { KeylineTheme {
+            MoreTab(MoreSection.SOCIAL, {}, contacts = {}, mesh = {}, gear = {})
+        } }
+        rule.onNodeWithTag("kl-more-social").assertExists()
+        rule.onNodeWithText("Social").assertExists()
+        rule.onNodeWithTag("kl-social-landing").assertExists()
+        rule.onNodeWithTag("kl-social-headline").assertTextEquals("A+ Social")
+        rule.onNodeWithTag("kl-social-download").assertExists()
+        rule.onNodeWithTag("kl-social-credit").assertTextEquals("A project of Archon Aerospace Inc")
+        // Gear chip is to the left of Social in the row.
+        rule.onNodeWithTag("kl-more-gear").assertExists()
     }
 
     @Test fun profile_qr_shows_onetime_hint() {

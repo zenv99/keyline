@@ -56,17 +56,18 @@ class SecureKeyboard102Test {
         assertTrue(rule.activity.getSharedPreferences("keyline_ui", 0).getBoolean(KeylineTeamApps.KEYBOARD_DISMISSED_PREF, false))
     }
 
-    /** 1.0.2: "More from our team": real Secure Keyboard logo and A+ Social's real features (from the team's software page). */
+    /** 2.2.4: A+ Social card is on the More/Social tab (not Settings). Real logo and features from the team's software page. */
     @Test fun team_section_logo_and_aplus_features() {
         rule.activity.getSharedPreferences("keyline_ui", 0).edit().clear().commit()
         rule.setContent { PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            KeylineTheme { KeylineSettingsTab(SettingsUi("Maya Demo", "ID +0 1111 2222 3333 4444", null, NotifChoice.values().first(), "Relays", "KeyLine 1.0.2"), SettingsActions()) }
+            KeylineTheme { MoreTab(MoreSection.SOCIAL, {}, contacts = {}, mesh = {}, gear = {}) }
         } } }
-        rule.onNodeWithContentDescription("Secure Keyboard", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Auto-translate across 20 languages", substring = true).assertExists()
-        rule.onNodeWithText("No swiping, no matching", substring = true).assertExists()
+        rule.onNodeWithTag("kl-more-social").assertExists()
+        rule.onNodeWithContentDescription("A+ Social", useUnmergedTree = true).assertExists()
+        KeylineSocial.BENEFITS.forEach { line ->
+            rule.onNodeWithText(line, substring = true).assertExists()
+        }
         rule.onAllNodesWithText("Google Play", substring = true).assertCountEquals(0)
-        rule.onNodeWithTag("kl-set-legal").performScrollTo()
         capture("1.0.2-more-from-our-team")
     }
 

@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import dev.icerock.moko.resources.compose.stringResource
 import androidx.compose.ui.unit.dp
 import chat.simplex.common.views.helpers.*
+import chat.simplex.common.views.chat.KeylineRingtones
+import chat.simplex.common.views.chat.KeylineRingtonePicker
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.ColumnWithScrollBar
 import chat.simplex.common.platform.appPlatform
@@ -57,6 +59,17 @@ fun CallSettingsLayout(
       }
     )
     if (chat.simplex.common.PcBranding.KEYLINE) {
+      KeylineRingtones.revision
+      SectionView {
+        SectionItemView({
+          ModalManager.end.showModalCloseable { c ->
+            KeylineRingtonePicker(null, c)
+          }
+        }) {
+          Text("Default ringtone")
+        }
+      }
+      SectionTextFooter("Used when a contact has no custom ringtone. Songs stay on this phone.")
       // Keyline 2.0 (14.1 Legal): who runs the relay and what it sees, plain text; then the live VPN/relay status line
       SectionTextFooter(generalGetString(MR.strings.keyline_relay_help))
       chat.simplex.common.views.call.PcCallHooks.relayStatusLine?.let { line -> Box(Modifier.padding(horizontal = chat.simplex.common.ui.theme.DEFAULT_PADDING, vertical = 4.dp)) { line() } }

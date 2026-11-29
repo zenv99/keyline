@@ -60,6 +60,24 @@ fun callRoutePill(c: CallRowUi): Pair<String, Color>? {
 const val CALL_ROUTE_TOR = "Tor"
 const val CALL_ROUTE_RELAY = "Relay"
 const val CALL_ROUTE_DIRECT = "Direct"
+
+const val SECURE_CALL_LABEL = "Secure call"
+const val HIDE_IP_FLASH = "Turn on a VPN or relay to hide your IP."
+const val MOVED_TO_RELAY_FLASH = "Call moved to relay"
+
+@Composable
+fun SecureCallPill(call: CallRowUi, onInfo: (() -> Unit)? = null) {
+    Row(
+        Modifier.clip(CircleShape).background(Color(0xFF6DD58C).copy(alpha = 0.16f))
+            .clickable(enabled = onInfo != null, onClick = { onInfo?.invoke() })
+            .padding(horizontal = 8.dp, vertical = 2.dp).testTag("kl-secure-call"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(SECURE_CALL_LABEL, color = Color(0xFF6DD58C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(" (i)", color = Color(0xFF6DD58C), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 data class ContactUi(val key: Long, val name: String)
 
 fun badgeLabel(b: BadgeState) = when (b) {
@@ -444,7 +462,7 @@ fun CallsTab(recent: List<CallRowUi>, contacts: List<ContactUi>, query: String, 
         } }
         if (r.isEmpty()) item {
             Column {
-                Text("No calls yet. The badge shows how private each call was.", color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-calls-empty"))
+                Text("No calls yet.", color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-calls-empty"))
                 if (onGetConnected != null) GetConnectedHomeRow(onGetConnected)
             }
         }
@@ -457,7 +475,10 @@ fun CallsTab(recent: List<CallRowUi>, contacts: List<ContactUi>, query: String, 
                         Icon(when (call.dir) { CallDir.IN -> KeylineIcons.CallReceived; CallDir.OUT -> KeylineIcons.CallMade; CallDir.MISSED -> KeylineIcons.CallMissed }, null,
                             tint = if (call.dir == CallDir.MISSED) KeylineColors.Red else KeylineColors.Accent, modifier = Modifier.size(15.dp))
                         Text(" ${call.time}" + if (call.video) " · video" else "", color = KeylineColors.Muted, fontSize = 13.sp)
-                        callRoutePill(call)?.let { (l, c) -> Spacer(Modifier.width(8.dp)); RecommendedPill(l, c) }
+                        if (call.dir != CallDir.MISSED) {
+                            Spacer(Modifier.width(8.dp))
+                            SecureCallPill(call)
+                        }
                     }
                 }
                 IconButton({ onCall(call.contactKey, call.video) }, Modifier.testTag("kl-call-again")) { Icon(if (call.video) KeylineIcons.Video else Icons.Default.Call, mode.callCta, tint = mode.color) }

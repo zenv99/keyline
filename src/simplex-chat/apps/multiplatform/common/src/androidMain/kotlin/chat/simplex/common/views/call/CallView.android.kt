@@ -25,6 +25,10 @@ import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
+import chat.simplex.common.PcBranding
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -73,6 +77,7 @@ fun activeCallDestroyWebView() = withApi {
 class ActiveCallState: Closeable {
   val proximityLock: WakeLock? = screenOffWakeLock()
   var wasConnected = false
+  var outgoing = false
   val callAudioDeviceManager = CallAudioDeviceManagerInterface.new()
   private var closed = false
 
@@ -118,6 +123,10 @@ actual fun ActiveCallView() {
     if (call?.callState == CallState.Connected && callState != null && !callState.wasConnected) {
       CallSoundsPlayer.vibrate(2)
       callState.wasConnected = true
+      chat.simplex.common.views.keyline.KeylineCallLog.recordFromCall(call, outgoing = callState.outgoing)
+    }
+    if (call?.callState == CallState.Ended && callState != null && callState.wasConnected) {
+      chat.simplex.common.views.keyline.KeylineCallLog.recordFromCall(call, outgoing = callState.outgoing)
     }
   }
   LaunchedEffect(callState, chatModel.activeCallViewIsCollapsed.value) {
@@ -141,6 +150,7 @@ actual fun ActiveCallView() {
           is WCallResponse.Capabilities -> withBGApi {
             val callType = CallType(call.initialCallType, r.capabilities)
             chatModel.controller.apiSendCallInvitation(callRh, call.contact, callType)
+            callState.outgoing = true
             updateActiveCall(call) { it.copy(callState = CallState.InvitationSent, localCapabilities = r.capabilities) }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
               // Starting is delayed to make Android <= 11 working good with Bluetooth
@@ -205,6 +215,9 @@ actual fun ActiveCallView() {
             }
           }
           is WCallResponse.End -> {
+            if (callState.wasConnected) {
+              chat.simplex.common.views.keyline.KeylineCallLog.recordFromCall(call, outgoing = callState.outgoing)
+            }
             withBGApi { chatModel.callManager.endCall(call) }
           }
           is WCallResponse.Ended -> {
@@ -243,6 +256,10 @@ actual fun ActiveCallView() {
           }
           is WCallResponse.Error -> {
             Log.e(TAG, "ActiveCallView: command error ${r.message}")
+          }
+          is WCallResponse.KlRelay -> {
+            // 2.2.4 this-call relay result. Peer flash is UNTESTED without two devices.
+            if (r.ok) { KeylineCallFlash.thisCallRelay = true; KeylineCallFlash.show(MOVED_TO_RELAY_FLASH) }
           }
           is WCallResponse.KlDirect -> {
             Log.d(TAG, "ActiveCallView: faster call ok=${r.ok} relay=${r.relay} ${r.reason ?: ""}")
@@ -341,7 +358,7 @@ private fun dropAudioManagerOverrides() {
 }
 
 @Composable
-private fun ActiveCallOverlayLayout(
+fun ActiveCallOverlayLayout(
   call: Call,
   devices: List<AudioDeviceInfo>,
   currentDevice: State<AudioDeviceInfo?>,
@@ -353,6 +370,12 @@ private fun ActiveCallOverlayLayout(
   toggleSound: () -> Unit,
   flipCamera: () -> Unit
 ) {
+  if (PcBranding.KEYLINE) {
+    KeylineCallOverlayWhatsAppStyle(
+      call, devices, currentDevice, enabled, dismiss, toggleAudio, selectDevice, toggleVideo, toggleSound, flipCamera
+    )
+    return
+  }
   Column {
     CallAppBar(
       title = {
@@ -362,7 +385,7 @@ private fun ActiveCallOverlayLayout(
       },
       onBack = { chatModel.activeCallViewIsCollapsed.value = true }
     )
-    PcCallSecurity(call, dismiss)
+    if (chat.simplex.common.PcBranding.KEYLINE) KeylineCallIpBadge(call) else PcCallSecurity(call, dismiss)
     Column(Modifier.padding(horizontal = DEFAULT_PADDING)) {
       @Composable
       fun SelectSoundDevice(size: Dp) {
@@ -408,8 +431,11 @@ private fun ActiveCallOverlayLayout(
       }
       Box(Modifier.fillMaxWidth().fillMaxHeight().weight(1f), contentAlignment = Alignment.BottomCenter) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          PcFasterCallButton(call) // Keyline 1.0.5
-          DisabledBackgroundCallsButton()
+          if (!chat.simplex.common.PcBranding.KEYLINE) {
+            PcFasterCallButton(call) // Keyline 1.0.5
+            DisabledBackgroundCallsButton()
+          }
+          if (PcBranding.KEYLINE) KeylineCallFlashAndSheet(flipCamera = if (call.localMediaSources.camera) flipCamera else null)
         }
       }
 
@@ -434,10 +460,129 @@ private fun ActiveCallOverlayLayout(
   }
 }
 
+
 @Composable
-private fun ControlButton(icon: Painter, iconText: StringResource, enabled: Boolean = true, action: () -> Unit, background: Color = controlButtonsBackground(), size: Dp, iconPaddingPercent: Float = 0.2f) {
+fun KeylineCallOverlayWhatsAppStyle(
+  call: Call,
+  devices: List<AudioDeviceInfo>,
+  currentDevice: State<AudioDeviceInfo?>,
+  enabled: Boolean = true,
+  dismiss: () -> Unit,
+  toggleAudio: () -> Unit,
+  selectDevice: (AudioDeviceInfo) -> Unit,
+  toggleVideo: () -> Unit,
+  toggleSound: () -> Unit,
+  flipCamera: () -> Unit,
+) {
+  val cream = Color(0xFFFFFFD8)
+  val callBg = Color(0xFF0B0F17)
+  val surface = Color(0xFF141923)
+  val text = Color(0xFFECF2FF)
+  val muted = Color(0xFF9AA0A6)
+  val avatarFill = Color(0xFF2F855A)
+  val btnBg = Color.White.copy(alpha = 0.12f)
+  Box(Modifier.fillMaxSize().then(if (call.hasVideo) Modifier else Modifier.background(callBg))) {
+    Column(Modifier.fillMaxSize()) {
+      Box(
+        Modifier
+          .fillMaxWidth()
+          .statusBarsPadding()
+          .padding(horizontal = 4.dp)
+          .height(48.dp)
+      ) {
+        IconButton(
+          onClick = { chatModel.activeCallViewIsCollapsed.value = true },
+          modifier = Modifier.align(Alignment.CenterStart).testTag("kl-call-minimize")
+        ) {
+          Icon(
+            painterResource(MR.images.ic_keyboard_arrow_down),
+            contentDescription = "Minimize",
+            tint = cream,
+            modifier = Modifier.size(28.dp)
+          )
+        }
+      }
+      Text(
+        call.contact.chatViewName,
+        color = text,
+        fontSize = 28.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("kl-call-name")
+      )
+      Spacer(Modifier.height(4.dp))
+      Text(
+        call.callState.text,
+        color = muted,
+        fontSize = 16.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().testTag("kl-call-status")
+      )
+      Spacer(Modifier.height(10.dp))
+      KeylineCallIpBadge(call)
+      Spacer(Modifier.height(10.dp))
+      Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Icon(painterResource(MR.images.ic_lock), contentDescription = null, tint = muted, modifier = Modifier.size(12.dp))
+        Spacer(Modifier.width(5.dp))
+        Text("End-to-end encrypted", color = muted, fontSize = 12.sp)
+      }
+      Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (!call.hasVideo) {
+          Box(Modifier.size(320.dp).clip(CircleShape).background(avatarFill.copy(alpha = 0.16f)))
+          Box(Modifier.size(250.dp).clip(CircleShape).background(avatarFill.copy(alpha = 0.22f)))
+          Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+            ProfileImage(size = 200.dp, image = call.contact.profile.image, icon = call.contact.chatIconName)
+          }
+        }
+      }
+      KeylineCallFlashAndSheet(flipCamera = if (call.localMediaSources.camera) flipCamera else null)
+      Row(
+        Modifier
+          .navigationBarsPadding()
+          .padding(start = 16.dp, end = 16.dp, bottom = 22.dp)
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(40.dp))
+          .background(surface)
+          .padding(14.dp)
+          .testTag("kl-call-control-pill"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        val isSpeaker = currentDevice.value?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        ControlButton(painterResource(MR.images.ic_more_horiz), MR.strings.icon_descr_more_button, enabled, {
+          KeylineCallFlash.showSheet = !KeylineCallFlash.showSheet
+        }, background = btnBg, size = 52.dp)
+        if (call.localMediaSources.camera) {
+          ControlButton(painterResource(MR.images.ic_videocam_filled), MR.strings.icon_descr_video_off, enabled, toggleVideo, background = btnBg, size = 52.dp)
+        } else {
+          ControlButton(painterResource(MR.images.ic_videocam_off), MR.strings.icon_descr_video_on, enabled, toggleVideo, background = btnBg, size = 52.dp)
+        }
+        ToggleSoundButton(enabled, isSpeaker, !call.peerMediaSources.mic, toggleSound, size = 52.dp)
+        ToggleMicButton(call, enabled, toggleAudio, size = 52.dp)
+        ControlButton(
+          painterResource(MR.images.ic_call_end_filled),
+          MR.strings.icon_descr_hang_up,
+          enabled, dismiss,
+          background = Color(0xFFE53935),
+          size = 60.dp,
+          iconPaddingPercent = 0.18f,
+          iconTint = Color.White
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun ControlButton(icon: Painter, iconText: StringResource, enabled: Boolean = true, action: () -> Unit, background: Color = controlButtonsBackground(), size: Dp, iconPaddingPercent: Float = 0.2f, iconTint: Color? = null) {
   ControlButtonWrap(enabled, action, background, size) {
-    Icon(icon, stringResource(iconText), tint = if (enabled) Color(0xFFFFFFD8) else MaterialTheme.colors.secondary, modifier = Modifier.padding(size * iconPaddingPercent).fillMaxSize())
+    Icon(icon, stringResource(iconText), tint = iconTint ?: if (enabled) Color(0xFFFFFFD8) else MaterialTheme.colors.secondary, modifier = Modifier.padding(size * iconPaddingPercent).fillMaxSize())
   }
 }
 
@@ -487,10 +632,11 @@ fun AudioCallInfoView(call: Call) {
   Column(horizontalAlignment = Alignment.CenterHorizontally) {
     InfoText(call.contact.chatViewName, style = MaterialTheme.typography.h2)
     InfoText(call.callState.text)
-
-    val connInfo = call.connectionInfo
-    val connInfoText = if (connInfo == null) ""  else " (${connInfo.text})"
-    InfoText(call.encryptionStatus + connInfoText)
+    if (!chat.simplex.common.PcBranding.KEYLINE) {
+      val connInfo = call.connectionInfo
+      val connInfoText = if (connInfo == null) ""  else " (${connInfo.text})"
+      InfoText(call.encryptionStatus + connInfoText)
+    }
   }
 }
 
@@ -498,10 +644,11 @@ fun AudioCallInfoView(call: Call) {
 fun VideoCallInfoView(call: Call) {
   Column(horizontalAlignment = Alignment.Start) {
     InfoText(call.callState.text)
-
-    val connInfo = call.connectionInfo
-    val connInfoText = if (connInfo == null) ""  else " (${connInfo.text})"
-    InfoText(call.encryptionStatus + connInfoText)
+    if (!chat.simplex.common.PcBranding.KEYLINE) {
+      val connInfo = call.connectionInfo
+      val connInfoText = if (connInfo == null) ""  else " (${connInfo.text})"
+      InfoText(call.encryptionStatus + connInfoText)
+    }
   }
 }
 

@@ -1,5 +1,8 @@
 package chat.simplex.common.views.chat.item
 
+import chat.simplex.common.PcBranding
+import chat.simplex.common.views.chat.KeylineStarred
+
 import SectionItemView
 import androidx.compose.desktop.ui.tooling.preview.Preview
 import androidx.compose.foundation.*
@@ -502,6 +505,17 @@ fun ChatItemView(
                         forwardItem(cInfo, cItem)
                         showMenu.value = false
                       })
+                    }
+                    if (PcBranding.KEYLINE && cItem.id >= 0 && cItem.meta.itemDeleted == null && !live && !cItem.isLiveDummy) {
+                      val starred = KeylineStarred.isStarred(cInfo.id, cItem.id)
+                      ItemAction(
+                        if (starred) "Unstar" else "Star",
+                        painterResource(if (starred) MR.images.ic_star_filled else MR.images.ic_star),
+                        onClick = {
+                          KeylineStarred.toggle(cInfo.id, cItem.id, KeylineStarred.previewOf(cItem))
+                          showMenu.value = false
+                        }
+                      )
                     }
                     ItemInfoAction(cInfo, cItem, showItemDetails, showMenu)
                     if (revealed.value) {

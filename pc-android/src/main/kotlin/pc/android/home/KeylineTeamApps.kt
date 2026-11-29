@@ -15,6 +15,8 @@ object KeylineTeamApps {
     fun aplusSubtitle(): String = "$APLUS_SUBTITLE\n$APLUS_FEATURES"
     /** 1.3.7: the app is not on Google Play (the old Play link was a 404); the row opens the A+ Social site. */
     const val APLUS_URL = "https://aplussocial.tech"
+    /** 2.2.4: Download on the Social tab opens the A+ Social card on the software page. */
+    const val APLUS_SOFTWARE_URL = "https://www.archonaerospace.com/software#ventures"
 
     /** 1.0.2: Secure Keyboard recommendation card (Settings, "More from our team"). Dismissible; dismissal is remembered. */
     const val KEYBOARD_TITLE = "Is your keyboard safe?"
