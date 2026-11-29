@@ -1,6 +1,7 @@
 package chat.simplex.common.platform
 
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import chat.simplex.common.model.*
 import kotlinx.coroutines.CoroutineScope
 
@@ -15,6 +16,22 @@ interface RecorderInterface {
 }
 
 expect class RecorderNative(): RecorderInterface
+
+/**
+ * KeyLine 2.2: live input levels (0..1, one per ~100 ms) of the recording in progress, for the live waveform.
+ * Local UI state only: never stored with the message and never sent. Empty where the platform has no level source.
+ */
+object VoiceRecordingLevels {
+  val levels: MutableState<List<Float>> = mutableStateOf(emptyList())
+  /** Temp file the [levels] belong to. */
+  val filePath: MutableState<String?> = mutableStateOf(null)
+}
+
+/**
+ * KeyLine 2.2: peak levels (0..1, [bars] values) of a voice file, decoded locally (encrypted files are decrypted
+ * in memory with the existing file crypto). Returns null where decoding is not supported, so the UI keeps the slider.
+ */
+expect fun decodeVoicePeaks(fileSource: CryptoFile, bars: Int): FloatArray?
 
 enum class TrackState {
   PLAYING, PAUSED, REPLACED

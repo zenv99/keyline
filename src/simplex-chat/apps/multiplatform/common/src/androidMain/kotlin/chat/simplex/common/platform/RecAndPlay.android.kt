@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.AudioPlayer.duration
 import chat.simplex.common.views.helpers.*
+import chat.simplex.common.views.chat.PeakAccumulator
+import chat.simplex.common.views.chat.VoicePeaks
 import chat.simplex.res.*
 import kotlinx.coroutines.*
 import java.io.*
@@ -46,10 +48,23 @@ actual class RecorderNative: RecorderInterface {
     rec.prepare()
     rec.start()
     recStartedAt = System.currentTimeMillis()
+    // KeyLine 2.2: live waveform. getMaxAmplitude() is the peak since the previous call; one level per two ticks (~100 ms).
+    VoiceRecordingLevels.levels.value = emptyList()
+    VoiceRecordingLevels.filePath.value = path
+    val levels = ArrayList<Float>()
+    var pendingPeak = 0
+    var tick = 0
     progressJob = CoroutineScope(Dispatchers.Default).launch {
       while(isActive) {
         keepScreenOn(true)
         onProgressUpdate(progress(), false)
+        val amp = runCatching { rec.maxAmplitude }.getOrDefault(0)
+        if (amp > pendingPeak) pendingPeak = amp
+        if (++tick % 2 == 0) {
+          levels.add(VoicePeaks.level(pendingPeak))
+          pendingPeak = 0
+          VoiceRecordingLevels.levels.value = levels.toList()
+        }
         delay(50)
       }
     }.apply {
@@ -314,4 +329,70 @@ class CryptoMediaSource(val data: ByteArray) : MediaDataSource() {
 
   override fun getSize(): Long = data.size.toLong()
   override fun close() {}
+}
+
+/**
+ * KeyLine 2.2: local waveform peaks with the platform decoder (MediaExtractor + MediaCodec, no new libraries).
+ * Encrypted files are read with the existing readCryptoFile into memory only; PCM is streamed into
+ * [PeakAccumulator] buckets and never kept or written.
+ */
+actual fun decodeVoicePeaks(fileSource: CryptoFile, bars: Int): FloatArray? {
+  val path = if (fileSource.isAbsolutePath) fileSource.filePath else getAppFilePath(fileSource.filePath)
+  if (!File(path).exists()) return null
+  val extractor = MediaExtractor()
+  var codec: MediaCodec? = null
+  try {
+    val args = fileSource.cryptoArgs
+    if (args != null) extractor.setDataSource(CryptoMediaSource(readCryptoFile(path, args))) else extractor.setDataSource(path)
+    val track = (0 until extractor.trackCount).firstOrNull {
+      extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+    } ?: return null
+    extractor.selectTrack(track)
+    val format = extractor.getTrackFormat(track)
+    val mime = format.getString(MediaFormat.KEY_MIME) ?: return null
+    val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+    val rate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) format.getInteger(MediaFormat.KEY_SAMPLE_RATE) else 16000
+    val channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) else 1
+    if (durationUs <= 0L) return null
+    val acc = PeakAccumulator(bars, durationUs * rate / 1_000_000L, channels)
+    val c = MediaCodec.createDecoderByType(mime).also { codec = it }
+    c.configure(format, null, null, 0)
+    c.start()
+    val info = MediaCodec.BufferInfo()
+    var inputDone = false
+    val deadline = System.currentTimeMillis() + 8_000
+    while (System.currentTimeMillis() < deadline) {
+      if (!inputDone) {
+        val inIdx = c.dequeueInputBuffer(10_000)
+        if (inIdx >= 0) {
+          val buf = c.getInputBuffer(inIdx)!!
+          val size = extractor.readSampleData(buf, 0)
+          if (size < 0) {
+            c.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            inputDone = true
+          } else {
+            c.queueInputBuffer(inIdx, 0, size, extractor.sampleTime, 0)
+            extractor.advance()
+          }
+        }
+      }
+      val outIdx = c.dequeueOutputBuffer(info, 10_000)
+      if (outIdx >= 0) {
+        if (info.size > 0) {
+          val out = c.getOutputBuffer(outIdx)!!
+          out.position(info.offset); out.limit(info.offset + info.size)
+          val shorts = out.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer()
+          while (shorts.hasRemaining()) acc.add(shorts.get())
+        }
+        c.releaseOutputBuffer(outIdx, false)
+        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return acc.result()
+      }
+    }
+    Log.e(TAG, "voice waveform decode timed out")
+    return null
+  } finally {
+    runCatching { codec?.stop() }
+    runCatching { codec?.release() }
+    runCatching { extractor.release() }
+  }
 }
