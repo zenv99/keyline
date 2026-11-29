@@ -9,7 +9,10 @@ import org.junit.Assert.*
 import org.junit.Test
 import pc.android.home.KeylineInviteSession
 
-/** Phantom "you invited a contact" rows: an invitation is created at most once per need and deleted if unused. */
+/**
+ * One-time invitations: 2.2.4 never creates a pending connection just to show My QR
+ * ([obtain] with createIfNeeded defaulting to handOut). Create / Copy / Share pass createIfNeeded = true.
+ */
 class KeylineInviteSession221Test {
     private class Fixture(var clock: Long = 1_000_000L, val failCreate: Boolean = false) {
         val created = mutableListOf<Int>()
@@ -24,9 +27,22 @@ class KeylineInviteSession221Test {
         )
     }
 
-    @Test fun concurrent_requests_create_exactly_one() = runBlocking {
+    @Test fun looking_at_my_qr_does_not_create_an_invite() = runBlocking {
         val f = Fixture()
-        val got = (1..6).map { async(Dispatchers.Default) { f.session.obtain(handOut = false) } }.awaitAll()
+        repeat(5) { assertNull(f.session.obtain(handOut = false)) }
+        assertTrue(f.created.isEmpty())
+    }
+
+    @Test fun create_button_makes_one_invite_and_later_shows_reuse_it() = runBlocking {
+        val f = Fixture()
+        assertEquals(1, f.session.obtain(handOut = false, createIfNeeded = true))
+        repeat(5) { assertEquals(1, f.session.obtain(handOut = false)) }
+        assertEquals(1, f.created.size)
+    }
+
+    @Test fun concurrent_create_requests_create_exactly_one() = runBlocking {
+        val f = Fixture()
+        val got = (1..6).map { async(Dispatchers.Default) { f.session.obtain(handOut = false, createIfNeeded = true) } }.awaitAll()
         assertEquals(1, f.created.size)
         assertEquals(setOf(1), got.toSet())
     }
@@ -38,22 +54,15 @@ class KeylineInviteSession221Test {
         assertEquals(setOf(1), got.toSet())
     }
 
-    @Test fun concurrent_show_and_copy_at_most_one_per_copy_plus_one_shown() = runBlocking {
-        // copy-then-show legitimately makes a second link (the copied one went to someone); never one per request
+    @Test fun concurrent_show_and_copy_do_not_create_a_show_only_invite() = runBlocking {
         val f = Fixture()
         listOf(false, true, false, true, false).map { h -> async(Dispatchers.Default) { f.session.obtain(h) } }.awaitAll()
-        assertTrue(f.created.size <= 3) // 2 copies + 1 shown at most
-    }
-
-    @Test fun shown_invite_is_reused_every_time_it_is_shown_again() = runBlocking {
-        val f = Fixture()
-        repeat(5) { assertEquals(1, f.session.obtain(false)) }
-        assertEquals(1, f.created.size)
+        assertTrue("only Copy/Share may create, so at most one per copy window", f.created.size <= 2)
     }
 
     @Test fun shown_invite_is_the_one_that_gets_copied() = runBlocking {
         val f = Fixture()
-        assertEquals(1, f.session.obtain(false))
+        assertEquals(1, f.session.obtain(handOut = false, createIfNeeded = true))
         assertEquals(1, f.session.obtain(true))
         assertEquals(1, f.created.size)
     }
@@ -74,36 +83,37 @@ class KeylineInviteSession221Test {
         assertEquals(2, f.created.size)
     }
 
-    @Test fun showing_after_a_copy_makes_one_new_and_then_reuses_it() = runBlocking {
+    @Test fun showing_after_a_copy_reuses_the_handed_out_link_and_does_not_create_another() = runBlocking {
         val f = Fixture()
         f.session.obtain(true)
         f.clock += 60_000
-        repeat(4) { assertEquals(2, f.session.obtain(false)) } // not one per opening of the sheet
-        assertEquals(2, f.created.size)
+        repeat(4) { assertEquals(1, f.session.obtain(false)) }
+        assertEquals(1, f.created.size)
     }
 
-    @Test fun used_or_deleted_invite_is_replaced() = runBlocking {
+    @Test fun used_or_deleted_invite_is_replaced_only_when_create_is_requested() = runBlocking {
         val f = Fixture()
-        assertEquals(1, f.session.obtain(false))
-        f.pending.remove(1) // the other person connected, or the user swiped the row away
-        assertEquals(2, f.session.obtain(false))
+        assertEquals(1, f.session.obtain(handOut = false, createIfNeeded = true))
+        f.pending.remove(1) // the other person connected, or the user deleted it
+        assertNull("My QR must not create a replacement by itself", f.session.obtain(false))
+        assertEquals(2, f.session.obtain(handOut = false, createIfNeeded = true))
         assertEquals(2, f.created.size)
     }
 
     @Test fun failed_create_gives_null_and_the_next_try_creates() = runBlocking {
         val f = Fixture(failCreate = true)
-        assertNull(f.session.obtain(false))
+        assertNull(f.session.obtain(handOut = false, createIfNeeded = true))
         assertNull(f.session.obtain(true))
         assertTrue(f.created.isEmpty())
     }
 
     @Test fun unused_invite_is_deleted() = runBlocking {
         val f = Fixture()
-        f.session.obtain(false)
+        f.session.obtain(handOut = false, createIfNeeded = true)
         assertTrue(f.session.discardUnused())
         assertEquals(listOf(1), f.deleted)
         assertFalse("nothing left to delete", f.session.discardUnused())
-        assertEquals("next need makes a fresh one", 2, f.session.obtain(false))
+        assertEquals("next need makes a fresh one", 2, f.session.obtain(handOut = false, createIfNeeded = true))
     }
 
     @Test fun handed_out_invite_is_never_deleted() = runBlocking {
@@ -111,16 +121,15 @@ class KeylineInviteSession221Test {
         f.session.obtain(true)
         assertFalse(f.session.discardUnused())
         assertTrue(f.deleted.isEmpty())
-        // also when it was shown first and copied later
         val g = Fixture()
-        g.session.obtain(false); g.session.obtain(true)
+        g.session.obtain(handOut = false, createIfNeeded = true); g.session.obtain(true)
         assertFalse(g.session.discardUnused())
         assertTrue(g.deleted.isEmpty())
     }
 
     @Test fun already_used_invite_is_not_deleted_again() = runBlocking {
         val f = Fixture()
-        f.session.obtain(false)
+        f.session.obtain(handOut = false, createIfNeeded = true)
         f.pending.remove(1)
         assertFalse(f.session.discardUnused())
         assertTrue(f.deleted.isEmpty())

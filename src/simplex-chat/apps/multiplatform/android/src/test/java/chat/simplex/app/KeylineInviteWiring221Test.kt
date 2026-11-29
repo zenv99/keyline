@@ -13,9 +13,11 @@ class KeylineInviteWiring221Test {
     assertTrue(ui.contains("KeylineInviteSession<PendingContactConnection>("))
   }
 
-  @Test fun profile_sheet_does_not_create_on_open_only_when_my_qr_is_shown() {
+  @Test fun profile_sheet_does_not_create_on_open_or_when_my_qr_is_shown() {
     assertFalse(ui.contains("LaunchedEffect(Unit) { issueInvite() }"))
-    assertTrue(ui.contains("onMyQrShown = { issueInvite() }"))
+    assertFalse("opening My QR must not create a pending connection", ui.contains("onMyQrShown = { issueInvite() }"))
+    assertTrue(ui.contains("onMyQrShown = { issueInvite(createIfNeeded = false) }"))
+    assertTrue(ui.contains("onCreateLink = { issueInvite(createIfNeeded = true) }"))
     val tabs = File("../../../../../pc-android/src/main/kotlin/pc/android/home/KeylineTabs.kt")
     assertTrue(tabs.readText().contains("LaunchedEffect(tab) { if (tab == ProfileSheetTab.MY_QR) onMyQrShown() }"))
   }
