@@ -329,3 +329,6 @@ actual object CallSoundsPlayer: CallSoundsPlayerInterface {
     AudioPlayer.stop()
   }
 }
+
+// KeyLine 2.2: no local decoder on desktop yet; voice messages keep the slider.
+actual fun decodeVoicePeaks(fileSource: CryptoFile, bars: Int): FloatArray? = null

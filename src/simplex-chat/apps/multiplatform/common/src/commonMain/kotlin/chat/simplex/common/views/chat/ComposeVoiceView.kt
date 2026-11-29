@@ -22,6 +22,8 @@ import chat.simplex.common.model.durationText
 import chat.simplex.common.ui.theme.*
 import chat.simplex.common.views.helpers.*
 import chat.simplex.common.platform.AudioPlayer
+import chat.simplex.common.platform.VoiceRecordingLevels
+import chat.simplex.common.platform.appPlatform
 import chat.simplex.res.*
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -36,10 +38,16 @@ fun ComposeVoiceView(
   val progress = rememberSaveable { mutableStateOf(0) }
   val duration = rememberSaveable(recordedDurationMs) { mutableStateOf(recordedDurationMs) }
   val sentColor = MaterialTheme.appColors.sentMessage
+  // KeyLine 2.2: waveform while recording (live levels) and after (peaks decoded locally); the slider stays as the fallback.
+  val liveLevels = if (VoiceRecordingLevels.filePath.value == filePath) VoiceRecordingLevels.levels.value else emptyList()
+  val decoded = if (finishedRecording) rememberVoicePeaks(remember(filePath) { CryptoFile.plain(filePath) }).value else null
+  // Until the file is decoded (or if decoding fails), the levels captured while recording stand in.
+  val peaks = decoded ?: if (finishedRecording && liveLevels.isNotEmpty()) remember(liveLevels) { VoicePeaks.normalize(liveLevels.toFloatArray()) } else null
+  val showWave = if (finishedRecording) peaks != null else (appPlatform.isAndroid || liveLevels.isNotEmpty())
   Box {
     Box(
       Modifier
-        .fillMaxWidth().padding(top = 22.dp)
+        .fillMaxWidth().padding(top = if (showWave) 0.dp else 22.dp)
     ) {
       val audioPlaying = rememberSaveable { mutableStateOf(false) }
       Row(
@@ -83,7 +91,28 @@ fun ComposeVoiceView(
           fontSize = 18.sp,
           color = MaterialTheme.colors.secondary,
         )
-        Spacer(Modifier.weight(1f))
+        if (showWave) {
+          val primary = MaterialTheme.colors.primary
+          val unplayed = primary.mixWith(sentColor.copy(1f).mixWith(MaterialTheme.colors.background, sentColor.alpha), VOICE_WAVE_UNPLAYED_MIX)
+          val waveModifier = Modifier.weight(1f).height(32.dp).padding(horizontal = 12.dp)
+          if (finishedRecording && peaks != null) {
+            VoiceWaveform(
+              peaks,
+              progress = if (duration.value > 0) progress.value.toFloat() / duration.value else 0f,
+              playedColor = primary,
+              unplayedColor = unplayed,
+              playheadColor = MaterialTheme.colors.onBackground,
+              showPlayhead = audioPlaying.value || progress.value > 0,
+              contentDescription = String.format(generalGetString(MR.strings.voice_message_with_duration), durationText(duration.value / 1000)),
+              modifier = waveModifier,
+              onSeek = { f -> AudioPlayer.seekTo((f * duration.value).toInt(), progress, filePath) }
+            )
+          } else {
+            LiveVoiceWaveform(liveLevels, color = primary, latestColor = MaterialTheme.colors.error, modifier = waveModifier)
+          }
+        } else {
+          Spacer(Modifier.weight(1f))
+        }
         if (cancelEnabled) {
           IconButton(
             onClick = {
@@ -103,13 +132,18 @@ fun ComposeVoiceView(
       }
     }
 
-    if (finishedRecording) {
-      FinishedRecordingSlider(sentColor, progress, duration, filePath)
-    } else {
-      RecordingInProgressSlider(recordedDurationMs)
+    if (!showWave) {
+      if (finishedRecording) {
+        FinishedRecordingSlider(sentColor, progress, duration, filePath)
+      } else {
+        RecordingInProgressSlider(recordedDurationMs)
+      }
     }
   }
 }
+
+/** KeyLine 2.2: share of the accent in unplayed waveform bars (the slider's inactive track uses 0.24, too faint for thin bars). */
+const val VOICE_WAVE_UNPLAYED_MIX = 0.45f
 
 @Composable
 fun FinishedRecordingSlider(backgroundColor: Color, progress: MutableState<Int>, duration: MutableState<Int>, filePath: String) {

@@ -11,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
-import androidx.compose.ui.layout.onGloballyPositioned
 import chat.simplex.common.model.CryptoFile
 import chat.simplex.common.platform.*
 import chat.simplex.common.ui.theme.CurrentColors
@@ -20,7 +19,6 @@ import chat.simplex.common.views.helpers.*
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.net.URI
-import kotlin.math.absoluteValue
 
 interface ImageGalleryProvider {
   val initialIndex: Int
@@ -115,42 +113,11 @@ fun ImageFullScreenView(imageProvider: () -> ImageGalleryProvider, close: () -> 
           }
         }
       } else {
-        var scale by remember { mutableStateOf(1f) }
-        var translationX by remember { mutableStateOf(0f) }
-        var translationY by remember { mutableStateOf(0f) }
-        var viewWidth by remember { mutableStateOf(0) }
-        var allowTranslate by remember { mutableStateOf(true) }
-        LaunchedEffect(settledCurrentPage) {
-          scale = 1f
-          translationX = 0f
-          translationY = 0f
-        }
+        val zoomState = remember { ImageZoomState() }
+        LaunchedEffect(settledCurrentPage) { zoomState.reset() }
+        val aspect = (media as? ProviderMedia.Image)?.let { it.image.width.toFloat() / it.image.height.coerceAtLeast(1) }
         val modifier = Modifier
-          .onGloballyPositioned {
-            viewWidth = it.size.width
-          }
-          .graphicsLayer(
-            scaleX = scale,
-            scaleY = scale,
-            translationX = translationX,
-            translationY = translationY,
-          )
-          .pointerInput(Unit) {
-            detectTransformGestures(
-              { allowTranslate },
-              onGesture = { _, pan, gestureZoom, _ ->
-                scale = (scale * gestureZoom).coerceIn(1f, 20f)
-                allowTranslate = viewWidth * (scale - 1f) - ((translationX + pan.x * scale).absoluteValue * 2) > 0
-                if (scale > 1 && allowTranslate) {
-                  translationX += pan.x * scale
-                  translationY += pan.y * scale
-                } else if (allowTranslate) {
-                  translationX = 0f
-                  translationY = 0f
-                }
-              }
-            )
-          }
+          .imageZoomable(zoomState, aspect)
           .fillMaxSize()
         if (media is ProviderMedia.Image) {
           val (data: ByteArray, imageBitmap: ImageBitmap) = media
