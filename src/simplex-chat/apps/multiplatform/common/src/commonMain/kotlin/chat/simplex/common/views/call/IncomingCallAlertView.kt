@@ -16,6 +16,9 @@ import dev.icerock.moko.resources.compose.stringResource
 import androidx.compose.ui.unit.dp
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.*
+import chat.simplex.common.PcBranding
+import chat.simplex.common.views.chat.keylineStartIncomingRing
+import chat.simplex.common.views.chat.keylineStopIncomingRing
 import chat.simplex.common.ui.theme.*
 import chat.simplex.common.views.chat.item.previewDate
 import chat.simplex.common.views.helpers.ProfileImage
@@ -29,10 +32,17 @@ fun IncomingCallAlertView(invitation: RcvCallInvitation, chatModel: ChatModel) {
   val scope = rememberCoroutineScope()
   LaunchedEffect(Unit) {
     if (chatModel.activeCallInvitation.value?.sentNotification == false || appPlatform.isDesktop) {
-      SoundPlayer.start(scope, sound = !chatModel.showCallView.value)
+      val sound = !chatModel.showCallView.value
+      if (PcBranding.KEYLINE) keylineStartIncomingRing(scope, sound, invitation.contact.contactId)
+      else SoundPlayer.start(scope, sound)
     }
   }
-  DisposableEffect(true) { onDispose { SoundPlayer.stop() } }
+  DisposableEffect(true) {
+    onDispose {
+      if (PcBranding.KEYLINE) keylineStopIncomingRing()
+      else SoundPlayer.stop()
+    }
+  }
   IncomingCallAlertLayout(
     invitation,
     chatModel,

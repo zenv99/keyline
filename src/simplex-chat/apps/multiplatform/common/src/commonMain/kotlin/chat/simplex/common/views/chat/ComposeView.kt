@@ -456,6 +456,7 @@ fun ComposeView(
   val textStyle = remember(MaterialTheme.colors.isLight) { mutableStateOf(smallFont) }
   val recState: MutableState<RecordingState> = remember { mutableStateOf(RecordingState.NotStarted) }
   val emojiPickerShown = rememberSaveable { mutableStateOf(false) }
+  val mediaTtl = rememberSaveable { mutableStateOf<Int?>(null) }
   AttachmentSelection(composeState, attachmentOption, composeState::processPickedFile) { uris, text -> CoroutineScope(Dispatchers.IO).launch { composeState.processPickedMedia(uris, text) } }
 
   suspend fun fetchAndUpdateLinkPreview(url: String) {
@@ -548,6 +549,7 @@ fun ComposeView(
     }
     recState.value = RecordingState.NotStarted
     textStyle.value = smallFont
+    mediaTtl.value = null
     chatModel.removeLiveDummy()
   }
 
@@ -1209,7 +1211,9 @@ fun ComposeView(
       is ComposePreview.MediaPreview -> ComposeImageView(
         preview,
         ::cancelImages,
-        cancelEnabled = !composeState.value.editing && !composeState.value.inProgress
+        cancelEnabled = !composeState.value.editing && !composeState.value.inProgress,
+        mediaTtl = mediaTtl,
+        timedAllowed = chat.chatInfo.featureEnabled(ChatFeature.TimedMessages)
       )
       is ComposePreview.VoicePreview -> ComposeVoiceView(
         preview.voice,
@@ -1337,7 +1341,8 @@ fun ComposeView(
       enabled = attachmentEnabled || kl
     ) {
       Icon(
-        painterResource(MR.images.ic_attach_file_filled_500),
+        // 2.2.4: plus opens the existing attachment sheet; the paperclip icon is removed.
+        painterResource(MR.images.ic_add),
         contentDescription = stringResource(MR.strings.attach),
         tint = if (attachmentEnabled) MaterialTheme.colors.primary else MaterialTheme.colors.secondary,
         modifier = Modifier
@@ -1517,7 +1522,8 @@ fun ComposeView(
       customDisappearingMessageTimePref = chatModel.controller.appPrefs.customDisappearingMessageTime,
       placeholder = if (userCantSendReason.value != null) "" else placeholder ?: composeState.value.placeholder,
       sendMessage = { ttl ->
-        sendMessage(ttl)
+        val t = ttl ?: if (composeState.value.preview is ComposePreview.MediaPreview) mediaTtl.value else null
+        sendMessage(t)
         resetLinkPreview()
       },
       sendSignedMessage = {

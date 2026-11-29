@@ -20,6 +20,10 @@ actual fun AttachmentSelection(
   processPickedFile: (URI?, String?) -> Unit,
   processPickedMedia: (List<URI>, String?) -> Unit
 ) {
+  DisposableEffect(processPickedMedia) {
+    KeylineHoldToRecord.onVideoReady = { uri -> processPickedMedia(listOf(uri), null) }
+    onDispose { KeylineHoldToRecord.onVideoReady = null }
+  }
   val cameraLauncher = rememberCameraLauncher { uri: Uri? ->
     if (uri != null) {
       val imagePreview = resizeImageFileToStrSize(uri.toURI(), maxDataSize = 14000)

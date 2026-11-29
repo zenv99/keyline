@@ -1,5 +1,7 @@
 package chat.simplex.common.platform
 
+import android.media.AudioFormat
+
 import android.content.Context
 import android.media.*
 import android.media.AudioManager.AudioPlaybackCallback
@@ -360,6 +362,11 @@ actual fun decodeVoicePeaks(fileSource: CryptoFile, bars: Int): FloatArray? {
     c.start()
     val info = MediaCodec.BufferInfo()
     var inputDone = false
+    var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
+    fun encodingOf(fmt: android.media.MediaFormat): Int =
+      if (android.os.Build.VERSION.SDK_INT >= 24 && fmt.containsKey(android.media.MediaFormat.KEY_PCM_ENCODING))
+        fmt.getInteger(android.media.MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
+    pcmEncoding = encodingOf(format)
     val deadline = System.currentTimeMillis() + 8_000
     while (System.currentTimeMillis() < deadline) {
       if (!inputDone) {
@@ -377,12 +384,34 @@ actual fun decodeVoicePeaks(fileSource: CryptoFile, bars: Int): FloatArray? {
         }
       }
       val outIdx = c.dequeueOutputBuffer(info, 10_000)
+      if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+        pcmEncoding = encodingOf(c.outputFormat)
+        continue
+      }
       if (outIdx >= 0) {
         if (info.size > 0) {
           val out = c.getOutputBuffer(outIdx)!!
           out.position(info.offset); out.limit(info.offset + info.size)
-          val shorts = out.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer()
-          while (shorts.hasRemaining()) acc.add(shorts.get())
+          out.order(java.nio.ByteOrder.nativeOrder())
+          when (pcmEncoding) {
+            AudioFormat.ENCODING_PCM_FLOAT -> {
+              val floats = out.asFloatBuffer()
+              while (floats.hasRemaining()) {
+                val f = floats.get().coerceIn(-1f, 1f)
+                acc.add((f * 32767f).toInt())
+              }
+            }
+            AudioFormat.ENCODING_PCM_8BIT -> {
+              while (out.hasRemaining()) {
+                val u = out.get().toInt() and 0xFF
+                acc.add((u - 128) * 256)
+              }
+            }
+            else -> {
+              val shorts = out.asShortBuffer()
+              while (shorts.hasRemaining()) acc.add(shorts.get())
+            }
+          }
         }
         c.releaseOutputBuffer(outIdx, false)
         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return acc.result()

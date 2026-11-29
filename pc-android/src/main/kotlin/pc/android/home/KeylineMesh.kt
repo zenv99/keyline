@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.sp
  * The app only says "Works with Meshtastic" (nominative use) and shows the attribution line below.
  */
 
-enum class MoreSection(val label: String) { CONTACTS("Contacts"), MESH("Mesh network"), GEAR("Gear") }
+enum class MoreSection(val label: String) { CONTACTS("Contacts"), MESH("Mesh network"), GEAR("Gear"), SOCIAL("Social") }
 
 object MeshCopy {
     const val TITLE = "Mesh network"
@@ -135,7 +135,8 @@ internal object MoreIcons {
 /** The "More" tab: a section switcher on top, then Contacts (the existing list) or the Mesh network screen. */
 @Composable
 fun MoreTab(section: MoreSection, onSection: (MoreSection) -> Unit, contacts: @Composable () -> Unit, mesh: @Composable () -> Unit,
-            gear: @Composable () -> Unit = { GearScreenForApp(onOpenMesh = { onSection(MoreSection.MESH) }) }) {
+            gear: @Composable () -> Unit = { GearScreenForApp(onOpenMesh = { onSection(MoreSection.MESH) }) },
+            social: @Composable () -> Unit = { SocialLanding() }) {
     Column(Modifier.fillMaxSize().testTag("kl-more")) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MoreSection.entries.forEach { s ->
@@ -151,7 +152,7 @@ fun MoreTab(section: MoreSection, onSection: (MoreSection) -> Unit, contacts: @C
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (section) { MoreSection.CONTACTS -> contacts(); MoreSection.MESH -> mesh(); MoreSection.GEAR -> gear() }
+            when (section) { MoreSection.CONTACTS -> contacts(); MoreSection.MESH -> mesh(); MoreSection.GEAR -> gear(); MoreSection.SOCIAL -> social() }
         }
     }
 }

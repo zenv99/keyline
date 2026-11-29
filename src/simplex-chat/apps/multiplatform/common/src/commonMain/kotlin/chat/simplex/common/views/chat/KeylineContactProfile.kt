@@ -1,0 +1,418 @@
+package chat.simplex.common.views.chat
+
+import SectionItemView
+import SectionItemViewSpaceBetween
+import SectionDividerSpaced
+import SectionTextFooter
+import SectionView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import chat.simplex.common.model.*
+import chat.simplex.common.model.ChatController.appPrefs
+import chat.simplex.common.platform.chatModel
+import chat.simplex.common.platform.base64ToBitmap
+import chat.simplex.common.platform.getLoadedFilePath
+import chat.simplex.common.ui.theme.DEFAULT_PADDING
+import chat.simplex.common.views.chat.item.ViewOnceMediaPlaceholder
+import chat.simplex.common.views.chatlist.toggleChatFavorite
+import chat.simplex.common.views.chatlist.toggleNotifications
+import chat.simplex.common.views.helpers.*
+import chat.simplex.common.views.helpers.openProfilePhoto
+import chat.simplex.res.*
+import dev.icerock.moko.resources.compose.painterResource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+enum class KeylineMediaTab { MEDIA, LINKS, DOCS }
+
+fun ChatItem.isKeylineLink(): Boolean {
+  val t = content.text.ifBlank { text }
+  return t.contains("https://") || t.contains("http://")
+}
+
+fun ChatItem.keylineMediaPreview(): String? = when (val mc = content.msgContent) {
+  is MsgContent.MCImage -> mc.image
+  is MsgContent.MCVideo -> mc.image
+  else -> null
+}
+
+fun ChatItem.isKeylineMedia(): Boolean =
+  content.msgContent is MsgContent.MCImage || content.msgContent is MsgContent.MCVideo
+
+fun ChatItem.isKeylineDoc(): Boolean = content.msgContent is MsgContent.MCFile
+
+@Composable
+fun KeylineWhatsAppContactRows(
+  chat: Chat,
+  contact: Contact,
+  close: () -> Unit,
+  verifyClicked: () -> Unit,
+  connectionCode: String?,
+) {
+  KeylineNotes.revision
+  KeylineStarred.revision
+  KeylineRingtones.revision
+  KeylineBlocked.revision
+
+  val items = chat.chatItems
+  val media = remember(items) { items.filter { it.isKeylineMedia() }.asReversed() }
+  val links = remember(items) { items.filter { it.isKeylineLink() }.asReversed() }
+  val docs = remember(items) { items.filter { it.isKeylineDoc() }.asReversed() }
+  val note = KeylineNotes.get(chat.id)
+  val starCount = KeylineStarred.count(chat.id)
+  val muted = contact.chatSettings.enableNtfs == MsgFilter.None
+  val favorite = contact.chatSettings.favorite
+  val ringtone = KeylineRingtones.resolved(contact.contactId)
+  val blurOn = appPrefs.privacyMediaBlurRadius.state.value > 0
+
+  SectionView {
+    SectionItemView({
+      ModalManager.end.showModalCloseable { c ->
+        KeylineNotesEditor(chat.id, c)
+      }
+    }) {
+      Icon(painterResource(MR.images.ic_edit_note), "Notes", tint = MaterialTheme.colors.secondary)
+      Column(Modifier.padding(start = 8.dp).weight(1f)) {
+        Text("Notes")
+        if (note.isNotBlank()) Text(note, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2)
+      }
+    }
+  }
+  SectionTextFooter("Private notes stay on this phone. They are never sent.")
+  SectionDividerSpaced()
+
+  SectionView {
+    SectionItemViewSpaceBetween({
+      ModalManager.end.showModalCloseable { _ ->
+        KeylineMediaTabs(chat, media, links, docs)
+      }
+    }) {
+      Icon(painterResource(MR.images.ic_photo_library), "Media", tint = MaterialTheme.colors.secondary)
+      Text("Media, links and docs", Modifier.padding(start = 8.dp).weight(1f))
+      Text("${media.size} / ${links.size} / ${docs.size}", color = MaterialTheme.colors.secondary)
+    }
+    if (media.isNotEmpty()) {
+      LazyRow(
+        Modifier.padding(horizontal = DEFAULT_PADDING, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        items(media.take(24), key = { it.id }) { ci ->
+          KeylineMediaThumb(ci)
+        }
+      }
+    }
+  }
+  SectionDividerSpaced()
+
+  SectionView {
+    SectionItemView({
+      val next = contact.chatSettings.enableNtfs.nextMode(false)
+      toggleNotifications(chat.remoteHostId, (chatModel.getChat(chat.id) ?: chat).chatInfo, next, chatModel)
+    }) {
+      Icon(
+        painterResource(if (muted) MR.images.ic_notifications else MR.images.ic_notifications_off),
+        "Mute",
+        tint = MaterialTheme.colors.secondary
+      )
+      Text(if (muted) "Unmute" else "Mute", Modifier.padding(start = 8.dp))
+    }
+    SectionItemView({
+      ModalManager.end.showModalCloseable { c ->
+        KeylineRingtonePicker(contact.contactId, c)
+      }
+    }) {
+      Icon(painterResource(MR.images.ic_music_note), "Custom notifications", tint = MaterialTheme.colors.secondary)
+      Column(Modifier.padding(start = 8.dp).weight(1f)) {
+        Text("Custom notifications")
+        Text(ringtone.label, color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+    }
+    SectionItemView({
+      val next = if (blurOn) 0 else 16
+      appPrefs.privacyMediaBlurRadius.set(next)
+    }) {
+      Icon(painterResource(if (blurOn) MR.images.ic_visibility else MR.images.ic_visibility_off), "Media visibility", tint = MaterialTheme.colors.secondary)
+      Column(Modifier.padding(start = 8.dp).weight(1f)) {
+        Text("Media visibility")
+        Text(if (blurOn) "Blurred in all chats" else "Shown", color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2)
+      }
+    }
+    SectionItemViewSpaceBetween({
+      ModalManager.end.showModalCloseable { _ ->
+        KeylineStarredMessagesView(chat)
+      }
+    }) {
+      Icon(painterResource(MR.images.ic_star), "Starred messages", tint = MaterialTheme.colors.secondary)
+      Text("Starred messages", Modifier.padding(start = 8.dp).weight(1f))
+      Text("$starCount", color = MaterialTheme.colors.secondary)
+    }
+    if (connectionCode != null) {
+      SectionItemView(verifyClicked) {
+        Icon(painterResource(MR.images.ic_lock), "Verify", tint = MaterialTheme.colors.secondary)
+        Text(if (contact.verified) "Verified security code" else "Verify security code", Modifier.padding(start = 8.dp))
+      }
+    }
+  }
+  SectionDividerSpaced()
+
+  KeylineGroupsInCommon(contact)
+  KeylineAddToGroup(contact)
+
+  SectionView {
+    SectionItemView({
+      toggleChatFavorite(chat.remoteHostId, (chatModel.getChat(chat.id) ?: chat).chatInfo, !favorite, chatModel)
+    }) {
+      Icon(painterResource(if (favorite) MR.images.ic_star_filled else MR.images.ic_star), "Favorite", tint = MaterialTheme.colors.secondary)
+      Text(if (favorite) "Favorite" else "Add to Favorites", Modifier.padding(start = 8.dp))
+    }
+  }
+  SectionDividerSpaced()
+}
+
+internal const val KEYLINE_MIN_THUMB_EDGE = 24
+
+fun ImageBitmap.isUsableKeylineThumb(): Boolean =
+  width >= KEYLINE_MIN_THUMB_EDGE && height >= KEYLINE_MIN_THUMB_EDGE
+
+internal expect fun decodePreviewOrNull(preview: String): ImageBitmap?
+
+fun decodeKeylinePreviewBitmap(preview: String?): ImageBitmap? {
+  if (preview.isNullOrBlank()) return null
+  return try {
+    // Decode ourselves. Do not use base64ToBitmap: it substitutes a 64x64
+    // checker errorBitmap when the payload is invalid, which looks like a broken tile.
+    decodePreviewOrNull(preview)?.takeIf { it.isUsableKeylineThumb() }
+  } catch (_: Throwable) {
+    null
+  }
+}
+
+internal expect fun decodeThumbFromPath(path: String, maxEdge: Int = 256): ImageBitmap?
+
+suspend fun loadKeylineMediaThumb(ci: ChatItem): ImageBitmap? {
+  val path = getLoadedFilePath(ci.file)
+  if (path != null) {
+    when (ci.content.msgContent) {
+      is MsgContent.MCImage -> decodeThumbFromPath(path)?.let { return it }
+      is MsgContent.MCVideo -> {
+        try {
+          val res = getBitmapFromVideo(File(path).toURI(), timestamp = 0, random = false, withAlertOnException = false)
+          res.preview?.takeIf { it.isUsableKeylineThumb() }?.let { return it }
+        } catch (_: Throwable) { }
+      }
+      else -> {}
+    }
+  }
+  return decodeKeylinePreviewBitmap(ci.keylineMediaPreview())
+}
+
+fun initialKeylineMediaThumb(ci: ChatItem): ImageBitmap? {
+  val path = getLoadedFilePath(ci.file)
+  if (path != null && ci.content.msgContent is MsgContent.MCImage) {
+    decodeThumbFromPath(path)?.let { return it }
+  }
+  return decodeKeylinePreviewBitmap(ci.keylineMediaPreview())
+}
+
+@Composable
+fun KeylineBlockContactRow(chat: Chat, contact: Contact) {
+  KeylineBlocked.revision
+  val blocked = KeylineBlocked.isBlocked(chat.id)
+  SectionItemView({
+    val now = !blocked
+    KeylineBlocked.setBlocked(chat.id, now)
+    if (now) {
+      toggleNotifications(chat.remoteHostId, (chatModel.getChat(chat.id) ?: chat).chatInfo, MsgFilter.None, chatModel)
+    }
+  }) {
+    Icon(painterResource(MR.images.ic_person_off), "Block", tint = if (blocked) MaterialTheme.colors.primary else Color(0xFFD32F2F))
+    Column(Modifier.padding(start = 8.dp).weight(1f)) {
+      Text(if (blocked) "Unblock" else "Block")
+      Text("Hides this chat on this phone. Incoming messages cannot be dropped.", color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2)
+    }
+  }
+}
+
+@Composable
+private fun KeylineMediaThumb(ci: ChatItem) {
+  val pending = ci.isPendingViewOnceMedia()
+  if (pending) {
+    ViewOnceMediaPlaceholder(smallView = true) {}
+    return
+  }
+  var bmp by remember(ci.id, ci.file?.fileStatus, ci.keylineMediaPreview()) {
+    mutableStateOf(initialKeylineMediaThumb(ci))
+  }
+  LaunchedEffect(ci.id, ci.file?.fileStatus) {
+    val loaded = withContext(Dispatchers.IO) { loadKeylineMediaThumb(ci) }
+    if (loaded != null) bmp = loaded
+  }
+  val preview = ci.keylineMediaPreview()
+  val canOpen = decodeKeylinePreviewBitmap(preview) != null
+  Box(
+    Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1A1F2B)).clickable {
+      if (canOpen && preview != null) openProfilePhoto(preview)
+    },
+    contentAlignment = Alignment.Center
+  ) {
+    val shown = bmp
+    if (shown != null) {
+      Image(
+        shown,
+        "media",
+        Modifier.fillMaxSize(),
+        contentScale = ContentScale.Crop
+      )
+    } else {
+      Icon(painterResource(MR.images.ic_photo_library), "media", tint = Color.White)
+    }
+    if (ci.content.msgContent is MsgContent.MCVideo && shown != null) {
+      Icon(
+        painterResource(MR.images.ic_play_arrow_filled),
+        "video",
+        tint = Color.White,
+        modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp)
+      )
+    }
+  }
+}
+
+@Composable
+fun KeylineNotesEditor(chatId: String, close: () -> Unit) {
+  var text by remember { mutableStateOf(KeylineNotes.get(chatId)) }
+  Column(Modifier.fillMaxWidth().padding(DEFAULT_PADDING)) {
+    AppBarTitle("Notes")
+    OutlinedTextField(
+      value = text,
+      onValueChange = {
+        text = it
+        KeylineNotes.set(chatId, it)
+      },
+      modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
+      placeholder = { Text("Private notes about this contact") }
+    )
+    Text("Only you can see this. It is never sent.", color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2, modifier = Modifier.padding(top = 8.dp))
+  }
+}
+
+@Composable
+fun KeylineMediaTabs(chat: Chat, media: List<ChatItem>, links: List<ChatItem>, docs: List<ChatItem>) {
+  var tab by remember { mutableStateOf(KeylineMediaTab.MEDIA) }
+  Column(Modifier.fillMaxWidth()) {
+    AppBarTitle("Media, links and docs")
+    TabRow(selectedTabIndex = tab.ordinal) {
+      Tab(selected = tab == KeylineMediaTab.MEDIA, onClick = { tab = KeylineMediaTab.MEDIA }, text = { Text("Media (${media.size})") })
+      Tab(selected = tab == KeylineMediaTab.LINKS, onClick = { tab = KeylineMediaTab.LINKS }, text = { Text("Links (${links.size})") })
+      Tab(selected = tab == KeylineMediaTab.DOCS, onClick = { tab = KeylineMediaTab.DOCS }, text = { Text("Docs (${docs.size})") })
+    }
+    val list = when (tab) {
+      KeylineMediaTab.MEDIA -> media
+      KeylineMediaTab.LINKS -> links
+      KeylineMediaTab.DOCS -> docs
+    }
+    if (list.isEmpty()) {
+      Text("Nothing here yet.", Modifier.padding(DEFAULT_PADDING), color = MaterialTheme.colors.secondary)
+    } else if (tab == KeylineMediaTab.MEDIA) {
+      LazyRow(Modifier.padding(DEFAULT_PADDING), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(list, key = { it.id }) { KeylineMediaThumb(it) }
+      }
+    } else {
+      list.forEach { ci ->
+        SectionItemView({}) {
+          Text((ci.content.text.ifBlank { ci.text }).ifBlank { "File" }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun KeylineGroupsInCommon(contact: Contact) {
+  var groups by remember { mutableStateOf<List<GroupInfo>>(emptyList()) }
+  var loading by remember { mutableStateOf(true) }
+  LaunchedEffect(contact.contactId) {
+    loading = true
+    groups = withContext(Dispatchers.Default) { keylineGroupsInCommon(contact) }
+    loading = false
+  }
+  SectionView {
+    SectionItemView({}) {
+      Icon(painterResource(MR.images.ic_group), "Groups in common", tint = MaterialTheme.colors.secondary)
+      Text(
+        when {
+          loading -> "Groups in common"
+          groups.isEmpty() -> "No groups in common"
+          else -> "Groups in common (${groups.size})"
+        },
+        Modifier.padding(start = 8.dp)
+      )
+    }
+    groups.take(8).forEach { g ->
+      SectionItemView({}) { Text(g.displayName, Modifier.padding(start = 32.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+  }
+  SectionDividerSpaced()
+}
+
+@Composable
+private fun KeylineAddToGroup(contact: Contact) {
+  val addable = remember {
+    chatModel.chats.value.mapNotNull { c ->
+      val info = c.chatInfo as? ChatInfo.Group ?: return@mapNotNull null
+      info.groupInfo.takeIf { it.canAddMembers }
+    }
+  }
+  if (addable.isEmpty()) return
+  SectionView {
+    SectionItemView({
+      ModalManager.end.showModalCloseable { close ->
+        Column {
+          AppBarTitle("Add to group")
+          addable.forEach { g ->
+            SectionItemView({
+              withBGApi {
+                chatModel.controller.apiAddMember(null, g.groupId, contact.contactId, GroupMemberRole.Member)
+              }
+              close()
+            }) { Text(g.displayName) }
+          }
+        }
+      }
+    }) {
+      Icon(painterResource(MR.images.ic_person_add), "Add to group", tint = MaterialTheme.colors.secondary)
+      Text("Add to group", Modifier.padding(start = 8.dp))
+    }
+  }
+  SectionDividerSpaced()
+}
+
+suspend fun keylineGroupsInCommon(contact: Contact): List<GroupInfo> {
+  val out = mutableListOf<GroupInfo>()
+  chatModel.chats.value.forEach { c ->
+    val info = c.chatInfo as? ChatInfo.Group ?: return@forEach
+    val g = info.groupInfo
+    if (!g.membership.memberCurrent) return@forEach
+    try {
+      val r = chatModel.controller.sendCmd(c.remoteHostId, CC.ApiListMembers(g.groupId))
+      val members = if (r is API.Result && r.res is CR.GroupMembers) r.res.group.members else return@forEach
+      if (members.any { it.memberContactId == contact.contactId }) out.add(g)
+    } catch (_: Exception) {}
+  }
+  return out
+}

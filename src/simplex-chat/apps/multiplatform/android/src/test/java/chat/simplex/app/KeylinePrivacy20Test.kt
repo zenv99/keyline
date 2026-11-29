@@ -52,7 +52,9 @@ class KeylinePrivacy20Test {
     files.forEach { assertFalse(it, src(it).contains("keylineVideoRelayNotice(")); assertTrue(it, src(it).contains("keylineCallPrivacyGate(")) }
     assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/views/chat/ChatView.kt").contains("keylineCallPrivacyGate(media) { startChatCallNow(remoteHostId, chatInfo, media) }"))
     // the video "relay can see your IP" notice is only true when the call is relayed
-    assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt").contains("if (!relayed) { proceed(); return }"))
+    assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt").contains("if (relayed)"))
+    assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt").contains("KeylineCallFlash.show(VIDEO_RELAY_NOTICE)"))
+    assertFalse(src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt").contains("showAlertDialog"))
   }
 
   @Test fun chip_and_rows_wired() {

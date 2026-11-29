@@ -33,6 +33,9 @@ object KeylinePhantomInvites {
 
   fun visibleOnHome(chats: List<Chat>): List<Chat> = chats.filter { !hideFromHome(it.chatInfo) }
 
+  /** Chats tab badge: unread on rows that appear on home Chats. Pending invites are excluded. */
+  fun unreadHomeBadge(chats: List<Chat>): Int = visibleOnHome(chats).sumOf { it.chatStats.unreadCount }
+
   /**
    * Unused one-time invite this phone created, still New, unnamed, and at least 24 hours old. No upgrade-time cutoff:
    * leftovers from 2.2.1+ testing are included. Address, group-link, named, and in-progress (prepared / joined) rows

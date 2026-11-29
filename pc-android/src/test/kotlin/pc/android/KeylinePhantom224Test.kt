@@ -61,4 +61,13 @@ class KeylinePhantom224Test {
         rule.waitForIdle()
         assertEquals(1, deleted)
     }
+
+    @Test fun chats_badge_excludes_pending_and_matches_visible_unread() {
+        val ava = ChatRowUi("1", "Ava", "On my way", "09:12", unread = 1)
+        val sam = ChatRowUi("2", "Sam", "See you at 8", "08:57")
+        val pending = ChatRowUi("3", "Pending contact", "Waiting", "08:00", unread = 2, kind = ChatKind.PENDING)
+        assertEquals(1, KeylineSamples.visibleUnread(listOf(ava, sam, pending)))
+        assertEquals(1, KeylineSamples.visibleUnread(listOf(ava, sam)))
+        assertEquals(0, KeylineSamples.visibleUnread(listOf(pending)))
+    }
 }

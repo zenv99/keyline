@@ -207,6 +207,7 @@ const processCommand = (function () {
             peerHasOldVersion: false,
             receiveRestartSession,
             goDirect,
+            goRelay,
         };
         localOrPeerMediaSourcesChanged(call);
         await setupMediaStreams(call);
@@ -408,6 +409,47 @@ const processCommand = (function () {
                 klDirectPending = null;
                 await undo();
                 return { type: "klDirect", ok: false, sent, reason: "" + e };
+            }
+        }
+        async function goRelay() {
+            if (activeCall !== call)
+                return { type: "klRelay", ok: false, reason: "no call" };
+            const prev = pc.getConfiguration();
+            if (prev.iceTransportPolicy == "relay")
+                return { type: "klRelay", ok: true, sent: false, relay: true };
+            if (pc.signalingState != "stable" || klDirectPending !== null)
+                return { type: "klRelay", ok: false, reason: "busy" };
+            let sent = false;
+            async function undo() {
+                try {
+                    if (pc.signalingState == "have-local-offer")
+                        await pc.setLocalDescription({ type: "rollback" });
+                    pc.setConfiguration(prev);
+                }
+                catch (e) {
+                    console.log("klRelay undo error", e);
+                }
+            }
+            try {
+                pc.setConfiguration(Object.assign({}, prev, { iceTransportPolicy: "relay" }));
+                const answered = new Promise((resolve) => (klDirectPending = resolve));
+                const iceCandidates = getIceCandidates(pc, config);
+                const offer = await pc.createOffer({ iceRestart: true });
+                await pc.setLocalDescription(offer);
+                sendMessageToNative({ resp: { type: "ice", session: serialize(offer), iceCandidates: await iceCandidates } });
+                sent = true;
+                const ok = await Promise.race([answered, new Promise((r) => setTimeout(() => r(false), KL_DIRECT_ANSWER_MS))]);
+                klDirectPending = null;
+                if (!ok) {
+                    await undo();
+                    return { type: "klRelay", ok: false, sent, reason: "no answer" };
+                }
+                return { type: "klRelay", ok: true, sent, relay: await klReportPath() };
+            }
+            catch (e) {
+                klDirectPending = null;
+                await undo();
+                return { type: "klRelay", ok: false, sent, reason: "" + e };
             }
         }
         // After a restart: report the pair ICE actually selected (badge + video tuning), like the "connected" handler does.
@@ -717,6 +759,17 @@ const processCommand = (function () {
                     }
                     else {
                         resp = { type: "klDirect", ok: false, reason: "no call" };
+                    }
+                    break;
+                case "klRelay":
+                    // 2.2.4: this-call relay (reverse of goDirect). Result comes later as "klRelay".
+                    if (activeCall) {
+                        const c = activeCall;
+                        c.goRelay().then((r) => sendMessageToNative({ resp: r }));
+                        resp = { type: "ok" };
+                    }
+                    else {
+                        resp = { type: "klRelay", ok: false, reason: "no call" };
                     }
                     break;
                 case "permission":

@@ -379,27 +379,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             SettingRow(Icons.Default.Info, "About KeyLine", ui.version, "kl-set-about", onClick = a.onAbout)
             SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
         }
-        val ctx = LocalContext.current
-        val openAplus: () -> Unit = a.onAplusSocial ?: { AffiliateLinks.openInCustomTab(ctx, KeylineTeamApps.APLUS_URL); Unit }
-        Text(
-            KeylineTeamApps.SECTION_TITLE,
-            color = KeylineColors.Muted,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 4.dp, start = 4.dp, bottom = 0.dp).testTag("kl-set-team-apps"),
-        )
-        Group {
-            SettingRow(
-                icon = null,
-                painter = painterResource(R.drawable.ic_aplus_social),
-                title = KeylineTeamApps.APLUS_TITLE,
-                sub = KeylineTeamApps.aplusSubtitle(),
-                tag = "kl-set-aplus-social",
-                subMaxLines = 4,
-                onClick = openAplus,
-                iconContentDescription = KeylineTeamApps.APLUS_TITLE,
-            )
-        }
+        // 2.2.4: A+ Social moved to the More tab (Social, immediately right of Gear). No settings row.
         if (KeylineTeamApps.showSecureKeyboard()) SecureKeyboardCard() // hidden in 2.0.2 until the keyboard has its own page
         SectionHeader("Advanced")
         Group {

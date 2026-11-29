@@ -27,6 +27,8 @@ interface ImageGalleryProvider {
   fun currentPageChanged(index: Int)
   fun scrollToStart()
   fun onDismiss(index: Int)
+  /** True for View once / short-TTL media so FLAG_SECURE blanks screenshots. Default false (PC-109). */
+  fun shouldSecurePage(index: Int): Boolean = false
 }
 
 @Composable
@@ -41,9 +43,14 @@ fun ImageFullScreenView(imageProvider: () -> ImageGalleryProvider, close: () -> 
   val firstValidPageBeforeScrollingToStart = remember { mutableStateOf(0) }
   val goBack = { provider.onDismiss(pagerState.currentPage); close() }
   BackHandler(onBack = goBack)
-  DisposableEffect(Unit) {
-    chat.simplex.common.views.keyline.PcUiHooks.secureWindow?.invoke(true)
-    onDispose { chat.simplex.common.views.keyline.PcUiHooks.secureWindow?.invoke(false) }
+  // Only View once / short-TTL media set FLAG_SECURE. Clearing on close (and when
+  // paging to a normal item) keeps PC-109 normal screenshots working.
+  DisposableEffect(pagerState.currentPage) {
+    val secure = provider.shouldSecurePage(pagerState.currentPage)
+    if (secure) chat.simplex.common.views.keyline.PcUiHooks.secureWindow?.invoke(true)
+    onDispose {
+      if (secure) chat.simplex.common.views.keyline.PcUiHooks.secureWindow?.invoke(false)
+    }
   }
   // Pager doesn't ask previous page at initialization step who knows why. By not doing this, prev page is not checked and can be blank,
   // which makes this blank page visible for a moment. Prevent it by doing the check ourselves

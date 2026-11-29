@@ -113,6 +113,47 @@ object KeylineCallLog {
   /** Keyline 1.1.0: route of the last connected call (Tor / relay / direct), so the Calls list names it exactly. */
   fun recordRoute(contactId: Long, r: pc.android.home.CallRoute?) { prefs.edit().apply { if (r == null) remove("route.$contactId") else putString("route.$contactId", r.name) }.apply() }
   fun route(contactId: Long): pc.android.home.CallRoute? = prefs.getString("route.$contactId", null)?.let { runCatching { pc.android.home.CallRoute.valueOf(it) }.getOrNull() }
+
+  /** 2.2.4: persist recent calls so the Calls tab is not empty after the last chat item is a text. */
+  fun recordRecent(row: pc.android.home.CallRowUi) {
+    val list = recentCalls().toMutableList()
+    list.removeAll { it.id == row.id || (it.contactKey == row.contactKey && it.time == row.time) }
+    list.add(0, row)
+    prefs.edit().putString("call.log.v1", list.take(50).joinToString("\n") {
+      listOf(it.id, it.contactKey, it.name.replace("|", " "), it.time.replace("|", " "), it.dir.name, it.video, (it.badge.name), it.route?.name ?: "").joinToString("|")
+    }).apply()
+  }
+  fun recordFromCall(call: chat.simplex.common.views.call.Call, outgoing: Boolean) {
+    val c = call.contact
+    val instant = call.connectedAt ?: kotlinx.datetime.Clock.System.now()
+    val id = call.callUUID?.ifBlank { null } ?: "call:${c.contactId}:${instant.toEpochMilliseconds()}"
+    val dir = if (outgoing) pc.android.home.CallDir.OUT else pc.android.home.CallDir.IN
+    recordRecent(
+      pc.android.home.CallRowUi(
+        id, c.contactId, c.chatViewName, timeOf(instant), dir, call.hasVideo,
+        badge(c.contactId) ?: pc.security.BadgeState.CHECKING, route(c.contactId)
+      )
+    )
+  }
+
+  fun clearForTest() { prefs.edit().remove("call.log.v1").apply() }
+
+  fun recentCalls(): List<pc.android.home.CallRowUi> {
+    val raw = prefs.getString("call.log.v1", "") ?: return emptyList()
+    if (raw.isBlank()) return emptyList()
+    return raw.lineSequence().mapNotNull { line ->
+      val p = line.split("|")
+      if (p.size < 7) return@mapNotNull null
+      runCatching {
+        pc.android.home.CallRowUi(
+          p[0], p[1].toLong(), p[2], p[3],
+          pc.android.home.CallDir.valueOf(p[4]), p[5].toBoolean(),
+          runCatching { pc.security.BadgeState.valueOf(p[6]) }.getOrDefault(pc.security.BadgeState.CHECKING),
+          route = p.getOrNull(7)?.ifBlank { null }?.let { runCatching { pc.android.home.CallRoute.valueOf(it) }.getOrNull() },
+        )
+      }.getOrNull()
+    }.toList()
+  }
 }
 
 private fun NotifChoice.mode() = when (this) { NotifChoice.BATTERY_SAVER -> NotificationsMode.PERIODIC; NotifChoice.INSTANT -> NotificationsMode.SERVICE; NotifChoice.OFF -> NotificationsMode.OFF }
@@ -869,7 +910,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         privacyChip = { PrivacyStatusTitleControl() }, // Keyline 2.0: the existing privacy chip, now on the Keyline home top bar
         onNewAction = { a -> if (a == NewAction.GET_NUMBER) openNumberPicker() else newAction(a) },
         onAddNumber = openNumberPicker,
-        unreadChats = chats.count { it.chatStats.unreadCount > 0 },
+        unreadChats = chat.simplex.common.KeylinePhantomInvites.unreadHomeBadge(allChats),
         missedCalls = chats.count { ch -> ch.chatInfo is ChatInfo.Direct && ch.chatStats.unreadCount > 0 &&
           (ch.chatItems.lastOrNull()?.content as? CIContent.RcvCall)?.status == CICallStatus.Missed },
         chats = { q ->
@@ -884,8 +925,10 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         },
         calls = { q ->
           val direct = chats.mapNotNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.let { c -> it to c } }
-          val recent = direct.mapNotNull { (chat, c) ->
-            val ci = chat.chatItems.lastOrNull() ?: return@mapNotNull null
+          // 2.2.4: a later text message used to hide the call (only lastOrNull was checked). Scan call items
+          // and merge the local call log so a finished call still appears.
+          val fromItems = direct.mapNotNull { (chat, c) ->
+            val ci = chat.chatItems.lastOrNull { it.content is CIContent.SndCall || it.content is CIContent.RcvCall } ?: return@mapNotNull null
             val (dir, missed) = when (val cc = ci.content) {
               is CIContent.SndCall -> CallDir.OUT to false
               is CIContent.RcvCall -> (if (cc.status == CICallStatus.Missed) CallDir.MISSED else CallDir.IN) to (cc.status == CICallStatus.Missed)
@@ -893,6 +936,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
             }
             CallRowUi(chat.id, c.contactId, c.chatViewName, timeOf(ci.meta.itemTs), dir, false, (if (missed) null else KeylineCallLog.badge(c.contactId)) ?: BadgeState.CHECKING, route = if (missed) null else KeylineCallLog.route(c.contactId))
           }
+          val recent = (KeylineCallLog.recentCalls() + fromItems).distinctBy { "${it.contactKey}|${it.time}|${it.dir}" }
           CallsTab(recent, direct.filter { it.second.ready && it.second.active }.map { ContactUi(it.second.contactId, it.second.chatViewName) }, q, onSearchAction = ::searchAction, onGetConnected = { openGetConnected() }) { id, video ->
             direct.firstOrNull { it.second.contactId == id }?.let { (chat, _) ->
               startChatCall(chat.remoteHostId, chat.chatInfo, if (video) CallMediaType.Video else CallMediaType.Audio)
