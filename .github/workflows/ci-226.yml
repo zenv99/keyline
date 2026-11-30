@@ -1,0 +1,232 @@
+# KeyLine 2.2.6 CI: unit + Robolectric render tests, the fossPcTest R8 build, and emulator smoke tests.
+# Test artifacts only. No signing material is used here; the APK is unsigned and not for release.
+name: ci-2.2.6
+
+on:
+  push:
+    branches: ["ci/2.2.6"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-226-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MP: src/simplex-chat/apps/multiplatform
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Release-gate checks (brand, customer strings, legal)
+        run: |
+          set -e
+          pip install --quiet pillow
+          for s in scripts/check-keyline-brand-images.py scripts/check-keyline-no-upstream-brand.py \
+                   scripts/check-keyline-customer-strings.py scripts/check-keyline-legal-approved.py; do
+            echo "== $s"; python3 "$s"
+          done
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Android SDK packages
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" "cmake;3.22.1" "ndk;23.1.7779620" > /tmp/sdk.log || { tail -40 /tmp/sdk.log; exit 1; }
+          tail -3 /tmp/sdk.log
+
+      - name: Chat-core libraries (official SimpleX Chat v7.1.4 release + KeyLine string patch, hashes from BUILDING.md)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p /tmp/core && cd /tmp/core
+          gh release download v7.1.4 -R simplex-chat/simplex-chat -p simplex-aarch64.apk -p simplex-armv7a.apk
+          cd "$GITHUB_WORKSPACE"
+          BASE=$MP/common/src/commonMain/cpp/android/libs
+          for pair in "arm64-v8a simplex-aarch64.apk" "armeabi-v7a simplex-armv7a.apk"; do
+            set -- $pair; abi=$1; apk=/tmp/core/$2
+            mkdir -p "$BASE/$abi"
+            unzip -p "$apk" "lib/$abi/libsupport.so" > "$BASE/$abi/libsupport.so"
+            unzip -p "$apk" "lib/$abi/libsimplex.so" > "/tmp/libsimplex-$abi.so"
+            python3 tools/patch-libsimplex.py "/tmp/libsimplex-$abi.so" "$BASE/$abi/libsimplex.so"
+          done
+          cat > /tmp/expected.sha256 <<SUMS
+          84fb5ddc215b58f83d15573ecf335adf824552ad385be4beb40245589ebfbf8b  /tmp/libsimplex-arm64-v8a.so
+          2ed7d9ed0e33177947918561d424464ef702ca90312d1a2b946fcf47aa9c225f  $BASE/arm64-v8a/libsimplex.so
+          acbabf60244517ec227f84afdbb166c7f2d00e31274d229bbba70926ff240f36  $BASE/arm64-v8a/libsupport.so
+          238ad37155bc25974ac6ea92d4a953e937246abded5448a873f400ae8d6182e8  /tmp/libsimplex-armeabi-v7a.so
+          4ab5382d28d885ecc0a5e0cc845664231bf43ebf4cda33fce59e138692fcd59b  $BASE/armeabi-v7a/libsimplex.so
+          e8d3489fec86fb4074a23b711c9dfe61aacdab8bcf9755a33cb317d2beb20b57  $BASE/armeabi-v7a/libsupport.so
+          SUMS
+          sed -i 's/^ *//' /tmp/expected.sha256
+          sha256sum -c /tmp/expected.sha256
+
+      - name: local.properties and Gradle heap sized to the runner
+        run: |
+          free -m
+          TOTAL=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+          HEAP=$(( TOTAL * 55 / 100 )); [ $HEAP -gt 10240 ] && HEAP=10240
+          KHEAP=$(( TOTAL * 15 / 100 )); [ $KHEAP -gt 3072 ] && KHEAP=3072
+          echo "Gradle heap ${HEAP}m, Kotlin daemon ${KHEAP}m (runner ${TOTAL}m)"
+          printf 'sdk.dir=%s\ncompression.level=0\nenable_debuggable=true\napplication_id.suffix=.debug\napp.name=SimpleX Debug\n' "$ANDROID_HOME" > $MP/local.properties
+          sed -i "s/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx${HEAP}m -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/" $MP/gradle.properties
+          sed -i "s/^kotlin.daemon.jvmargs=.*/kotlin.daemon.jvmargs=-Xmx${KHEAP}m/" $MP/gradle.properties
+          grep -E '^(org.gradle|kotlin.daemon).jvmargs' $MP/gradle.properties
+          if [ -e keys-local ]; then echo "keys-local must not exist on CI"; exit 1; fi
+
+      - name: Robolectric version
+        id: robolectric
+        run: |
+          v=$(grep -ohE 'org\.robolectric:robolectric:[0-9.]+' pc-android/build.gradle.kts $MP/android/build.gradle.kts | sed 's/.*://' | sort -u | paste -sd- -)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Robolectric android-all jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-${{ runner.os }}-${{ steps.robolectric.outputs.version }}
+          restore-keys: robolectric-android-all-${{ runner.os }}-
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit + Robolectric render tests (pc-android and android fossPcTest)
+        working-directory: ${{ env.MP }}
+        env:
+          PC_SCREENSHOT_DIR: ${{ github.workspace }}/out/renders
+          KEYLINE_SCREENSHOT_DIR: ${{ github.workspace }}/out/renders
+        run: |
+          mkdir -p "$PC_SCREENSHOT_DIR"
+          ./gradlew --no-daemon --continue :pc-android:testDebugUnitTest :android:testFossPcTestUnitTest
+
+      - name: Check the My QR invite-delete test ran and passed
+        if: always()
+        run: |
+          f=$(grep -l 'deleting_a_pending_invite_removes_it_from_my_qr' pc-android/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -1)
+          [ -n "$f" ] || { echo "invite-delete test result not found"; exit 1; }
+          grep -A3 'name="deleting_a_pending_invite_removes_it_from_my_qr"' "$f" | grep -q '<failure' && { echo "invite-delete test FAILED"; exit 1; }
+          echo "deleting_a_pending_invite_removes_it_from_my_qr: passed"
+
+      - name: Test failure details
+        if: failure()
+        run: |
+          for f in $(grep -l "<failure" pc-android/build/test-results/*/*.xml $MP/android/build/test-results/*/*.xml 2>/dev/null); do
+            echo "== $f"; grep -B1 -A12 "<failure" "$f" | head -40
+          done
+
+      - name: R8 build (assembleFossPcTest, unsigned)
+        if: always()
+        working-directory: ${{ env.MP }}
+        run: ./gradlew --no-daemon :android:assembleFossPcTest -x testFossPcTestUnitTest
+
+      - name: Collect APKs, checksums, renders and reports
+        if: always()
+        run: |
+          mkdir -p out/apk out/reports
+          find $MP/android/build/outputs -name '*.apk' -exec cp {} out/apk/ \; || true
+          find $MP/android/build/outputs -name 'mapping.txt' -exec cp {} out/apk/ \; || true
+          (cd out/apk && ls -la && sha256sum *.apk | tee SHA256SUMS.txt) || true
+          cp -r pc-android/build/reports/tests out/reports/pc-android 2>/dev/null || true
+          cp -r pc-android/build/test-results out/reports/pc-android-xml 2>/dev/null || true
+          cp -r $MP/android/build/reports/tests out/reports/android 2>/dev/null || true
+          cp -r $MP/android/build/test-results out/reports/android-xml 2>/dev/null || true
+          ls out/renders | wc -l
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: keyline-226-apk-unsigned-${{ github.sha }}
+          path: out/apk/
+          retention-days: 7
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: keyline-226-renders-${{ github.sha }}
+          path: out/renders/
+          retention-days: 7
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: keyline-226-test-reports-${{ github.sha }}
+          path: out/reports/
+          retention-days: 7
+          if-no-files-found: warn
+
+  emulator-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Android SDK packages
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" "cmake;3.22.1" "ndk;23.1.7779620" > /tmp/sdk.log || { tail -40 /tmp/sdk.log; exit 1; }
+
+      - name: local.properties and Gradle heap
+        run: |
+          printf 'sdk.dir=%s\ncompression.level=0\nenable_debuggable=true\napplication_id.suffix=.debug\napp.name=SimpleX Debug\n' "$ANDROID_HOME" > $MP/local.properties
+          sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/' $MP/gradle.properties
+          sed -i 's/^kotlin.daemon.jvmargs=.*/kotlin.daemon.jvmargs=-Xmx2g/' $MP/gradle.properties
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the instrumented test APKs before the emulator starts
+        working-directory: ${{ env.MP }}
+        run: ./gradlew --no-daemon :pc-android:assembleDebugAndroidTest
+
+      - name: Instrumented smoke tests (pc-android DeviceTests on an emulator)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          working-directory: ${{ env.MP }}
+          script: ./gradlew --no-daemon :pc-android:connectedDebugAndroidTest
+
+      - name: Collect instrumented test reports
+        if: always()
+        run: |
+          mkdir -p out
+          cp -r pc-android/build/reports/androidTests out/ 2>/dev/null || true
+          cp -r pc-android/build/outputs/androidTest-results out/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: keyline-226-emulator-reports-${{ github.sha }}
+          path: out/
+          retention-days: 7
+          if-no-files-found: warn
