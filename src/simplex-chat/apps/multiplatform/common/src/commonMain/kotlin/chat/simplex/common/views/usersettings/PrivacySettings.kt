@@ -669,7 +669,15 @@ fun SimplexLockView(
             }
           }
         } else {
-          setPerformLA(false)
+          AlertManager.shared.showAlertDialog(
+            title = "Turn off biometric unlock?",
+            text = "Keep this on. Strong encryption can't protect an unlocked phone.",
+            confirmText = "Turn off",
+            onConfirm = { setPerformLA(false) },
+            dismissText = "Keep on",
+            destructive = true,
+            parseHtml = false,
+          )
         }
       }
       if (appPlatform == AppPlatform.ANDROID) {

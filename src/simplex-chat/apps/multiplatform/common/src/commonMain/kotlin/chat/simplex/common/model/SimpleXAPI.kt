@@ -151,6 +151,10 @@ class AppPreferences {
   val laMode = mkEnumPreference(SHARED_PREFS_LA_MODE, LAMode.default) { LAMode.values().firstOrNull { it.name == this } }
   val laLockDelay = mkIntPreference(SHARED_PREFS_LA_LOCK_DELAY, 30)
   val laNoticeShown = mkBoolPreference(SHARED_PREFS_LA_NOTICE_SHOWN, false)
+  /** Written once in runMigrations, before the version-code bump: "new" or "upgrade". */
+  val keylineBioUnlockInstallKind = mkStrPreference("KeylineBioUnlockInstallKind226", null)
+  /** One-time default-on / upgrade-prompt policy has finished (enabled, asked, or no-credential notice shown). */
+  val keylineBioUnlockPolicyDone = mkBoolPreference("KeylineBioUnlockPolicyDone226", false)
   val webrtcIceServers = mkStrPreference(SHARED_PREFS_WEBRTC_ICE_SERVERS, null)
   val privacyProtectScreen = mkBoolPreference(SHARED_PREFS_PRIVACY_PROTECT_SCREEN, true)
   val privacyAcceptImages = mkBoolPreference(SHARED_PREFS_PRIVACY_ACCEPT_IMAGES, true)

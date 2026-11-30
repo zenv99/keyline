@@ -779,6 +779,46 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
       )
     }
   }
+  // Default-on biometric unlock: enable on a new install when the phone can authenticate;
+  // prompt once on upgrade; never lock out a phone with no screen lock. Wait until the
+  // hide-IP prompt is gone so the two dialogs don't stack.
+  var bioPrompt by remember { mutableStateOf<BioUnlockLaunchAction?>(null) }
+  fun finishBioPolicy() {
+    appPrefs.laNoticeShown.set(true)
+    appPrefs.keylineBioUnlockPolicyDone.set(true)
+    bioPrompt = null
+  }
+  fun enableSystemLockNow(authorizeThisSession: Boolean) {
+    appPrefs.laMode.set(LAMode.SYSTEM)
+    if (authorizeThisSession) {
+      appPrefs.performLA.set(true)
+      chatModel.showAuthScreen.value = true
+      AppLock.userAuthorized.value = true
+    } else {
+      AppLock.setPerformLA(true)
+    }
+    finishBioPolicy()
+  }
+  LaunchedEffect(hideIpPrompt) {
+    if (hideIpPrompt || !chat.simplex.common.PcBranding.KEYLINE) return@LaunchedEffect
+    if (appPrefs.keylineBioUnlockInstallKind.get() == null) {
+      appPrefs.keylineBioUnlockInstallKind.set(BioUnlockPolicy.installKind(appPrefs.lastMigratedVersionCode.get()))
+    }
+    val action = BioUnlockPolicy.decide(
+      policyDone = appPrefs.keylineBioUnlockPolicyDone.get(),
+      lockOn = appPrefs.performLA.get(),
+      installKind = appPrefs.keylineBioUnlockInstallKind.get() ?: BioUnlockCopy.KIND_NEW,
+      canUseSystemAuth = canUseSystemUnlock(),
+    )
+    when (action) {
+      BioUnlockLaunchAction.NONE -> {
+        if (appPrefs.performLA.get() && !appPrefs.keylineBioUnlockPolicyDone.get()) finishBioPolicy()
+      }
+      BioUnlockLaunchAction.ENABLE_SYSTEM -> enableSystemLockNow(authorizeThisSession = true)
+      BioUnlockLaunchAction.PROMPT_NO_CREDENTIAL,
+      BioUnlockLaunchAction.PROMPT_UPGRADE -> bioPrompt = action
+    }
+  }
   if (chatModel.chatRunning.value == true) SetNotificationsModeAdditions()
   // 1.0.5: installs set up before this fix may have notifications blocked, Off, or battery-optimized. Show the fix screen once.
   LaunchedEffect(Unit) {
@@ -831,8 +871,17 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
       chat.simplex.common.PcBranding.DISPLAY_NAME, showPreviews = !previewHidden,
       permanentLink = chatModel.userAddress.value != null, extraSecurityTor = extraTor,
       hideIpRelay = hideIpRelay,
-      versionName = chat.simplex.common.PcBranding.VERSION_NAME),
+      versionName = chat.simplex.common.PcBranding.VERSION_NAME,
+      biometricUnlock = remember { appPrefs.performLA.state }.value),
       SettingsActions(
+        onBiometricUnlock = { on ->
+          if (on) {
+            appPrefs.laMode.set(LAMode.SYSTEM)
+            AppLock.setPerformLA(true)
+          } else {
+            AppLock.setPerformLA(false)
+          }
+        },
         onHideIpRelay = { on -> if (on) KeylineNoVpnPrompt.turnOnRelay() else KeylineNoVpnPrompt.turnOffRelay() },
         // 2.2.6: manual Check for updates. Same network path as chats: the SOCKS proxy (Tor) when it's on, fail-closed.
         updateFetcher = remember { pc.android.home.HttpLatestJsonFetcher {
@@ -1056,6 +1105,18 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         onTurnOnRelay = { hideIpOnRelay() },
         onUseVpn = { hideIpOnVpn() },
       )
+    }
+    if (bioPrompt != null && !hideIpPrompt) KeylineTheme {
+      when (bioPrompt) {
+        BioUnlockLaunchAction.PROMPT_NO_CREDENTIAL ->
+          BioUnlockNoCredentialDialog(onOk = { finishBioPolicy() })
+        BioUnlockLaunchAction.PROMPT_UPGRADE ->
+          BioUnlockUpgradeDialog(
+            onTurnOn = { enableSystemLockNow(authorizeThisSession = false) },
+            onNotNow = { finishBioPolicy() },
+          )
+        else -> {}
+      }
     }
   }
 }

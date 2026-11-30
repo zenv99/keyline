@@ -244,7 +244,9 @@ data class SettingsUi(val displayName: String, val handle: String, val plusStatu
                       /** 2.2.6: Settings hide-my-IP relay toggle. Off by default; maps to webrtcPolicyRelay. */
                       val hideIpRelay: Boolean = false,
                       /** App versionName (BuildConfig / PcBranding.VERSION_NAME), shown under the username. */
-                      val versionName: String = "")
+                      val versionName: String = "",
+                      /** Biometric / screen-lock unlock. On by default for new installs that can authenticate. */
+                      val biometricUnlock: Boolean = true)
 
 const val PERMANENT_LINK_OFF = "Off. A link anyone can use many times to ask to connect. One-time invites are more private."
 const val PERMANENT_LINK_ON = "On. Anyone with this link can ask to connect, many times. Tap to copy. One-time invites are more private."
@@ -319,11 +321,14 @@ class SettingsActions(
     val updateFetcher: LatestJsonFetcher? = null,
     /** Opens [KeylineUpdate.RELEASES_URL] in the browser (Download button, or the row when [updateFetcher] is null). */
     val onOpenReleases: () -> Unit = {},
+    /** Biometric unlock toggle (SYSTEM lock). Off goes through the confirm dialog in the tab first. */
+    val onBiometricUnlock: (Boolean) -> Unit = {},
 )
 
 @Composable
 fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
     var privacyInfo by rememberSaveable { mutableStateOf(false) }
+    var confirmBioOff by rememberSaveable { mutableStateOf(false) }
     if (privacyInfo) YourPrivacySheet(onDismiss = { privacyInfo = false })
     if (a.showHideIpPrompt) HideIpVpnPrompt(ui.version, a.onHideIpPromptRelay, a.onHideIpPromptUseVpn)
     // 2.2.6: manual update check. Runs only from a tap on the row; never on open, never in the background.
@@ -341,6 +346,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             updateJob = updateScope.launch { update = KeylineUpdate.check(ui.version, f) }
         }
     }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp).testTag("kl-settings-tab"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 2.2.6: Profile card first (avatar, name, ID, QR). The hide-my-IP relay toggle lives in Privacy & security
         // (under Extra security: Tor); Check for updates is in About, at the bottom. The app version also shows under the name.
@@ -358,6 +364,10 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
         // but this switch is the only KeyLine control that turns it off / deletes it.
         SectionHeader("Privacy & security")
         Group {
+            SettingRow(Icons.Default.Lock, BioUnlockCopy.TOGGLE_LABEL, BioUnlockCopy.TOGGLE_SUB, BioUnlockCopy.ROW_TAG,
+                trailing = { Switch(ui.biometricUnlock, { on -> if (on) a.onBiometricUnlock(true) else confirmBioOff = true },
+                    colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent),
+                    modifier = Modifier.testTag(BioUnlockCopy.SWITCH_TAG)) })
             SettingRow(KeylineIcons.Shield, "Privacy & security", "App lock, screen protection, delivery receipts", "kl-set-privacy", onClick = a.onPrivacy)
             // Opt-in reusable contact link, off by default; one-time invites stay the default way to connect.
             a.onPermanentLink?.let { toggle ->
@@ -430,6 +440,11 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
         }
         Spacer(Modifier.height(16.dp))
+    }
+    if (confirmBioOff) BioUnlockOffConfirmDialog(
+        onTurnOff = { confirmBioOff = false; a.onBiometricUnlock(false) },
+        onKeepOn = { confirmBioOff = false },
+    )
     }
 }
 

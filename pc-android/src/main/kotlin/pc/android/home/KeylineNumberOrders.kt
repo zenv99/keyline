@@ -123,7 +123,7 @@ fun BurnedNumberDialog(order: NumberOrder, onDismiss: () -> Unit, onGetNew: () -
 /** In-tree modal so a screenshot of the activity view includes the dialog (AlertDialog is a separate window). */
 @Composable
 fun ConfirmOverlay(tag: String, title: String, titleTag: String, body: String, bodyTag: String, detail: String? = null,
-                   confirm: String, confirmTag: String, confirmDestructive: Boolean, dismiss: String, dismissTag: String,
+                   confirm: String, confirmTag: String, confirmDestructive: Boolean, dismiss: String? = null, dismissTag: String = "",
                    onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Box(Modifier.fillMaxSize().background(KeylineColors.Obsidian.copy(alpha = 0.72f)).testTag(tag), contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxWidth().padding(24.dp).clip(RoundedCornerShape(22.dp)).background(KeylineColors.Surface).padding(20.dp),
@@ -132,8 +132,10 @@ fun ConfirmOverlay(tag: String, title: String, titleTag: String, body: String, b
             detail?.let { Text(it, color = KeylineColors.Muted, fontSize = 13.sp) }
             Text(body, color = KeylineColors.Text, fontSize = 15.sp, modifier = Modifier.testTag(bodyTag))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onDismiss, modifier = Modifier.testTag(dismissTag)) { Text(dismiss, color = KeylineColors.Muted) }
-                Spacer(Modifier.width(8.dp))
+                if (dismiss != null) {
+                    TextButton(onDismiss, modifier = Modifier.testTag(dismissTag)) { Text(dismiss, color = KeylineColors.Muted) }
+                    Spacer(Modifier.width(8.dp))
+                }
                 TextButton(onConfirm, modifier = Modifier.testTag(confirmTag)) {
                     Text(confirm, color = if (confirmDestructive) KeylineColors.Red else KeylineColors.Accent, fontWeight = FontWeight.Bold)
                 }

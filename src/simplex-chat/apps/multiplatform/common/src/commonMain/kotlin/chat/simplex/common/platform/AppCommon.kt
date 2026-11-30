@@ -76,9 +76,22 @@ fun keylineMigrateRelayDefault(prefs: AppPreferences = ChatController.appPrefs) 
 }
 
 // LALAL VERSION CODE
+/**
+ * Snapshot new-vs-upgrade before [runMigrations] writes the current version code.
+ * Needed so the biometric-unlock default can enable on a fresh install and only prompt
+ * (never silently force) on an upgrade.
+ */
+fun keylineNoteBioUnlockInstallKind(prefs: AppPreferences = ChatController.appPrefs) {
+  if (prefs.keylineBioUnlockInstallKind.get() != null) return
+  prefs.keylineBioUnlockInstallKind.set(
+    if (prefs.lastMigratedVersionCode.get() > 0) "upgrade" else "new"
+  )
+}
+
 fun runMigrations() {
   runCatching { keylineMigrateKeepAlive() }
   runCatching { keylineMigrateRelayDefault() }
+  runCatching { keylineNoteBioUnlockInstallKind() }
   val lastMigration = ChatController.appPrefs.lastMigratedVersionCode
   if (lastMigration.get() < BuildConfigCommon.ANDROID_VERSION_CODE) {
     while (true) {

@@ -6,6 +6,7 @@ import androidx.biometric.BiometricManager.Authenticators.*
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import chat.simplex.common.platform.androidAppContext
 import chat.simplex.common.platform.mainActivity
 import chat.simplex.common.views.usersettings.LAMode
 
@@ -80,3 +81,15 @@ private fun authenticateWithBiometricManager(
     else -> completed(LAResult.Unavailable())
   }
 }
+
+/** True when [authenticate] with [LAMode.SYSTEM] would not return [LAResult.Unavailable]. */
+fun canUseSystemUnlock(): Boolean {
+  val ctx = mainActivity.get() ?: runCatching { androidAppContext }.getOrNull() ?: return false
+  val authenticators = when {
+    SDK_INT in 28..29 -> BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+    SDK_INT > 29 -> BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+    else -> return false
+  }
+  return BiometricManager.from(ctx).canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+}
+
