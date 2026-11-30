@@ -250,7 +250,7 @@ class KeylineHomeTest {
         rule.onNodeWithText("Show notification previews").assertExists()
         rule.onNodeWithTag("kl-set-transfer").performScrollTo().performClick(); assertEquals(1, transfer)
         rule.onNodeWithTag("kl-set-backup").performScrollTo().performClick(); assertEquals(1, backup)
-        // 2.2.6: the version is in About (About KeyLine + Check for updates), no longer at the top of Settings.
+        // 2.2.6: the version is in About (About KeyLine + Check for updates); the small version under the name only shows when versionName is set (see VersionUnderUsernameTest).
         rule.onAllNodesWithText("KeyLine 1.0.2").assertCountEquals(1)
         rule.onNodeWithText("Version 1.0.2").assertExists()
         rule.onNodeWithTag("kl-set-version").assertDoesNotExist()
