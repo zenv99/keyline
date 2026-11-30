@@ -102,7 +102,7 @@ fun SocialLanding() {
         Spacer(Modifier.weight(1f))
         Text(
             KeylineSocial.CREDIT,
-            color = KeylineColors.Blue,
+            color = KeylineColors.Dim,
             fontSize = 12.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier
