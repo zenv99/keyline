@@ -45,7 +45,7 @@ enum class ChatKind { DIRECT, PRIVATE_GROUP, PUBLIC_GROUP, NOTES, REQUEST, PENDI
 data class ChatRowUi(val id: String, val title: String, val preview: String, val time: String, val unread: Int = 0,
                      val kind: ChatKind = ChatKind.DIRECT, val muted: Boolean = false, val avatar: ImageBitmap? = null,
                      val deletable: Boolean = true, val replyable: Boolean = true)
-data class MeUi(val displayName: String, val handle: String, val keylineId: String, val link: String?, val avatar: ImageBitmap? = null)
+data class MeUi(val displayName: String, val handle: String, val keylineId: String, val link: String?, val avatar: ImageBitmap? = null, val versionName: String = "")
 enum class NewAction { NEW_CHAT, SCAN_QR, PRIVATE_GROUP, PUBLIC_GROUP, GET_NUMBER }
 enum class CallDir { IN, OUT, MISSED }
 /** Keyline 1.1.0: how the last call actually went (null = not recorded, e.g. missed or before 1.1.0). */

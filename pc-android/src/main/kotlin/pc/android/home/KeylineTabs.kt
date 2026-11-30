@@ -242,7 +242,9 @@ data class SettingsUi(val displayName: String, val handle: String, val plusStatu
                       val relaysSummary: String, val version: String = "KeyLine 1.0.2", val showPreviews: Boolean = false,
                       val permanentLink: Boolean = false, val extraSecurityTor: Boolean = false,
                       /** 2.2.6: Settings hide-my-IP relay toggle. Off by default; maps to webrtcPolicyRelay. */
-                      val hideIpRelay: Boolean = false)
+                      val hideIpRelay: Boolean = false,
+                      /** App versionName (BuildConfig / PcBranding.VERSION_NAME), shown under the username. */
+                      val versionName: String = "")
 
 const val PERMANENT_LINK_OFF = "Off. A link anyone can use many times to ask to connect. One-time invites are more private."
 const val PERMANENT_LINK_ON = "On. Anyone with this link can ask to connect, many times. Tap to copy. One-time invites are more private."
@@ -341,11 +343,12 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp).testTag("kl-settings-tab"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 2.2.6: Profile card first (avatar, name, ID, QR). The hide-my-IP relay toggle lives in Privacy & security
-        // (under Extra security: Tor); the version and Check for updates are in About, at the bottom.
+        // (under Extra security: Tor); Check for updates is in About, at the bottom. The app version also shows under the name.
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KeylineColors.Surface).clickable(onClick = a.onProfile).padding(16.dp).testTag("kl-set-profile"), verticalAlignment = Alignment.CenterVertically) {
             Avatar(ui.displayName, null, 56.dp, ring = true); Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(ui.displayName, color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                if (ui.versionName.isNotEmpty()) Text(ui.versionName, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-set-version"))
                 Text(ui.handle, color = KeylineColors.Muted, fontSize = 14.sp)
             }
             Icon(KeylineIcons.Qr, "My QR", tint = KeylineColors.Accent)
@@ -622,6 +625,7 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                     Avatar(me.displayName, me.avatar, 72.dp, ring = true)
                 }
                 Text(me.displayName, color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                if (me.versionName.isNotEmpty()) Text(me.versionName, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-profile-version"))
                 if (onEditProfile != null) TextButton(onEditProfile, modifier = Modifier.testTag("kl-edit-profile")) {
                     Text(if (me.avatar == null) "Add photo / edit name" else "Change photo / edit name", color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
                 }
