@@ -206,8 +206,9 @@ fun MarkdownText (
   parentDirection: LayoutDirection? = null
 ) {
   val brandClean = chat.simplex.common.KeylineBrand.messageText(text, formattedText)
+  val linked = MessageTextLinks.enrich(brandClean.first, brandClean.second)
   val text = if (stripLink != null) stripTextLink(brandClean.first.toString(), stripLink) else brandClean.first
-  val formattedText = if (stripLink != null) stripFormattedTextLink(brandClean.second, stripLink) else brandClean.second
+  val formattedText = if (stripLink != null) stripFormattedTextLink(linked, stripLink) else linked
   val textLayoutDirection = remember (text) {
     if (isRtl(text.subSequence(0, kotlin.math.min(50, text.length)))) LayoutDirection.Rtl else LayoutDirection.Ltr
   }

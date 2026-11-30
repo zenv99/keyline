@@ -153,7 +153,11 @@ fun ChatItemView(
   val alignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart
   val showMenu = remember { mutableStateOf(false) }
   val fullDeleteAllowed = remember(cInfo) { cInfo.featureEnabled(ChatFeature.FullDelete) }
-  val onLinkLongClick = { _: String -> showMenu.value = true }
+  val longPressedLink = remember { mutableStateOf<String?>(null) }
+  val onLinkLongClick = { link: String ->
+    longPressedLink.value = link.takeIf { it.isNotBlank() }
+    showMenu.value = true
+  }
   val live = remember { derivedStateOf { composeState.value.liveMessage != null } }.value
   // Keyline 1.3.7: new incoming bubbles fade in (opacity only), see KeylineMessageFadeIn.
   val fadeIn = keylineMessageFadeInAlpha(cItem, preview)
@@ -359,14 +363,14 @@ fun ChatItemView(
               .then(if (terminal) Modifier else Modifier.clipChatItem(cItem, itemSeparation.largeGap, revealed.value))
               .hoverable(bubbleInteractionSource)
               .combinedClickable(
-                onLongClick = { showMenu.value = true },
+                onLongClick = { longPressedLink.value = null; showMenu.value = true },
                 onClick = {
                   if (appPlatform.isAndroid && (searchIsNotBlank.value || cItem.meta.itemForwarded?.chatTypeApiIdMsgId != null)) {
                     hoveredItemId.value = if (hoveredItemId.value == cItem.id) null else cItem.id
                   }
                   onClick()
                 }, interactionSource = bubbleInteractionSource, indication = if (terminal) null else LocalIndication.current)
-              .onRightClick { showMenu.value = true },
+              .onRightClick { longPressedLink.value = null; showMenu.value = true },
           ) {
             @Composable
             fun framedItemView() {
@@ -445,6 +449,17 @@ fun ChatItemView(
                       })
                     }
                     val clipboard = LocalClipboardManager.current
+                    val menuLink = MessageTextLinks.menuHref(cItem.content.text, cItem.formattedText, longPressedLink.value)
+                    if (menuLink != null) {
+                      ItemAction(stringResource(MR.strings.privacy_chat_list_open_web_link), painterResource(MR.images.ic_open_in_new), onClick = {
+                        openBrowserAlert(menuLink, uriHandler)
+                        showMenu.value = false
+                      })
+                      ItemAction(stringResource(MR.strings.copy_link), painterResource(MR.images.ic_content_copy), onClick = {
+                        clipboard.setText(AnnotatedString(menuLink))
+                        showMenu.value = false
+                      })
+                    }
                     val cachedRemoteReqs = remember { CIFile.cachedRemoteFileRequests }
                     val copyAndShareAllowed = when {
                       cItem.content.text.isNotEmpty() -> true
