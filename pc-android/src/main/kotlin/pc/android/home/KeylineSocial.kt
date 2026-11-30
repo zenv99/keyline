@@ -26,9 +26,11 @@ import pc.android.R
  * Benefit lines are from archonaerospace.com/software (29 Nov 2026), not invented.
  * Download opens [SOFTWARE_URL] in the system browser — no webview.
  * [SOFTWARE_URL] is the single A+ Social download constant (KeylineTeamApps.APLUS_SOFTWARE_URL).
+ * The credit line opens [ARCHON_SOFTWARE_URL] the same way.
  */
 object KeylineSocial {
     const val SOFTWARE_URL = KeylineTeamApps.APLUS_SOFTWARE_URL
+    const val ARCHON_SOFTWARE_URL = KeylineTeamApps.ARCHON_SOFTWARE_URL
     const val CREDIT = "A project of Archon Aerospace Inc"
     val BENEFITS = listOf(
         "See who's nearby on a map and chat right away — no swiping, no matching",
@@ -36,10 +38,14 @@ object KeylineSocial {
         "Messages are erased after 7 days",
     )
 
-    fun openDownload(ctx: android.content.Context) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SOFTWARE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun openUrl(ctx: android.content.Context, url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         ctx.startActivity(intent)
     }
+
+    fun openDownload(ctx: android.content.Context) = openUrl(ctx, SOFTWARE_URL)
+
+    fun openCredit(ctx: android.content.Context) = openUrl(ctx, ARCHON_SOFTWARE_URL)
 
     /** Host + path of the download URL, for the caption under the button. */
     fun downloadCaption(url: String = SOFTWARE_URL): String =
@@ -96,10 +102,13 @@ fun SocialLanding() {
         Spacer(Modifier.weight(1f))
         Text(
             KeylineSocial.CREDIT,
-            color = KeylineColors.Dim,
+            color = KeylineColors.Blue,
             fontSize = 12.sp,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(bottom = 20.dp).testTag("kl-social-credit"),
+            modifier = Modifier
+                .padding(bottom = 20.dp)
+                .clickable { KeylineSocial.openCredit(ctx) }
+                .testTag("kl-social-credit"),
         )
     }
 }
