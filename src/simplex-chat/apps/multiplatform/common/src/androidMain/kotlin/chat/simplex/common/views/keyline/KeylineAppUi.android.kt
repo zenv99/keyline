@@ -744,7 +744,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
   val name = user?.displayName ?: "Me"
   // 1.1.0 (27 Nov 2026): no usernames. The profile shows the Keyline ID; contacts are added by one-time invite link or QR only.
   val handle = "ID " + (keylineId ?: "…")
-  val me = MeUi(name, handle, keylineId ?: "…", null, avatar(user?.image))
+  val me = MeUi(name, handle, keylineId ?: "…", null, avatar(user?.image), versionName = chat.simplex.common.PcBranding.VERSION_NAME)
   val allChats = chatModel.chats.value.filter { !it.chatInfo.chatDeleted && !isUpstreamTeamPresetCard(it) }
   // 2.2.4: pending contact connections stay off home Chats (reachable under Profile & QR / More > Link).
   val chats = allChats.filter { !chat.simplex.common.KeylinePhantomInvites.hideFromHome(it.chatInfo) }
@@ -780,7 +780,8 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
     KeylineSettingsTab(SettingsUi(name, handle, plusStatus, notif,
       if (ops.isEmpty()) "Relays" else "${ops.count { it.enabled }} of ${ops.size} relay operators on" + if (ops.all { it.enabled }) " (recommended)" else "",
       chat.simplex.common.PcBranding.DISPLAY_NAME, showPreviews = !previewHidden,
-      permanentLink = chatModel.userAddress.value != null, extraSecurityTor = extraTor),
+      permanentLink = chatModel.userAddress.value != null, extraSecurityTor = extraTor,
+      versionName = chat.simplex.common.PcBranding.VERSION_NAME),
       SettingsActions(
         onProfile = { openProfile(ProfileSheetTab.MY_QR) },
         onPlus = { openPlus() },

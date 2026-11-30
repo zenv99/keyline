@@ -239,7 +239,9 @@ private fun PortField(label: String, value: String, onValue: (String) -> Unit, t
 
 data class SettingsUi(val displayName: String, val handle: String, val plusStatus: String?, val notif: NotifChoice,
                       val relaysSummary: String, val version: String = "KeyLine 1.0.2", val showPreviews: Boolean = false,
-                      val permanentLink: Boolean = false, val extraSecurityTor: Boolean = false)
+                      val permanentLink: Boolean = false, val extraSecurityTor: Boolean = false,
+                      /** App versionName (BuildConfig / PcBranding.VERSION_NAME), shown under the username. */
+                      val versionName: String = "")
 
 const val PERMANENT_LINK_OFF = "Off. A link anyone can use many times to ask to connect. One-time invites are more private."
 const val PERMANENT_LINK_ON = "On. Anyone with this link can ask to connect, many times. Tap to copy. One-time invites are more private."
@@ -315,6 +317,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             Avatar(ui.displayName, null, 56.dp, ring = true); Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(ui.displayName, color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                if (ui.versionName.isNotEmpty()) Text(ui.versionName, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-set-version"))
                 Text(ui.handle, color = KeylineColors.Muted, fontSize = 14.sp)
             }
             Icon(KeylineIcons.Qr, "My QR", tint = KeylineColors.Accent)
@@ -566,6 +569,7 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                     Avatar(me.displayName, me.avatar, 72.dp, ring = true)
                 }
                 Text(me.displayName, color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                if (me.versionName.isNotEmpty()) Text(me.versionName, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-profile-version"))
                 if (onEditProfile != null) TextButton(onEditProfile, modifier = Modifier.testTag("kl-edit-profile")) {
                     Text(if (me.avatar == null) "Add photo / edit name" else "Change photo / edit name", color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
                 }
