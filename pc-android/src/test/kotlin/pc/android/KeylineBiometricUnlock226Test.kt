@@ -95,7 +95,7 @@ class KeylineBiometricUnlock226Test {
         assertFalse(BioUnlockCopy.OFF_BODY.contains("SimpleX") || BioUnlockCopy.OFF_BODY.contains("simplex"))
         assertTrue("off warning should stay short", BioUnlockCopy.OFF_BODY.length < 120)
         assertEquals(
-            "Recommended. It locks KeyLine when you leave the app. Encryption can't protect your chats if someone has your phone unlocked.",
+            "Recommended. It locks KeyLine after you leave the app. Encryption can't protect your chats if someone has your phone unlocked.",
             BioUnlockCopy.UPGRADE_BODY,
         )
     }

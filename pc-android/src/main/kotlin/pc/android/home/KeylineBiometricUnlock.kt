@@ -26,7 +26,7 @@ object BioUnlockCopy {
 
     const val UPGRADE_TITLE = "Turn on biometric unlock?"
     const val UPGRADE_BODY =
-        "Recommended. It locks KeyLine when you leave the app. Encryption can't protect your chats if someone has your phone unlocked."
+        "Recommended. It locks KeyLine after you leave the app. Encryption can't protect your chats if someone has your phone unlocked."
     const val UPGRADE_CONFIRM = "Turn on"
     const val UPGRADE_DISMISS = "Not now"
 
