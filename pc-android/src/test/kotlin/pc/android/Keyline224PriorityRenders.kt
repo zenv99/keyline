@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -61,6 +62,7 @@ import pc.android.home.KeylineBottomBar
 import pc.android.home.KeylineColors
 import pc.android.home.KeylineTheme
 import pc.android.home.KeylineTopBar
+import pc.android.home.KeylineSocial
 import pc.android.home.KeylineTeamApps
 import pc.android.home.MeUi
 import java.io.File
@@ -152,10 +154,11 @@ class Keyline224PriorityRenders {
 
 @Composable
 private fun MoreChips(selected: String) {
-    val items = listOf("Contacts", "Mesh network", "Gear", "Social")
+    val items = listOf("Contacts", "Mesh", "Gear", "Social")
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { label ->
             val on = label == selected
@@ -163,15 +166,16 @@ private fun MoreChips(selected: String) {
                 Modifier
                     .clip(CircleShape)
                     .background(if (on) KeylineColors.Accent else KeylineColors.SurfaceHigh)
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
                     .testTag("kl-more-chip-${label.lowercase().replace(' ', '-')}"),
             ) {
                 Text(
                     label,
                     color = if (on) KeylineColors.AccentInk else KeylineColors.Text,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -203,7 +207,7 @@ private fun SocialLandingBody() {
         // Live software-page highlights (29 Nov 2026), not invented.
         val lines = listOf(
             "See who's nearby on a map and chat right away — no swiping, no matching",
-            "Auto-translate across 20 languages",
+            "Messages can be translated into your language",
             "Messages are erased after 7 days",
         )
         lines.forEach { line ->
@@ -230,7 +234,7 @@ private fun SocialLandingBody() {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "archonaerospace.com/software",
+            KeylineSocial.downloadCaption(),
             color = KeylineColors.Dim,
             fontSize = 12.sp,
         )

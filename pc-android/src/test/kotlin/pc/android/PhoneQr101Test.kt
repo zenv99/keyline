@@ -49,14 +49,15 @@ class PhoneQr101Test {
         var opened = false
         set { KeylineTheme { ProfileQrSheet(me, ProfileSheetTab.SCAN, onCopy = { _, _ -> }, onShare = {}, onCreateLink = {}, onClose = {},
             onSavedNumbers = { opened = true }) {} } }
-        rule.onNodeWithText(PHONE_QR_SCAN_HINT).assertExists()
+        rule.onNodeWithText("Point your camera at someone's KeyLine QR code").assertExists()
+        rule.onNodeWithTag("kl-scan-phone-hint").assertDoesNotExist()
         capture("1.0.1-phone-01-scan-tab")
         rule.onNodeWithTag("kl-scan-saved-numbers").performClick(); assertTrue(opened)
     }
 
     @Test fun s02_scanResult_saveSheet_prefilledName() {
         var saved: String? = null
-        set { KeylineTheme { PhoneQrSaveSheet(scanned, onSave = { saved = it }, onDismiss = {}) } }
+        set { KeylineTheme { PhoneQrSaveSheet(scanned, onSave = { n, _ -> saved = n }, onDismiss = {}) } }
         rule.onNodeWithText("+1 202 555 0100").assertExists()
         rule.onNodeWithTag("kl-phoneqr-name").assert(hasText("Ana Rivera"))
         capture("1.0.1-phone-02-scan-result-save-sheet")

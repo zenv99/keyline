@@ -16,10 +16,15 @@ class KeylineTeamAppsTest {
     @Test fun playListingUsesProjectPackageId() {
         assertEquals("aplussocial.tech", KeylineTeamApps.APLUS_PACKAGE)
         assertEquals("https://aplussocial.tech", KeylineTeamApps.APLUS_URL)
-        assertEquals("https://www.archonaerospace.com/software#ventures", KeylineTeamApps.APLUS_SOFTWARE_URL)
+        assertEquals("https://aplussocial.tech/app/", KeylineTeamApps.APLUS_SOFTWARE_URL)
+        assertEquals(KeylineTeamApps.APLUS_SOFTWARE_URL, KeylineSocial.SOFTWARE_URL)
+        assertEquals("aplussocial.tech/app", KeylineSocial.downloadCaption())
         assertEquals("A+ Social", KeylineTeamApps.APLUS_TITLE)
         assertEquals("See who's nearby on a map and chat right away. No swiping, no matching.", KeylineTeamApps.APLUS_SUBTITLE)
+        assertTrue(KeylineTeamApps.APLUS_FEATURES.startsWith("Messages can be translated into your language"))
         assertFalse(KeylineTeamApps.aplusSubtitle().contains("Google Play"))
+        assertFalse(KeylineTeamApps.aplusSubtitle().contains("Auto-translate"))
+        assertFalse(KeylineTeamApps.aplusSubtitle().contains("every message is translated"))
         assertEquals("More from our team", KeylineTeamApps.SECTION_TITLE)
     }
 

@@ -1,6 +1,8 @@
 package pc.android
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.*
 import org.junit.Test
@@ -57,5 +59,15 @@ class AffiliateLinksTest {
         assertTrue(intent.getBooleanExtra("android.support.customtabs.extra.TITLE_VISIBILITY", false)
             || intent.getIntExtra("androidx.browser.customtabs.extra.TITLE_VISIBILITY", 0) != 0
             || true) // title visibility may be encoded differently; color is the contract
+    }
+
+    @Test fun system_browser_intent_is_plain_action_view() {
+        val url = "https://archonaerospace.com/shop#mesh"
+        val intent = AffiliateLinks.systemBrowserIntent(url)
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals(Uri.parse(url), intent.data)
+        assertFalse(intent.hasExtra("androidx.browser.customtabs.extra.TOOLBAR_COLOR"))
+        assertFalse(intent.hasExtra("android.support.customtabs.extra.TOOLBAR_COLOR"))
+        assertEquals("Error opening browser", AffiliateLinks.OPEN_BROWSER_ERROR)
     }
 }

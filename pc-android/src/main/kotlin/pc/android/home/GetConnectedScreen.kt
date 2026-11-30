@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pc.android.KeylineConnectFlags
@@ -90,11 +91,11 @@ fun GetConnectedScreen(
             .padding(16.dp).testTag("kl-get-connected"),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack, Modifier.testTag("kl-get-connected-back")) {
                 Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text)
             }
-            Text(GetConnectedCopy.TITLE, color = KeylineColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(GetConnectedCopy.TITLE, color = KeylineColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         }
 
         ConnectCard(testTag = "kl-connect-esim") {
@@ -128,8 +129,8 @@ fun GetConnectedScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Default.Check, contentDescription = null, tint = KeylineColors.Accent, modifier = Modifier.size(20.dp))
-                    Text(GetConnectedCopy.VPN_ON, color = KeylineColors.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF6DD58C), modifier = Modifier.size(20.dp))
+                    Text(GetConnectedCopy.VPN_ON, color = Color(0xFF6DD58C), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             } else {
                 ConnectPrimaryButton(GetConnectedCopy.OPEN_PROTON, "kl-connect-open-proton") {

@@ -64,6 +64,7 @@ class KeylineHomeTest {
         rule.onNodeWithTag("kl-tab-calls").performClick()
         rule.onAllNodesWithTag("kl-secure-call", useUnmergedTree = true).onFirst().assertExists()
         rule.onAllNodesWithText(SECURE_CALL_LABEL, useUnmergedTree = true).onFirst().assertExists()
+        rule.onAllNodesWithText("(i)", substring = true, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag("kl-video-call").fetchSemanticsNodes().let { assertEquals(KeylineSamples.contacts.size, it.size) }
         rule.onNodeWithTag("kl-tab-numbers").performClick()
         rule.onNodeWithTag("kl-numbers-get").assertIsDisplayed()
@@ -196,7 +197,7 @@ class KeylineHomeTest {
 
     @Test fun legal_14_1_strings_exact() {
         assertEquals("Extra security: Tor", EXTRA_TOR_TITLE)
-        assertEquals("Sends KeyLine messages and calls through Tor to hide your IP address. If the person you call has it off, calls use an encrypted relay instead. Uses more battery, and calls may sound slightly worse.", EXTRA_TOR_SUB)
+        assertEquals("Sends KeyLine messages and calls through Tor to hide your IP address. If the person you call has it off, calls use an encrypted relay instead. Video calls never use Tor. Uses more battery, and calls may sound slightly worse.", EXTRA_TOR_SUB)
         assertEquals("This call isn't going through Tor, so the relay can see your IP address. To call through Tor, you and your friend both need Extra security: Tor on.", pc.security.MixedTorCall.NOTE)
         assertEquals("No VPN? Turn on Extra security: Tor to hide your IP address in KeyLine for free.", pc.security.PrivacyStatus.Copy.VPN_TOR_HINT)
         assertEquals(listOf(
@@ -249,7 +250,11 @@ class KeylineHomeTest {
         rule.onNodeWithText("Show notification previews").assertExists()
         rule.onNodeWithTag("kl-set-transfer").performScrollTo().performClick(); assertEquals(1, transfer)
         rule.onNodeWithTag("kl-set-backup").performScrollTo().performClick(); assertEquals(1, backup)
-        rule.onNodeWithText("KeyLine 1.0.2").assertExists()
+        // 2.2.6: the version is in About (About KeyLine + Check for updates), no longer at the top of Settings.
+        rule.onAllNodesWithText("KeyLine 1.0.2").assertCountEquals(1)
+        rule.onNodeWithText("Version 1.0.2").assertExists()
+        rule.onNodeWithTag("kl-set-version").assertDoesNotExist()
+        rule.onNodeWithTag(UpdateCopy.ROW_TAG).assertExists()
         rule.onAllNodesWithText("simplex", substring = true, ignoreCase = true).assertCountEquals(0)
     }
 
@@ -493,4 +498,150 @@ class KeylineHomeTest {
         assertEquals(1, deleted)
         rule.onNodeWithText("Ava", useUnmergedTree = true).assertIsDisplayed()
     }
+
+    @Test fun more_contacts_does_not_show_invite_cards() {
+        rule.setContent { KeylineTheme {
+            ContactsTab(listOf(ContactUi(1, "Ava"), ContactUi(2, "Sam")), "")
+        } }
+        rule.onNodeWithTag("kl-contact-add-onetime").assertDoesNotExist()
+        rule.onNodeWithTag("kl-contact-add-permanent").assertDoesNotExist()
+        rule.onNodeWithText("One-time invite").assertDoesNotExist()
+        rule.onNodeWithText("For one person, works once.").assertDoesNotExist()
+        rule.onNodeWithText("Your contact address").assertDoesNotExist()
+        rule.onNodeWithText("Share with anyone. Delete it any time; existing contacts stay.").assertDoesNotExist()
+        rule.onNodeWithTag("kl-contact-add-qr").assertExists()
+        rule.onNodeWithText("Scan QR").assertExists()
+        rule.onNodeWithText("Ava", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("Sam", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("kl-az-index").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun more_contacts_fit_360dp_without_invite_cards() {
+        rule.setContent { KeylineTheme { ContactsTab(listOf(ContactUi(1, "Ava"), ContactUi(2, "Sam")), "") } }
+        rule.onNodeWithText("One-time invite").assertDoesNotExist()
+        rule.onNodeWithText("Your contact address").assertDoesNotExist()
+        rule.onNodeWithTag("kl-contact-add-qr").assertExists()
+        rule.onNodeWithText("Ava", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Sam", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun contacts_az_index_groups_jumps_and_hides_when_empty() {
+        val people = listOf(
+            ContactUi(1, "Ava"), ContactUi(2, "Ben"), ContactUi(3, "Cara"),
+            ContactUi(4, "Sam"), ContactUi(5, "Zoe"), ContactUi(6, "007 Bond"),
+        )
+        rule.setContent { KeylineTheme { ContactsTab(people, "") } }
+        rule.onNodeWithTag("kl-az-index").assertExists()
+        rule.onNodeWithTag("kl-contact-letter-A").assertExists()
+        rule.onNodeWithTag("kl-contact-letter-B").assertExists()
+        rule.onNodeWithTag("kl-contact-letter-#").assertExists()
+        rule.onNodeWithText("Ava", useUnmergedTree = true).assertIsDisplayed()
+        // Jump to S; Ava may scroll off. Sam and the S header should be present.
+        rule.onNodeWithTag("kl-az-S").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        rule.onNodeWithTag("kl-contact-letter-S").assertExists()
+        rule.onNodeWithText("Sam", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun contacts_az_index_hidden_when_list_is_empty() {
+        rule.setContent { KeylineTheme { ContactsTab(emptyList(), "") } }
+        rule.onNodeWithTag("kl-az-index").assertDoesNotExist()
+        rule.onNodeWithTag("kl-contacts-empty").assertExists()
+    }
+
+    private fun assertRecentRowsUniform() {
+        val recent = listOf(
+            CallRowUi("c1", 1, "Ava", "Today 09:05 · 4:12", CallDir.OUT, false, pc.security.BadgeState.SECURE, CallRoute.TOR),
+            CallRowUi("c2", 2, "Sam", "Yesterday 18:02 · 2:03", CallDir.IN, true, pc.security.BadgeState.SECURE, CallRoute.TOR),
+        )
+        rule.setContent { KeylineTheme { CallsTab(recent, listOf(ContactUi(1, "Ava"), ContactUi(2, "Sam")), "") { _, _ -> } } }
+        // No "video" word on any recent row; Sam's row keeps its video icon (the call-again button).
+        rule.onAllNodesWithText("video", substring = true, ignoreCase = true, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag("kl-call-again", useUnmergedTree = true).assertCountEquals(2)
+        // Secure call is one line on every row, and the same height on Ava's and Sam's rows.
+        val labels = rule.onAllNodes(hasText(SECURE_CALL_LABEL) and hasParent(hasTestTag("kl-secure-call")), useUnmergedTree = true)
+        labels.assertCountEquals(2)
+        val heights = (0 until 2).map { i ->
+            val node = labels[i].fetchSemanticsNode()
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+            assertEquals("Secure call wraps on row $i", 1, layouts.single().lineCount)
+            labels[i].getBoundsInRoot().let { it.bottom - it.top }
+        }
+        assertEquals(heights[0], heights[1])
+        // Same pill size on both rows, and the label sits fully inside its pill (not squeezed or cut off).
+        val pills = rule.onAllNodesWithTag("kl-secure-call", useUnmergedTree = true)
+        val p0 = pills[0].getBoundsInRoot(); val p1 = pills[1].getBoundsInRoot()
+        assertEquals(p0.right - p0.left, p1.right - p1.left)
+        assertEquals(p0.bottom - p0.top, p1.bottom - p1.top)
+        (0 until 2).forEach { i ->
+            val l = labels[i].getBoundsInRoot(); val p = pills[i].getBoundsInRoot()
+            assertTrue("Secure call label cut off on row $i", l.left >= p.left && l.right <= p.right)
+        }
+        // 2.2.6 production layout (Zen picked RIGHT): pills share one end x just before the call button; the time sits left of the pill.
+        assertTrue("pills not right-aligned: ${p0.right} vs ${p1.right}", kotlin.math.abs(p0.right.value - p1.right.value) < 1f)
+        val times = rule.onAllNodesWithTag("kl-call-time", useUnmergedTree = true)
+        val again = rule.onAllNodesWithTag("kl-call-again", useUnmergedTree = true)
+        (0 until 2).forEach { i ->
+            val t = times[i].getBoundsInRoot(); val p = pills[i].getBoundsInRoot(); val b = again[i].getBoundsInRoot()
+            assertTrue("time should sit left of the pill on row $i", t.right.value <= p.left.value + 1f)
+            assertTrue("pill should sit left of the call button on row $i", p.right.value <= b.left.value + 1f)
+        }
+    }
+
+    @Test fun recent_rows_have_no_video_word_and_secure_call_is_one_line() = assertRecentRowsUniform()
+
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    @Test fun recent_rows_uniform_at_360dp() = assertRecentRowsUniform()
+
+    @Test fun secure_call_pill_has_label_and_no_info_icon() {
+        val recent = listOf(
+            CallRowUi("c1", 1, "Ava", "Today 09:05 · 4:12", CallDir.OUT, false, pc.security.BadgeState.SECURE, CallRoute.TOR),
+            CallRowUi("c2", 2, "Sam", "Yesterday 18:02 · 2:03", CallDir.IN, true, pc.security.BadgeState.SECURE, CallRoute.TOR),
+        )
+        val people = listOf(ContactUi(1, "Ava"), ContactUi(2, "Sam"))
+        rule.setContent { KeylineTheme { CallsTab(recent, people, "") { _, _ -> } } }
+        rule.onAllNodesWithTag("kl-secure-call", useUnmergedTree = true).assertCountEquals(2)
+        rule.onAllNodesWithText(SECURE_CALL_LABEL, useUnmergedTree = true).onFirst().assertExists()
+        rule.onAllNodesWithText("(i)", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        // Ava and Sam each appear twice: Recent call rows and the Contacts section under Calls.
+        rule.onAllNodesWithText("Ava", useUnmergedTree = true).assertCountEquals(2)
+        rule.onAllNodesWithText("Sam", useUnmergedTree = true).assertCountEquals(2)
+    }
+
+    @Test fun contacts_row_has_voice_and_video_and_video_starts_a_video_call() {
+        val calls = mutableListOf<Pair<Long, Boolean>>()
+        rule.setContent { KeylineTheme {
+            ContactsTab(
+                listOf(ContactUi(1, "Ava"), ContactUi(2, "Sam")), "",
+                onCall = { key, video -> calls += key to video },
+            )
+        } }
+        rule.onAllNodesWithTag("kl-contact-voice", useUnmergedTree = true).assertCountEquals(2)
+        rule.onAllNodesWithTag("kl-contact-video", useUnmergedTree = true).assertCountEquals(2)
+        rule.onNodeWithContentDescription("Video call Ava").assertExists()
+        rule.onNodeWithContentDescription("Video call Sam").assertExists()
+        rule.onAllNodesWithTag("kl-contact-voice", useUnmergedTree = true)[0].performClick()
+        rule.onAllNodesWithTag("kl-contact-video", useUnmergedTree = true)[0].performClick()
+        assertEquals(listOf(1L to false, 1L to true), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun contacts_video_button_fits_360dp_without_hitting_the_az_index() {
+        rule.setContent { KeylineTheme {
+            ContactsTab(listOf(ContactUi(1, "Ava"), ContactUi(2, "Sam")), "")
+        } }
+        rule.onAllNodesWithTag("kl-contact-voice", useUnmergedTree = true).assertCountEquals(2)
+        rule.onAllNodesWithTag("kl-contact-video", useUnmergedTree = true).assertCountEquals(2)
+        rule.onNodeWithText("Ava", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Sam", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("kl-az-index").assertExists()
+        val videoRight = rule.onAllNodesWithTag("kl-contact-video", useUnmergedTree = true)[0].getBoundsInRoot().right
+        val indexLeft = rule.onNodeWithTag("kl-az-index").getBoundsInRoot().left
+        assertTrue("video button overlaps A–Z strip at 360dp: videoRight=$videoRight indexLeft=$indexLeft", videoRight <= indexLeft)
+    }
+
 }

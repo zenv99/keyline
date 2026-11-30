@@ -889,6 +889,7 @@ const processCommand = (function () {
     }
     function setupLocalVideoRatio(local) {
         local.addEventListener("loadedmetadata", function () {
+            klApplySelfMirror();
             console.log("Local video videoWidth: " + local.videoWidth + "px,  videoHeight: " + local.videoHeight + "px");
             if (local.videoWidth == 0 || local.videoHeight == 0)
                 return;
@@ -896,6 +897,7 @@ const processCommand = (function () {
             local.style.height = `${(ratio / (local.videoWidth / local.videoHeight)) * 100}vw`;
         });
         local.onresize = function () {
+            klApplySelfMirror();
             console.log("Local video size changed to " + local.videoWidth + "x" + local.videoHeight);
             if (local.videoWidth == 0 || local.videoHeight == 0)
                 return;
@@ -1153,6 +1155,7 @@ const processCommand = (function () {
             if (notConnectedCall && localStream.getVideoTracks().length > 0) {
                 notConnectedCall.localCamera = newCamera;
             }
+            klApplySelfMirror();
         })
             .catch((e) => console.log("Error while enabling camera in not connected call", e));
         if (!videos.local.srcObject && localStream.getTracks().length > 0) {
@@ -1530,6 +1533,24 @@ function toggleRemoteScreenVideoFitFill() {
     const remoteScreen = document.getElementById("remote-screen-video-stream");
     remoteScreen.style.objectFit = remoteScreen.style.objectFit != "contain" ? "contain" : "cover";
 }
+// KeyLine / WhatsApp convention:
+// - Only the local front-camera self-preview is CSS-mirrored (scaleX). That includes the small PiP
+//   bubble and a local-fullscreen preview. The encoded WebRTC track is never flipped, so text held
+//   up to the camera reads correctly on the other phone.
+// - Remote video (full screen or PiP), screen share, and the back-camera self-view are never mirrored.
+function klApplySelfMirror() {
+    var _a, _b, _c, _d, _e;
+    const videos = getVideoElements();
+    if (!videos)
+        return;
+    const stream = videos.local.srcObject;
+    const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : undefined;
+    const facing = (_c = (_b = (_a = track === null || track === void 0 ? void 0 : track.getSettings) === null || _a === void 0 ? void 0 : _a.call(track)) === null || _b === void 0 ? void 0 : _b.facingMode) !== null && _c !== void 0 ? _c : (_e = (_d = activeCall === null || activeCall === void 0 ? void 0 : activeCall.localCamera) !== null && _d !== void 0 ? _d : notConnectedCall === null || notConnectedCall === void 0 ? void 0 : notConnectedCall.localCamera) !== null && _e !== void 0 ? _e : "user";
+    videos.local.style.transform = facing == "user" ? "scaleX(-1)" : "";
+    videos.remote.style.transform = "";
+    videos.remoteScreen.style.transform = "";
+    videos.localScreen.style.transform = "";
+}
 function togglePeerMedia(s, media) {
     if (!activeCall)
         return false;
@@ -1591,6 +1612,8 @@ function changeLayout(layout) {
     if (!isDesktop && !localSources.camera) {
         resetLocalVideoElementHeight(videos.local);
     }
+    // After PiP / fullscreen class changes: only the local front-camera preview may stay mirrored.
+    klApplySelfMirror();
 }
 function getVideoElements() {
     const local = document.getElementById("local-video-stream");

@@ -76,7 +76,7 @@ object KeylinePhantomInvites {
 
   /** Runs after the chat list is loaded. Deletes with the upstream API (apiDeleteChat for a contact connection). */
   suspend fun runOnce(chats: List<Chat>, nowMs: Long = Clock.System.now().toEpochMilliseconds(),
-                      delete: suspend (Chat) -> Unit = { ChatController.deleteChat(it) }): Int {
+                      delete: suspend (Chat) -> Unit = { deletePendingInCore(it) }): Int {
     if (appPrefs.keylinePhantomInviteCleanupDone.get()) return 0
     var since = appPrefs.keylinePhantomInviteCleanupSince.get()
     if (since == 0L) { since = nowMs; appPrefs.keylinePhantomInviteCleanupSince.set(since) }
@@ -92,7 +92,7 @@ object KeylinePhantomInvites {
 
   /** Every chat start (and after a backup restore, which goes through startChat): delete stale unused one-time invites. */
   suspend fun sweep(chats: List<Chat>, nowMs: Long = Clock.System.now().toEpochMilliseconds(),
-                    delete: suspend (Chat) -> Unit = { ChatController.deleteChat(it) }): Int {
+                    delete: suspend (Chat) -> Unit = { deletePendingInCore(it) }): Int {
     var deleted = 0
     for (chat in stale(chats, nowMs) { it.chatInfo }) {
       runCatching { delete(chat) }.onSuccess { deleted++ }.onFailure { Log.e(TAG, "stale invite sweep: ${it.message}") }
@@ -106,12 +106,25 @@ object KeylinePhantomInvites {
    * cross 24 hours are still removed.
    */
   suspend fun migrateAndSweep(chats: List<Chat>, nowMs: Long = Clock.System.now().toEpochMilliseconds(),
-                              delete: suspend (Chat) -> Unit = { ChatController.deleteChat(it) }): Int {
+                              delete: suspend (Chat) -> Unit = { deletePendingInCore(it) }): Int {
     val first = !appPrefs.keylinePhantomInviteCleanup224Done.get()
     if (first) appPrefs.keylinePhantomInviteCleanup224Done.set(true)
     if (!appPrefs.keylinePhantomInviteCleanupDone.get()) runOnce(chats, nowMs, delete)
     val n = sweep(chats, nowMs, delete)
     if (first) Log.d(TAG, "2.2.4 phantom invite migration: deleted=$n")
     return n
+  }
+
+  /** Core delete for a pending connection: drops the relay queue; already-gone is success; no raw error alert. */
+  private suspend fun deletePendingInCore(chat: Chat) {
+    val c = (chat.chatInfo as? ChatInfo.ContactConnection)?.contactConnection
+    if (c != null) {
+      val o = ChatController.deletePendingContactConnection(chat.remoteHostId, c.apiId, chat.id)
+      if (!KeylinePendingDelete.listShouldRefresh(o)) {
+        Log.e(TAG, "phantom/stale invite delete: $o")
+      }
+    } else {
+      ChatController.deleteChat(chat)
+    }
   }
 }

@@ -1,5 +1,7 @@
 package chat.simplex.common.views.chatlist
 
+import chat.simplex.common.KeylinePendingDelete
+
 import SectionItemView
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.*
@@ -808,11 +810,15 @@ fun deleteContactConnectionAlert(rhId: Long?, connection: PendingContactConnecti
     onConfirm = {
       withBGApi {
         AlertManager.shared.hideAlert()
-        if (chatModel.controller.apiDeleteChat(rhId, ChatType.ContactConnection, connection.apiId)) {
-          withContext(Dispatchers.Main) {
-            chatModel.chatsContext.removeChat(rhId, connection.id)
+        val outcome = chatModel.controller.deletePendingContactConnection(rhId, connection.apiId, connection.id)
+        withContext(Dispatchers.Main) {
+          if (KeylinePendingDelete.listShouldRefresh(outcome)) {
+            onSuccess()
+          } else {
+            val title = KeylinePendingDelete.userTitle(outcome)
+            val body = KeylinePendingDelete.userBody(outcome)
+            if (title != null) AlertManager.shared.showAlertMsg(title, body)
           }
-          onSuccess()
         }
       }
     },

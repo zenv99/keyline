@@ -30,7 +30,7 @@ import pc.security.PrivacyStatus
 
 private val cream = Color(0xFFFFFFD8)
 private val green = Color(0xFF6DD58C)
-private val grey = Color(0xFF9AA0A6)
+private val amber = Color(0xFFF5B942) // existing theme warning/amber (KeylineColors.Amber)
 private val sheetSurface = Color(0xFF141923)
 private const val HIDE_IP_SHOWN = "kl_hide_ip_flash_shown"
 
@@ -49,7 +49,7 @@ fun KeylineCallIpBadge(call: Call) {
   val (label, color, info) = when (kind) {
     "vpn" -> Triple("VPN on", green, false)
     "relay" -> Triple("Relay on", green, false)
-    else -> Triple("IP visible", grey, true)
+    else -> Triple("IP visible", amber, true)
   }
 
   // First direct call without VPN: one local flash, then never again (the (i) still explains).

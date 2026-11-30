@@ -17,6 +17,7 @@ import chat.simplex.app.TAG
 import chat.simplex.app.views.call.CallActivity
 import chat.simplex.app.views.call.getKeyguardManager
 import chat.simplex.common.views.helpers.*
+import chat.simplex.common.views.chat.KeylineBlocked
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.*
 import chat.simplex.common.views.call.CallMediaType
@@ -101,6 +102,7 @@ object NtfManager {
 
   fun displayNotification(user: UserLike, chatId: String, displayName: String, msgText: String, image: String? = null, actions: List<NotificationAction> = emptyList()) {
     if (!user.showNotifications) return
+    if (chat.simplex.common.PcBranding.KEYLINE && KeylineBlocked.isBlocked(chatId)) return
     Log.d(TAG, "notifyMessageReceived $chatId")
     val now = Clock.System.now().toEpochMilliseconds()
     val recentNotification = (now - prevNtfTime.getOrDefault(user.userId to chatId, 0) < msgNtfTimeoutMs)
@@ -171,6 +173,7 @@ object NtfManager {
     android.os.Build.VERSION.SDK_INT < 34 || runCatching { manager.canUseFullScreenIntent() }.getOrDefault(true)
 
   fun notifyCallInvitation(invitation: RcvCallInvitation): Boolean {
+    if (chat.simplex.common.PcBranding.KEYLINE && KeylineBlocked.isBlocked(invitation.contact.id)) return false
     val keyguardManager = getKeyguardManager(context)
     Log.d(
       TAG,

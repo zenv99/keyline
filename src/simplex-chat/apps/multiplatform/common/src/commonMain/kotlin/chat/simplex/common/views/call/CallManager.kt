@@ -3,6 +3,8 @@ package chat.simplex.common.views.call
 import chat.simplex.common.AppLock
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.*
+import chat.simplex.common.PcBranding
+import chat.simplex.common.views.chat.KeylineBlocked
 import chat.simplex.common.views.helpers.withBGApi
 import kotlinx.datetime.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -10,6 +12,10 @@ import kotlin.time.Duration.Companion.minutes
 class CallManager(val chatModel: ChatModel) {
   fun reportNewIncomingCall(invitation: RcvCallInvitation) {
     Log.d(TAG, "CallManager.reportNewIncomingCall")
+    if (PcBranding.KEYLINE && KeylineBlocked.isBlocked(invitation.contact.id)) {
+      endCall(invitation)
+      return
+    }
     with (chatModel) {
       callInvitations[invitation.contact.id] = invitation
       if (invitation.user.showNotifications) {

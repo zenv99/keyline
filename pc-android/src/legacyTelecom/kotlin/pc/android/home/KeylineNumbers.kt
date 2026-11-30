@@ -32,13 +32,6 @@ import pc.pstn.GlobalCoverage
 import pc.pstn.CountryPicker
 import pc.pstn.NumberPricing
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 
 const val COUNTRY_SEARCH_PLACEHOLDER = "Search country, ISO or +code (India, IN, +91)"
@@ -125,35 +118,16 @@ fun GlobalNumberPicker(countries: List<CountryCoverage> = GlobalCoverage.countri
                     modifier = Modifier.padding(top = 6.dp))
             }
         }
-        if (browsing) AlphabetIndex(available = letters.keys, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) { ch ->
+        if (browsing) AlphabetIndex(
+            available = letters.keys,
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp),
+            stripDescription = "Alphabet index. Jump to countries by first letter.",
+            letterDescription = { ch, has ->
+                if (has) "Jump to countries starting with $ch"
+                else "No countries start with $ch; jumps to the next letter"
+            },
+        ) { ch ->
             CountryPicker.resolveLetter(ch, letters.keys)?.let { target -> headerIndex[target]?.let { idx -> scope.launch { listState.scrollToItem(idx) } } }
-        }
-    }
-}
-
-/** A-Z fast-scroll index: tap or drag on a letter to jump. Letters with no country are dimmed and jump to the next one. */
-@Composable
-fun AlphabetIndex(available: Set<Char>, modifier: Modifier = Modifier, onLetter: (Char) -> Unit) {
-    val alphabet = remember { ('A'..'Z').toList() }
-    var heightPx by remember { mutableIntStateOf(1) }
-    var last by remember { mutableStateOf<Char?>(null) }
-    fun pick(y: Float) {
-        val i = ((y / heightPx) * alphabet.size).toInt().coerceIn(0, alphabet.lastIndex)
-        val ch = alphabet[i]; if (ch != last) { last = ch; onLetter(ch) }
-    }
-    Column(modifier.width(24.dp).clip(RoundedCornerShape(12.dp)).background(KeylineColors.Surface.copy(alpha = 0.85f)).padding(vertical = 6.dp)
-        .onSizeChanged { heightPx = it.height.coerceAtLeast(1) }
-        .pointerInput(Unit) { detectTapGestures { o -> last = null; pick(o.y) } }
-        .pointerInput(Unit) { detectVerticalDragGestures(onDragStart = { o -> last = null; pick(o.y) }, onDragEnd = { last = null }) { change, _ -> pick(change.position.y) } }
-        .semantics { contentDescription = "Alphabet index. Jump to countries by first letter." }
-        .testTag("kl-az-index"), horizontalAlignment = Alignment.CenterHorizontally) {
-        alphabet.forEach { ch ->
-            val has = ch in available
-            Text(ch.toString(), color = if (has) KeylineColors.Accent else KeylineColors.Dim.copy(alpha = 0.5f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(vertical = 1.dp).testTag("kl-az-$ch").semantics {
-                    contentDescription = if (has) "Jump to countries starting with $ch" else "No countries start with $ch; jumps to the next letter"
-                    onClick(label = "Jump to $ch") { onLetter(ch); true }
-                })
         }
     }
 }

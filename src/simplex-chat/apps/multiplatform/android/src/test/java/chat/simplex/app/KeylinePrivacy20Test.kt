@@ -26,14 +26,13 @@ class KeylinePrivacy20Test {
   }
 
   @Test fun prompt_rules() {
-    assertTrue(KeylineNoVpnPrompt.shouldPrompt(keyline = true, relayOn = false, torMode = false, vpnOn = false, dismissed = false))
-    assertTrue("unknown = no VPN", KeylineNoVpnPrompt.shouldPrompt(true, false, false, null, false))
-    assertFalse("VPN on", KeylineNoVpnPrompt.shouldPrompt(true, false, false, true, false))
-    assertFalse("relay on", KeylineNoVpnPrompt.shouldPrompt(true, true, false, false, false))
-    assertFalse("never over Tor", KeylineNoVpnPrompt.shouldPrompt(true, false, true, false, false))
-    assertFalse("once per VPN-off state", KeylineNoVpnPrompt.shouldPrompt(true, false, false, false, true))
+    assertTrue(KeylineNoVpnPrompt.shouldPrompt(keyline = true, relayOn = false, torMode = false, shown = false))
+    assertFalse("relay on", KeylineNoVpnPrompt.shouldPrompt(true, true, false, false))
+    assertFalse("never over Tor (call gate)", KeylineNoVpnPrompt.shouldPrompt(true, false, true, false))
+    assertFalse("already shown, never again", KeylineNoVpnPrompt.shouldPrompt(true, false, false, true))
     val p = src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineNoVpnPrompt.kt")
-    assertTrue("VPN seen on re-arms it", p.contains("if (vpnOn == true && appPrefs.keylineNoVpnPromptDismissed.get()) appPrefs.keylineNoVpnPromptDismissed.set(false)"))
+    assertTrue("2.2.6 one-time pref", p.contains("keylineHideIpVpnPromptShown"))
+    assertTrue("does not re-arm", p.contains("no-op: keylineHideIpVpnPromptShown is permanent"))
     assertTrue("Always use relay = the persistent setting", p.contains("appPrefs.webrtcPolicyRelay.set(true)"))
   }
 

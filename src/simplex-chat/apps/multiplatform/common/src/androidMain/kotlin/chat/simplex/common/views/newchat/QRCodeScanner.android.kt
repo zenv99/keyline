@@ -95,9 +95,15 @@ actual fun QRCodeScanner(
             if (checkingLink.value) return
             checkingLink.value = true
 
-            detector.process(imageProxyToGrayU8(imageProxy))
-            val found = detector.detections
-            val qr = found.firstOrNull()
+            val gray = imageProxyToGrayU8(imageProxy)
+            detector.process(gray)
+            var qr = detector.detections.firstOrNull()
+            // Keyline 2.2.6: also read light-on-dark codes (a QR shown in a dark-mode app), like the Keyline Scan QR tab does.
+            if (qr == null && gray != null && chat.simplex.common.PcBranding.KEYLINE) {
+              invertGrayU8(gray)
+              detector.process(gray)
+              qr = detector.detections.firstOrNull()
+            }
             if (qr != null) {
               if (qr.message != contactLink.value) {
                 // Make sure link is new and not a repeat if that link was handled successfully
@@ -167,6 +173,14 @@ actual fun QRCodeScanner(
 }
 
 @SuppressLint("UnsafeOptInUsageError")
+/** Keyline 2.2.6: 255 - value for every pixel, in place (light-on-dark QR codes -> dark-on-light for the detector). */
+internal fun invertGrayU8(g: GrayU8) {
+  for (y in 0 until g.height) {
+    val row = g.startIndex + y * g.stride
+    for (x in 0 until g.width) g.data[row + x] = (255 - (g.data[row + x].toInt() and 0xFF)).toByte()
+  }
+}
+
 private fun imageProxyToGrayU8(img: ImageProxy) : GrayU8? {
   val image = img.image
   if (image != null) {

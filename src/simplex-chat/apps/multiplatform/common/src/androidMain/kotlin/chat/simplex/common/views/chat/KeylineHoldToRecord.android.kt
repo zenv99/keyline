@@ -36,10 +36,28 @@ class KeylineHoldVideoCapture(
   private var previewBound = false
   @Volatile private var cancelled = false
   private var onFinalized: ((URI?) -> Unit)? = null
+  /** Front camera: PreviewView may mirror the preview only. The saved/sent file is never flipped. */
+  var facingFront: Boolean = false
+    private set
 
   fun attachPreview(previewView: PreviewView, onBound: (Boolean) -> Unit) {
+    // COMPATIBLE (TextureView) lets PreviewView CSS-mirror a front-camera self-preview, like WhatsApp.
+    // VideoCapture still writes an unmirrored file; do not set isReversedHorizontal or flip the bitmap.
+    previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
     val future = ProcessCameraProvider.getInstance(context)
     val exec: Executor = ContextCompat.getMainExecutor(context)
+    future.addListener({ bind(previewView, onBound) }, exec)
+  }
+
+  fun toggleFacing(previewView: PreviewView, onBound: (Boolean) -> Unit) {
+    if (recording != null) return
+    facingFront = !facingFront
+    bind(previewView, onBound)
+  }
+
+  private fun bind(previewView: PreviewView, onBound: (Boolean) -> Unit) {
+    val exec: Executor = ContextCompat.getMainExecutor(context)
+    val future = ProcessCameraProvider.getInstance(context)
     future.addListener({
       try {
         val provider = future.get()
@@ -58,7 +76,8 @@ class KeylineHoldVideoCapture(
           it.setSurfaceProvider(previewView.surfaceProvider)
         }
         provider.unbindAll()
-        provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture)
+        val selector = if (facingFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
         previewBound = true
         onBound(true)
       } catch (e: Throwable) {

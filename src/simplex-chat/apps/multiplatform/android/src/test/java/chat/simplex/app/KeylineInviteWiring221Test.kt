@@ -22,7 +22,11 @@ class KeylineInviteWiring221Test {
     assertTrue(tabs.readText().contains("LaunchedEffect(tab) { if (tab == ProfileSheetTab.MY_QR) onMyQrShown() }"))
   }
 
-  @Test fun invite_link_chip_goes_through_the_gate() {
-    assertTrue(ui.contains("onInviteLink = { keylineIssueInvite(handOut = true)"))
+  @Test fun contacts_invite_cards_removed_and_profile_flow_remains() {
+    assertFalse("Contacts tab must not open one-time invites from a More card", ui.contains("onOneTimeInvite = { showProfile(ProfileSheetTab.MY_QR, initialForever = false) }"))
+    assertFalse("Contacts tab must not open the forever link from a More card", ui.contains("onPermanentLink = { showProfile(ProfileSheetTab.MY_QR, initialForever = true) }"))
+    assertFalse("More must not silently copy an unlabeled invite", ui.contains("onInviteLink = { keylineIssueInvite(handOut = true)"))
+    assertTrue("Profile & QR remains the create/share path", ui.contains("onProfile = { openProfile(ProfileSheetTab.MY_QR) }"))
+    assertTrue("Scan QR on Contacts still opens the Profile scan tab", ui.contains("onScanQr = { openProfile(ProfileSheetTab.SCAN) }"))
   }
 }

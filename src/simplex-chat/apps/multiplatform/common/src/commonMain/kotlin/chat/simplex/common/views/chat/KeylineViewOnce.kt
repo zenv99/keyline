@@ -2,38 +2,48 @@ package chat.simplex.common.views.chat
 
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.*
+import chat.simplex.common.views.helpers.AlertManager
 import chat.simplex.common.views.helpers.withBGApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * KeyLine 2.2.4 view-once media (existing timed-message protocol, no new crypto).
+ * KeyLine view-once media (existing timed-message protocol, no new crypto).
  *
  * Send picker: nothing selected = normal send; "View once" = visible until the
- * fullscreen viewer is closed, then delete-for-me; "5 seconds" = deleted 5s after
- * open (TTL starts when the item is marked read on open).
+ * fullscreen viewer is closed, then delete on this phone; "5 seconds" = deleted 5s after
+ * the recipient opens it (timer starts only on that tap, not when the chat opens).
  *
  * View once is sent with a 12-hour fallback TTL ([FALLBACK_TTL_SECONDS]) that starts
  * on open. If the viewer is never closed (process killed, crash), the protocol still
- * deletes the media 12 hours after it was opened. That 12-hour value is not in the
- * default disappearing-message list (30s / 1 min / 5 min / 10 min / 1 hour / 1 day).
+ * deletes the media 12 hours after it was opened.
+ *
+ * "5 seconds" is also sent with a long fallback TTL ([FIVE_WIRE_TTL_SECONDS]), not a
+ * 5-second wire TTL: the core starts the sender's timer at send time, and a 5-second
+ * wire TTL can delete the file during the first upload. The 5-second clock is enforced
+ * in the client after the recipient opens the item.
  *
  * FLAG_SECURE applies to both View once and 5 seconds. Locked placeholders never
- * draw the thumbnail, so Recents cannot show the content. Normal gallery items must
- * not set FLAG_SECURE (PC-109).
+ * draw the thumbnail, on the sender or the receiver, so Recents cannot show the content.
+ * Normal gallery items must not set FLAG_SECURE (PC-109).
  */
 enum class MediaSendOption(val ttl: Int?, val label: String) {
-  VIEW_ONCE(43200, "View once"),
-  FIVE(5, "5 seconds");
+  VIEW_ONCE(KeylineViewOnce.FALLBACK_TTL_SECONDS, "View once"),
+  FIVE(KeylineViewOnce.FIVE_WIRE_TTL_SECONDS, "5 seconds");
 
   companion object {
     fun fromTtl(ttl: Int?): MediaSendOption? = entries.firstOrNull { it.ttl == ttl }
+      ?: if (ttl == KeylineViewOnce.FIVE_SECONDS) FIVE else null
   }
 }
 
 fun isProtectedMediaTtl(ttl: Int?): Boolean =
-  ttl == KeylineViewOnce.FIVE_SECONDS || ttl == KeylineViewOnce.FALLBACK_TTL_SECONDS
+  ttl == KeylineViewOnce.FIVE_SECONDS ||
+    ttl == KeylineViewOnce.FIVE_WIRE_TTL_SECONDS ||
+    ttl == KeylineViewOnce.FALLBACK_TTL_SECONDS
 
 fun ChatItem.isProtectedTimedMedia(): Boolean {
   val timed = meta.itemTimed ?: return false
@@ -49,10 +59,29 @@ fun ChatItem.isViewOnceUntilClose(): Boolean {
   return mc is MsgContent.MCImage || mc is MsgContent.MCVideo
 }
 
+fun ChatItem.isFiveSecondViewOnce(): Boolean {
+  val timed = meta.itemTimed ?: return false
+  if (timed.ttl != KeylineViewOnce.FIVE_SECONDS && timed.ttl != KeylineViewOnce.FIVE_WIRE_TTL_SECONDS) return false
+  val mc = content.msgContent ?: return false
+  return mc is MsgContent.MCImage || mc is MsgContent.MCVideo
+}
+
+/** Received, not yet opened: skip auto-read, allow a single open. */
 fun ChatItem.isPendingViewOnceMedia(): Boolean {
   if (!isProtectedTimedMedia()) return false
   if (meta.itemTimed?.deleteAt != null) return false
   return isRcvNew
+}
+
+/** Hide the thumbnail everywhere (chat, list, profile, notifications). */
+fun ChatItem.isViewOnceLocked(): Boolean = isProtectedTimedMedia()
+
+fun ChatItem.isViewOnceOpenedState(): Boolean {
+  if (!isViewOnceLocked() || isPendingViewOnceMedia()) return false
+  return when (chatDir) {
+    is CIDirection.DirectRcv, is CIDirection.GroupRcv -> true
+    else -> meta.itemStatus is CIStatus.SndRcvd
+  }
 }
 
 private fun ChatItem.isReceived(): Boolean = when (chatDir) {
@@ -64,12 +93,87 @@ object KeylineViewOnce {
   const val FIVE_SECONDS = 5
   /** Fallback if the viewer is never closed: 12 hours after open. */
   const val FALLBACK_TTL_SECONDS = 43200
+  /**
+   * Wire TTL for the "5 seconds" option. Distinct from [FALLBACK_TTL_SECONDS] so
+   * the client can tell the two options apart, and long enough that the core's
+   * sender-side timer (which starts at send) cannot delete the file mid-upload.
+   */
+  const val FIVE_WIRE_TTL_SECONDS = 43205
 
   private val deleteOnClose = ConcurrentHashMap.newKeySet<Pair<String, Long>>()
+  private val fiveSecondScheduled = ConcurrentHashMap.newKeySet<Pair<String, Long>>()
+  private val senderWiped = ConcurrentHashMap.newKeySet<Pair<String, Long>>()
 
   fun shouldSecureViewer(item: ChatItem?): Boolean = item?.isProtectedTimedMedia() == true
 
   fun shouldSecureViewer(ttl: Int?): Boolean = isProtectedMediaTtl(ttl)
+
+  /**
+   * What a tap on the locked View-once / 5-second placeholder should do.
+   * The placeholder used to only call [markOpened], so the receiver saw the
+   * item arrive but could not open it, and a second tap was disabled.
+   */
+  enum class TapAction {
+    OPEN_VIEWER,
+    START_RECEIVE,
+    WAIT_FOR_FILE,
+    SHOW_WAIT_NOTICE,
+    FILE_ERROR,
+    PROHIBITED,
+    IGNORE
+  }
+
+  fun decideTap(file: CIFile?): TapAction {
+    if (file == null) return TapAction.IGNORE
+    if (file.fileProhibited != null &&
+      (file.fileStatus is CIFileStatus.RcvInvitation || file.fileStatus is CIFileStatus.RcvAborted)
+    ) return TapAction.PROHIBITED
+    return when (file.fileStatus) {
+      is CIFileStatus.RcvInvitation, is CIFileStatus.RcvAborted -> TapAction.START_RECEIVE
+      is CIFileStatus.RcvAccepted -> TapAction.SHOW_WAIT_NOTICE
+      is CIFileStatus.RcvTransfer -> TapAction.WAIT_FOR_FILE
+      is CIFileStatus.RcvComplete,
+      is CIFileStatus.SndStored,
+      is CIFileStatus.SndTransfer,
+      is CIFileStatus.SndComplete -> TapAction.OPEN_VIEWER
+      is CIFileStatus.RcvError,
+      is CIFileStatus.RcvWarning,
+      is CIFileStatus.SndError,
+      is CIFileStatus.SndWarning -> TapAction.FILE_ERROR
+      else -> if (file.loaded) TapAction.OPEN_VIEWER else TapAction.IGNORE
+    }
+  }
+
+  /**
+   * Apply [decideTap]. [openViewer] must show the fullscreen viewer and only
+   * then call [markOpened]. Receive/wait paths must not mark the item opened,
+   * so the 5-second timer does not start before the file can be seen.
+   */
+  fun applyTap(
+    file: CIFile?,
+    alreadyOpened: Boolean,
+    openViewer: () -> Unit,
+    startReceive: (Long) -> Unit,
+    waitForFile: (Long) -> Unit,
+    showWaitNotice: (CIFile) -> Unit,
+    showError: (CIFile) -> Unit,
+    showProhibited: (CIFile) -> Unit,
+  ) {
+    if (alreadyOpened) return
+    when (decideTap(file)) {
+      TapAction.OPEN_VIEWER -> openViewer()
+      TapAction.START_RECEIVE -> startReceive(file!!.fileId)
+      TapAction.WAIT_FOR_FILE -> waitForFile(file!!.fileId)
+      TapAction.SHOW_WAIT_NOTICE -> {
+        waitForFile(file!!.fileId)
+        showWaitNotice(file)
+      }
+      TapAction.FILE_ERROR -> showError(file!!)
+      TapAction.PROHIBITED -> showProhibited(file!!)
+      TapAction.IGNORE -> {}
+    }
+  }
+
 
   fun readableIds(items: List<ChatItem>): List<Long> =
     items.filter { it.isRcvNew && !it.isPendingViewOnceMedia() }.map { it.id }
@@ -80,6 +184,9 @@ object KeylineViewOnce {
     if (!item.isPendingViewOnceMedia()) return
     if (item.isViewOnceUntilClose() && item.isReceived()) {
       deleteOnClose.add(chat.id to item.id)
+    }
+    if (item.isFiveSecondViewOnce() && item.isReceived()) {
+      scheduleFiveSecondDelete(chat, item)
     }
     val rh = chat.remoteHostId
     val info = chat.chatInfo
@@ -102,6 +209,66 @@ object KeylineViewOnce {
     }
     if (ids.isEmpty()) return
     ids.forEach { deleteOnClose.remove(chat.id to it) }
+    deleteItemsForMe(chat, ids)
+  }
+
+  /**
+   * When the recipient opens a sent View-once / 5-second item, the sender must not
+   * keep a re-viewable file. The bubble stays as an "Opened" placeholder.
+   */
+  fun onSentItemUpdated(chatId: String, item: ChatItem) {
+    if (!item.isProtectedTimedMedia()) return
+    when (item.chatDir) {
+      is CIDirection.DirectSnd, is CIDirection.GroupSnd -> {}
+      else -> return
+    }
+    // Sender deleteAt is set at send time for the long fallback TTL — that is not "opened".
+    // Wipe the file only after a read receipt, so the first upload cannot be deleted mid-transfer.
+    if (item.meta.itemStatus !is CIStatus.SndRcvd) return
+    val key = chatId to item.id
+    if (!senderWiped.add(key)) return
+    wipeLoadedFile(item)
+    if (item.isFiveSecondViewOnce()) {
+      val chat = chatModel.getChat(chatId) ?: return
+      scheduleFiveSecondDelete(chat, item)
+    }
+  }
+
+  /**
+   * Enable disappearing messages on this contact, then confirm the feature is on
+   * for both sides so a per-message TTL is not silently dropped by the core.
+   */
+  suspend fun ensureTimedMessagesAllowed(chat: Chat): Boolean {
+    if (chat.chatInfo.featureEnabled(ChatFeature.TimedMessages)) return true
+    val contact = (chat.chatInfo as? ChatInfo.Direct)?.contact ?: return chat.chatInfo.featureEnabled(ChatFeature.TimedMessages)
+    chatModel.controller.allowFeatureToContact(chat.remoteHostId, contact, ChatFeature.TimedMessages)
+    repeat(8) {
+      val enabled = chatModel.getChat(chat.id)?.chatInfo?.featureEnabled(ChatFeature.TimedMessages) == true
+      if (enabled) return true
+      delay(250)
+    }
+    return chatModel.getChat(chat.id)?.chatInfo?.featureEnabled(ChatFeature.TimedMessages) == true
+  }
+
+  fun showTimedMessagesUnavailable() {
+    AlertManager.shared.showAlertMsg(
+      title = "Couldn't send as View once",
+      text = "Disappearing messages are not available with this contact yet. Try again in a moment."
+    )
+  }
+
+  private fun scheduleFiveSecondDelete(chat: Chat, item: ChatItem) {
+    val key = chat.id to item.id
+    if (!fiveSecondScheduled.add(key)) return
+    withBGApi {
+      delay(FIVE_SECONDS * 1000L)
+      fiveSecondScheduled.remove(key)
+      deleteItemsForMe(chat, listOf(item.id))
+    }
+  }
+
+  private fun deleteItemsForMe(chat: Chat, ids: List<Long>) {
+    if (ids.isEmpty()) return
     val rh = chat.remoteHostId
     val info = chat.chatInfo
     withBGApi {
@@ -114,11 +281,12 @@ object KeylineViewOnce {
         mode = CIDeleteMode.cidmInternal
       )
       if (deleted == null) {
-        Log.e(TAG, "KeylineViewOnce.onViewerClosed: apiDeleteChatItems failed")
+        Log.e(TAG, "KeylineViewOnce.deleteItemsForMe: apiDeleteChatItems failed")
         return@withBGApi
       }
       withContext(Dispatchers.Main) {
         for (di in deleted) {
+          wipeLoadedFile(di.deletedChatItem.chatItem)
           val toChatItem = di.toChatItem?.chatItem
           if (toChatItem != null) chatModel.chatsContext.upsertChatItem(rh, info, toChatItem)
           else chatModel.chatsContext.removeChatItem(rh, info, di.deletedChatItem.chatItem)
@@ -128,8 +296,17 @@ object KeylineViewOnce {
     }
   }
 
+  private fun wipeLoadedFile(item: ChatItem) {
+    try {
+      val path = getLoadedFilePath(item.file) ?: return
+      File(path).delete()
+    } catch (_: Exception) {}
+  }
+
   fun resetForTest() {
     deleteOnClose.clear()
+    fiveSecondScheduled.clear()
+    senderWiped.clear()
   }
 
   fun queuedDeleteOnCloseForTest(chatId: String, itemId: Long) {

@@ -4,6 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.telephony.PhoneNumberUtils
+import android.telephony.TelephonyManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -88,10 +90,37 @@ fun dialThroughKeylineNumber(ctx: Context, e164: String): Boolean = try {
     ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(e164))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
 } catch (e: ActivityNotFoundException) { false }
 
-/** Confirm sheet after a phone-number QR was scanned: shows the number, name field prefilled from the card, Save / Not now. */
+/** 2.2.6: the toast after a scanned number is saved, e.g. "Saved +1 555 123 4567". */
+fun phoneSavedToast(e164: String): String = "Saved ${displayPhone(e164)}"
+
+/**
+ * 2.2.6: a number from a QR code with no country code (e.g. a contacts card with "0812 3456 7890" or "(555) 123-4567"),
+ * written as an international number for the first country in [countryIsos] where Android's own number rules accept it
+ * (PhoneNumberUtils, no permission). Only a suggestion: the save sheet shows it in an editable field for the user to check.
+ */
+fun guessE164(raw: String, countryIsos: List<String?>): String? = countryIsos.asSequence()
+    .mapNotNull { it?.trim()?.uppercase()?.takeIf { c -> c.length == 2 } }.distinct()
+    .mapNotNull { iso -> runCatching { PhoneNumberUtils.formatNumberToE164(raw, iso) }.getOrNull()?.let { PhoneQr.normalize(it) } }
+    .firstOrNull()
+
+/** The phone's country for [guessE164]: SIM, then network, then the language setting. TelephonyManager reads need no permission. */
+fun deviceCountryIsos(ctx: Context): List<String?> {
+    val tm = runCatching { ctx.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager }.getOrNull()
+    return listOf(runCatching { tm?.simCountryIso }.getOrNull(), runCatching { tm?.networkCountryIso }.getOrNull(), java.util.Locale.getDefault().country)
+}
+
+/**
+ * Confirm sheet after a phone-number QR was scanned: shows the number, name field prefilled from the card, Save / Not now.
+ * 2.2.6: [scannedWithoutCountryCode] is the number as written in a code that had no country code. Then the number is an
+ * editable field (prefilled with [result].e164, the suggestion, or the raw number) and Save works only for a valid
+ * international number. [onSave] gets the name and the E.164 number to store.
+ */
 @Composable
-fun PhoneQrSaveSheet(result: PhoneQr.Result, onSave: (name: String) -> Unit, onDismiss: () -> Unit) {
+fun PhoneQrSaveSheet(result: PhoneQr.Result, onSave: (name: String, e164: String) -> Unit, onDismiss: () -> Unit,
+                     scannedWithoutCountryCode: String? = null) {
     var name by rememberSaveable { mutableStateOf(result.name ?: "") }
+    var number by rememberSaveable { mutableStateOf(result.e164.ifEmpty { scannedWithoutCountryCode ?: "" }) }
+    val e164 = if (scannedWithoutCountryCode == null) result.e164 else PhoneQr.normalize(number)
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onDismiss).testTag("kl-phoneqr-scrim"))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(KeylineColors.Surface)
@@ -99,7 +128,23 @@ fun PhoneQrSaveSheet(result: PhoneQr.Result, onSave: (name: String) -> Unit, onD
             Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(KeylineColors.Outline))
             Avatar(name.ifBlank { "#" }, null, 64.dp, icon = if (name.isBlank()) Icons.Default.Phone else null)
             Text("Phone number found", color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-            Text(displayPhone(result.e164), color = KeylineColors.Accent, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-phoneqr-number"))
+            if (scannedWithoutCountryCode == null) {
+                Text(displayPhone(result.e164), color = KeylineColors.Accent, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-phoneqr-number"))
+            } else {
+                Text("This QR code has $scannedWithoutCountryCode with no country code. Add the right country code, then save.",
+                    color = KeylineColors.Muted, fontSize = 13.sp, modifier = Modifier.testTag("kl-phoneqr-no-cc"))
+                OutlinedTextField(
+                    value = number,
+                    onValueChange = { number = it.take(30) },
+                    label = { Text("Phone number") },
+                    placeholder = { Text("+ country code and number") },
+                    singleLine = true,
+                    isError = e164 == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
+                    modifier = Modifier.fillMaxWidth().testTag("kl-phoneqr-number-edit"),
+                    colors = keylineFieldColors(),
+                )
+            }
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it.take(PhoneQr.MAX_NAME) },
@@ -112,7 +157,7 @@ fun PhoneQrSaveSheet(result: PhoneQr.Result, onSave: (name: String) -> Unit, onD
             )
             Text("Saved only in KeyLine on this phone, encrypted. KeyLine doesn't read or change your phone's contacts.",
                 color = KeylineColors.Dim, fontSize = 12.sp, modifier = Modifier.testTag("kl-phoneqr-privacy"))
-            Button({ onSave(name.trim()) }, modifier = Modifier.fillMaxWidth().height(52.dp).testTag("kl-phoneqr-save"), shape = CircleShape,
+            Button({ e164?.let { onSave(name.trim(), it) } }, enabled = e164 != null, modifier = Modifier.fillMaxWidth().height(52.dp).testTag("kl-phoneqr-save"), shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) { Text("Save number", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
             TextButton(onDismiss, Modifier.testTag("kl-phoneqr-cancel")) { Text("Not now", color = KeylineColors.Muted) }
         }

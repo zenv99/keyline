@@ -51,8 +51,22 @@ class ScreenshotRenders137 {
     @Test fun s01_settings_no_username_row() { set { KeylineTheme { KeylineSettingsTab(Demo137.settings, SettingsActions()) } }
         rule.onNodeWithText("Edit username").assertDoesNotExist(); rule.onNodeWithText("Public profile").assertDoesNotExist() }
 
-    @Test fun s02_settings_aplus_row() { set { KeylineTheme { KeylineSettingsTab(Demo137.settings, SettingsActions()) } }
-        rule.onNodeWithTag("kl-set-aplus-social", useUnmergedTree = true).performScrollTo(); capture("1.3.7-02-settings-aplus-social-row") }
+    // 2.2.4: A+ Social moved to the More tab (Social). Settings no longer has that row.
+    // Assertions always run (not only when PC_SCREENSHOT_DIR is set) so the unit suite catches a regression.
+    @Test fun s02_settings_aplus_row() {
+        rule.setContent { PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            KeylineTheme { KeylineSettingsTab(Demo137.settings, SettingsActions()) }
+        } } }
+        rule.onNodeWithTag("kl-set-aplus-social", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("kl-set-team-apps", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("kl-set-profile").assertExists()
+        // 2.2.6: no standalone version / hide-my-IP card under the profile; relay toggle is in Privacy & security,
+        // and Check for updates is in About at the bottom.
+        rule.onNodeWithTag("kl-hide-ip-header", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag(HideIpCopy.RELAY_ROW_TAG).assertExists()
+        rule.onNodeWithTag(UpdateCopy.ROW_TAG).assertExists()
+        if (out != null) capture("1.3.7-02-settings")
+    }
 
     @Test fun s03_backup() { set { KeylineTheme { KeylineBackupScreen("", "", {}, {}, onSave = {}, onBack = {}) } }; capture("1.3.7-03-backup") }
 

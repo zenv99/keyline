@@ -5,6 +5,11 @@ import chat.simplex.common.platform.androidAppContext
 import chat.simplex.common.views.chat.KeylineStarred
 import chat.simplex.common.views.chat.KeylineViewOnce
 import chat.simplex.common.views.chat.KeylineBlocked
+import chat.simplex.common.views.chat.KeylineBlockCopy
+import chat.simplex.common.views.chat.isProtectedMediaTtl
+import chat.simplex.common.views.chat.isViewOnceLocked
+import chat.simplex.common.views.chat.isViewOnceOpenedState
+import chat.simplex.common.views.chat.isFiveSecondViewOnce
 import chat.simplex.common.views.chat.KeylineRingtoneChoice
 import chat.simplex.common.views.chat.KeylineRingtones
 import chat.simplex.common.views.chat.KeylineNotes
@@ -109,10 +114,13 @@ class Keyline224FeaturesTest {
   @Test fun viewOnce_send_options_and_shouldSecureViewer() {
     assertEquals(2, MediaSendOption.entries.size)
     assertEquals(KeylineViewOnce.FALLBACK_TTL_SECONDS, MediaSendOption.VIEW_ONCE.ttl)
-    assertEquals(KeylineViewOnce.FIVE_SECONDS, MediaSendOption.FIVE.ttl)
+    assertEquals(KeylineViewOnce.FIVE_WIRE_TTL_SECONDS, MediaSendOption.FIVE.ttl)
+    assertEquals(5, KeylineViewOnce.FIVE_SECONDS)
+    assertEquals(43205, KeylineViewOnce.FIVE_WIRE_TTL_SECONDS)
     assertEquals(43200, KeylineViewOnce.FALLBACK_TTL_SECONDS)
     assertNull(MediaSendOption.fromTtl(null))
     assertEquals(MediaSendOption.FIVE, MediaSendOption.fromTtl(5))
+    assertEquals(MediaSendOption.FIVE, MediaSendOption.fromTtl(43205))
     assertEquals(MediaSendOption.VIEW_ONCE, MediaSendOption.fromTtl(43200))
     assertNull(MediaSendOption.fromTtl(30))
     assertNull(MediaSendOption.fromTtl(10))
@@ -128,7 +136,12 @@ class Keyline224FeaturesTest {
     assertFalse(KeylineViewOnce.shouldSecureViewer(timedMedia(8, 86400)))
     assertFalse(item(9, pendingViewOnce = true, text = true).let { KeylineViewOnce.shouldSecureViewer(it) })
     assertTrue(KeylineViewOnce.shouldSecureViewer(5))
+    assertTrue(KeylineViewOnce.shouldSecureViewer(43205))
     assertTrue(KeylineViewOnce.shouldSecureViewer(43200))
+    assertTrue(KeylineViewOnce.shouldSecureViewer(timedMedia(12, 43205)))
+    assertTrue(isProtectedMediaTtl(5) && isProtectedMediaTtl(43205) && isProtectedMediaTtl(43200))
+    assertTrue(timedMedia(13, 43205).isFiveSecondViewOnce())
+    assertTrue(timedMedia(14, 5).isFiveSecondViewOnce())
     assertFalse(KeylineViewOnce.shouldSecureViewer(30))
     assertFalse(KeylineViewOnce.shouldSecureViewer(null as Int?))
     assertTrue(timedMedia(10, 43200).isViewOnceUntilClose())
@@ -244,4 +257,148 @@ class Keyline224FeaturesTest {
     assertTrue((bmp!!.width >= 24) && (bmp.height >= 24))
     assertTrue(bmp.width != bmp.height)
   }
+
+  private fun sentTimedMedia(id: Long, ttl: Int, rcvd: Boolean = false): ChatItem {
+    val status: CIStatus = if (rcvd) CIStatus.SndRcvd(MsgReceiptStatus.Ok, SndCIStatusProgress.Complete) else CIStatus.SndSent(SndCIStatusProgress.Complete)
+    return ChatItem(
+      chatDir = CIDirection.DirectSnd(),
+      meta = CIMeta.getSample(id, Clock.System.now(), "", status, itemTimed = CITimed(ttl, Clock.System.now())),
+      content = CIContent.SndMsgContent(msgContent = MsgContent.MCImage("", "img")),
+      reactions = listOf()
+    )
+  }
+
+  @Test fun viewOnce_locks_thumbnail_on_sender_and_receiver_and_opened_only_after_receipt() {
+    val pending = timedMedia(1, 43200, pending = true)
+    val openedRcv = timedMedia(2, 43200, pending = false)
+    val sentUnopened = sentTimedMedia(3, 43200, rcvd = false)
+    val sentOpened = sentTimedMedia(4, 43200, rcvd = true)
+    assertTrue(pending.isViewOnceLocked() && pending.isPendingViewOnceMedia())
+    assertFalse(pending.isViewOnceOpenedState())
+    assertTrue(openedRcv.isViewOnceLocked() && openedRcv.isViewOnceOpenedState())
+    assertTrue(sentUnopened.isViewOnceLocked())
+    assertFalse(sentUnopened.isPendingViewOnceMedia())
+    assertFalse(sentUnopened.isViewOnceOpenedState())
+    assertTrue(sentOpened.isViewOnceOpenedState())
+  }
+
+  @Test fun block_copy_is_plain_true_and_has_no_bock_typo() {
+    val src = File("../common/src/commonMain/kotlin/chat/simplex/common/views/chat/KeylineContactProfile.kt").readText()
+    assertFalse(src.contains("Bock"))
+    assertEquals("Block Ava", KeylineBlockCopy.label(false, "Ava"))
+    assertEquals("Unblock Ava", KeylineBlockCopy.label(true, "Ava"))
+    assertEquals("Block Ava?", KeylineBlockCopy.confirmTitle(false, "Ava"))
+    assertEquals("Unblock Ava?", KeylineBlockCopy.confirmTitle(true, "Ava"))
+    assertEquals("Block", KeylineBlockCopy.confirmAction(false))
+    assertEquals("Unblock", KeylineBlockCopy.confirmAction(true))
+    val blockBody = "Calls from Ava are declined and their messages are hidden on this phone. KeyLine doesn't notify them."
+    val unblockBody = "Ava can call you again and you'll see their messages again. KeyLine doesn't notify them."
+    assertEquals(blockBody, KeylineBlockCopy.whatItDoes("Ava"))
+    assertEquals(unblockBody, KeylineBlockCopy.unblockWhatItDoes("Ava"))
+    assertEquals(blockBody, KeylineBlockCopy.confirmBody(false, "Ava"))
+    assertEquals(unblockBody, KeylineBlockCopy.confirmBody(true, "Ava"))
+    assertFalse(blockBody.contains("stops them contacting", ignoreCase = true))
+    assertFalse(blockBody.contains("removes them", ignoreCase = true))
+    assertFalse(blockBody.contains("deleted", ignoreCase = true))
+    assertFalse(unblockBody.contains("their new messages"))
+    assertTrue(src.contains("parseHtml = false"))
+    assertTrue(src.contains("showAlertDialog"))
+  }
+
+  @Test fun call_js_mirrors_only_local_front_camera_self_view() {
+    val js = File("../common/src/commonMain/resources/assets/www/call.js").readText()
+    assertTrue(js.contains("function klApplySelfMirror()"))
+    val fn = js.substringAfter("function klApplySelfMirror()").substringBefore("function togglePeerMedia")
+    assertTrue(fn.contains("videos.local.style.transform = facing == \"user\" ? \"scaleX(-1)\" : \"\""))
+    assertTrue(fn.contains("videos.remote.style.transform = \"\""))
+    assertTrue(fn.contains("videos.remoteScreen.style.transform = \"\""))
+    assertTrue(fn.contains("videos.localScreen.style.transform = \"\""))
+    assertFalse("must not flip the WebRTC track", fn.contains("applyConstraints") || fn.contains("replaceTrack"))
+    assertTrue(js.contains("klApplySelfMirror();"))
+    val layout = js.substringAfter("function changeLayout(layout)").substringBefore("function getVideoElements")
+    assertTrue("PiP/fullscreen must re-apply after class changes", layout.contains("klApplySelfMirror();"))
+    assertTrue("klApplySelfMirror must be the last call in changeLayout", layout.trim().endsWith("klApplySelfMirror();\n}") || layout.trim().endsWith("klApplySelfMirror();}"))
+    val css = File("../common/src/commonMain/resources/assets/www/android/style.css")
+    if (css.exists()) {
+      assertFalse("remote CSS must not default-mirror", css.readText().contains("scaleX"))
+    }
+  }
+
+  @Test fun hold_to_record_does_not_flip_saved_video() {
+    val src = File("../common/src/androidMain/kotlin/chat/simplex/common/views/chat/KeylineHoldToRecord.android.kt").readText()
+    assertTrue(src.contains("DEFAULT_FRONT_CAMERA"))
+    assertTrue(src.contains("DEFAULT_BACK_CAMERA"))
+    assertTrue(src.contains("The saved/sent file is never flipped"))
+    assertTrue(src.contains("do not set isReversedHorizontal"))
+    assertFalse("must not flip the recorded file", src.contains("isReversedHorizontal =") || src.contains("preScale(-1") || src.contains("scaleX = -1"))
+    val photo = File("../common/src/androidMain/kotlin/chat/simplex/common/views/helpers/GetImageView.android.kt").readText()
+    assertTrue(photo.contains("ACTION_IMAGE_CAPTURE"))
+    assertFalse(photo.contains("isReversedHorizontal =") || photo.contains("preScale(-1"))
+  }
+
+  @Test fun ip_visible_badge_uses_theme_amber_not_grey() {
+    val badge = File("../common/src/androidMain/kotlin/chat/simplex/common/views/call/KeylineCallIpBadge.android.kt").readText()
+    val block = badge.substringAfter("val (label, color, info)").substringBefore("// First direct call")
+    assertTrue(block.contains("\"IP visible\""))
+    assertTrue(block.contains("amber"))
+    assertFalse("IP visible must not use grey", block.contains("grey"))
+    assertTrue(badge.contains("Color(0xFFF5B942)"))
+  }
+
+
+  @Test fun receiver_tap_opens_viewer_and_does_not_mark_opened_before_file_is_ready() {
+    fun file(status: CIFileStatus, id: Long = 7) = CIFile.getSample(fileId = id, fileStatus = status)
+    assertEquals(KeylineViewOnce.TapAction.OPEN_VIEWER, KeylineViewOnce.decideTap(file(CIFileStatus.RcvComplete)))
+    assertEquals(KeylineViewOnce.TapAction.START_RECEIVE, KeylineViewOnce.decideTap(file(CIFileStatus.RcvInvitation)))
+    assertEquals(KeylineViewOnce.TapAction.START_RECEIVE, KeylineViewOnce.decideTap(file(CIFileStatus.RcvAborted)))
+    assertEquals(KeylineViewOnce.TapAction.SHOW_WAIT_NOTICE, KeylineViewOnce.decideTap(file(CIFileStatus.RcvAccepted)))
+    assertEquals(KeylineViewOnce.TapAction.WAIT_FOR_FILE, KeylineViewOnce.decideTap(file(CIFileStatus.RcvTransfer(1, 2))))
+    assertEquals(KeylineViewOnce.TapAction.IGNORE, KeylineViewOnce.decideTap(null))
+
+    data class TapLog(var opened: Int = 0, var receive: MutableList<Long> = mutableListOf(), var wait: MutableList<Long> = mutableListOf(), var notice: Int = 0, var error: Int = 0, var prohibited: Int = 0)
+    fun run(f: CIFile?, already: Boolean = false): TapLog {
+      val log = TapLog()
+      KeylineViewOnce.applyTap(
+        file = f,
+        alreadyOpened = already,
+        openViewer = { log.opened++ },
+        startReceive = { log.receive.add(it) },
+        waitForFile = { log.wait.add(it) },
+        showWaitNotice = { log.notice++ },
+        showError = { log.error++ },
+        showProhibited = { log.prohibited++ },
+      )
+      return log
+    }
+    val complete = run(file(CIFileStatus.RcvComplete))
+    assertEquals(1, complete.opened)
+    assertTrue(complete.receive.isEmpty())
+
+    val invitation = run(file(CIFileStatus.RcvInvitation, 11))
+    assertEquals(0, invitation.opened)
+    assertEquals(listOf(11L), invitation.receive)
+
+    val wait = run(file(CIFileStatus.RcvAccepted, 12))
+    assertEquals(0, wait.opened)
+    assertEquals(listOf(12L), wait.wait)
+    assertEquals(1, wait.notice)
+
+    val already = run(file(CIFileStatus.RcvComplete), already = true)
+    assertEquals(0, already.opened)
+
+    val image = File("../common/src/commonMain/kotlin/chat/simplex/common/views/chat/item/CIImageView.kt").readText()
+    val pending = image.substringAfter("fun openViewOnceViewer()").substringBefore("val blurred") // viewer helper + view-once branch
+    assertTrue("placeholder must open the fullscreen viewer", pending.contains("ImageFullScreenView") && pending.contains("applyTap"))
+    assertTrue("placeholder must start receive when the file is not downloaded", pending.contains("receiveFile") && pending.contains("openWhenReceived"))
+    assertTrue("timer/markOpened must run only when the viewer opens", pending.contains("openViewOnceViewer") && pending.contains("onViewOnceOpen"))
+    val video = File("../common/src/commonMain/kotlin/chat/simplex/common/views/chat/item/CIVideoView.kt").readText()
+    val vPending = video.substringAfter("fun openViewOnceViewer()").substringBefore("val blurred")
+    assertTrue(vPending.contains("ImageFullScreenView") && vPending.contains("applyTap") && vPending.contains("receiveFile"))
+
+    val api = File("../common/src/commonMain/kotlin/chat/simplex/common/model/SimpleXAPI.kt").readText()
+    val hook = api.substringAfter("is CR.NewChatItems").substringBefore("is CR.ChatItemsStatusesUpdated")
+    assertTrue("auto-receive must still download view-once images", hook.contains("privacyAcceptImages") && hook.contains("receiveFile"))
+    assertFalse("view-once flag must not skip auto-receive", hook.contains("isProtectedTimedMedia") || hook.contains("isViewOnceLocked") || hook.contains("isPendingViewOnceMedia"))
+  }
+
 }

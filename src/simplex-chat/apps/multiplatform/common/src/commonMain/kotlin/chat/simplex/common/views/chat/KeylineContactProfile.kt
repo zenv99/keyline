@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,6 +32,7 @@ import chat.simplex.common.ui.theme.DEFAULT_PADDING
 import chat.simplex.common.views.chat.item.ViewOnceMediaPlaceholder
 import chat.simplex.common.views.chatlist.toggleChatFavorite
 import chat.simplex.common.views.chatlist.toggleNotifications
+import chat.simplex.common.views.chatlist.updateChatSettings
 import chat.simplex.common.views.helpers.*
 import chat.simplex.common.views.helpers.openProfilePhoto
 import chat.simplex.res.*
@@ -70,10 +72,17 @@ fun KeylineWhatsAppContactRows(
   KeylineRingtones.revision
   KeylineBlocked.revision
 
-  val items = chat.chatItems
-  val media = remember(items) { items.filter { it.isKeylineMedia() }.asReversed() }
-  val links = remember(items) { items.filter { it.isKeylineLink() }.asReversed() }
-  val docs = remember(items) { items.filter { it.isKeylineDoc() }.asReversed() }
+  // 2.2.6: read from the chat database (see KeylineContactMedia). chat.chatItems is only the chat-list preview,
+  // so after a restart or update the old list showed nothing but the last message.
+  val inMemory = KeylineContactMedia.inMemory(chat)
+  val memoryKey = inMemory.lastOrNull()?.id to inMemory.size
+  var sets by remember(chat.id) { mutableStateOf(KeylineContactMedia.cached(chat) ?: KeylineContactMedia.fromMemory(inMemory)) }
+  LaunchedEffect(chat.id, memoryKey, chatModel.chatRunning.value) {
+    sets = withContext(Dispatchers.IO) { KeylineContactMedia.load(chat) }
+  }
+  val media = sets.media
+  val links = sets.links
+  val docs = sets.docs
   val note = KeylineNotes.get(chat.id)
   val starCount = KeylineStarred.count(chat.id)
   val muted = contact.chatSettings.enableNtfs == MsgFilter.None
@@ -230,30 +239,60 @@ fun initialKeylineMediaThumb(ci: ChatItem): ImageBitmap? {
   return decodeKeylinePreviewBitmap(ci.keylineMediaPreview())
 }
 
+/**
+ * Legal-final Block / Unblock copy (14.1). Messages received while blocked stay in the hidden chat
+ * and are visible again after unblock, so Unblock says "you'll see their messages again"
+ * (not "their new messages").
+ */
+object KeylineBlockCopy {
+  fun whatItDoes(name: String) =
+    "Calls from $name are declined and their messages are hidden on this phone. KeyLine doesn't notify them."
+  fun unblockWhatItDoes(name: String) =
+    "$name can call you again and you'll see their messages again. KeyLine doesn't notify them."
+  fun label(blocked: Boolean, name: String) = if (blocked) "Unblock $name" else "Block $name"
+  fun confirmTitle(blocked: Boolean, name: String) = if (blocked) "Unblock $name?" else "Block $name?"
+  fun confirmBody(blocked: Boolean, name: String) = if (blocked) unblockWhatItDoes(name) else whatItDoes(name)
+  fun confirmAction(blocked: Boolean) = if (blocked) "Unblock" else "Block"
+}
+
 @Composable
 fun KeylineBlockContactRow(chat: Chat, contact: Contact) {
   KeylineBlocked.revision
   val blocked = KeylineBlocked.isBlocked(chat.id)
+  val name = contact.displayName
+  fun applyBlock(nowBlocked: Boolean) {
+    KeylineBlocked.setBlocked(chat.id, nowBlocked)
+    val info = (chatModel.getChat(chat.id) ?: chat).chatInfo
+    // Mute + hide notifications, and stop delivery/read receipts to this contact while blocked
+    // (upstream per-contact sendRcpts). Restore receipts to the user default on unblock.
+    val settings = (info.chatSettings ?: ChatSettings.defaults).copy(
+      enableNtfs = if (nowBlocked) MsgFilter.None else MsgFilter.All,
+      sendRcpts = if (nowBlocked) false else null,
+    )
+    updateChatSettings(chat.remoteHostId, info, settings, chatModel)
+  }
   SectionItemView({
-    val now = !blocked
-    KeylineBlocked.setBlocked(chat.id, now)
-    if (now) {
-      toggleNotifications(chat.remoteHostId, (chatModel.getChat(chat.id) ?: chat).chatInfo, MsgFilter.None, chatModel)
-    }
+    AlertManager.shared.showAlertDialog(
+      title = KeylineBlockCopy.confirmTitle(blocked, name),
+      text = KeylineBlockCopy.confirmBody(blocked, name),
+      confirmText = KeylineBlockCopy.confirmAction(blocked),
+      onConfirm = { applyBlock(!blocked) },
+      destructive = !blocked,
+      parseHtml = false,
+    )
   }) {
-    Icon(painterResource(MR.images.ic_person_off), "Block", tint = if (blocked) MaterialTheme.colors.primary else Color(0xFFD32F2F))
-    Column(Modifier.padding(start = 8.dp).weight(1f)) {
-      Text(if (blocked) "Unblock" else "Block")
-      Text("Hides this chat on this phone. Incoming messages cannot be dropped.", color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2)
+    Icon(painterResource(MR.images.ic_person_off), KeylineBlockCopy.label(blocked, name), tint = if (blocked) MaterialTheme.colors.primary else Color(0xFFD32F2F))
+    Column(Modifier.padding(start = 8.dp).weight(1f).testTag("kl-block-row")) {
+      Text(KeylineBlockCopy.label(blocked, name))
+      Text(KeylineBlockCopy.confirmBody(blocked, name), color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2)
     }
   }
 }
 
 @Composable
 private fun KeylineMediaThumb(ci: ChatItem) {
-  val pending = ci.isPendingViewOnceMedia()
-  if (pending) {
-    ViewOnceMediaPlaceholder(smallView = true) {}
+  if (ci.isViewOnceLocked()) {
+    ViewOnceMediaPlaceholder(smallView = true, opened = ci.isViewOnceOpenedState()) {}
     return
   }
   var bmp by remember(ci.id, ci.file?.fileStatus, ci.keylineMediaPreview()) {

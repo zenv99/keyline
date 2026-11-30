@@ -5,6 +5,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -66,15 +68,13 @@ const val HIDE_IP_FLASH = "Turn on a VPN or relay to hide your IP."
 const val MOVED_TO_RELAY_FLASH = "Call moved to relay"
 
 @Composable
-fun SecureCallPill(call: CallRowUi, onInfo: (() -> Unit)? = null) {
+fun SecureCallPill(call: CallRowUi) {
     Row(
         Modifier.clip(CircleShape).background(Color(0xFF6DD58C).copy(alpha = 0.16f))
-            .clickable(enabled = onInfo != null, onClick = { onInfo?.invoke() })
             .padding(horizontal = 8.dp, vertical = 2.dp).testTag("kl-secure-call"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(SECURE_CALL_LABEL, color = Color(0xFF6DD58C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Text(" (i)", color = Color(0xFF6DD58C), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(SECURE_CALL_LABEL, color = Color(0xFF6DD58C), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -471,10 +471,14 @@ fun CallsTab(recent: List<CallRowUi>, contacts: List<ContactUi>, query: String, 
                 Avatar(call.name, null, 48.dp); Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(call.name, color = if (call.dir == CallDir.MISSED) KeylineColors.Red else KeylineColors.Text, fontWeight = FontWeight.SemiBold)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(when (call.dir) { CallDir.IN -> KeylineIcons.CallReceived; CallDir.OUT -> KeylineIcons.CallMade; CallDir.MISSED -> KeylineIcons.CallMissed }, null,
-                            tint = if (call.dir == CallDir.MISSED) KeylineColors.Red else KeylineColors.Accent, modifier = Modifier.size(15.dp))
-                        Text(" ${call.time}" + if (call.video) " · video" else "", color = KeylineColors.Muted, fontSize = 13.sp)
+                    val dirIcon = when (call.dir) { CallDir.IN -> KeylineIcons.CallReceived; CallDir.OUT -> KeylineIcons.CallMade; CallDir.MISSED -> KeylineIcons.CallMissed }
+                    val dirTint = if (call.dir == CallDir.MISSED) KeylineColors.Red else KeylineColors.Accent
+                    // 2.2.6: no "video" word (the row's video icon already says it). The time fills and gives way (ellipsis) so the
+                    // Secure call pill keeps one line and lines up at the same end x on every row, just before the call button.
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(dirIcon, null, tint = dirTint, modifier = Modifier.size(15.dp))
+                        Text(" ${call.time}", color = KeylineColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).testTag("kl-call-time"))
                         if (call.dir != CallDir.MISSED) {
                             Spacer(Modifier.width(8.dp))
                             SecureCallPill(call)
@@ -501,34 +505,72 @@ fun CallsTab(recent: List<CallRowUi>, contacts: List<ContactUi>, query: String, 
 fun SectionHeader(t: String) = Text(t.uppercase(), color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
     modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
 
-
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 fun ContactsTab(contacts: List<ContactUi>, query: String, onOpen: (ContactUi) -> Unit = {}, onCall: (contactKey: Long, video: Boolean) -> Unit = { _, _ -> },
-                onScanQr: () -> Unit = {}, onInviteLink: () -> Unit = {}, onSearchAction: ((String) -> Unit)? = null,
+                onScanQr: () -> Unit = {},
+                onSearchAction: ((String) -> Unit)? = null,
                 optionsMenu: (@Composable (ContactUi, MutableState<Boolean>) -> Unit)? = null) {
     val mode = LocalCommMode.current
     val q = query.trim().removePrefix("@").lowercase()
     val c = contacts.filter { q.isEmpty() || it.name.lowercase().contains(q) }
-    LazyColumn(Modifier.fillMaxSize().testTag("kl-contacts-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
-        if (query.isNotBlank() && onSearchAction != null) item { SearchActionRow(query, onSearchAction) }
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AddContactChip(Icons.Default.Add, "Scan QR", "kl-contact-add-qr", onScanQr)
-                AddContactChip(Icons.Default.Share, "Invite link", "kl-contact-add-link", onInviteLink)
+    val groups = remember(c) { groupContactsByLetter(c) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val showIndex = q.isEmpty() && c.isNotEmpty()
+    // Items before the first letter header: optional search-action row, then the Scan QR chip.
+    val prefixItems = (if (query.isNotBlank() && onSearchAction != null) 1 else 0) + 1
+    val headerIndex = remember(groups, prefixItems) { contactLetterToIndex(groups, prefixItems) }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize().testTag("kl-contacts-list"),
+            state = listState,
+            contentPadding = PaddingValues(bottom = 24.dp, end = if (showIndex) 36.dp else 0.dp),
+        ) {
+            if (query.isNotBlank() && onSearchAction != null) item { SearchActionRow(query, onSearchAction) }
+            item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AddContactChip(Icons.Default.Add, "Scan QR", "kl-contact-add-qr", onScanQr)
+                }
+            }
+            if (c.isEmpty()) {
+                item { SectionHeader("Contacts") }
+                item { Text("No contacts yet. Scan a QR code or share your invite link.", color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-contacts-empty")) }
+            } else {
+                groups.forEach { group ->
+                    item(key = "letter-${group.letter}") {
+                        Box(Modifier.testTag("kl-contact-letter-${group.letter}")) { SectionHeader(group.letter.toString()) }
+                    }
+                    items(group.contacts, key = { it.key }) { ct ->
+                        val showMenu = remember { mutableStateOf(false) }
+                        Box {
+                            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(ct) }, onLongClick = { if (optionsMenu != null) showMenu.value = true }).padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-contact-row"), verticalAlignment = Alignment.CenterVertically) {
+                                Avatar(ct.name, null, 48.dp); Spacer(Modifier.width(14.dp))
+                                Text(ct.name, color = KeylineColors.Text, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                IconButton({ onCall(ct.key, false) }, Modifier.testTag("kl-contact-voice")) { Icon(Icons.Default.Call, "${mode.callCta} (voice)", tint = mode.color) }
+                                IconButton({ onCall(ct.key, true) }, Modifier.testTag("kl-contact-video")) { Icon(KeylineIcons.Video, "Video call ${ct.name}", tint = mode.color) }
+                            }
+                            optionsMenu?.invoke(ct, showMenu)
+                        }
+                    }
+                }
             }
         }
-        item { SectionHeader("Contacts") }
-        if (c.isEmpty()) item { Text("No contacts yet. Scan a QR code or share your invite link.", color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-contacts-empty")) }
-        items(c, key = { it.key }) { ct ->
-            val showMenu = remember { mutableStateOf(false) }
-            Box {
-                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(ct) }, onLongClick = { if (optionsMenu != null) showMenu.value = true }).padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-contact-row"), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(ct.name, null, 48.dp); Spacer(Modifier.width(14.dp))
-                    Text(ct.name, color = KeylineColors.Text, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                    IconButton({ onCall(ct.key, false) }, Modifier.testTag("kl-contact-voice")) { Icon(Icons.Default.Call, "${mode.callCta} (voice)", tint = mode.color) }
-                }
-                optionsMenu?.invoke(ct, showMenu)
+        if (showIndex) AlphabetIndex(
+            available = groups.map { it.letter }.toSet(),
+            letters = CONTACT_INDEX_LETTERS,
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp),
+            fillHeight = true,
+            hapticOnChange = true,
+            stripDescription = "Alphabet index. Jump to contacts by first letter.",
+            letterDescription = { ch, has ->
+                val label = if (ch == '#') "a number or symbol" else ch.toString()
+                if (has) "Jump to contacts starting with $label"
+                else "No contacts start with $label; jumps to the next letter"
+            },
+        ) { ch ->
+            resolveContactLetter(ch, headerIndex.keys)?.let { target ->
+                headerIndex[target]?.let { idx -> scope.launch { listState.scrollToItem(idx) } }
             }
         }
     }
@@ -540,7 +582,7 @@ private fun AddContactChip(icon: ImageVector, label: String, tag: String, onClic
         .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = KeylineColors.Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
-        Text(label, color = KeylineColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = KeylineColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 

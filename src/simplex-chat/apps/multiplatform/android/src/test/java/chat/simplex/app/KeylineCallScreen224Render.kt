@@ -79,6 +79,7 @@ class KeylineCallScreen224Render {
   // Existing badge colours (BadgeEngine / PrivacyColors): no new colours.
   private val green = Color(0xFF6DD58C)
   private val grey = Color(0xFF9AA0A6)
+  private val amber = Color(0xFFF5B942)
   private val sheetSurface = Color(0xFF141923)
   private val sheetText = Color(0xFFECF2FF)
   private val hideIpLine = "Turn on a VPN or relay to hide your IP."
@@ -155,13 +156,13 @@ class KeylineCallScreen224Render {
     }
   }
 
-  /** Proposed IP badge: green when this phone's VPN (or this-call relay) is on; grey + (i) otherwise. Own status only. */
+  /** Proposed IP badge: green when this phone's VPN (or this-call relay) is on; theme amber + (i) when IP is visible. Own status only. */
   @Composable
   private fun ProposedIpBadge(kind: String) {
     val (label, color, info) = when (kind) {
       "vpn" -> Triple("VPN on", green, false)
       "relay" -> Triple("Relay on", green, false)
-      else -> Triple("IP visible", grey, true)
+      else -> Triple("IP visible", amber, true)
     }
     Row(
       Modifier.testTag("kl-proposed-ip-badge")
@@ -224,7 +225,7 @@ class KeylineCallScreen224Render {
 
   /**
    * Proposed 2.2.4 overlay: name, status, end-call, IP badge.
-   * [badge]: "none" grey+(i), "vpn" green, "relay" green after this-call relay toggle.
+   * [badge]: "none" theme amber+(i), "vpn" green, "relay" green after this-call relay toggle.
    * [flash]: first no-VPN ringing line, or "Call moved to relay" for the other side.
    */
   @Composable

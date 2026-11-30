@@ -1,6 +1,8 @@
 package pc.android.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,6 +23,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -35,7 +38,7 @@ import androidx.compose.ui.unit.sp
  * The app only says "Works with Meshtastic" (nominative use) and shows the attribution line below.
  */
 
-enum class MoreSection(val label: String) { CONTACTS("Contacts"), MESH("Mesh network"), GEAR("Gear"), SOCIAL("Social") }
+enum class MoreSection(val label: String) { CONTACTS("Contacts"), MESH("Mesh"), GEAR("Gear"), SOCIAL("Social") }
 
 object MeshCopy {
     const val TITLE = "Mesh network"
@@ -43,7 +46,6 @@ object MeshCopy {
     const val STEP_1 = "Pick your country to see the right radio band."
     const val STEP_2 = "Get a radio (starter, pocket or solar rooftop)."
     const val STEP_3 = "Set it up in about 5 minutes and join the map."
-    const val PRIVACY = "Nothing on this screen goes online. The live map and the buy links open in your browser only when you tap them."
     const val PUBLIC_CHANNEL_WARNING = "The default public mesh channel is not private: its key is widely known. Use a private channel for anything personal."
     const val LOCAL_RULES = "Radio rules differ by country. Always check your local rules before you transmit."
     const val UNKNOWN_REGION = "No confirmed band for this country in KeyLine yet. Check your local radio rules before you transmit."
@@ -55,9 +57,9 @@ object MeshCopy {
 object MeshLinks {
     /** The KeyLine globe page (site/mesh/index.html in this repo), hosted on keyline.tech. */
     const val LIVE_MAP = "https://keyline.tech/mesh"
-    /** Meshtastic's own device list and setup guide. Swap for KeyLine affiliate / shop links once they exist. */
-    const val DEVICES = "https://meshtastic.org/docs/hardware/devices/"
     const val SETUP_GUIDE = "https://meshtastic.org/docs/getting-started/initial-config/"
+    /** Archon store, mesh section. May later move to /shop/keyline-mesh. */
+    const val MESH_STORE_URL = "https://archonaerospace.com/shop#mesh"
 }
 
 /**
@@ -138,7 +140,11 @@ fun MoreTab(section: MoreSection, onSection: (MoreSection) -> Unit, contacts: @C
             gear: @Composable () -> Unit = { GearScreenForApp(onOpenMesh = { onSection(MoreSection.MESH) }) },
             social: @Composable () -> Unit = { SocialLanding() }) {
     Column(Modifier.fillMaxSize().testTag("kl-more")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp).testTag("kl-more-tabs"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             MoreSection.entries.forEach { s ->
                 val selected = s == section
                 Box(Modifier.clip(CircleShape)
@@ -147,7 +153,8 @@ fun MoreTab(section: MoreSection, onSection: (MoreSection) -> Unit, contacts: @C
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .testTag("kl-more-${s.name.lowercase()}")) {
                     Text(s.label, color = if (selected) KeylineColors.AccentInk else KeylineColors.Text, fontSize = 14.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
                 }
             }
         }
@@ -162,7 +169,11 @@ fun MoreTab(section: MoreSection, onSection: (MoreSection) -> Unit, contacts: @C
  * to AffiliateLinks.openInCustomTab. [initialCountry] lets the app preselect from the SIM/locale country (never from GPS).
  */
 @Composable
-fun MeshNetworkScreen(openUrl: (String) -> Unit, initialCountry: String? = null) {
+fun MeshNetworkScreen(
+    openUrl: (String) -> Unit,
+    openStore: () -> Unit = { openUrl(MeshLinks.MESH_STORE_URL) },
+    initialCountry: String? = null,
+) {
     var iso by rememberSaveable { mutableStateOf(MeshRegions.find(initialCountry)?.iso) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val country = MeshRegions.find(iso)
@@ -173,7 +184,24 @@ fun MeshNetworkScreen(openUrl: (String) -> Unit, initialCountry: String? = null)
     LazyColumn(Modifier.fillMaxSize().testTag("kl-mesh"), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            MeshCard {
+            MeshCard(Modifier.testTag("kl-mesh-section-setup")) {
+                Text("1 · Set it up in 5 minutes", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                // KeyLine 2.2: picture-by-picture setup
+                MeshSetupSteps(country?.regions?.firstOrNull()?.let { MeshRegions.mhz(it) })
+                Spacer(Modifier.height(8.dp))
+                Text("Want your radio on the public map? Turn on map reporting in the Meshtastic app.", color = KeylineColors.Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(12.dp))
+                MeshButton("Step-by-step setup guide", "kl-mesh-setup") { openUrl(MeshLinks.SETUP_GUIDE) }
+            }
+        }
+        item {
+            MeshCard(Modifier.testTag("kl-mesh-section-map")) {
+                MeshButton(MeshCopy.OPEN_MAP, "kl-mesh-map", primary = true) { openUrl(MeshLinks.LIVE_MAP) }
+                Text(MeshCopy.OPEN_MAP_SUB, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        item {
+            MeshCard(Modifier.testTag("kl-mesh-section-intro")) {
                 Text(MeshCopy.TITLE, color = KeylineColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 Text(MeshCopy.TAGLINE, color = KeylineColors.Muted, fontSize = 14.sp)
@@ -191,7 +219,7 @@ fun MeshNetworkScreen(openUrl: (String) -> Unit, initialCountry: String? = null)
         }
         item {
             MeshCard(Modifier.clickable { picking = true }.testTag("kl-mesh-country")) {
-                Text("1 · Your country", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("2 · Your country", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 Text(country?.name ?: "Choose your country", color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
@@ -204,32 +232,14 @@ fun MeshNetworkScreen(openUrl: (String) -> Unit, initialCountry: String? = null)
         }
         item {
             MeshCard {
-                Text("2 · Get a radio", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                // KeyLine 2.2: shop cards with pictures and a Buy button (KeylineMeshShop.kt)
-                MeshShopCards(openUrl, country)
+                Text("3 · Get a radio", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(12.dp))
-                MeshButton("See all compatible radios", "kl-mesh-devices") { openUrl(MeshLinks.DEVICES) }
-            }
-        }
-        item {
-            MeshCard {
-                Text("3 · Set it up in 5 minutes", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                // KeyLine 2.2: picture-by-picture setup
-                MeshSetupSteps(country?.regions?.firstOrNull()?.let { MeshRegions.mhz(it) })
-                Spacer(Modifier.height(8.dp))
-                Text("Want your radio on the public map? Turn on map reporting in the Meshtastic app.", color = KeylineColors.Muted, fontSize = 12.sp)
-                Spacer(Modifier.height(12.dp))
-                MeshButton("Step-by-step setup guide", "kl-mesh-setup") { openUrl(MeshLinks.SETUP_GUIDE) }
-                Spacer(Modifier.height(8.dp))
-                MeshButton(MeshCopy.OPEN_MAP, "kl-mesh-map", primary = true) { openUrl(MeshLinks.LIVE_MAP) }
-                Text(MeshCopy.OPEN_MAP_SUB, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                MeshButton("Shop", "kl-mesh-shop", primary = true, onClick = openStore)
             }
         }
         item {
             MeshCard {
                 Text(MeshCopy.PUBLIC_CHANNEL_WARNING, color = KeylineColors.Amber, fontSize = 13.sp, modifier = Modifier.testTag("kl-mesh-warning"))
-                Spacer(Modifier.height(8.dp))
-                Text(MeshCopy.PRIVACY, color = KeylineColors.Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
                 Text(MeshCopy.TRADEMARK, color = KeylineColors.Dim, fontSize = 11.sp, modifier = Modifier.testTag("kl-mesh-trademark"))
             }
@@ -275,5 +285,9 @@ private fun MeshButton(label: String, tag: String, primary: Boolean = false, onC
 @Composable
 fun MeshNetworkScreenForApp(initialCountry: String? = null) {
     val ctx = LocalContext.current
-    MeshNetworkScreen(openUrl = { pc.android.net.AffiliateLinks.openInCustomTab(ctx, it) }, initialCountry = initialCountry)
+    MeshNetworkScreen(
+        openUrl = { pc.android.net.AffiliateLinks.openInCustomTab(ctx, it) },
+        openStore = { pc.android.net.AffiliateLinks.openInSystemBrowser(ctx, MeshLinks.MESH_STORE_URL) },
+        initialCountry = initialCountry,
+    )
 }

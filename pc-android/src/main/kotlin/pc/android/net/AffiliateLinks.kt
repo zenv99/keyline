@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import org.json.JSONObject
 
 /**
@@ -98,14 +99,38 @@ object AffiliateLinks {
     }
 
     /**
+     * Existing in-app title (moko `unable_to_open_browser_title`). Reused so we do not ship new copy.
+     * The matching description is about calls and must not be used here.
+     */
+    const val OPEN_BROWSER_ERROR = "Error opening browser"
+
+    /** Plain system-browser VIEW, with no Custom Tab extras. */
+    fun systemBrowserIntent(url: String): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+
+    /**
+     * Opens [url] in the system browser. Returns true if an activity was started.
+     * If it fails, shows [OPEN_BROWSER_ERROR] as a short toast.
+     */
+    fun openInSystemBrowser(context: Context, url: String): Boolean {
+        val intent = systemBrowserIntent(url)
+        if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val ok = runCatching { context.startActivity(intent); true }.getOrDefault(false)
+        if (!ok) Toast.makeText(context, OPEN_BROWSER_ERROR, Toast.LENGTH_SHORT).show()
+        return ok
+    }
+
+    /**
      * Opens [url] in an Android Custom Tab with Keyline's toolbar color (mint).
      * Uses the public Custom Tabs extras so we do not ship a browser-library dependency.
+     * If the Custom Tab cannot start, falls back to [openInSystemBrowser].
      * Returns true if an activity was started.
      */
     fun openInCustomTab(context: Context, url: String): Boolean {
         val intent = customTabIntent(url)
         if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { context.startActivity(intent); true }.getOrDefault(false)
+        val ok = runCatching { context.startActivity(intent); true }.getOrDefault(false)
+        if (ok) return true
+        return openInSystemBrowser(context, url)
     }
 
     fun customTabIntent(url: String? = null): Intent {

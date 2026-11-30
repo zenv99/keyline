@@ -11,7 +11,7 @@ plugins {
 }
 
 // Keyline release version name; also used for the release APK file names (keyline-<version>-<abi>.apk).
-val keylineVersionName = "2.2.4"
+val keylineVersionName = "2.2.6"
 
 android {
     compileSdk = 36
@@ -199,7 +199,10 @@ androidComponents {
     // KeyLine 2.2.2 (test): versionCode 427. Hide "Connected" under an established contact (chat header and contact info).
     // KeyLine 2.2.3 (test): versionCode 428. Full-screen image zoom and pan fixed (stays inside the picture, centered, no jump to the previous picture).
     // KeyLine 2.2.4 (test): versionCode 429. Call-screen declutter with VPN badge (Mic/Speaker/Video kept), Social tab, pending-invite badge fix, plus-as-attach, contact info.
-    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(430) } }
+    // KeyLine 2.2.4 release shipped as versionCode 430.
+    // KeyLine 2.2.5 (test): versionCode 431. View-once send/hide fixes, Block copy, call mirror, IP-visible amber, More tab Mesh + invites.
+    // KeyLine 2.2.6 (test): versionCode 432. Contacts A-Z, scan fixes, Settings regroup + Check for updates, relay toggle, Mesh/Gear, contact media + starred from the database.
+    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(432) } }
 }
 
 // The graph is checked rather than the requested task, because every aggregate task

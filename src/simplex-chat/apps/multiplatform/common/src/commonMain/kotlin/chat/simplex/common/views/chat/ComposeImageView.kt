@@ -78,7 +78,7 @@ fun ComposeImageView(media: ComposePreview.MediaPreview, cancelImages: () -> Uni
       }
     }
   }
-    if (mediaTtl != null && timedAllowed && PcBranding.KEYLINE) {
+    if (mediaTtl != null && PcBranding.KEYLINE) {
       Row(
         Modifier.padding(start = DEFAULT_PADDING_HALF, end = DEFAULT_PADDING_HALF, bottom = 8.dp).horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,

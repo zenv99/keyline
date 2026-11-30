@@ -86,9 +86,9 @@ fun KeylineRestoreScreen(onTransfer: () -> Unit, onOpenBackup: () -> Unit, onBac
             .verticalScroll(rememberScrollState()).padding(22.dp).testTag("kl-restore"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack, modifier = Modifier.testTag("kl-restore-back")) { Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text) }
-            Text("Restore", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text)
+            Text("Restore", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text, modifier = Modifier.weight(1f))
         }
         Text(RESTORE_EXPLANATION, color = KeylineColors.Muted, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.testTag("kl-restore-explain"))
         RestoreChoice(Icons.Default.Phone, "Transfer from old phone",
@@ -137,9 +137,9 @@ fun KeylineBackupScreen(
             .verticalScroll(rememberScrollState()).padding(22.dp).testTag("kl-backup"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack, modifier = Modifier.testTag("kl-backup-back")) { Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text) }
-            Text("Back up my account", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text)
+            Text("Back up my account", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text, modifier = Modifier.weight(1f))
         }
         Text(BACKUP_EXPLANATION, color = KeylineColors.Muted, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.testTag("kl-backup-explain"))
         PassField("Password", passphrase, onPassphrase, "kl-backup-pass")
@@ -186,9 +186,9 @@ fun KeylineUnlockBackupScreen(
             .verticalScroll(rememberScrollState()).padding(22.dp).testTag("kl-unlock-backup"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack, modifier = Modifier.testTag("kl-unlock-back")) { Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text) }
-            Text("Open a backup file", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text)
+            Text("Open a backup file", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text, modifier = Modifier.weight(1f))
         }
         Text("Enter the password you chose when you saved this backup. Without it, the file cannot be opened.",
             color = KeylineColors.Muted, fontSize = 15.sp, lineHeight = 22.sp)

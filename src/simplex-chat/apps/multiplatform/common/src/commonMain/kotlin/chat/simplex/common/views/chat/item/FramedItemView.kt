@@ -404,8 +404,9 @@ fun FramedItemView(
                   val provider = imageProvider ?: return@PriorityLayout
                   Box(Modifier.layoutId(CHAT_IMAGE_LAYOUT_ID).then(mediaModifier)) {
                     CIImageView(image = mc.image, file = ci.file, provider, showMenu, false, receiveFile,
-                      viewOncePending = ci.isPendingViewOnceMedia(),
-                      onViewOnceOpen = { KeylineViewOnce.markOpened(chat, ci) })
+                      viewOncePending = ci.isViewOnceLocked(),
+                      viewOnceOpened = ci.isViewOnceOpenedState(),
+                      onViewOnceOpen = { if (ci.isPendingViewOnceMedia()) KeylineViewOnce.markOpened(chat, ci) })
                   }
                   if (mc.text == "" && !ci.meta.isLive) {
                     if (!terminal) metaColor = Color.White
@@ -417,8 +418,9 @@ fun FramedItemView(
                   val provider = imageProvider ?: return@PriorityLayout
                   Box(Modifier.layoutId(CHAT_IMAGE_LAYOUT_ID).then(mediaModifier)) {
                     CIVideoView(image = mc.image, mc.duration, file = ci.file, provider, showMenu, smallView = false, receiveFile = receiveFile,
-                      viewOncePending = ci.isPendingViewOnceMedia(),
-                      onViewOnceOpen = { KeylineViewOnce.markOpened(chat, ci) })
+                      viewOncePending = ci.isViewOnceLocked(),
+                      viewOnceOpened = ci.isViewOnceOpenedState(),
+                      onViewOnceOpen = { if (ci.isPendingViewOnceMedia()) KeylineViewOnce.markOpened(chat, ci) })
                   }
                   if (mc.text == "" && !ci.meta.isLive) {
                     if (!terminal) metaColor = Color.White

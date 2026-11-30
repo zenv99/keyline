@@ -21,6 +21,7 @@ import chat.simplex.common.views.helpers.*
 import chat.simplex.common.model.*
 import chat.simplex.common.model.ChatController.appPrefs
 import chat.simplex.common.platform.*
+import chat.simplex.common.views.chat.KeylineViewOnce
 import chat.simplex.common.views.chat.chatViewScrollState
 import dev.icerock.moko.resources.StringResource
 import java.io.File
@@ -37,11 +38,57 @@ fun CIVideoView(
   smallView: Boolean = false,
   receiveFile: (Long) -> Unit,
   viewOncePending: Boolean = false,
+  viewOnceOpened: Boolean = false,
   onViewOnceOpen: (() -> Unit)? = null,
 ) {
+  val viewOnceView = LocalMultiplatformView()
+  fun openViewOnceViewer() {
+    hideKeyboard(viewOnceView)
+    ModalManager.fullscreen.showCustomModal(animated = false) { close ->
+      ImageFullScreenView(imageProvider, close)
+    }
+    if (!viewOnceOpened) onViewOnceOpen?.invoke()
+  }
   if (viewOncePending) {
-    ViewOnceMediaPlaceholder(smallView) {
-      onViewOnceOpen?.invoke()
+    if (file != null) {
+      OpenWhenReceivedEffect(file, smallView) { openViewOnceViewer() }
+    }
+    ViewOnceMediaPlaceholder(smallView, opened = viewOnceOpened) {
+      KeylineViewOnce.applyTap(
+        file = file,
+        alreadyOpened = viewOnceOpened,
+        openViewer = { openViewOnceViewer() },
+        startReceive = { id ->
+          if (file != null) chatModel.openWhenReceived(file, smallView)
+          receiveFile(id)
+        },
+        waitForFile = { if (file != null) chatModel.openWhenReceived(file, smallView) },
+        showWaitNotice = { f ->
+          when (f.fileProtocol) {
+            FileProtocol.XFTP ->
+              AlertManager.shared.showAlertMsg(
+                generalGetString(MR.strings.waiting_for_video),
+                generalGetString(MR.strings.video_will_be_received_when_contact_completes_uploading)
+              )
+            FileProtocol.SMP ->
+              AlertManager.shared.showAlertMsg(
+                generalGetString(MR.strings.waiting_for_video),
+                generalGetString(MR.strings.video_will_be_received_when_contact_is_online)
+              )
+            FileProtocol.LOCAL -> {}
+          }
+        },
+        showError = { f ->
+          when (val st = f.fileStatus) {
+            is CIFileStatus.RcvError -> showFileErrorAlert(st.rcvFileError, f)
+            is CIFileStatus.RcvWarning -> showFileErrorAlert(st.rcvFileError, temporary = true)
+            is CIFileStatus.SndError -> showFileErrorAlert(st.sndFileError)
+            is CIFileStatus.SndWarning -> showFileErrorAlert(st.sndFileError, temporary = true)
+            else -> {}
+          }
+        },
+        showProhibited = { f -> f.fileProhibited?.let { showProhibitedFileAlert(f, it) } },
+      )
     }
     return
   }

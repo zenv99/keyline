@@ -15,32 +15,33 @@ import chat.simplex.common.views.helpers.*
 import chat.simplex.res.*
 
 /**
- * Keyline 2.0 (27 Nov 2026: "relay off by default. if person has no vpn, they will be informed use relay to keep ip
- * private"). Copy approved by 14.1 Legal; the strings live in moko-resources (keyline_novpn_*, keyline_relay_help).
- *
- * Shown BEFORE the offer (tap Call) and BEFORE the answer (tap Accept), so no ICE candidate has gone out yet.
- * Never shown when the call goes over Tor mode (forceRelay = Extra security: Tor on) or when relay is already on.
- * "Unknown" VPN state is treated as no VPN (never claimed safe). Once per VPN-off state: "Not now" is remembered and
- * cleared only after a VPN is seen on again, so it shows again after VPN on -> off. Always use relay stays in Settings → Calls.
+ * Keyline 2.2.6: one-time "Do you use a VPN?" prompt (Legal-final body). Shown on first app open after the
+ * update (KeylineAppUi) and before the first call/answer (this gate), so no ICE candidate has gone out yet.
+ * Never shown when Extra security: Tor is forcing the call (forceRelay) or when relay is already on.
+ * Answering "Turn on relay" or "I use a VPN" is persisted and never re-armed (unlike the 2.0 per-VPN-off prompt).
+ * Copy lives in pc.android.home.HideIpCopy; the Android host presents that Compose dialog via [ui].
+ * Fallback strings below must stay identical to HideIpCopy (PROMPT_* / VPN_RECOMMEND).
  */
 object KeylineNoVpnPrompt {
-  /** Pure rule (unit-tested). [vpnOn] null = Android can't tell. */
-  fun shouldPrompt(keyline: Boolean, relayOn: Boolean, torMode: Boolean, vpnOn: Boolean?, dismissed: Boolean): Boolean =
-    keyline && !relayOn && !torMode && vpnOn != true && !dismissed
+  /** Pure rule (unit-tested). 2.2.6: shown once; [shown] is permanent. */
+  fun shouldPrompt(keyline: Boolean, relayOn: Boolean, torMode: Boolean, shown: Boolean): Boolean =
+    keyline && !relayOn && !torMode && !shown
 
-  /** Call whenever the VPN state is read: a VPN seen on re-arms the prompt for the next VPN-off period. */
-  fun observe(vpnOn: Boolean?) {
-    if (vpnOn == true && appPrefs.keylineNoVpnPromptDismissed.get()) appPrefs.keylineNoVpnPromptDismissed.set(false)
-  }
+  /** Kept so PrivacyStatusHost still compiles; 2.2.6 no longer re-arms the prompt when a VPN comes on. */
+  fun observe(vpnOn: Boolean?) { /* no-op: keylineHideIpVpnPromptShown is permanent */ }
 
-  fun needed(): Boolean {
-    val vpn = PcCallHooks.vpnOn?.invoke()
-    observe(vpn)
-    return shouldPrompt(PcBranding.KEYLINE, appPrefs.webrtcPolicyRelay.get(), PcCallHooks.forceRelay?.invoke() == true,
-      vpn, appPrefs.keylineNoVpnPromptDismissed.get())
-  }
+  fun needed(): Boolean = shouldPrompt(
+    PcBranding.KEYLINE,
+    appPrefs.webrtcPolicyRelay.get(),
+    PcCallHooks.forceRelay?.invoke() == true,
+    appPrefs.keylineHideIpVpnPromptShown.get(),
+  )
 
-  /** Before a call is placed or answered. [proceed] runs once, after the choice (relay on, or direct). */
+  /** Optional Android Compose host (HideIpVpnPrompt). If null, the fallback AlertManager dialog is used. */
+  fun interface Ui { fun show(onTurnOnRelay: () -> Unit, onUseVpn: () -> Unit) }
+  var ui: Ui? = null
+
+  /** Before a call is placed or answered. [proceed] runs once, after the choice (relay on, or unchanged). */
   fun gate(proceed: () -> Unit) {
     if (!needed()) { proceed(); return }
     show(proceed)
@@ -48,48 +49,50 @@ object KeylineNoVpnPrompt {
 
   /** The prompt itself (also opened from the amber privacy chip / VPN row, with no call waiting: [proceed] = null). */
   fun show(proceed: (() -> Unit)? = null) {
+    if (appPrefs.keylineHideIpVpnPromptShown.get()) { proceed?.invoke(); return }
+    val onRelay: () -> Unit = { markShown(); turnOnRelay(); proceed?.invoke(); Unit }
+    val onUseVpn: () -> Unit = { markShown(); proceed?.invoke(); Unit }
+    val present = ui
+    if (present != null) present.show(onRelay, onUseVpn)
+    else fallbackAlert(onRelay, onUseVpn)
+  }
+
+  fun turnOnRelay() { appPrefs.webrtcPolicyRelay.set(true) } // the persistent Settings hide-my-IP / Always use relay setting
+  fun turnOffRelay() { appPrefs.webrtcPolicyRelay.set(false) }
+
+  private fun markShown() { appPrefs.keylineHideIpVpnPromptShown.set(true) }
+
+  // Fallback copy must match pc.android.home.HideIpCopy (Legal-final).
+  private const val FALLBACK_TITLE = "Do you use a VPN?"
+  private const val FALLBACK_BODY = "If not, turn on relay so the person you call shouldn't see your IP. The relay operator still can, and calls may be a little slower. You can change this in Settings."
+  private const val FALLBACK_PRIMARY = "Turn on relay"
+  private const val FALLBACK_SECONDARY = "I use a VPN"
+  private const val FALLBACK_RECOMMEND = "We recommend keeping a VPN on at all times."
+
+  private fun fallbackAlert(onRelay: () -> Unit, onUseVpn: () -> Unit) {
     AlertManager.shared.showAlertDialogButtonsColumn(
-      title = generalGetString(MR.strings.keyline_novpn_title),
-      text = generalGetString(MR.strings.keyline_novpn_body),
+      title = FALLBACK_TITLE,
+      text = FALLBACK_BODY + "\n\n" + FALLBACK_RECOMMEND,
       parseHtml = false,
-      onDismissRequest = { notNow(proceed) }, // tapping outside = Not now (the call still goes ahead, direct)
+      onDismissRequest = { /* no accidental dismiss: they must pick a button; the call waits */ },
     ) {
       NoVpnButtons(
-        onRelay = { AlertManager.shared.hideAlert(); turnOnRelay(); proceed?.invoke() },
-        onNotNow = { AlertManager.shared.hideAlert(); notNow(proceed) },
-        onLearnMore = { AlertManager.shared.hideAlert(); learnMore(proceed) },
+        onRelay = { AlertManager.shared.hideAlert(); onRelay() },
+        onUseVpn = { AlertManager.shared.hideAlert(); onUseVpn() },
       )
     }
   }
-
-  fun turnOnRelay() { appPrefs.webrtcPolicyRelay.set(true) } // the persistent Settings → Calls → Always use relay
-
-  private fun notNow(proceed: (() -> Unit)?) {
-    appPrefs.keylineNoVpnPromptDismissed.set(true)
-    proceed?.invoke()
-  }
-
-  private fun learnMore(proceed: (() -> Unit)?) {
-    AlertManager.shared.showAlertMsg(
-      title = generalGetString(MR.strings.keyline_novpn_always_relay),
-      text = generalGetString(MR.strings.keyline_relay_help),
-      onConfirm = { show(proceed) }, // back to the choice; the call is still waiting
-    )
-  }
 }
 
-/** The dialog's buttons, upstream alert button style (SectionItemView rows, as in ConnectPlan alerts). */
+/** Fallback alert buttons when the Compose [HideIpVpnPrompt] host is not installed. */
 @Composable
-fun NoVpnButtons(onRelay: () -> Unit, onNotNow: () -> Unit, onLearnMore: () -> Unit) {
+fun NoVpnButtons(onRelay: () -> Unit, onUseVpn: () -> Unit) {
   Column {
     SectionItemView(onRelay) {
-      Text(generalGetString(MR.strings.keyline_novpn_always_relay), Modifier.fillMaxWidth().testTag("kl-novpn-relay"), textAlign = TextAlign.Center, color = MaterialTheme.colors.primary)
+      Text("Turn on relay", Modifier.fillMaxWidth().testTag("kl-novpn-relay"), textAlign = TextAlign.Center, color = MaterialTheme.colors.primary)
     }
-    SectionItemView(onNotNow) {
-      Text(generalGetString(MR.strings.keyline_novpn_not_now), Modifier.fillMaxWidth().testTag("kl-novpn-not-now"), textAlign = TextAlign.Center, color = MaterialTheme.colors.primary)
-    }
-    SectionItemView(onLearnMore) {
-      Text(generalGetString(MR.strings.keyline_novpn_learn_more), Modifier.fillMaxWidth().testTag("kl-novpn-learn-more"), textAlign = TextAlign.Center, color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2)
+    SectionItemView(onUseVpn) {
+      Text("I use a VPN", Modifier.fillMaxWidth().testTag("kl-novpn-use-vpn"), textAlign = TextAlign.Center, color = MaterialTheme.colors.primary)
     }
   }
 }

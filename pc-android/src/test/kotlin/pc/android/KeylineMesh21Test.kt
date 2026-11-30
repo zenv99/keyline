@@ -68,19 +68,16 @@ class KeylineMesh21Test {
         rule.onNodeWithTag("kl-mesh-warning").assertExists()
     }
 
-    @Test fun gear_offline_links_on_tap_and_vpn_notice() {
-        val opened = mutableListOf<String>(); var toMesh = 0
-        rule.setContent { KeylineTheme { GearScreen(openUrl = { opened += it }, onOpenMesh = { toMesh++ }, country = "AE") } }
+    @Test fun gear_shop_opens_store_on_tap() {
+        val opened = mutableListOf<String>()
+        rule.setContent { KeylineTheme { GearScreen(openUrl = { opened += it }) } }
         assertTrue("nothing may open on its own", opened.isEmpty())
-        rule.onNodeWithTag("kl-gear-vpn-law").assertTextEquals(GearCopy.VPN_LAW_HERE)
-        rule.onNodeWithTag("kl-gear-shop-travel_router").performClick()
-        assertEquals(listOf(GearLinks.TRAVEL_ROUTER!!.url), opened)
-        // placeholder (non-affiliate) links never show the commission line
-        rule.onNodeWithTag("kl-gear-disclosure-travel_router").assertTextEquals(GearCopy.SOLD_BY)
-        rule.onNodeWithTag("kl-gear").performScrollToNode(hasTestTag("kl-gear-open-mesh"))
-        rule.onNodeWithTag("kl-gear-open-mesh").performClick()
-        assertEquals(1, toMesh)
-        assertFalse(GearCatalog.vpnRestricted("PH")); assertTrue(GearCatalog.vpnRestricted("cn"))
+        assertEquals("https://archonaerospace.com/shop#safety", GearLinks.GEAR_STORE_URL)
+        rule.onNodeWithTag("kl-gear-shop").performClick()
+        assertEquals(listOf(GearLinks.GEAR_STORE_URL), opened)
+        rule.onNodeWithTag("kl-gear-shop-travel_router").assertDoesNotExist()
+        rule.onNodeWithTag("kl-gear-video-travel_router").assertDoesNotExist()
+        rule.onNodeWithTag("kl-gear-open-mesh").assertDoesNotExist()
     }
 
     @Test fun settings_has_top_level_chat_data() {
@@ -88,21 +85,43 @@ class KeylineMesh21Test {
         rule.setContent { KeylineTheme { KeylineSettingsTab(KeylineSamples.settings, SettingsActions(onChatData = { opened++ })) } }
         rule.onNodeWithTag("kl-set-chat-data").performScrollTo().performClick()
         assertEquals(1, opened)
-        listOf("ACCOUNT", "CHATS", "PRIVACY & SECURITY", "NETWORK", "ABOUT", "ADVANCED").forEach { rule.onNodeWithText(it).assertExists() }
+        listOf("PRIVACY & SECURITY", "NOTIFICATIONS", "CHATS", "BACKUP & DATA", "NETWORK", "APPEARANCE", "ABOUT", "ADVANCED").forEach { rule.onNodeWithText(it).assertExists() }
     }
 
-    @Test fun shop_cards_buy_on_tap_and_band_warning() {
+    @Test fun mesh_shop_opens_store_on_tap_and_keeps_setup() {
         val opened = mutableListOf<String>()
         rule.setContent { KeylineTheme { MeshNetworkScreen(openUrl = { opened += it }, initialCountry = "PH") } }
         assertTrue(opened.isEmpty())
-        rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-shop-buy-t1000e"))
-        rule.onNodeWithTag("kl-shop-buy-t1000e").performClick()
-        assertEquals(listOf(MeshShopLinks.T1000E.url), opened)
+        assertEquals("https://archonaerospace.com/shop#mesh", MeshLinks.MESH_STORE_URL)
+        rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-mesh-shop"))
+        rule.onNodeWithTag("kl-mesh-shop").performClick()
+        assertEquals(listOf(MeshLinks.MESH_STORE_URL), opened)
+        rule.onNodeWithTag("kl-shop-buy-t1000e").assertDoesNotExist()
+        rule.onNodeWithTag("kl-mesh-devices").assertDoesNotExist()
         rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-setup-step-4"))
         rule.onNodeWithTag("kl-setup-step-3").assertExists()
-        assertTrue(MeshShop.covers(MeshRegions.find("PH")))
-        assertFalse(MeshShop.covers(MeshRegions.find("CN")))
         assertTrue(MeshShop.steps("915 MHz")[2].body.contains("915 MHz"))
-        assertEquals(4, MeshShop.products.size)
+        assertEquals(4, MeshShop.steps(null).size)
     }
+
+    @Test fun more_tab_is_named_mesh_and_not_gear() {
+        assertEquals("Mesh", MoreSection.MESH.label)
+        assertEquals("Gear", MoreSection.GEAR.label)
+        assertEquals("Social", MoreSection.SOCIAL.label)
+        assertEquals("Contacts", MoreSection.CONTACTS.label)
+        assertEquals(listOf("Contacts", "Mesh", "Gear", "Social"), MoreSection.entries.map { it.label })
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun more_tabs_show_full_social_label_on_360dp() {
+        rule.setContent { KeylineTheme { MoreTab(MoreSection.SOCIAL, {}, contacts = {}, mesh = {}, gear = {}) } }
+        rule.onNodeWithTag("kl-more-tabs").assertExists()
+        rule.onNodeWithText("Mesh").assertExists()
+        rule.onNodeWithText("Social").assertExists()
+        rule.onNodeWithText("Mesh network").assertDoesNotExist()
+        // Label is the full word, not a clipped "Soc…"
+        rule.onNodeWithText("Social", substring = false).assertExists()
+    }
+
 }

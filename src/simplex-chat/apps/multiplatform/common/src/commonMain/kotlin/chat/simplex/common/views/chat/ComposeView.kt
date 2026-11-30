@@ -580,6 +580,12 @@ fun ComposeView(
   }
 
   suspend fun send(chat: Chat, mc: MsgContent, quoted: Long?, file: CryptoFile? = null, live: Boolean = false, ttl: Int?, mentions: Map<String, Long>, sign: Boolean = false): ChatItem? {
+    if (PcBranding.KEYLINE && isProtectedMediaTtl(ttl)) {
+      if (!KeylineViewOnce.ensureTimedMessagesAllowed(chat)) {
+        KeylineViewOnce.showTimedMessagesUnavailable()
+        return null
+      }
+    }
     val cInfo = chat.chatInfo
     val chatItems = if (chat.chatInfo.chatType == ChatType.Local)
       chatModel.controller.apiCreateChatItems(

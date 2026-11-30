@@ -43,4 +43,12 @@ class KeylineQrToggle22Test {
         rule.onNodeWithTag("kl-link-kind").assertDoesNotExist()
         rule.onNodeWithTag("kl-onetime-hint").assertExists()
     }
+
+    @Test fun initial_forever_opens_permanent_option() {
+        rule.setContent { KeylineTheme { ProfileQrSheet(KeylineSamples.me.copy(link = oneTime), onCopy = { _, _ -> }, onShare = {},
+            onCreateLink = {}, onClose = {}, foreverLink = forever, onTurnOnForever = {}, initialForever = true) { } } }
+        rule.onNodeWithTag("kl-forever-hint").assertExists()
+        rule.onNodeWithTag("kl-onetime-hint").assertDoesNotExist()
+    }
+
 }

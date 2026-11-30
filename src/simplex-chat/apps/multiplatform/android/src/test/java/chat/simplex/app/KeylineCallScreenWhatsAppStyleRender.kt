@@ -72,6 +72,7 @@ class KeylineCallScreenWhatsAppStyleRender {
   private val surface = Color(0xFF141923)
   private val text = Color(0xFFECF2FF)
   private val muted = Color(0xFF9AA0A6)
+  private val amber = Color(0xFFF5B942)
   private val green = Color(0xFF6DD58C)
   private val accent = Color(0xFF2EFF9A)
   private val avatarFill = Color(0xFF2F855A)
@@ -266,7 +267,7 @@ class KeylineCallScreenWhatsAppStyleRender {
   private fun IpBadge(kind: String) {
     val (bg, fg, label, showInfo) = when (kind) {
       "vpn" -> listOf(green.copy(alpha = 0.18f), green, "VPN on", false)
-      else -> listOf(Color.White.copy(alpha = 0.08f), muted, "IP visible", true)
+      else -> listOf(amber.copy(alpha = 0.16f), amber, "IP visible", true)
     }
     Row(
       Modifier

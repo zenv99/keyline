@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -239,7 +240,9 @@ private fun PortField(label: String, value: String, onValue: (String) -> Unit, t
 
 data class SettingsUi(val displayName: String, val handle: String, val plusStatus: String?, val notif: NotifChoice,
                       val relaysSummary: String, val version: String = "KeyLine 1.0.2", val showPreviews: Boolean = false,
-                      val permanentLink: Boolean = false, val extraSecurityTor: Boolean = false)
+                      val permanentLink: Boolean = false, val extraSecurityTor: Boolean = false,
+                      /** 2.2.6: Settings hide-my-IP relay toggle. Off by default; maps to webrtcPolicyRelay. */
+                      val hideIpRelay: Boolean = false)
 
 const val PERMANENT_LINK_OFF = "Off. A link anyone can use many times to ask to connect. One-time invites are more private."
 const val PERMANENT_LINK_ON = "On. Anyone with this link can ask to connect, many times. Tap to copy. One-time invites are more private."
@@ -280,7 +283,7 @@ fun YourPrivacySheetContent(onDismiss: () -> Unit) {
         }
 }
 
-const val EXTRA_TOR_SUB = "Sends KeyLine messages and calls through Tor to hide your IP address. If the person you call has it off, calls use an encrypted relay instead. Uses more battery, and calls may sound slightly worse."
+const val EXTRA_TOR_SUB = "Sends KeyLine messages and calls through Tor to hide your IP address. If the person you call has it off, calls use an encrypted relay instead. Video calls never use Tor. Uses more battery, and calls may sound slightly worse."
 
 // Off for 1.0.5 until panic wipe is proven on a real Android runtime.
 // Keep in sync with chat.simplex.common.views.keyline.KeylinePrivacyFlags.SHOW_PANIC_WIPE_PIN.
@@ -304,14 +307,42 @@ class SettingsActions(
     val onGetConnected: () -> Unit = {},
     /** 2.1: Settings → Chat data (run/stop chats, export, import, delete). */
     val onChatData: () -> Unit = {},
+    /** 2.2.6: hide-my-IP relay toggle (webrtcPolicyRelay). */
+    val onHideIpRelay: (Boolean) -> Unit = {},
+    /** When true, the first-use VPN prompt is shown over Settings (host owns persistence). */
+    val showHideIpPrompt: Boolean = false,
+    val onHideIpPromptRelay: () -> Unit = {},
+    val onHideIpPromptUseVpn: () -> Unit = {},
+    /** 2.2.6: manual "Check for updates" (About). Fetches latest.json once per tap; null = no in-app fetch, the row opens releases/latest. */
+    val updateFetcher: LatestJsonFetcher? = null,
+    /** Opens [KeylineUpdate.RELEASES_URL] in the browser (Download button, or the row when [updateFetcher] is null). */
+    val onOpenReleases: () -> Unit = {},
 )
 
 @Composable
 fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
     var privacyInfo by rememberSaveable { mutableStateOf(false) }
     if (privacyInfo) YourPrivacySheet(onDismiss = { privacyInfo = false })
+    if (a.showHideIpPrompt) HideIpVpnPrompt(ui.version, a.onHideIpPromptRelay, a.onHideIpPromptUseVpn)
+    // 2.2.6: manual update check. Runs only from a tap on the row; never on open, never in the background.
+    var update by remember { mutableStateOf<KeylineUpdate.State>(KeylineUpdate.State.Idle) }
+    var updateJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val updateScope = rememberCoroutineScope()
+    UpdateCheckDialog(update,
+        onDownload = { update = KeylineUpdate.State.Idle; a.onOpenReleases() },
+        onDismiss = { updateJob?.cancel(); updateJob = null; update = KeylineUpdate.State.Idle })
+    val checkForUpdates: () -> Unit = {
+        val f = a.updateFetcher
+        if (f == null) a.onOpenReleases()
+        else if (update !is KeylineUpdate.State.Checking) {
+            update = KeylineUpdate.State.Checking
+            updateJob = updateScope.launch { update = KeylineUpdate.check(ui.version, f) }
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp).testTag("kl-settings-tab"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KeylineColors.Surface).clickable(onClick = a.onProfile).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 2.2.6: Profile card first (avatar, name, ID, QR). The hide-my-IP relay toggle lives in Privacy & security
+        // (under Extra security: Tor); the version and Check for updates are in About, at the bottom.
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KeylineColors.Surface).clickable(onClick = a.onProfile).padding(16.dp).testTag("kl-set-profile"), verticalAlignment = Alignment.CenterVertically) {
             Avatar(ui.displayName, null, 56.dp, ring = true); Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(ui.displayName, color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -319,15 +350,14 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             }
             Icon(KeylineIcons.Qr, "My QR", tint = KeylineColors.Accent)
         }
-        // KeyLine 2.1 (owner, 28 Nov 2026): Settings grouped by topic; Chat data is a top-level row (it was two levels deep).
-        SectionHeader("Account")
+        // 2.2.6: grouped by topic, most-used first, Advanced then About last (Android/Material settings pattern).
+        // Permanent contact link stays on Settings: Profile can create, copy and share the forever link,
+        // but this switch is the only KeyLine control that turns it off / deletes it.
+        SectionHeader("Privacy & security")
         Group {
-            SettingRow(KeylineIcons.Globe, GetConnectedCopy.TITLE, GetConnectedCopy.SETTINGS_SUB, "kl-set-get-connected", onClick = a.onGetConnected)
-        }
-        // 1.1.0: the "Public profile" and "Edit username" rows are gone (usernames removed).
-        // Opt-in permanent contact link (reusable), off by default; one-time invites stay the default way to connect.
-        a.onPermanentLink?.let { toggle ->
-            Group {
+            SettingRow(KeylineIcons.Shield, "Privacy & security", "App lock, screen protection, delivery receipts", "kl-set-privacy", onClick = a.onPrivacy)
+            // Opt-in reusable contact link, off by default; one-time invites stay the default way to connect.
+            a.onPermanentLink?.let { toggle ->
                 SettingRow(KeylineIcons.Copy, "Permanent contact link",
                     if (ui.permanentLink) PERMANENT_LINK_ON else PERMANENT_LINK_OFF, "kl-set-permanent-link",
                     onClick = if (ui.permanentLink) a.onCopyPermanentLink else null, subMaxLines = 3,
@@ -335,36 +365,40 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
                         colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent),
                         modifier = Modifier.testTag("kl-permanent-link-switch")) })
             }
-        }
-        Group {
-            SettingRow(Icons.Default.Lock, "Back up my account", "Save an encrypted copy of your account", "kl-set-backup", onClick = a.onBackup)
-            SettingRow(Icons.Default.Phone, "Transfer from old phone", "Move your KeyLine account from another device", "kl-set-transfer", onClick = a.onTransfer)
-            SettingRow(Icons.Default.Lock, RESTORE_ROW_TITLE, RESTORE_ROW_SUB, "kl-set-restore", onClick = a.onRestore)
-        }
-        SectionHeader("Chats")
-        Group {
-            SettingRow(KeylineIcons.Chat, "Chat data", "Turn chats on or off, export, import or delete your chats", "kl-set-chat-data", onClick = a.onChatData, subMaxLines = 3)
-            SettingRow(Icons.Default.DateRange, "Disappearing messages", "Allow disappearing messages only if your contact allows them.", "kl-set-disappearing", onClick = a.onDisappearingMessages, subMaxLines = 3)
-            SettingRow(Icons.Default.Notifications, "Show notification previews", "When off, the lock screen only shows New message or Incoming call", "kl-set-previews",
-                trailing = { Switch(ui.showPreviews, { a.onShowPreviews(it) },
-                    colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-previews-switch")) })
-            SettingRow(KeylineIcons.Battery, "Notifications (Advanced)", ui.notif.title, "kl-set-notifications", onClick = a.onNotifications)
-        }
-        SectionHeader("Privacy & security")
-        Group {
-            SettingRow(KeylineIcons.Shield, "Privacy & security", "App lock, screen protection, delivery receipts", "kl-set-privacy", onClick = a.onPrivacy)
             SettingRow(KeylineIcons.Shield, EXTRA_TOR_TITLE, EXTRA_TOR_SUB, "kl-set-extra-tor", subMaxLines = 8, // Legal 14.1 subtitle is 3 sentences: never truncate
                 trailing = { Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ privacyInfo = true }, Modifier.testTag("kl-extra-tor-info")) { Icon(Icons.Default.Info, YOUR_PRIVACY_INFO_DESC, tint = KeylineColors.Muted) }
                     Switch(ui.extraSecurityTor, { a.onExtraSecurityTor(it) },
                     colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-extra-tor-switch")) } })
+            // 2.2.6: hide-my-IP relay toggle, directly below Extra security: Tor.
+            HideIpRelayRow(ui.hideIpRelay, a.onHideIpRelay)
             // Panic wipe PIN Settings row is behind KeylinePrivacyFlags.SHOW_PANIC_WIPE_PIN (keep in sync).
             if (SHOW_PANIC_WIPE_PIN) {
               SettingRow(Icons.Default.Delete, "Panic wipe PIN", "A second PIN that erases your chats, keys and files on this device.", "kl-set-panic-wipe", onClick = a.onPanicWipe)
             }
         }
+        HideIpRecommendFooter()
+        SectionHeader("Notifications")
+        Group {
+            SettingRow(Icons.Default.Notifications, "Show notification previews", "When off, the lock screen only shows New message or Incoming call", "kl-set-previews",
+                trailing = { Switch(ui.showPreviews, { a.onShowPreviews(it) },
+                    colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-previews-switch")) })
+            SettingRow(KeylineIcons.Battery, "Notifications (Advanced)", ui.notif.title, "kl-set-notifications", onClick = a.onNotifications)
+        }
+        SectionHeader("Chats")
+        Group {
+            SettingRow(Icons.Default.DateRange, "Disappearing messages", "Allow disappearing messages only if your contact allows them.", "kl-set-disappearing", onClick = a.onDisappearingMessages, subMaxLines = 3)
+        }
+        SectionHeader("Backup & data")
+        Group {
+            SettingRow(Icons.Default.Lock, "Back up my account", "Save an encrypted copy of your account", "kl-set-backup", onClick = a.onBackup)
+            SettingRow(Icons.Default.Phone, "Transfer from old phone", "Move your KeyLine account from another device", "kl-set-transfer", onClick = a.onTransfer)
+            SettingRow(Icons.Default.Lock, RESTORE_ROW_TITLE, RESTORE_ROW_SUB, "kl-set-restore", onClick = a.onRestore)
+            SettingRow(KeylineIcons.Chat, "Chat data", "Turn chats on or off, export, import or delete your chats", "kl-set-chat-data", onClick = a.onChatData, subMaxLines = 3)
+        }
         SectionHeader("Network")
         Group {
+            SettingRow(KeylineIcons.Globe, GetConnectedCopy.TITLE, GetConnectedCopy.SETTINGS_SUB, "kl-set-get-connected", onClick = a.onGetConnected)
             SettingRow(KeylineIcons.Relay, "Network & Relays (Advanced)", ui.relaysSummary, "kl-set-network", onClick = a.onNetwork)
             SettingRow(KeylineIcons.Globe, "T-Satellite eSIM", "Set up Starlink Direct-to-Cell backup and return to KeyLine.", "kl-set-satellite", onClick = a.onSatellite)
         }
@@ -372,12 +406,12 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
         Group {
             SettingRow(Icons.Default.Face, "Appearance", "Dark (obsidian)", "kl-set-appearance", onClick = a.onAppearance)
         }
-        SectionHeader("About")
-        Group {
-            // Keyline 2.0 (Legal): "Support", not "Donate"; only when this flavor has addresses (foss), never on google/Play.
-            if (pc.support.Donations.available) SettingRow(Icons.Default.Favorite, pc.support.Donations.TITLE, "Voluntary BTC or XMR support, never required", "kl-set-donate", onClick = a.onDonate)
-            SettingRow(Icons.Default.Info, "About KeyLine", ui.version, "kl-set-about", onClick = a.onAbout)
-            SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
+        // Keyline 2.0 (Legal): "Support", not "Donate"; only when this flavor has addresses (foss), never on google/Play.
+        if (pc.support.Donations.available) {
+            SectionHeader("Support")
+            Group {
+                SettingRow(Icons.Default.Favorite, pc.support.Donations.TITLE, "Voluntary BTC or XMR support", "kl-set-donate", onClick = a.onDonate)
+            }
         }
         // 2.2.4: A+ Social moved to the More tab (Social, immediately right of Gear). No settings row.
         if (KeylineTeamApps.showSecureKeyboard()) SecureKeyboardCard() // hidden in 2.0.2 until the keyboard has its own page
@@ -385,16 +419,24 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
         Group {
             SettingRow(Icons.Default.Build, "All settings", "Every option, including profiles and chat preferences", "kl-set-all", onClick = a.onAllSettings)
         }
+        // 2.2.6: About last, with the version row and the manual Check for updates.
+        SectionHeader("About")
+        Group {
+            SettingRow(Icons.Default.Info, "About KeyLine", ui.version, "kl-set-about", onClick = a.onAbout)
+            SettingRow(Icons.Default.Refresh, UpdateCopy.ROW_TITLE, UpdateCopy.rowSub(ui.version), UpdateCopy.ROW_TAG, onClick = checkForUpdates)
+            SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
+        }
         Spacer(Modifier.height(16.dp))
     }
 }
+
 
 @Composable
 private fun Group(content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KeylineColors.Surface).padding(vertical = 4.dp), content = content)
 
 @Composable
-fun SettingRow(icon: ImageVector, title: String, sub: String?, tag: String, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, subMaxLines: Int = 2) =
+fun SettingRow(icon: ImageVector, title: String, sub: String?, tag: String, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, subMaxLines: Int = Int.MAX_VALUE) =
     SettingRow(icon = icon, painter = null, title = title, sub = sub, tag = tag, onClick = onClick, trailing = trailing, subMaxLines = subMaxLines)
 
 @Composable
@@ -407,10 +449,12 @@ fun SettingRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     iconContentDescription: String? = null,
-    subMaxLines: Int = 2,
+    // 2.2.5: ignored. Subtitles wrap in full so 360dp / 1.3x font cannot cut a sentence.
+    @Suppress("UNUSED_PARAMETER")
+    subMaxLines: Int = Int.MAX_VALUE,
 ) {
     Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 16.dp, vertical = 12.dp).testTag(tag),
-        verticalAlignment = Alignment.CenterVertically) {
+        verticalAlignment = Alignment.Top) {
         if (painter != null) {
             Image(painter, iconContentDescription, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
         } else {
@@ -421,9 +465,20 @@ fun SettingRow(
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = KeylineColors.Text, fontSize = 16.sp)
-            sub?.let { Text(it, color = KeylineColors.Muted, fontSize = 13.sp, maxLines = subMaxLines) }
+            sub?.let { Text(it, color = KeylineColors.Muted, fontSize = 13.sp, modifier = Modifier.testTag("$tag-sub")) }
         }
         if (trailing != null) trailing() else if (onClick != null) Icon(Icons.Default.KeyboardArrowRight, null, tint = KeylineColors.Dim, modifier = Modifier.testTag("$tag-chevron"))
+    }
+}
+
+/** Settings sub-screen title: wraps in the remaining width beside the back button. */
+@Composable
+fun SettingsBackTitle(title: String, onBack: () -> Unit, backTag: String? = null, titleSize: androidx.compose.ui.unit.TextUnit = 22.sp) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onBack, modifier = if (backTag != null) Modifier.testTag(backTag) else Modifier) {
+            Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text)
+        }
+        Text(title, fontSize = titleSize, fontWeight = FontWeight.Bold, color = KeylineColors.Text, modifier = Modifier.weight(1f))
     }
 }
 
@@ -493,8 +548,7 @@ fun NotificationModeScreen(current: NotifChoice, onPick: (NotifChoice) -> Unit, 
                            onAllowFullScreen: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-notif-screen"),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconButton(onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text) }
-            Text("Notifications (Advanced)", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text) }
+        SettingsBackTitle("Notifications (Advanced)", onBack)
         Text(NOTIF_SETUP_INTRO, color = KeylineColors.Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 4.dp).testTag("kl-notif-intro"))
         // 1.0.5: show why nothing arrives (Android blocked notifications, or battery optimization stops the background connection).
         if (status != null && current != NotifChoice.OFF) {
@@ -534,6 +588,8 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                    foreverLink: String? = null,
                    /** 2.2: turn the forever link on (asks first). Null hides the One-time / Forever switch. */
                    onTurnOnForever: (() -> Unit)? = null,
+                   /** Open already on the Forever contact-link option. */
+                   initialForever: Boolean = false,
                    /** Called when the My QR tab is on screen. Must not create a new invite; may reuse one already made. */
                    onMyQrShown: () -> Unit = {},
                    /** Unaccepted invites, shown here instead of on home Chats. */
@@ -542,7 +598,7 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                    scanner: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     LaunchedEffect(tab) { if (tab == ProfileSheetTab.MY_QR) onMyQrShown() }
-    var forever by rememberSaveable { mutableStateOf(false) }
+    var forever by rememberSaveable { mutableStateOf(initialForever) }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().testTag("kl-profile-sheet")) {
         Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(KeylineColors.Outline)) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -633,8 +689,6 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
             }
             ProfileSheetTab.SCAN -> Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Point your camera at someone's KeyLine QR code", color = KeylineColors.Muted)
-                // 1.1.0: one subtitle under the title, in the existing hint style (the owner's wording).
-                if (onSavedNumbers != null) Text(PHONE_QR_SCAN_HINT, color = KeylineColors.Dim, fontSize = 13.sp, modifier = Modifier.testTag("kl-scan-phone-hint"))
                 Box(Modifier.size(280.dp).clip(RoundedCornerShape(24.dp)).background(KeylineColors.Surface).border(2.dp, KeylineColors.Accent, RoundedCornerShape(24.dp)).testTag("kl-scan-frame"),
                     contentAlignment = Alignment.Center) { scanner() }
                 Text("You'll see who it is before anything is sent.", color = KeylineColors.Dim, fontSize = 13.sp)
@@ -731,10 +785,7 @@ fun SupportDonateScreen(wallets: List<pc.support.Donations.Wallet> = pc.support.
 fun AboutKeylineScreen(version: String, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().padding(16.dp).testTag("kl-about"),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text) }
-            Text("About KeyLine", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text)
-        }
+        SettingsBackTitle("About KeyLine", onBack)
         Text(KeylineConsent.NOTICE, color = KeylineColors.Text, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().testTag("kl-about-notice")) // 2.0, plain text
         Spacer(Modifier.height(12.dp))
         Image(painterResource(R.drawable.keyline_logo), "KeyLine logo", Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)))
@@ -824,8 +875,7 @@ fun LegalCreditsScreen(onBack: () -> Unit, onFullLicense: (() -> Unit)? = null, 
     doc?.let { d -> KeylineLegalDocScreen(d, onBack = { doc = null }); return }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-legal"),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconButton(onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text) }
-            Text("Legal & open-source credits", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text) }
+        SettingsBackTitle("Legal & open-source credits", onBack, titleSize = 20.sp)
         Text(KeylineConsent.NOTICE, color = KeylineColors.Text, fontSize = 13.sp, modifier = Modifier.testTag("kl-legal-notice")) // 2.0, plain text, no logo
         Text("$version is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License version 3. It comes with no warranty.",
             color = KeylineColors.Muted, fontSize = 13.sp)
@@ -861,10 +911,7 @@ fun TSatelliteSetupScreen(onBack: () -> Unit, onOpenEnrollment: (() -> Unit)? = 
     val ctx = LocalContext.current
     val open = onOpenEnrollment ?: { TSatelliteSetup.openEnrollment(ctx) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-satellite-setup"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text) }
-            Text(TSatelliteSetup.TITLE, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text)
-        }
+        SettingsBackTitle(TSatelliteSetup.TITLE, onBack)
         Text(TSatelliteSetup.HEADLINE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.testTag("kl-satellite-headline"))
         Text(TSatelliteSetup.EXPLAINER, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.testTag("kl-satellite-explainer"))
         SectionCard("How to set it up", KeylineIcons.Globe) {

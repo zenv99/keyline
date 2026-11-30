@@ -25,6 +25,7 @@ import chat.simplex.common.model.*
 import chat.simplex.common.model.ChatController.appPrefs
 import chat.simplex.common.platform.*
 import chat.simplex.common.ui.theme.DEFAULT_MAX_IMAGE_WIDTH
+import chat.simplex.common.views.chat.KeylineViewOnce
 import chat.simplex.common.views.chat.chatViewScrollState
 import chat.simplex.res.*
 import dev.icerock.moko.resources.StringResource
@@ -40,11 +41,57 @@ fun CIImageView(
   smallView: Boolean,
   receiveFile: (Long) -> Unit,
   viewOncePending: Boolean = false,
+  viewOnceOpened: Boolean = false,
   onViewOnceOpen: (() -> Unit)? = null,
 ) {
+  val viewOnceView = LocalMultiplatformView()
+  fun openViewOnceViewer() {
+    hideKeyboard(viewOnceView)
+    ModalManager.fullscreen.showCustomModal(animated = false) { close ->
+      ImageFullScreenView(imageProvider, close)
+    }
+    if (!viewOnceOpened) onViewOnceOpen?.invoke()
+  }
   if (viewOncePending) {
-    ViewOnceMediaPlaceholder(smallView) {
-      onViewOnceOpen?.invoke()
+    if (file != null) {
+      OpenWhenReceivedEffect(file, smallView) { openViewOnceViewer() }
+    }
+    ViewOnceMediaPlaceholder(smallView, opened = viewOnceOpened) {
+      KeylineViewOnce.applyTap(
+        file = file,
+        alreadyOpened = viewOnceOpened,
+        openViewer = { openViewOnceViewer() },
+        startReceive = { id ->
+          if (file != null) chatModel.openWhenReceived(file, smallView)
+          receiveFile(id)
+        },
+        waitForFile = { if (file != null) chatModel.openWhenReceived(file, smallView) },
+        showWaitNotice = { f ->
+          when (f.fileProtocol) {
+            FileProtocol.XFTP ->
+              AlertManager.shared.showAlertMsg(
+                generalGetString(MR.strings.waiting_for_image),
+                generalGetString(MR.strings.image_will_be_received_when_contact_completes_uploading)
+              )
+            FileProtocol.SMP ->
+              AlertManager.shared.showAlertMsg(
+                generalGetString(MR.strings.waiting_for_image),
+                generalGetString(MR.strings.image_will_be_received_when_contact_is_online)
+              )
+            FileProtocol.LOCAL -> {}
+          }
+        },
+        showError = { f ->
+          when (val st = f.fileStatus) {
+            is CIFileStatus.RcvError -> showFileErrorAlert(st.rcvFileError, f)
+            is CIFileStatus.RcvWarning -> showFileErrorAlert(st.rcvFileError, temporary = true)
+            is CIFileStatus.SndError -> showFileErrorAlert(st.sndFileError)
+            is CIFileStatus.SndWarning -> showFileErrorAlert(st.sndFileError, temporary = true)
+            else -> {}
+          }
+        },
+        showProhibited = { f -> f.fileProhibited?.let { showProhibitedFileAlert(f, it) } },
+      )
     }
     return
   }
@@ -305,26 +352,27 @@ expect fun SimpleAndAnimatedImageView(
 
 
 @Composable
-fun ViewOnceMediaPlaceholder(smallView: Boolean, onOpen: () -> Unit) {
+fun ViewOnceMediaPlaceholder(smallView: Boolean, opened: Boolean = false, onOpen: () -> Unit) {
   val w = if (smallView) 48.dp else 180.dp
   val h = if (smallView) 48.dp else 140.dp
+  val label = if (opened) "Opened" else "View once"
   Box(
     Modifier
       .size(w, h)
       .background(Color(0xFF1A1F2B))
-      .clickable(onClick = onOpen),
+      .clickable(enabled = !opened, onClick = onOpen),
     contentAlignment = Alignment.Center
   ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
       Icon(
         painterResource(MR.images.ic_visibility_off),
-        contentDescription = "View once",
+        contentDescription = label,
         modifier = Modifier.size(if (smallView) 18.dp else 32.dp),
         tint = Color.White
       )
       if (!smallView) {
         Spacer(Modifier.height(8.dp))
-        Text("View once", color = Color.White, style = MaterialTheme.typography.body2)
+        Text(label, color = Color.White, style = MaterialTheme.typography.body2)
       }
     }
   }

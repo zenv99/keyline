@@ -41,6 +41,9 @@ import dev.icerock.moko.resources.compose.painterResource
 import dev.icerock.moko.resources.compose.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.material.IconButton
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
 
 @Composable
 actual fun ChooseAttachmentButtons(attachmentOption: MutableState<AttachmentOption?>, hide: () -> Unit) {
@@ -137,6 +140,17 @@ private fun KeylineCameraHoldButton(
             }
           }
         )
+        // Flip front/back. Front preview may be mirrored; the recorded file is not.
+        IconButton(
+          onClick = {
+            val view = previewView ?: return@IconButton
+            bound = false
+            capture.toggleFacing(view) { ok -> bound = ok }
+          },
+          modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).testTag("kl-hold-flip-camera")
+        ) {
+          Icon(painterResource(MR.images.ic_flip_camera_android_filled), "Flip camera", tint = Color.White)
+        }
       }
     }
   }

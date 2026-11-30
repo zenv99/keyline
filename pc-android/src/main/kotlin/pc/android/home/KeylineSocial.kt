@@ -24,14 +24,15 @@ import pc.android.R
 /**
  * 2.2.4 Social tab landing (More, immediately right of Gear).
  * Benefit lines are from archonaerospace.com/software (29 Nov 2026), not invented.
- * Download opens that page's ventures section (A+ Social card) in the system browser — no webview.
+ * Download opens [SOFTWARE_URL] in the system browser — no webview.
+ * [SOFTWARE_URL] is the single A+ Social download constant (KeylineTeamApps.APLUS_SOFTWARE_URL).
  */
 object KeylineSocial {
-    const val SOFTWARE_URL = "https://www.archonaerospace.com/software#ventures"
+    const val SOFTWARE_URL = KeylineTeamApps.APLUS_SOFTWARE_URL
     const val CREDIT = "A project of Archon Aerospace Inc"
     val BENEFITS = listOf(
         "See who's nearby on a map and chat right away — no swiping, no matching",
-        "Auto-translate across 20 languages",
+        "Messages can be translated into your language",
         "Messages are erased after 7 days",
     )
 
@@ -39,6 +40,10 @@ object KeylineSocial {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SOFTWARE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         ctx.startActivity(intent)
     }
+
+    /** Host + path of the download URL, for the caption under the button. */
+    fun downloadCaption(url: String = SOFTWARE_URL): String =
+        url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
 }
 
 @Composable
@@ -87,7 +92,7 @@ fun SocialLanding() {
             Text("Download", color = KeylineColors.AccentInk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(8.dp))
-        Text("archonaerospace.com/software", color = KeylineColors.Dim, fontSize = 12.sp)
+        Text(KeylineSocial.downloadCaption(), color = KeylineColors.Dim, fontSize = 12.sp, modifier = Modifier.testTag("kl-social-download-caption"))
         Spacer(Modifier.weight(1f))
         Text(
             KeylineSocial.CREDIT,

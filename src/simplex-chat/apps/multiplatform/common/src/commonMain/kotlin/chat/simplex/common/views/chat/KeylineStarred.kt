@@ -11,12 +11,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import chat.simplex.common.model.Chat
 import chat.simplex.common.model.ChatItem
+import chat.simplex.common.model.ChatPagination
 import chat.simplex.common.model.MsgContent
 import chat.simplex.common.platform.appFilesDir
 import chat.simplex.common.platform.chatModel
 import chat.simplex.common.ui.theme.DEFAULT_PADDING
 import chat.simplex.common.views.helpers.AppBarTitle
 import chat.simplex.common.platform.ColumnWithScrollBar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -114,11 +117,61 @@ object KeylineStarred {
   }
 }
 
+/**
+ * 2.2.6: starred messages are looked up in the chat database, not in `chat.chatItems`.
+ * `chat.chatItems` is the chat-list preview (one item: the last message), so after a restart or an update
+ * the starred list matched nothing and fell back to the short text saved when the star was set.
+ */
+object KeylineStarredItems {
+  /** Starred items outside the most recent page are fetched one by one, up to this many. */
+  const val MAX_LOOKUPS = 100
+
+  /** Tests and renders only: stands in for the chat database (there is no chat core under Robolectric). */
+  var dbFetchForTest: (suspend (Chat, ChatPagination) -> List<ChatItem>)? = null
+
+  private suspend fun fetch(chat: Chat, p: ChatPagination): List<ChatItem> =
+    dbFetchForTest?.invoke(chat, p) ?: KeylineContactMedia.fetchPage(chat, null, p)
+
+  /**
+   * Resolves starred ids to chat items: in-memory items first, then the most recent database page,
+   * then a small page around each id still missing. Ids not found keep their saved preview.
+   */
+  suspend fun resolve(
+    entries: List<StarredEntry>,
+    inMemory: List<ChatItem>,
+    fetch: suspend (ChatPagination) -> List<ChatItem>,
+  ): Map<Long, ChatItem> {
+    val wanted = entries.map { it.itemId }.toSet()
+    val found = HashMap<Long, ChatItem>()
+    fun take(items: List<ChatItem>) = items.forEach { if (it.id in wanted) found[it.id] = it }
+    take(inMemory)
+    if (found.keys.containsAll(wanted)) return found
+    take(fetch(ChatPagination.Last(KeylineContactMedia.PAGE)))
+    wanted.filterNot { it in found }.take(MAX_LOOKUPS).forEach { id ->
+      take(fetch(ChatPagination.Around(id, 1)))
+    }
+    return found
+  }
+
+  private val lastLoaded = ConcurrentHashMap<String, Map<Long, ChatItem>>()
+
+  /** The last resolved items for this chat in this session (shown at once on reopen, then refreshed). */
+  fun cached(chat: Chat): Map<Long, ChatItem>? = lastLoaded[KeylineContactMedia.cacheKey(chat)]
+
+  suspend fun load(chat: Chat, entries: List<StarredEntry>): Map<Long, ChatItem> =
+    resolve(entries, KeylineContactMedia.inMemory(chat)) { p -> fetch(chat, p) }
+      .also { lastLoaded[KeylineContactMedia.cacheKey(chat)] = it }
+}
+
 @Composable
 fun KeylineStarredMessagesView(chat: Chat) {
   KeylineStarred.revision
   val entries = KeylineStarred.entries(chat.id)
-  val items = chat.chatItems.associateBy { it.id }
+  val entryKey = entries.map { it.itemId }
+  var items by remember(chat.id) { mutableStateOf(KeylineStarredItems.cached(chat) ?: KeylineContactMedia.inMemory(chat).associateBy { it.id }) }
+  LaunchedEffect(chat.id, entryKey, chatModel.chatRunning.value) {
+    if (entries.isNotEmpty()) items = withContext(Dispatchers.IO) { KeylineStarredItems.load(chat, entries) }
+  }
   ColumnWithScrollBar {
     AppBarTitle("Starred messages")
     if (entries.isEmpty()) {

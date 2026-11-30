@@ -28,8 +28,51 @@ object PhoneQr {
             t.startsWith("tel:", ignoreCase = true) -> parseTel(t)?.let { Result(it, null) }
             t.startsWith("BEGIN:VCARD", ignoreCase = true) -> parseVCard(t)
             t.startsWith("MECARD:", ignoreCase = true) -> parseMeCard(t)
-            else -> normalize(t)?.let { Result(it, null) }
+            else -> numberInOtherScheme(t)?.let { n -> (if (n.startsWith("+")) normalize(n) else null)?.let { Result(it, null) } }
+                ?: normalize(t)?.let { Result(it, null) }
         }
+    }
+
+    /**
+     * 2.2.6: the raw number in other common phone-number QR codes that generators and messaging apps make:
+     * "SMSTO:+15551234567:hi" / "SMS:..." (zxing style), "sms:+1555...?body=hi" / "smsto:" (RFC 5724), "callto:+1555...",
+     * "https://wa.me/15551234567" and "https://api.whatsapp.com/send?phone=15551234567" (always international, digits only,
+     * so a "+" is added). Null when the text is not one of these. The number is returned as written (may lack a country code).
+     */
+    internal fun numberInOtherScheme(t: String): String? {
+        val lower = t.lowercase()
+        fun clean(v: String) = runCatching { java.net.URLDecoder.decode(v.replace("+", "%2B"), "UTF-8") }.getOrDefault(v).trim()
+        return when {
+            lower.startsWith("smsto:") || lower.startsWith("sms:") -> {
+                val body = t.substringAfter(':')
+                // SMSTO:<number>:<message> or sms:<number>?body=... ; several recipients -> the first
+                clean(body.substringBefore('?').substringBefore(':').substringBefore(',').substringBefore(';')).ifEmpty { null }
+            }
+            lower.startsWith("callto:") -> clean(t.substringAfter(':').substringBefore('?').substringBefore(';')).ifEmpty { null }
+            else -> {
+                val m = WHATSAPP.find(t.trim()) ?: return null
+                "+" + m.groupValues[1].ifEmpty { m.groupValues[2] }
+            }
+        }
+    }
+
+    private val WHATSAPP = Regex(
+        "^(?:https?://)?(?:wa\\.me/\\+?([0-9]{6,15})(?:[/?#].*)?|(?:api|web)\\.whatsapp\\.com/send/?\\?(?:.*&)?phone=\\+?([0-9]{6,15})(?:&.*)?)$",
+        RegexOption.IGNORE_CASE)
+
+    /** 2.2.6: a scanned number without a country code, with the name from the card if any (see [localNumberIn]). */
+    data class Local(val number: String, val name: String?)
+
+    /** Like [localNumberIn] but also returns the card's name, so the save sheet can prefill it. */
+    fun localIn(text: String): Local? {
+        val n = localNumberIn(text) ?: return null
+        val t = text.trim().removePrefix("\uFEFF")
+        val name = when {
+            t.startsWith("BEGIN:VCARD", true) -> parseVCard(t, requireNumber = false)?.name
+            t.startsWith("MECARD:", true) -> parseMeCard(t, requireNumber = false)?.name
+            else -> null
+        }
+        return Local(n, name)
     }
 
     /**
@@ -44,7 +87,7 @@ object PhoneQr {
             t.startsWith("BEGIN:VCARD", ignoreCase = true) -> t.replace("\r\n", "\n").split("\n").mapNotNull { l ->
                 val c = l.indexOf(':'); if (c <= 0) null else if (l.substring(0, c).substringBefore(';').substringAfterLast('.').equals("TEL", true)) l.substring(c + 1).removePrefix("tel:") else null }
             t.startsWith("MECARD:", ignoreCase = true) -> splitUnescaped(t.substring(7), ';').mapNotNull { f -> if (f.startsWith("TEL:", true)) unescape(f.substring(4)) else null }
-            else -> listOf(t)
+            else -> listOf(numberInOtherScheme(t) ?: t)
         }
         return candidates.map { it.trim() }.firstOrNull { c ->
             c.isNotEmpty() && c.length <= 30 && c.all { it.isDigit() || it in " -.()/\u00A0" } && c.count { it.isDigit() } in 6..15
@@ -59,7 +102,7 @@ object PhoneQr {
         return normalize(number)
     }
 
-    private fun parseVCard(card: String): Result? {
+    private fun parseVCard(card: String, requireNumber: Boolean = true): Result? {
         // unfold continuation lines (RFC 6350 3.2), then read property lines
         val lines = card.replace("\r\n", "\n").replace("\r", "\n").replace(Regex("\n[ \t]"), "").split("\n")
         if (!lines.any { it.trim().equals("END:VCARD", ignoreCase = true) }) return null
@@ -82,12 +125,13 @@ object PhoneQr {
             name = listOfNotNull(parts.getOrNull(1)?.ifEmpty { null }, parts.getOrNull(0)?.ifEmpty { null }).joinToString(" ").ifEmpty { null }
         }
         val ordered = tels.sortedByDescending { it.first }.map { it.second }
-        val number = ordered.firstNotNullOfOrNull { v -> if (v.startsWith("tel:", ignoreCase = true)) parseTel(v) else normalize(v) } ?: return null
+        val number = ordered.firstNotNullOfOrNull { v -> if (v.startsWith("tel:", ignoreCase = true)) parseTel(v) else normalize(v) }
+            ?: if (requireNumber) return null else ""
         return Result(number, name?.take(MAX_NAME))
     }
 
     /** MECARD:N:Doe,Jane;TEL:+12025550100;; (fields separated by unescaped ";", values escape \ ; : ,). */
-    private fun parseMeCard(card: String): Result? {
+    private fun parseMeCard(card: String, requireNumber: Boolean = true): Result? {
         val body = card.substring("MECARD:".length)
         val fields = splitUnescaped(body, ';')
         var name: String? = null; var number: String? = null
@@ -102,7 +146,7 @@ object PhoneQr {
                 "TEL" -> if (number == null) number = normalize(unescape(value))
             }
         }
-        return number?.let { Result(it, name?.take(MAX_NAME)) }
+        return (number ?: if (requireNumber) null else "")?.let { Result(it, name?.take(MAX_NAME)) }
     }
 
     private fun splitUnescaped(s: String, sep: Char): List<String> {

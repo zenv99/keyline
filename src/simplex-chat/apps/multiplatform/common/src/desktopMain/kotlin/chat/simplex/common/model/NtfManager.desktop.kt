@@ -1,5 +1,8 @@
 package chat.simplex.common.model
 
+import chat.simplex.common.PcBranding
+import chat.simplex.common.views.chat.KeylineBlocked
+
 import androidx.compose.ui.graphics.*
 import chat.simplex.common.platform.*
 import chat.simplex.common.simplexWindowState
@@ -22,6 +25,7 @@ object NtfManager {
   private val macToaster by lazy { NotificationCenterToaster(ToasterFactory.getSettings()) }
 
   fun notifyCallInvitation(invitation: RcvCallInvitation): Boolean {
+    if (PcBranding.KEYLINE && KeylineBlocked.isBlocked(invitation.contact.id)) return false
     if (simplexWindowState.windowFocused.value) return false
     val contactId = invitation.contact.id
     Log.d(TAG, "notifyCallInvitation $contactId")
@@ -98,6 +102,7 @@ object NtfManager {
 
   fun displayNotification(user: UserLike, chatId: String, displayName: String, msgText: String, image: String?, actions: List<Pair<NotificationAction, () -> Unit>>) {
     if (!user.showNotifications) return
+    if (PcBranding.KEYLINE && KeylineBlocked.isBlocked(chatId)) return
     Log.d(TAG, "notifyMessageReceived $chatId")
     val previewMode = appPreferences.notificationPreviewMode.get()
     val title = if (previewMode == NotificationPreviewMode.HIDDEN.name) generalGetString(MR.strings.notification_preview_somebody) else displayName

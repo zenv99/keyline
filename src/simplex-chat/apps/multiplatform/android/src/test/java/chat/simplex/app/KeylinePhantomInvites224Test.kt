@@ -78,7 +78,10 @@ class KeylinePhantomInvites224Test {
     val src = File("../common/src/commonMain/kotlin/chat/simplex/common/KeylinePhantomInvites.kt").readText()
     assertTrue(src.contains("fun sweep("))
     assertTrue(src.contains("fun migrateAndSweep("))
-    assertTrue(src.contains("ChatController.deleteChat(it)"))
+    assertTrue(src.contains("deletePendingInCore"))
+    assertTrue(src.contains("ChatController.deletePendingContactConnection"))
+    assertFalse("pending invites must not use raw apiDeleteChat alerts", src.contains("ChatController.deleteChat(it)"))
+
     val ui = File("../common/src/androidMain/kotlin/chat/simplex/common/views/keyline/KeylineAppUi.android.kt").readText()
     assertTrue(ui.contains("KeylinePhantomInvites.hideFromHome(it.chatInfo)"))
   }

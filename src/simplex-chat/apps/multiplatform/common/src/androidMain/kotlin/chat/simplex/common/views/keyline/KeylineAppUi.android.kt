@@ -31,6 +31,7 @@ import chat.simplex.common.views.chat.startChatCall
 import chat.simplex.common.views.chat.deleteContactDialog
 import chat.simplex.common.views.chat.group.deleteGroupDialog
 import chat.simplex.common.views.call.CallMediaType
+import chat.simplex.common.views.call.KeylineNoVpnPrompt
 import chat.simplex.common.AppLock
 import androidx.compose.foundation.background
 import chat.simplex.common.views.chatlist.*
@@ -540,6 +541,30 @@ private fun requestDeleteChat(chat: Chat) {
   }
 }
 
+/** Profile & QR "Waiting to connect" Delete: core delete (relay queue), then the list refreshes from chatModel. */
+private fun deletePendingInviteById(id: String) {
+  val live = chatModel.chats.value.firstOrNull { it.id == id }
+  val conn = (live?.chatInfo as? ChatInfo.ContactConnection)?.contactConnection
+  if (conn != null) {
+    deleteContactConnectionAlert(live.remoteHostId, conn, chatModel) {}
+    return
+  }
+  val apiId = chat.simplex.common.KeylinePendingDelete.apiIdFromChatId(id) ?: return
+  deleteContactConnectionAlert(
+    chatModel.remoteHostId(),
+    PendingContactConnection(
+      pccConnId = apiId,
+      pccAgentConnId = "",
+      pccConnStatus = ConnStatus.New,
+      viaContactUri = false,
+      localAlias = "",
+      createdAt = kotlinx.datetime.Clock.System.now(),
+      updatedAt = kotlinx.datetime.Clock.System.now(),
+    ),
+    chatModel,
+  ) {}
+}
+
 /** Full AGPL-3.0 text (the licence the app ships under) in the browser. */
 private fun openAgplLicence() {
   runCatching { androidAppContext.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.gnu.org/licenses/agpl-3.0.html"))
@@ -640,7 +665,7 @@ private fun keylineStillPendingInvite(conn: PendingContactConnection): String? {
 private suspend fun dropUnusedInvite(conn: PendingContactConnection?) {
   if (conn == null) return
   runCatching {
-    chatModel.controller.deleteChat(Chat(remoteHostId = chatModel.remoteHostId(), chatInfo = ChatInfo.ContactConnection(conn), chatItems = listOf()))
+    chatModel.controller.deletePendingContactConnection(chatModel.remoteHostId(), conn.apiId, conn.id)
   }.onFailure { Log.e(TAG, "drop unused invite: ${it.message}") }
 }
 
@@ -731,6 +756,29 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
     }
   }
   LaunchedEffect(Unit) { KeylineIdentity.load(ctx); keylineId = KeylineIdentity.id }
+  // 2.2.6: one-time "Do you use a VPN?" prompt on first open after the update (and before the first call, via KeylineNoVpnPrompt.gate).
+  var hideIpPrompt by remember { mutableStateOf(false) }
+  var hideIpOnRelay by remember { mutableStateOf({}) }
+  var hideIpOnVpn by remember { mutableStateOf({}) }
+  fun openHideIpPrompt(onRelay: () -> Unit, onUseVpn: () -> Unit) {
+    hideIpOnRelay = onRelay
+    hideIpOnVpn = onUseVpn
+    hideIpPrompt = true
+  }
+  DisposableEffect(Unit) {
+    KeylineNoVpnPrompt.ui = KeylineNoVpnPrompt.Ui { onRelay, onUseVpn -> openHideIpPrompt(onRelay, onUseVpn) }
+    onDispose { KeylineNoVpnPrompt.ui = null }
+  }
+  LaunchedEffect(Unit) {
+    if (chat.simplex.common.PcBranding.KEYLINE &&
+        !appPrefs.keylineHideIpVpnPromptShown.get() &&
+        !appPrefs.webrtcPolicyRelay.get()) {
+      openHideIpPrompt(
+        onRelay = { KeylineNoVpnPrompt.turnOnRelay(); appPrefs.keylineHideIpVpnPromptShown.set(true); hideIpPrompt = false },
+        onUseVpn = { appPrefs.keylineHideIpVpnPromptShown.set(true); hideIpPrompt = false },
+      )
+    }
+  }
   if (chatModel.chatRunning.value == true) SetNotificationsModeAdditions()
   // 1.0.5: installs set up before this fix may have notifications blocked, Off, or battery-optimized. Show the fix screen once.
   LaunchedEffect(Unit) {
@@ -777,11 +825,21 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
     val previewHidden = remember { appPrefs.notificationPreviewMode.state }.value == NotificationPreviewMode.HIDDEN.name
     val ops = chatModel.conditions.value.serverOperators
     var extraTor by remember { mutableStateOf(KeylineTor.extraSecurityOn(ctx)) }
+    val hideIpRelay = remember { appPrefs.webrtcPolicyRelay.state }.value
     KeylineSettingsTab(SettingsUi(name, handle, plusStatus, notif,
       if (ops.isEmpty()) "Relays" else "${ops.count { it.enabled }} of ${ops.size} relay operators on" + if (ops.all { it.enabled }) " (recommended)" else "",
       chat.simplex.common.PcBranding.DISPLAY_NAME, showPreviews = !previewHidden,
-      permanentLink = chatModel.userAddress.value != null, extraSecurityTor = extraTor),
+      permanentLink = chatModel.userAddress.value != null, extraSecurityTor = extraTor,
+      hideIpRelay = hideIpRelay),
       SettingsActions(
+        onHideIpRelay = { on -> if (on) KeylineNoVpnPrompt.turnOnRelay() else KeylineNoVpnPrompt.turnOffRelay() },
+        // 2.2.6: manual Check for updates. Same network path as chats: the SOCKS proxy (Tor) when it's on, fail-closed.
+        updateFetcher = remember { pc.android.home.HttpLatestJsonFetcher {
+          if (appPrefs.networkUseSocksProxy.get()) appPrefs.networkProxy.get().let { p ->
+            java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress(p.host.trim('[', ']'), p.port))
+          } else null
+        } },
+        onOpenReleases = { pc.android.net.AffiliateLinks.openInSystemBrowser(ctx, pc.android.home.KeylineUpdate.RELEASES_URL) },
         onProfile = { openProfile(ProfileSheetTab.MY_QR) },
         onPlus = { openPlus() },
         onNotifications = { openKeylineNotificationsScreen() },
@@ -841,34 +899,35 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
       }
     }
   }
-  fun showPhoneSave(r: pc.phonebook.PhoneQr.Result) = ModalManager.fullscreen.showCustomModal { close ->
+  fun showPhoneSave(r: pc.phonebook.PhoneQr.Result, withoutCountryCode: String? = null) = ModalManager.fullscreen.showCustomModal { close ->
     KeylineTheme {
-      PhoneQrSaveSheet(r, onSave = { name ->
-        runCatching { val b = phoneStore.load(); b.add(name, r.e164, System.currentTimeMillis() / 1000); phoneStore.save(b) }
-          .onSuccess { close(); showToast("Saved ${pc.android.home.displayPhone(r.e164)}"); openSavedNumbers() }
+      PhoneQrSaveSheet(r, onSave = { name, e164 ->
+        runCatching { val b = phoneStore.load(); b.add(name, e164, System.currentTimeMillis() / 1000); phoneStore.save(b) }
+          .onSuccess { close(); showToast(pc.android.home.phoneSavedToast(e164)); openSavedNumbers() }
           .onFailure { showToast("Couldn't save the number") }
-      }, onDismiss = close)
+      }, onDismiss = close, scannedWithoutCountryCode = withoutCountryCode)
     }
   }
 
   // 1.1.0: what a scanned QR code that is not a Keyline/SimpleX link means. Used by both scanners (the Scan QR tab and the
-  // "Scan QR code" screen from the + button). Phone-number codes open the save sheet; a number without a country code gets
-  // a clear message instead of the old "Invalid QR code". Returns false for anything else (the caller shows its own error).
+  // "Scan QR code" screen from the + button). Returns false for anything else (the caller shows its own error).
+  // 2.2.6: a number without a country code (what most contacts apps put in their QR codes) no longer stops at an alert:
+  // the save sheet opens with the number in an editable field, prefilled for this phone's country, for the user to check.
   fun handleScannedNonLink(code: String): Boolean {
     pc.phonebook.PhoneQr.parse(code)?.let { showPhoneSave(it); return true }
-    pc.phonebook.PhoneQr.localNumberIn(code)?.let { n ->
-      AlertManager.shared.showAlertMsg(title = "Add the country code",
-        text = "This QR code has the number $n without a country code, so KeyLine can't save it. Ask for the number starting with + and the country code.")
+    pc.phonebook.PhoneQr.localIn(code)?.let { l ->
+      val guess = pc.android.home.guessE164(l.number, pc.android.home.deviceCountryIsos(ctx))
+      showPhoneSave(pc.phonebook.PhoneQr.Result(guess ?: "", l.name), withoutCountryCode = l.number)
       return true
     }
     return false
   }
   PcUiHooks.scannedNonLink = { code ->
-    val handled = pc.phonebook.PhoneQr.parse(code) != null || pc.phonebook.PhoneQr.localNumberIn(code) != null
+    val handled = pc.phonebook.PhoneQr.parse(code) != null || pc.phonebook.PhoneQr.localIn(code) != null
     if (handled) { ModalManager.start.closeModals(); handleScannedNonLink(code) } else false
   }
 
-  fun showProfile(t: ProfileSheetTab = ProfileSheetTab.MY_QR) = ModalManager.fullscreen.showCustomModal { close ->
+  fun showProfile(t: ProfileSheetTab = ProfileSheetTab.MY_QR, initialForever: Boolean = false) = ModalManager.fullscreen.showCustomModal { close ->
     var inviteLink by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     // 2.2.4: My QR on screen may reuse an existing pending invite, but must not create one. Create / Copy / Share do.
@@ -888,11 +947,11 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         onCreateLink = { issueInvite(createIfNeeded = true) }, onClose = close,
         onMyQrShown = { issueInvite(createIfNeeded = false) },
         creatingLink = creating, settings = { HomeSettings() }, onSavedNumbers = { openSavedNumbers() },
-        pendingInvites = pendingInvites, onDeletePending = { id -> allChats.firstOrNull { it.id == id }?.let { requestDeleteChat(it) } },
+        pendingInvites = pendingInvites, onDeletePending = { id -> deletePendingInviteById(id) },
         // 2.1: name and profile photo, through the existing profile editor (photo picker, crop, size limit)
         onEditProfile = { close(); ModalManager.fullscreen.showCustomModal { c -> chat.simplex.common.views.usersettings.UserProfileView(chatModel, c) } },
         // 2.2: One-time / Forever switch; the forever link is the opt-in permanent contact link (same as Settings)
-        foreverLink = permanentLinkText(), onTurnOnForever = { setPermanentLink(true) { } }) {
+        foreverLink = permanentLinkText(), onTurnOnForever = { setPermanentLink(true) { } }, initialForever = initialForever) {
         QrScannerView(onResult = { code -> close()
           if (KeylineLink.isKeylineLink(code)) PcUiHooks.pendingLink.value = code
           else if (!handleScannedNonLink(code)) withBGApi { planAndConnect(chatModel.remoteHostId(), code, close = null) } })
@@ -957,9 +1016,6 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
             },
             onScanQr = { openProfile(ProfileSheetTab.SCAN) },
             onSearchAction = ::searchAction,
-            // Copies a one-time Keyline invite link. Goes through the shared invite gate: a second tap right after the first
-            // copies the same link instead of making a second pending invite.
-            onInviteLink = { keylineIssueInvite(handOut = true) { link -> if (link != null) copy("Invite link", link) } },
             optionsMenu = { ct, showMenu ->
               chats.firstOrNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.contactId == ct.key }?.let { KeylineChatListMenu(it, showMenu) }
             },
@@ -992,6 +1048,13 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
     }
     if (PcUiHooks.usedInvite.value) KeylineTheme {
       UsedInviteDialog(onDismiss = { PcUiHooks.usedInvite.value = false })
+    }
+    if (hideIpPrompt) KeylineTheme {
+      HideIpVpnPrompt(
+        version = chat.simplex.common.PcBranding.DISPLAY_NAME,
+        onTurnOnRelay = { hideIpOnRelay() },
+        onUseVpn = { hideIpOnVpn() },
+      )
     }
   }
 }

@@ -36,6 +36,7 @@ import pc.security.PrivacyStatus.Tone
 private object PrivacyColors {
     val ok = Color(0xFF6DD58C)          // BadgeEngine SECURE
     val check = Color(0xFFFFB95C)       // BadgeEngine PARTIAL; 11.36:1 on #0B0E14, 10.35:1 on #141923
+    val caution = Color(0xFFF5B942)     // KeylineColors.Amber — VPN off / IP visible
     val alert = Color(0xFFFF6B78)       // Keyline error
     val off = Color(0xFF9AA0A6)         // BadgeEngine CHECKING / grey Off
     val muted = Color(0xFF9AA6C2)       // Keyline muted (not Dim: Dim fails 4.5:1 on surface)
@@ -51,6 +52,9 @@ private fun toneColor(t: Tone) = when (t) {
     Tone.ALERT -> PrivacyColors.alert
     Tone.OFF, Tone.NEUTRAL -> PrivacyColors.off
 }
+
+/** This phone's VPN only: on = green, off = caution amber (not grey, not red). Never a contact's VPN. */
+internal fun vpnIndicatorColor(vpnOn: Boolean): Color = if (vpnOn) PrivacyColors.ok else PrivacyColors.caution
 
 private fun rollupIcon(r: Rollup): ImageVector = when (r) {
     Rollup.QUIET -> Icons.Filled.Lock
@@ -70,7 +74,7 @@ fun PrivacyStatusChip(snapshot: Snapshot, onOpen: () -> Unit, largeFont: Boolean
         }
         return
     }
-    val c = toneColor(if (snapshot.rollup == Rollup.ALERT) Tone.ALERT else Tone.CHECK)
+    val c = if (snapshot.rollup == Rollup.ALERT) PrivacyColors.alert else PrivacyColors.caution
     Row(
         modifier
             .testTag("kl-privacy-chip")
@@ -91,13 +95,17 @@ fun PrivacyStatusChip(snapshot: Snapshot, onOpen: () -> Unit, largeFont: Boolean
 /** Keyline 2.0: one status line ("VPN: Off") in its row tone, for Settings → Calls under Always use relay. Existing colours only. */
 @Composable
 fun PrivacyStatusLine(row: PrivacyStatus.Row, modifier: Modifier = Modifier) {
-    Text("${row.name}: ${row.state}", color = toneColor(row.tone), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+    Text("${row.name}: ${row.state}", color = rowColor(row), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
         modifier = modifier.testTag("kl-privacy-line-${row.id.name}"))
 }
 
+private fun rowColor(row: PrivacyStatus.Row) =
+    if (row.id == PrivacyStatus.RowId.VPN) vpnIndicatorColor(row.tone == Tone.OK) else toneColor(row.tone)
+
+
 @Composable
 fun PrivacyVpnChip(snapshot: Snapshot, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    val c = toneColor(snapshot.vpnChipTone)
+    val c = vpnIndicatorColor(snapshot.vpnChipTone == Tone.OK)
     Row(
         modifier
             .testTag("kl-vpn-chip")
@@ -160,7 +168,7 @@ fun PrivacyStatusSheet(
 
 @Composable
 fun PrivacyExplainer(row: PrivacyStatus.Row, onFix: (() -> Unit)?, modifier: Modifier = Modifier) {
-    val c = toneColor(row.tone)
+    val c = rowColor(row)
     Column(modifier.fillMaxWidth().background(PrivacyColors.surface).padding(horizontal = 24.dp, vertical = 16.dp).padding(bottom = 24.dp).testTag("kl-privacy-explainer")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(c.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
@@ -197,7 +205,7 @@ private fun section(title: String, rows: List<PrivacyStatus.Row>, onRow: (Privac
 
 @Composable
 private fun PrivacyRow(row: PrivacyStatus.Row, onClick: () -> Unit, onFix: (() -> Unit)?) {
-    val c = toneColor(row.tone)
+    val c = rowColor(row)
     Row(
         Modifier
             .fillMaxWidth()
