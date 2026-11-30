@@ -31,10 +31,10 @@ module from `pc-android/` (four directories up), and `pc-android` compiles the s
 
 ## 3. Add the chat-core libraries
 
-Keyline uses the official SimpleX Chat v7.1.4 chat-core libraries (see `NOTICE.md`; upstream source: https://github.com/simplex-chat/simplex-chat/tree/v7.1.4). The build
+Keyline uses the official SimpleX Chat v7.1.5 chat-core libraries (see `NOTICE.md`; upstream source: https://github.com/simplex-chat/simplex-chat/tree/v7.1.5). The build
 needs them for both arm64-v8a and armeabi-v7a (it builds one APK per ABI; the 2.0 test build is published
-for both). Download the official SimpleX Chat v7.1.4 Android APKs `simplex-aarch64.apk` and
-`simplex-armv7a.apk` from https://github.com/simplex-chat/simplex-chat/releases/tag/v7.1.4, then
+for both). Download the official SimpleX Chat v7.1.5 Android APKs `simplex-aarch64.apk` and
+`simplex-armv7a.apk` from https://github.com/simplex-chat/simplex-chat/releases/tag/v7.1.5, then
 extract the libraries and apply Keyline's string patch:
 
 ```sh
@@ -52,11 +52,11 @@ Expected SHA-256 values:
 
 | File | SHA-256 |
 |---|---|
-| upstream `libsimplex.so`, arm64-v8a | `84fb5ddc215b58f83d15573ecf335adf824552ad385be4beb40245589ebfbf8b` |
-| patched `libsimplex.so`, arm64-v8a (as shipped in KeyLine 1.0 and 2.0) | `2ed7d9ed0e33177947918561d424464ef702ca90312d1a2b946fcf47aa9c225f` |
+| upstream `libsimplex.so`, arm64-v8a | `f21b7093f5f038524d896ef2a732b0d61726d46fb6597df46e1110f5ab861617` |
+| patched `libsimplex.so`, arm64-v8a (core 7.1.5) | `14d62c7875efb068d7c37f0ce70bb946987900eff0e02bd77c351199b06d7773` |
 | `libsupport.so`, arm64-v8a (unchanged) | `acbabf60244517ec227f84afdbb166c7f2d00e31274d229bbba70926ff240f36` |
-| upstream `libsimplex.so`, armeabi-v7a | `238ad37155bc25974ac6ea92d4a953e937246abded5448a873f400ae8d6182e8` |
-| patched `libsimplex.so`, armeabi-v7a (as shipped in 2.0) | `4ab5382d28d885ecc0a5e0cc845664231bf43ebf4cda33fce59e138692fcd59b` |
+| upstream `libsimplex.so`, armeabi-v7a | `056cd32cea58378ef3a58ed2b85df51cc30eae1103df5f28defa5ecaa1ec50ae` |
+| patched `libsimplex.so`, armeabi-v7a (core 7.1.5) | `658c7bfc85ba6bcfe010e11f67eb1b94d1dbcca2de5df9e5a84f3ea2b17ba166` |
 | `libsupport.so`, armeabi-v7a (unchanged) | `e8d3489fec86fb4074a23b711c9dfe61aacdab8bcf9755a33cb317d2beb20b57` |
 
 To build the chat core from Haskell source instead, follow upstream's

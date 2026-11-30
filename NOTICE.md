@@ -8,6 +8,7 @@ KeyLine is a modified version of the SimpleX Chat app and its core (src/simplex-
 
 - Upstream project: https://github.com/simplex-chat/simplex-chat
 - Upstream base version: SimpleX Chat **v7.1.4** (tag [`v7.1.4`](https://github.com/simplex-chat/simplex-chat/tree/v7.1.4), commit `62ea5dc4afb73a0256ba0088f0ae85be750afc99`)
+- Chat core: SimpleX Chat **v7.1.5** (tag [`v7.1.5`](https://github.com/simplex-chat/simplex-chat/tree/v7.1.5), commit `d334409de59d1f84e0a28254b1d269fea376bd58`; simplexmq 7.1.1.0). The app code is still based on v7.1.4.
 - Upstream copyright: Copyright (c) SimpleX Chat Ltd and contributors
 - Upstream license: GNU Affero General Public License v3.0 (see `src/simplex-chat/LICENSE`)
 
@@ -20,9 +21,9 @@ The upstream files KeyLine added or modified are listed in `MODIFIED-FILES.md`.
 ## Chat-core native library
 
 KeyLine does not recompile the Haskell chat core. The APK ships `libsimplex.so` and `libsupport.so` taken
-from the official SimpleX Chat v7.1.4 Android release. `libsupport.so` is unchanged. `libsimplex.so` has
+from the official SimpleX Chat v7.1.5 Android release. `libsupport.so` is unchanged. `libsimplex.so` has
 same-length display strings replaced by `tools/patch-libsimplex.py`. The source for this library is the
-upstream SimpleX Chat v7.1.4 core (included under `src/simplex-chat/src/`, `src/simplex-chat/packages/`
+upstream SimpleX Chat v7.1.5 core (included under `src/simplex-chat/src/`, `src/simplex-chat/packages/`
 and `src/simplex-chat/simplex-chat.cabal`) plus those string changes. See `BUILDING.md`.
 
 ## Not included

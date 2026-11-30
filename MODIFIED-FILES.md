@@ -2,6 +2,8 @@
 
 Paths are relative to `src/simplex-chat/`. Upstream base: SimpleX Chat tag `v7.1.4` (commit `62ea5dc4afb73a0256ba0088f0ae85be750afc99`). KeyLine changes are dated 23 to 27 November 2026.
 
+Chat core: `cabal.project`, `simplex-chat.cabal`, `scripts/nix/sha256map.nix` and `src/Simplex/Chat/Remote.hs` are taken unchanged from upstream tag `v7.1.5` (commit `d334409de59d1f84e0a28254b1d269fea376bd58`, simplexmq 7.1.1.0), matching the v7.1.5 `libsimplex.so`.
+
 A = added by KeyLine, M = modified by KeyLine. Upstream files that KeyLine deleted, and upstream directories not needed for the Android build (iOS, website, docs, tests and similar), are not included in this source tree.
 
 ```
