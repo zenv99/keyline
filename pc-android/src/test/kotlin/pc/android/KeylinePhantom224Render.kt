@@ -54,4 +54,25 @@ class KeylinePhantom224Render {
             ) {}
         }
     })
+
+    @Test fun r226_myqr_invite_delete_before() = shot("r226-myqr-invite-delete-before", {
+        ProfileQrSheet(
+            me = me,
+            onCopy = { _, _ -> }, onShare = {}, onCreateLink = {}, onClose = {},
+            pendingInvites = listOf(
+                PendingInviteUi(":10", "One-time invite", "Waiting for them to connect"),
+                PendingInviteUi(":11", "One-time invite", "Waiting for them to connect"),
+            ),
+        ) {}
+    })
+
+    @Test fun r226_myqr_invite_delete_after() = shot("r226-myqr-invite-delete-after", {
+        ProfileQrSheet(
+            me = me,
+            onCopy = { _, _ -> }, onShare = {}, onCreateLink = {}, onClose = {},
+            pendingInvites = listOf(
+                PendingInviteUi(":11", "One-time invite", "Waiting for them to connect"),
+            ),
+        ) {}
+    })
 }

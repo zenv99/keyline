@@ -838,7 +838,6 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
   val chats = allChats.filter { !chat.simplex.common.KeylinePhantomInvites.hideFromHome(it.chatInfo) }
   val rows = remember(chats) { chats.map(::rowOf) }
   val byId = remember(chats) { chats.associateBy { it.id } }
-  val pendingInvites = remember(allChats) { allChats.mapNotNull(::pendingInviteUiOf) }
   val copy: (String, String) -> Unit = { label, v -> clipboard.setText(AnnotatedString(v)); showToast("$label copied") }
   fun settingsModal(c: @Composable (ChatModel) -> Unit) = ModalManager.start.showModal(settings = true, cardScreen = true) { c(chatModel) }
   val showSettingsModal: (@Composable (ChatModel) -> Unit) -> (() -> Unit) = { v -> { settingsModal(v) } }
@@ -989,6 +988,13 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         creating = false
         if (link != null) { inviteLink = link; then?.invoke(link) }
       }
+    }
+    // Read the live chat list inside this modal. showCustomModal stores this lambda
+    // when the sheet opens, so a snapshot from HomeHost would stay stale after delete.
+    val pendingInvites = remember(chatModel.chats.value) {
+      chatModel.chats.value
+        .filter { !it.chatInfo.chatDeleted && !isUpstreamTeamPresetCard(it) }
+        .mapNotNull(::pendingInviteUiOf)
     }
     KeylineTheme {
       ProfileQrSheet(me.copy(link = inviteLink), t, onCopy = { label, v ->

@@ -1,7 +1,9 @@
 package pc.android
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -60,6 +62,33 @@ class KeylinePhantom224Test {
         rule.onNodeWithTag("kl-pending-delete-:10").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(1, deleted)
+    }
+
+    /** The My QR list must drop a row when onDeletePending updates a live list (not a snapshot). */
+    @Test fun deleting_a_pending_invite_removes_it_from_my_qr() {
+        val pending = mutableStateOf(
+            listOf(
+                PendingInviteUi(":10", "One-time invite", "Waiting for them to connect"),
+                PendingInviteUi(":11", "One-time invite", "Waiting for them to connect"),
+            )
+        )
+        rule.setContent {
+            KeylineTheme {
+                ProfileQrSheet(
+                    me = KeylineSamples.me.copy(displayName = "Ava", link = null),
+                    onCopy = { _, _ -> }, onShare = {}, onCreateLink = {}, onClose = {},
+                    pendingInvites = pending.value,
+                    onDeletePending = { id -> pending.value = pending.value.filterNot { it.id == id } },
+                ) {}
+            }
+        }
+        rule.onAllNodesWithText("One-time invite", useUnmergedTree = true).assertCountEquals(2)
+        rule.onNodeWithTag("kl-pending-delete-:10").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithText("One-time invite", useUnmergedTree = true).assertCountEquals(1)
+        rule.onNodeWithTag("kl-pending-row-:10").assertDoesNotExist()
+        rule.onNodeWithTag("kl-pending-row-:11").assertIsDisplayed()
+        rule.onNodeWithTag("kl-pending-delete-:11").assertIsDisplayed()
     }
 
     @Test fun chats_badge_excludes_pending_and_matches_visible_unread() {
