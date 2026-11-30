@@ -87,7 +87,7 @@ fun GetConnectedScreen(
     val esimOk = esimAvailable ?: EsimActivation.isEsimAvailable(ctx)
 
     Column(
-        Modifier.fillMaxSize().background(KeylineColors.Obsidian).verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState())
             .padding(16.dp).testTag("kl-get-connected"),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
