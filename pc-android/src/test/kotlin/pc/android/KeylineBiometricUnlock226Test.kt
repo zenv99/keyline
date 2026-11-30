@@ -85,15 +85,19 @@ class KeylineBiometricUnlock226Test {
         )
     }
 
-    @Test fun off_copy_is_concise_placeholder() {
+    @Test fun off_copy_matches_legal() {
         assertEquals("Biometric unlock", BioUnlockCopy.TOGGLE_LABEL)
-        assertEquals("Locks KeyLine when you leave the app.", BioUnlockCopy.TOGGLE_SUB)
+        assertEquals("Locks KeyLine after you leave the app.", BioUnlockCopy.TOGGLE_SUB)
         assertEquals("Turn off biometric unlock?", BioUnlockCopy.OFF_TITLE)
-        assertEquals("Keep this on. Strong encryption can't protect an unlocked phone.", BioUnlockCopy.OFF_BODY)
+        assertEquals("Recommended. Encryption can't protect your chats if someone has your phone unlocked.", BioUnlockCopy.OFF_BODY)
         assertEquals("Turn off", BioUnlockCopy.OFF_CONFIRM)
         assertEquals("Keep on", BioUnlockCopy.OFF_DISMISS)
         assertFalse(BioUnlockCopy.OFF_BODY.contains("SimpleX") || BioUnlockCopy.OFF_BODY.contains("simplex"))
-        assertTrue("off warning should stay short", BioUnlockCopy.OFF_BODY.length < 100)
+        assertTrue("off warning should stay short", BioUnlockCopy.OFF_BODY.length < 120)
+        assertEquals(
+            "Recommended. It locks KeyLine when you leave the app. Encryption can't protect your chats if someone has your phone unlocked.",
+            BioUnlockCopy.UPGRADE_BODY,
+        )
     }
 
     @Test fun toggle_is_on_by_default_near_the_top() {

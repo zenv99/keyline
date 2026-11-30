@@ -671,7 +671,7 @@ fun SimplexLockView(
         } else {
           AlertManager.shared.showAlertDialog(
             title = "Turn off biometric unlock?",
-            text = "Keep this on. Strong encryption can't protect an unlocked phone.",
+            text = "Recommended. Encryption can't protect your chats if someone has your phone unlocked.",
             confirmText = "Turn off",
             onConfirm = { setPerformLA(false) },
             dismissText = "Keep on",

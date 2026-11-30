@@ -7,16 +7,15 @@ import androidx.compose.runtime.Composable
  * fallback — same as upstream SimpleX Lock in [LAMode.SYSTEM]).
  *
  * Default-on for new installs when the phone already has a biometric or screen lock. Existing
- * users are asked once, never silently forced. Off-toggle copy is a placeholder until 14.1 Legal
- * picks the final line.
+ * users are asked once, never silently forced. Off-toggle and related copy is 14.1 Legal's pick.
  */
 object BioUnlockCopy {
     const val TOGGLE_LABEL = "Biometric unlock"
-    const val TOGGLE_SUB = "Locks KeyLine when you leave the app."
+    const val TOGGLE_SUB = "Locks KeyLine after you leave the app."
 
     const val OFF_TITLE = "Turn off biometric unlock?"
-    // Placeholder, option 1 of the 14.1 set. Swap this string if Legal picks another option.
-    const val OFF_BODY = "Keep this on. Strong encryption can't protect an unlocked phone."
+    // 14.1 Legal (30 Nov 2026): final off-toggle body.
+    const val OFF_BODY = "Recommended. Encryption can't protect your chats if someone has your phone unlocked."
     const val OFF_CONFIRM = "Turn off"
     const val OFF_DISMISS = "Keep on"
 
@@ -27,7 +26,7 @@ object BioUnlockCopy {
 
     const val UPGRADE_TITLE = "Turn on biometric unlock?"
     const val UPGRADE_BODY =
-        "Recommended. It locks KeyLine when you leave the app. Encryption can't protect an unlocked phone."
+        "Recommended. It locks KeyLine when you leave the app. Encryption can't protect your chats if someone has your phone unlocked."
     const val UPGRADE_CONFIRM = "Turn on"
     const val UPGRADE_DISMISS = "Not now"
 
