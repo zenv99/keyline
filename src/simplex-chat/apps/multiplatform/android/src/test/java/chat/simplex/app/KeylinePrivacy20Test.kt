@@ -50,10 +50,14 @@ class KeylinePrivacy20Test {
       "common/src/commonMain/kotlin/chat/simplex/common/platform/NtfManager.kt", "android/src/main/java/chat/simplex/app/views/call/CallActivity.kt")
     files.forEach { assertFalse(it, src(it).contains("keylineVideoRelayNotice(")); assertTrue(it, src(it).contains("keylineCallPrivacyGate(")) }
     assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/views/chat/ChatView.kt").contains("keylineCallPrivacyGate(media) { startChatCallNow(remoteHostId, chatInfo, media) }"))
-    // the video "relay can see your IP" notice is only true when the call is relayed
-    assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt").contains("if (relayed)"))
-    assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt").contains("KeylineCallFlash.show(VIDEO_RELAY_NOTICE)"))
-    assertFalse(src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt").contains("showAlertDialog"))
+    // the always-on "Video calls use a relay that can see your IP address." flash is gone;
+    // the call screen shows a yellow tip only when there is no active VPN and relay is off.
+    val notice = src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt")
+    assertFalse("always-on relay-IP flash removed", notice.contains("KeylineCallFlash.show(VIDEO_RELAY_NOTICE)"))
+    assertFalse("old sentence removed from call-screen copy", notice.contains("Video calls use a relay that can see your IP address."))
+    assertTrue(notice.contains("NO_VPN_RELAY_TIP"))
+    assertTrue(notice.contains("fun showNoVpnRelayTip"))
+    assertFalse(notice.contains("showAlertDialog"))
   }
 
   @Test fun chip_and_rows_wired() {

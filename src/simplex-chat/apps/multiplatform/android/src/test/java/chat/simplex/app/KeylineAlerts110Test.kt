@@ -97,6 +97,12 @@ class KeylineAlerts110Test {
     assertEquals("Optional Tor mode hides your IP for messages, and for voice calls when you both use it.", pc.android.home.WELCOME_TOR)
     assertTrue(w.contains("Point(WELCOME_E2E)") && w.contains("Point(WELCOME_TOR)") && w.contains("Point(\"You choose who can find you.\")"))
     assertFalse(w.contains("voice and video\")"))
-    assertTrue("pre-video relay notice kept", src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt").contains("Video calls use a relay that can see your IP address."))
+    val notice = src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt")
+    assertFalse("always-on pre-video relay notice removed", notice.contains("Video calls use a relay that can see your IP address."))
+    assertEquals("No VPN detected. Turn on relay to hide your IP address from the other person.", chat.simplex.common.views.call.NO_VPN_RELAY_TIP)
+    assertTrue(notice.contains("fun showNoVpnRelayTip"))
+    assertFalse(chat.simplex.common.views.call.showNoVpnRelayTip(vpnOn = true, relayOn = false))
+    assertFalse(chat.simplex.common.views.call.showNoVpnRelayTip(vpnOn = false, relayOn = true))
+    assertTrue(chat.simplex.common.views.call.showNoVpnRelayTip(vpnOn = false, relayOn = false))
   }
 }

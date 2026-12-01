@@ -1,6 +1,5 @@
 package chat.simplex.common.views.call
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,9 +21,13 @@ import dev.icerock.moko.resources.compose.painterResource
 import dev.icerock.moko.resources.compose.stringResource
 import androidx.compose.material.Icon
 import chat.simplex.common.PcBranding
-import chat.simplex.common.platform.androidAppContext
+import chat.simplex.common.model.ChatController.appPrefs
 import chat.simplex.common.platform.chatModel
+import chat.simplex.common.ui.theme.DEFAULT_PADDING
+import chat.simplex.common.ui.theme.DEFAULT_PADDING_HALF
+import chat.simplex.common.ui.theme.WarningOrange
 import chat.simplex.common.views.keyline.detectVpn
+import chat.simplex.common.views.keyline.vpnOnActiveNetwork
 import kotlinx.coroutines.delay
 import pc.security.PrivacyStatus
 
@@ -32,7 +35,6 @@ private val cream = Color(0xFFFFFFD8)
 private val green = Color(0xFF6DD58C)
 private val amber = Color(0xFFF5B942) // existing theme warning/amber (KeylineColors.Amber)
 private val sheetSurface = Color(0xFF141923)
-private const val HIDE_IP_SHOWN = "kl_hide_ip_flash_shown"
 
 @Composable
 fun KeylineCallIpBadge(call: Call) {
@@ -52,18 +54,7 @@ fun KeylineCallIpBadge(call: Call) {
     else -> Triple("IP visible", amber, true)
   }
 
-  // First direct call without VPN: one local flash, then never again (the (i) still explains).
-  LaunchedEffect(call.callUUID, vpnOn, relayOn, call.callState) {
-    val ringing = call.callState == CallState.InvitationSent || call.callState == CallState.OfferReceived ||
-      call.callState == CallState.WaitCapabilities || call.callState == CallState.InvitationAccepted
-    if (!vpnOn && !relayOn && ringing) {
-      val prefs = androidAppContext.getSharedPreferences("keyline_ui", Context.MODE_PRIVATE)
-      if (!prefs.getBoolean(HIDE_IP_SHOWN, false)) {
-        prefs.edit().putBoolean(HIDE_IP_SHOWN, true).apply()
-        KeylineCallFlash.show(HIDE_IP_FLASH)
-      }
-    }
-  }
+  // The persistent yellow [NO_VPN_RELAY_TIP] covers the no-VPN, no-relay case, so the old one-time cream flash is not shown.
   LaunchedEffect(KeylineCallFlash.line) {
     val t = KeylineCallFlash.line ?: return@LaunchedEffect
     delay(4000)
@@ -90,8 +81,31 @@ fun KeylineCallIpBadge(call: Call) {
 
 @Composable
 fun KeylineCallFlashAndSheet(flipCamera: (() -> Unit)? = null) {
+  val vpnOn = KeylineCallFlash.previewVpnOn ?: vpnOnActiveNetwork()
+  val relayOn = KeylineCallFlash.thisCallRelay ||
+    appPrefs.webrtcPolicyRelay.get() ||
+    PcCallHooks.forceRelay?.invoke() == true
+  if (showNoVpnRelayTip(vpnOn, relayOn)) {
+    // Same yellow/warning style as DisabledBackgroundCallsButton / GrantPermissionButton (WarningOrange pill).
+    Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+      Row(
+        Modifier
+          .background(WarningOrange.copy(0.3f), RoundedCornerShape(50))
+          .padding(horizontal = DEFAULT_PADDING, vertical = DEFAULT_PADDING_HALF)
+          .testTag("kl-no-vpn-relay-tip"),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          NO_VPN_RELAY_TIP,
+          color = WarningOrange,
+          style = MaterialTheme.typography.body2,
+          textAlign = TextAlign.Center,
+        )
+      }
+    }
+  }
   val flash = KeylineCallFlash.line
-  if (flash != null) {
+  if (flash != null && flash != HIDE_IP_FLASH) {
     Text(
       flash,
       color = cream.copy(alpha = 0.85f),

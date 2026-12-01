@@ -156,6 +156,15 @@ fun detectVpn(): PS.Vpn {
     }.getOrDefault(PS.Vpn.UNKNOWN)
 }
 
+/** Standard Android check: [NetworkCapabilities.TRANSPORT_VPN] on the active network. */
+fun vpnOnActiveNetwork(): Boolean {
+    val cm = androidAppContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+    return runCatching {
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }.getOrDefault(false)
+}
+
 @SuppressLint("BatteryLife")
 private fun batteryIntent() = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
     data = Uri.parse("package:${androidAppContext.packageName}")

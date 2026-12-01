@@ -40,7 +40,6 @@ import chat.simplex.common.views.call.CallState
 import chat.simplex.common.views.call.ConnectionInfo
 import chat.simplex.common.views.call.RTCIceCandidate
 import chat.simplex.common.views.call.RTCIceCandidateType
-import chat.simplex.common.views.call.VIDEO_RELAY_NOTICE
 import chat.simplex.common.views.helpers.CallAppBar
 import chat.simplex.common.views.helpers.LocalAppBarHandler
 import chat.simplex.common.views.helpers.ModalData
