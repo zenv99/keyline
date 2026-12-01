@@ -457,7 +457,7 @@ object PrivacyStatus {
         const val TOR_CALLS_ON = "Messages and voice calls are going over Tor on this phone, so a call relay does not see your IP. If the person you call doesn't have Extra security: Tor on, the call still connects, encrypted, through a relay instead. The relay can see your IP address, and KeyLine tells you."
         const val TOR_VIDEO = "Video calls still use a relay that can see your IP address."
         const val TOR_CALLS_OFF = "Messages are going over Tor. Calls are not on the Tor-only path, so a call may use a relay or go direct."
-        const val TOR_CONNECTING_EXPLAIN = "Tor is starting. Until it is connected, KeyLine does not send your traffic through Tor."
+        const val TOR_CONNECTING_EXPLAIN = "Tor is starting. Until it is connected, KeyLine holds your messages and does not send them without Tor."
         const val TOR_NOT_CONNECTED_EXPLAIN = "Tor is turned on in settings, but KeyLine cannot confirm a working Tor connection right now."
         const val TOR_OFF_EXPLAIN = "Tor is off. Message and call traffic is not being sent through Tor."
         const val TOR_NOT = "Tor does not hide you from the person you are chatting with, and it does not replace end-to-end encryption."

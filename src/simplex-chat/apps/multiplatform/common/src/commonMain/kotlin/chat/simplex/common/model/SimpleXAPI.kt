@@ -5740,7 +5740,15 @@ enum class SMPProxyMode {
   @SerialName("never") Never;
 
   companion object {
-    val default = Always
+    /**
+     * KeyLine 2.2.6 (Zen, 1 Dec: "relay off by default, just encrypted over the internet ... tor is optional"):
+     * private message routing is OFF by default in KeyLine. Messages go straight to the recipient's SMP server,
+     * still end-to-end encrypted. Upstream SimpleX default (Always) is unchanged for non-KeyLine builds.
+     * This is the preference default, so it applies to new installs and to upgrades that never saved a routing
+     * choice (pref key absent). A stored value (any user save, or a network-settings save) is kept as is.
+     * Users can still turn private routing on in Network & servers > Advanced. No protocol or crypto change.
+     */
+    val default = if (chat.simplex.common.PcBranding.KEYLINE) Never else Always
   }
 }
 

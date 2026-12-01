@@ -143,7 +143,7 @@ class PrivacyStatusTest {
         assertEquals("Encrypted · Relayed (relay and peer see IP)", PS.Copy.CALL_RELAYED_IP)
         assertEquals("Encrypted · Direct (peer can see IP)", PS.Copy.CALL_DIRECT)
         assertEquals("This call is end-to-end encrypted and routed through Tor, so the other person and the call relay do not see your IP address.", PS.Copy.CALL_EXPLAIN_TOR)
-        assertEquals("Tor is starting. Until it is connected, KeyLine does not send your traffic through Tor.", PS.Copy.TOR_CONNECTING_EXPLAIN)
+        assertEquals("Tor is starting. Until it is connected, KeyLine holds your messages and does not send them without Tor.", PS.Copy.TOR_CONNECTING_EXPLAIN)
         assertEquals("Privacy status. No failures to report. Double tap for details.", PS.Copy.CHIP_CD_QUIET)
         assertEquals("On (messages and voice calls)", PS.Copy.TOR_ON_BOTH)
         assertEquals("The other person can also see your IP address.", PS.Copy.CALL_EXPLAIN_IP_SHARED)

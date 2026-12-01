@@ -41,7 +41,47 @@ object KeylineTor {
   private const val K_MIGRATED_110 = "extra_security_migrated_v110"
 
   /** Keyline 1.1.0: Settings > "Extra security: Tor" (off by default). ON = Tor for messages and calls; OFF = no Tor process. */
-  fun extraSecurityOn(ctx: Context): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(K_EXTRA, false)
+  fun extraSecurityOn(ctx: Context): Boolean = isOn()
+
+  /**
+   * KeyLine 2.2.6: the Settings switch shows what messaging really does ([isOn]: the core's SOCKS proxy on this device),
+   * not only the saved switch. Before, the switch read the saved flag, so turning the upstream SOCKS proxy off in
+   * Network settings left the switch on while messages went direct (and the other way round).
+   */
+  fun extraSecurityFlag(ctx: Context): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(K_EXTRA, false)
+
+  /** Last local check that something listens on the proxy port (only for a proxy we don't manage, e.g. Orbot). */
+  @Volatile private var proxyListening: Boolean? = null
+  @Volatile private var proxyListeningPort: Int = -1
+
+  /** KeyLine 2.2.6: inputs for [pc.security.TorRouteStatus] (honest Tor status). Cheap; no network on the caller's thread. */
+  fun routeInputs(ctx: Context): pc.security.TorRouteStatus.Inputs {
+    val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val proxy = runCatching { appPrefs.networkProxy.get() }.getOrNull()
+    val tor = chat.simplex.common.views.call.PcCallFlow.embeddedTor()
+    val port = proxy?.port ?: -1
+    return pc.security.TorRouteStatus.Inputs(
+      socksOn = runCatching { appPrefs.networkUseSocksProxy.get() }.getOrDefault(false),
+      proxyHostLocal = proxy?.host?.trim('[', ']')?.let { it in LOCAL } == true,
+      proxyPort = port,
+      managedPort = if (p.contains(K_MANAGED_PORT)) p.getInt(K_MANAGED_PORT, -1) else null,
+      embeddedRunning = tor?.running == true,
+      embeddedReady = tor?.isReady() == true,
+      embeddedSocksPort = tor?.socksPort ?: -1,
+      proxyListening = if (proxyListeningPort == port) proxyListening else null,
+    )
+  }
+
+  fun routeState(ctx: Context): pc.security.TorRouteStatus.State = pc.security.TorRouteStatus.decide(routeInputs(ctx))
+
+  /** Local TCP connect to the user's own proxy port (IO thread only). Never sends anything. */
+  private fun probeUserProxy(ctx: Context) {
+    val i = routeInputs(ctx)
+    if (pc.security.TorRouteStatus.owner(i) != pc.security.TorRouteStatus.Owner.USER_LOCAL) { proxyListening = null; return }
+    val host = appPrefs.networkProxy.get().host.trim('[', ']')
+    val ok = runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, i.proxyPort), 500) }; true }.getOrDefault(false)
+    proxyListeningPort = i.proxyPort; proxyListening = ok
+  }
 
   /**
    * App start, before the chat core starts. Keyline 1.1.0 (27 Nov): Tor is OFF by default. Replaces the 1.0.5
@@ -113,13 +153,36 @@ object KeylineTor {
       !on && appPrefs.networkUseSocksProxy.get() && localProxy -> proxyOffConfig()
       else -> null
     }
+    var coreApplied = true
     if (conf != null) {
       ChatController.setNetCfg(conf)
-      if (chatModel.chatRunning.value == true) runCatching { ChatController.apiSetNetworkConfig(conf, showAlertOnError = false) }
+      // 2.2.6: the result used to be ignored. If the core didn't take the new config, it kept sending to the old proxy
+      // (with Tor just stopped below, nothing could send or receive until the app restarted). Retry, and if it still
+      // fails keep Tor running for the old config and ask for a restart (the saved setting applies on next start).
+      if (chatModel.chatRunning.value == true) coreApplied = applyToCore(conf)
     }
     chat.simplex.common.views.call.PcCallFlow.setPrivateCalls(on)
     appForegroundTick?.invoke()
-    if (!on) chat.simplex.common.views.call.PcCallFlow.torDemand()?.stopNowIfIdle()
+    if (!on && coreApplied) chat.simplex.common.views.call.PcCallFlow.torDemand()?.stopNowIfIdle()
+    if (!coreApplied) {
+      Log.e(TAG, "keyline tor: core did not accept the network config (extra security $on)")
+      chat.simplex.common.views.helpers.AlertManager.shared.showAlertMsg(
+        title = TorApplyCopy.TITLE, text = TorApplyCopy.BODY)
+    }
+  }
+
+  /** New copy (14.1 Legal review before release). */
+  object TorApplyCopy {
+    const val TITLE = "Restart KeyLine"
+    const val BODY = "Your Tor setting is saved, but KeyLine couldn't switch over yet. Close KeyLine and open it again to finish."
+  }
+
+  private suspend fun applyToCore(conf: NetCfg): Boolean {
+    repeat(3) { attempt ->
+      if (runCatching { ChatController.apiSetNetworkConfig(conf, showAlertOnError = false) }.getOrDefault(false)) return true
+      if (attempt < 2) delay(1_000)
+    }
+    return false
   }
 
   /**
@@ -137,11 +200,17 @@ object KeylineTor {
         val need = messagingNeedsTor()
         demand.hold(pc.security.TorRunPolicy.Reason.MESSAGING, need)
         if (need && tor.isReady()) tor.socksPort.takeIf { it > 0 }?.let { syncPort(ctx, it) }
-        delay(if (need && !tor.isReady()) 1_000 else 60_000)
+        // 2.2.6: honest status for a proxy we don't manage (e.g. Orbot): is anything listening there?
+        if (isOn()) runCatching { probeUserProxy(ctx) }
+        val userProxyDown = isOn() && proxyListening == false
+        delay(if (need && !tor.isReady()) 1_000 else if (userProxyDown) 5_000 else 60_000)
       }
     }
     // react at once when the app comes to the foreground or Tor is switched on in settings, instead of waiting for the poll
-    appForegroundTick = { scope.launch { demand.hold(pc.security.TorRunPolicy.Reason.MESSAGING, messagingNeedsTor()) } }
+    appForegroundTick = { scope.launch {
+      demand.hold(pc.security.TorRunPolicy.Reason.MESSAGING, messagingNeedsTor())
+      if (isOn()) runCatching { probeUserProxy(ctx) }
+    } }
   }
 
   /** Called by the app on foreground/background changes (SimplexApp.onStateChanged). */

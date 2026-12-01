@@ -241,6 +241,8 @@ private fun PortField(label: String, value: String, onValue: (String) -> Unit, t
 data class SettingsUi(val displayName: String, val handle: String, val plusStatus: String?, val notif: NotifChoice,
                       val relaysSummary: String, val version: String = "KeyLine 1.0.2", val showPreviews: Boolean = false,
                       val permanentLink: Boolean = false, val extraSecurityTor: Boolean = false,
+                      /** 2.2.6: honest Tor status under Extra security: Tor (pc.security.TorRouteStatus.line); null = off. */
+                      val extraTorStatus: String? = null,
                       /** 2.2.6: Settings hide-my-IP relay toggle. Off by default; maps to webrtcPolicyRelay. */
                       val hideIpRelay: Boolean = false,
                       /** App versionName (BuildConfig / PcBranding.VERSION_NAME), shown under the username. */
@@ -288,6 +290,10 @@ fun YourPrivacySheetContent(onDismiss: () -> Unit) {
             }
         }
 }
+
+/** 2.2.6: Legal subtitle, plus the live status line while Tor is on (so "on" never hides a Tor that isn't connected). */
+fun extraTorSub(ui: SettingsUi): String =
+    if (ui.extraSecurityTor && ui.extraTorStatus != null) EXTRA_TOR_SUB + "\n" + ui.extraTorStatus else EXTRA_TOR_SUB
 
 const val EXTRA_TOR_SUB = "Sends KeyLine messages and calls through Tor to hide your IP address. If the person you call has it off, calls use an encrypted relay instead. Video calls never use Tor. Uses more battery, and calls may sound slightly worse."
 
@@ -379,7 +385,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
                         colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent),
                         modifier = Modifier.testTag("kl-permanent-link-switch")) })
             }
-            SettingRow(KeylineIcons.Shield, EXTRA_TOR_TITLE, EXTRA_TOR_SUB, "kl-set-extra-tor", subMaxLines = 8, // Legal 14.1 subtitle is 3 sentences: never truncate
+            SettingRow(KeylineIcons.Shield, EXTRA_TOR_TITLE, extraTorSub(ui), "kl-set-extra-tor", subMaxLines = 10, // Legal 14.1 subtitle is 3 sentences: never truncate
                 trailing = { Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ privacyInfo = true }, Modifier.testTag("kl-extra-tor-info")) { Icon(Icons.Default.Info, YOUR_PRIVACY_INFO_DESC, tint = KeylineColors.Muted) }
                     Switch(ui.extraSecurityTor, { a.onExtraSecurityTor(it) },

@@ -80,16 +80,15 @@ internal fun rememberPrivacySnapshot(): PS.Snapshot {
     val vpn = remember(tick) { detectVpn() }
     LaunchedEffect(vpn) { chat.simplex.common.views.call.KeylineNoVpnPrompt.observe(vpn == PS.Vpn.ON) }
     val relayOn = remember(tick) { appPrefs.webrtcPolicyRelay.get() }
-    val torOn = KeylineTor.isOn()
-    val engine = PcCallFlow.embeddedTor()
-    val torReady = engine?.isReady() == true
     val torCalls = PcCallFlow.torOnlyActive() // installed && KeylineTor.isOn(); voice is fail-closed Tor-only on this 1.0.5 branch
-    val torState = when {
-        !torOn -> PS.Tor.OFF
-        engine == null -> PS.Tor.CONFIGURED_NOT_CONNECTED
-        !torReady -> PS.Tor.CONNECTING
-        torCalls -> PS.Tor.ON_MESSAGES_AND_CALLS
-        else -> PS.Tor.ON_MESSAGES_ONLY
+    // 2.2.6: "on" only when the proxy the core really uses is a working Tor port (pc.security.TorRouteStatus), not
+    // just "the embedded Tor is up": a proxy pointed elsewhere (e.g. 127.0.0.1:9050 with no Orbot) showed Tor on before.
+    val route = remember(tick) { pc.security.TorRouteStatus.decide(KeylineTor.routeInputs(androidAppContext)) }
+    val torState = when (route) {
+        pc.security.TorRouteStatus.State.OFF -> PS.Tor.OFF
+        pc.security.TorRouteStatus.State.NOT_RUNNING -> PS.Tor.CONFIGURED_NOT_CONNECTED
+        pc.security.TorRouteStatus.State.STARTING -> PS.Tor.CONNECTING
+        pc.security.TorRouteStatus.State.CONNECTED -> if (torCalls) PS.Tor.ON_MESSAGES_AND_CALLS else PS.Tor.ON_MESSAGES_ONLY
     }
     val callPath = PrivacyCallBridge.path
     val codeChanged = PrivacyCallBridge.codeChanged

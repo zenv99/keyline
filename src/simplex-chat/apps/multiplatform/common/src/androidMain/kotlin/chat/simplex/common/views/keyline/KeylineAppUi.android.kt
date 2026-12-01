@@ -824,11 +824,23 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
     val previewHidden = remember { appPrefs.notificationPreviewMode.state }.value == NotificationPreviewMode.HIDDEN.name
     val ops = chatModel.conditions.value.serverOperators
     var extraTor by remember { mutableStateOf(KeylineTor.extraSecurityOn(ctx)) }
+    // 2.2.6: the switch and status follow what messaging really uses (the core's SOCKS proxy), refreshed while shown.
+    var extraTorStatus by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+      while (true) {
+        // off the main thread: the embedded-Tor ready check talks to Tor's local control port
+        val (on, line) = withContext(Dispatchers.IO) {
+          KeylineTor.extraSecurityOn(ctx) to pc.security.TorRouteStatus.line(KeylineTor.routeInputs(ctx))
+        }
+        extraTor = on; extraTorStatus = line
+        delay(1_000)
+      }
+    }
     val hideIpRelay = remember { appPrefs.webrtcPolicyRelay.state }.value
     KeylineSettingsTab(SettingsUi(name, handle, plusStatus, notif,
       if (ops.isEmpty()) "Relays" else "${ops.count { it.enabled }} of ${ops.size} relay operators on" + if (ops.all { it.enabled }) " (recommended)" else "",
       chat.simplex.common.PcBranding.DISPLAY_NAME, showPreviews = !previewHidden,
-      permanentLink = chatModel.userAddress.value != null, extraSecurityTor = extraTor,
+      permanentLink = chatModel.userAddress.value != null, extraSecurityTor = extraTor, extraTorStatus = extraTorStatus,
       hideIpRelay = hideIpRelay,
       versionName = chat.simplex.common.PcBranding.VERSION_NAME,
       bioUnlock = BioUnlockPolicy.fromPrefs(
