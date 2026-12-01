@@ -203,7 +203,7 @@ androidComponents {
     // KeyLine 2.2.5 (test): versionCode 431. View-once send/hide fixes, Block copy, call mirror, IP-visible amber, More tab Mesh + invites.
     // KeyLine 2.2.6 (test): versionCode 432. Contacts A-Z, scan fixes, Settings regroup + Check for updates, relay toggle, Mesh/Gear, contact media + starred from the database.
     // KeyLine 2.2.6 release: versionCode 433 (432 was the 2.2.6 test build). Adds the app version under the username.
-    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(433) } }
+    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set((project.findProperty("keyline.versionCode") as String?)?.toInt() ?: 433) /* test builds only: -Pkeyline.versionCode */ } }
 }
 
 // The graph is checked rather than the requested task, because every aggregate task

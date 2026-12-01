@@ -22,7 +22,18 @@ android {
     // Withdrawn Keyline-sold number plans: test-only, never compiled into the customer APK. See docs/internal/legacy-plans.md.
     // Plus voucher UI (src/plus): kept in the tree, compiled into tests only. Re-enable in the
     // customer APK with -Pkeyline.plus=true and KeylineFeatures.PLUS_ENABLED = true.
+    // Phone Link + JMP (src/phonelink): compiled into tests only until Owner's go. Add it to the APK with -Pkeyline.phonelink=true.
     sourceSets["test"].java.srcDirs("src/test/kotlin", "src/plus/kotlin", "src/legacyTelecom/kotlin", "../pc-identity/src/legacy-telecom/kotlin")
+    // Phone Link DEMO walkthrough (src/phonelink/demo + entry-demo): TEST builds only. Needs -Pkeyline.phonelink=true and a
+    // test versionCode (-Pkeyline.versionCode), so it can never be part of a default release build.
+    val plDemo = project.findProperty("keyline.phonelinkDemo") == "true"
+    if (plDemo && (project.findProperty("keyline.phonelink") != "true" || project.findProperty("keyline.versionCode") == null))
+        throw GradleException("keyline.phonelinkDemo is for test builds only: also pass -Pkeyline.phonelink=true and -Pkeyline.versionCode")
+    if (project.findProperty("keyline.phonelink") == "true") {
+        sourceSets["main"].java.srcDirs("src/phonelink/kotlin")
+        if (plDemo) sourceSets["main"].java.srcDirs("src/phonelink/demo/kotlin", "src/phonelink/entry-demo/kotlin")
+        else sourceSets["main"].java.srcDirs("src/phonelink/entry-on/kotlin")
+    } else { sourceSets["main"].java.srcDirs("src/phonelink/entry-off/kotlin"); sourceSets["test"].java.srcDirs("src/phonelink/kotlin", "src/phonelink/demo/kotlin") }
     if (project.findProperty("keyline.plus") == "true") {
         sourceSets["main"].java.srcDirs("src/plus/kotlin")
     }

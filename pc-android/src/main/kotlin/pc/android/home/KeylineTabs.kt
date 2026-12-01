@@ -339,6 +339,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
     var confirmBioOff by rememberSaveable { mutableStateOf(false) }
     var confirmBioNoCred by rememberSaveable { mutableStateOf(false) }
     var showBioChoices by rememberSaveable { mutableStateOf(false) }
+    var phoneLinkOpen by rememberSaveable { mutableStateOf(false) } // Phone Link test builds only (-Pkeyline.phonelink=true)
     if (privacyInfo) YourPrivacySheet(onDismiss = { privacyInfo = false })
     if (a.showHideIpPrompt) HideIpVpnPrompt(ui.version, a.onHideIpPromptRelay, a.onHideIpPromptUseVpn)
     // 2.2.6: manual update check. Runs only from a tap on the row; never on open, never in the background.
@@ -422,6 +423,12 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             SettingRow(KeylineIcons.Relay, "Network & Relays (Advanced)", ui.relaysSummary, "kl-set-network", onClick = a.onNetwork)
             SettingRow(KeylineIcons.Globe, "T-Satellite eSIM", "Set up Starlink Direct-to-Cell backup and return to KeyLine.", "kl-set-satellite", onClick = a.onSatellite)
         }
+        if (pc.android.phonelinkentry.PhoneLinkEntry.AVAILABLE) {
+            SectionHeader(pc.android.phonelinkentry.PhoneLinkEntry.ROW_TITLE)
+            Group {
+                SettingRow(Icons.Default.Phone, pc.android.phonelinkentry.PhoneLinkEntry.ROW_TITLE, pc.android.phonelinkentry.PhoneLinkEntry.ROW_SUB, "kl-set-phone-link", onClick = { phoneLinkOpen = true })
+            }
+        }
         SectionHeader("Appearance")
         Group {
             SettingRow(Icons.Default.Face, "Appearance", "Dark (obsidian)", "kl-set-appearance", onClick = a.onAppearance)
@@ -466,6 +473,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
         onKeepOn = { confirmBioOff = false },
     )
     if (confirmBioNoCred) BioUnlockNoCredentialDialog(onOk = { confirmBioNoCred = false })
+    if (phoneLinkOpen) pc.android.phonelinkentry.PhoneLinkEntry.Host(onBack = { phoneLinkOpen = false })
     }
 }
 

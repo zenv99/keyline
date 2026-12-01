@@ -34,7 +34,7 @@ FORMAT_OR_GROUP = re.compile(r"%\d+\$|\$[0-9](?![0-9.,])")
 
 SKIP_DIR = {
     ".git", "build", "artifacts", "node_modules", "internal", "plus",
-    "legacyTelecom", "legacy-telecom", "simplex-chat", "m1", "admin",
+    "legacyTelecom", "legacy-telecom", "phonelink", "simplex-chat", "m1", "admin",
 }
 SKIP_FILES = {"399.txt", "398.txt"}  # historical store changelogs, not current 1.3.5
 LEGAL_FILE_OK = "KeylineTabs.kt"
@@ -124,6 +124,8 @@ def check_apk(apk: Path) -> list[str]:
         "Chat with the developers",
         "US phone numbers and travel eSIMs",
         "$2.99", "$6.49", "$5.99", "$9.99", "$10/month", "$0.007",
+        # Phone Link: a customer APK must never carry the Stripe TEST link or the test-mode note.
+        "Test mode: no real charge", "buy.stripe.com/test_",
     ]
     with zipfile.ZipFile(apk) as z:
         for n in z.namelist():
