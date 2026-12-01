@@ -9,7 +9,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import pc.android.home.KeylineSocial
 import pc.android.home.KeylineTeamApps
-import pc.android.net.AffiliateLinks
 
 @RunWith(RobolectricTestRunner::class)
 class KeylineTeamAppsTest {
@@ -35,9 +34,9 @@ class KeylineTeamAppsTest {
     }
 
     @Test fun playListingOpensInCustomTabIntent() {
-        val intent = AffiliateLinks.customTabIntent(KeylineTeamApps.APLUS_URL)
+        val intent = KeylineSocial.aplusViewIntent(KeylineTeamApps.APLUS_URL, "app.vanadium.browser")
         assertEquals(Intent.ACTION_VIEW, intent.action)
         assertEquals(KeylineTeamApps.APLUS_URL, intent.data.toString())
-        assertTrue(intent.hasExtra("androidx.browser.customtabs.extra.SESSION") || intent.extras?.containsKey("androidx.browser.customtabs.extra.SESSION") == true || intent.extras != null)
+        assertEquals("app.vanadium.browser", intent.`package`)
     }
 }
