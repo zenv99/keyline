@@ -98,7 +98,7 @@ class KeylineCallIpTip226Test {
     assertTrue(labels.contains("RELAYED_BADGE"))
     assertTrue("green, same as VPN on", labels.contains("\"relay\" -> Triple(RELAYED_BADGE, green, false)"))
     assertFalse("no (i) on relayed: sheet text is for the IP-visible case", labels.contains("\"relay\" -> Triple(RELAYED_BADGE, green, true)"))
-    assertTrue("IP-visible still has (i)", labels.contains('"IP visible", amber, true)'))
+    assertTrue("IP-visible still has (i)", labels.contains("\"IP visible\", amber, true)"))
     assertFalse("old Relay on label is gone from the live badge", labels.contains("\"Relay on\""))
   }
 
