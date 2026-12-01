@@ -60,8 +60,8 @@ class KeylineSettingsOrganize226Test {
         assertFalse(Regex("\\bACCOUNT\\b").containsMatchIn(tree))
 
         rule.onNodeWithTag("kl-set-biometric-unlock").assertExists()
-        rule.onNodeWithText("Biometric unlock").assertExists()
-        val bioIdx = tree.indexOf("Biometric unlock")
+        rule.onNodeWithText("App lock").assertExists()
+        val bioIdx = tree.indexOf("App lock")
         val privacyIdx = tree.indexOf("App lock, screen protection, delivery receipts")
         assertTrue("biometric unlock should be near the top, before the Privacy & security row", bioIdx >= 0 && bioIdx < privacyIdx)
 

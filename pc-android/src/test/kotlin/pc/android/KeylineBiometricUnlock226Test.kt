@@ -121,12 +121,12 @@ class KeylineBiometricUnlock226Test {
     }
 
     @Test fun copy_matches_legal_and_flags_unused_upgrade_prompt() {
-        assertEquals("Biometric unlock", BioUnlockCopy.TOGGLE_LABEL)
+        assertEquals("App lock", BioUnlockCopy.TOGGLE_LABEL)
         assertEquals("Off", BioUnlockCopy.OPTION_OFF)
         assertEquals("Every open", BioUnlockCopy.OPTION_EVERY_OPEN)
         assertEquals("Once a day", BioUnlockCopy.OPTION_ONCE_A_DAY)
-        assertEquals("Off.", BioUnlockCopy.SUB_OFF)
-        assertEquals("Locks KeyLine after you leave the app.", BioUnlockCopy.SUB_EVERY_OPEN)
+        assertEquals("KeyLine opens without asking.", BioUnlockCopy.SUB_OFF)
+        assertEquals("Asks every time you open or return to KeyLine.", BioUnlockCopy.SUB_EVERY_OPEN)
         assertEquals("Asks for your fingerprint, face or screen lock once a day.", BioUnlockCopy.SUB_ONCE_A_DAY)
         assertFalse(BioUnlockCopy.SUB_ONCE_A_DAY.contains("stricter in lock settings"))
         assertEquals("You can make it stricter in lock settings.", BioUnlockCopy.SUB_ONCE_A_DAY_DROPPED)
@@ -140,9 +140,9 @@ class KeylineBiometricUnlock226Test {
             "Recommended. KeyLine asks for your fingerprint, face or screen lock once a day. Encryption can't protect your chats if someone has your phone unlocked.",
             BioUnlockCopy.UPGRADE_BODY,
         )
-        assertEquals("Locks KeyLine after you leave the app.", BioUnlockCopy.subtitle(BioUnlockChoice.EVERY_OPEN))
+        assertEquals("Asks every time you open or return to KeyLine.", BioUnlockCopy.subtitle(BioUnlockChoice.EVERY_OPEN))
         assertEquals("Asks for your fingerprint, face or screen lock once a day.", BioUnlockCopy.subtitle(BioUnlockChoice.ONCE_A_DAY))
-        assertEquals("Off.", BioUnlockCopy.subtitle(BioUnlockChoice.OFF))
+        assertEquals("KeyLine opens without asking.", BioUnlockCopy.subtitle(BioUnlockChoice.OFF))
     }
 
     @Test fun choice_is_off_by_default_first_in_privacy_and_security() {
@@ -155,6 +155,7 @@ class KeylineBiometricUnlock226Test {
         value().assertTextEquals("Off")
         rule.onNodeWithText(BioUnlockCopy.TOGGLE_LABEL).assertIsDisplayed()
         rule.onNodeWithText(BioUnlockCopy.SUB_OFF).assertIsDisplayed()
+        rule.onNodeWithText("Off.").assertDoesNotExist()
         val tree = rule.onRoot(useUnmergedTree = true).printToString()
         val nameIdx = tree.indexOf("Ava")
         val sectionIdx = tree.indexOf("PRIVACY & SECURITY")
@@ -180,7 +181,7 @@ class KeylineBiometricUnlock226Test {
         rule.onNodeWithText(BioUnlockCopy.SUB_ONCE_A_DAY_DROPPED).assertDoesNotExist()
     }
 
-    @Test fun every_open_shows_leave_app_subtitle() {
+    @Test fun every_open_shows_open_or_return_subtitle() {
         rule.setContent {
             KeylineTheme {
                 KeylineSettingsTab(
@@ -230,6 +231,29 @@ class KeylineBiometricUnlock226Test {
         rule.onNodeWithTag(BioUnlockCopy.OFF_DISMISS_TAG).performClick()
         rule.onNodeWithTag(BioUnlockCopy.OFF_DIALOG_TAG).assertDoesNotExist()
         value().assertTextEquals("Once a day")
+        assertEquals("Keep on must not turn the pref off", null, last)
+    }
+
+
+    @Test fun picking_off_from_every_open_shows_the_turn_off_dialog() {
+        var last: BioUnlockChoice? = null
+        rule.setContent {
+            KeylineTheme {
+                var choice by remember { mutableStateOf(BioUnlockChoice.EVERY_OPEN) }
+                KeylineSettingsTab(
+                    KeylineSamples.settings.copy(displayName = "Ava", bioUnlock = choice),
+                    SettingsActions(onBioUnlock = { last = it; choice = it }),
+                )
+            }
+        }
+        rule.onNodeWithTag(BioUnlockCopy.ROW_TAG).performClick()
+        rule.onNodeWithTag(BioUnlockCopy.OPTION_OFF_TAG).performClick()
+        rule.onNodeWithTag(BioUnlockCopy.OFF_DIALOG_TAG).assertIsDisplayed()
+        rule.onNodeWithText(BioUnlockCopy.OFF_TITLE).assertIsDisplayed()
+        rule.onNodeWithText(BioUnlockCopy.OFF_BODY).assertIsDisplayed()
+        rule.onNodeWithTag(BioUnlockCopy.OFF_DISMISS_TAG).performClick()
+        rule.onNodeWithTag(BioUnlockCopy.OFF_DIALOG_TAG).assertDoesNotExist()
+        value().assertTextEquals("Every open")
         assertEquals("Keep on must not turn the pref off", null, last)
     }
 

@@ -29,15 +29,15 @@ import androidx.compose.ui.unit.sp
  * related copy is 14.1 Legal's pick.
  */
 object BioUnlockCopy {
-    const val TOGGLE_LABEL = "Biometric unlock"
+    const val TOGGLE_LABEL = "App lock"
 
     const val OPTION_OFF = "Off"
     const val OPTION_EVERY_OPEN = "Every open"
     const val OPTION_ONCE_A_DAY = "Once a day"
 
-    /** Subtitle when the choice is Off. No 14.1-approved body copy yet. */
-    const val SUB_OFF = "Off."
-    const val SUB_EVERY_OPEN = "Locks KeyLine after you leave the app."
+    /** Subtitle when the choice is Off. 14.1 Legal, 1 Dec 2026. */
+    const val SUB_OFF = "KeyLine opens without asking."
+    const val SUB_EVERY_OPEN = "Asks every time you open or return to KeyLine."
     /**
      * 14.1 once-a-day subtitle, without "You can make it stricter in lock settings."
      * That sentence no longer applies: Off / Every open / Once a day is the only control.
