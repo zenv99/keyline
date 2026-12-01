@@ -908,7 +908,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         onPermanentLink = { on -> setPermanentLink(on) { link -> copy("Permanent contact link", link) } },
         onCopyPermanentLink = { permanentLinkText()?.let { copy("Permanent contact link", it) } },
         // Keyline 1.1.0: one switch for Tor on messages + calls (off by default). Applied like upstream's "Use SOCKS proxy" switch.
-        onExtraSecurityTor = { on -> extraTor = on; scope.launch { KeylineTor.setExtraSecurity(ctx, on) } },
+        onExtraSecurityTor = { on -> extraTor = on; chat.simplex.common.views.helpers.withBGApi { KeylineTor.setExtraSecurity(ctx, on) } }, // 2.2.6: app scope, not the screen
         onGetConnected = { openGetConnected() },
       ))
   }
