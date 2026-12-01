@@ -111,6 +111,11 @@ jobs:
           mkdir -p "$PC_SCREENSHOT_DIR"
           ./gradlew --no-daemon :pc-android:testDebugUnitTest
 
+      - name: pc-identity security tests (Tor route, privacy status)
+        if: always()
+        working-directory: pc-identity
+        run: ./gradlew --no-daemon test --tests 'pc.security.*'
+
       - name: Unit + Robolectric render tests (android fossPcTest)
         if: always()
         working-directory: ${{ env.MP }}
@@ -121,7 +126,7 @@ jobs:
           mkdir -p "$PC_SCREENSHOT_DIR"
           ./gradlew --no-daemon :android:testFossPcTestUnitTest
 
-      - name: Check the invite-delete, A+ Social Custom Tab and Network clarity tests ran
+      - name: Check the targeted 2.2.6 tests ran and passed
         if: always()
         run: |
           R=pc-android/build/test-results/testDebugUnitTest
@@ -137,6 +142,14 @@ jobs:
           n=out/renders/after-network-and-servers-RENDER.png
           [ -s "$n" ] || { echo "KeylineNetworkClarity226Render after render missing"; exit 1; }
           echo "KeylineNetworkClarity226Render: $n written"
+          for t in pc-identity/build/test-results/test/TEST-pc.security.TorRouteStatusTest.xml \
+                   pc-identity/build/test-results/test/TEST-pc.security.PrivacyStatusTest.xml \
+                   $R/TEST-pc.android.KeylineExtraTorStatus226Test.xml \
+                   $MP/android/build/test-results/testFossPcTestUnitTest/TEST-chat.simplex.app.KeylineRelayOffTorOptional226Test.xml; do
+            [ -f "$t" ] || { echo "missing result: $t"; exit 1; }
+            grep -q '<failure' "$t" && { echo "FAILED: $t"; exit 1; }
+            echo "passed: $(basename $t) $(grep -o 'tests="[0-9]*"' $t | head -1)"
+          done
 
       - name: Test failure details
         if: failure()
@@ -194,6 +207,7 @@ jobs:
           cp -r pc-android/build/reports/tests out/reports/pc-android 2>/dev/null || true
           cp -r pc-android/build/test-results out/reports/pc-android-xml 2>/dev/null || true
           cp -r $MP/android/build/reports/tests out/reports/android 2>/dev/null || true
+          cp -r pc-identity/build/test-results out/reports/pc-identity-xml 2>/dev/null || true
           cp -r $MP/android/build/test-results out/reports/android-xml 2>/dev/null || true
           ls out/renders | wc -l
 
