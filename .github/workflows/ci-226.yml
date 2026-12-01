@@ -121,7 +121,7 @@ jobs:
           mkdir -p "$PC_SCREENSHOT_DIR"
           ./gradlew --no-daemon :android:testFossPcTestUnitTest
 
-      - name: Check the invite-delete and A+ Social Custom Tab tests ran and passed
+      - name: Check the invite-delete, A+ Social Custom Tab and Network clarity tests ran
         if: always()
         run: |
           R=pc-android/build/test-results/testDebugUnitTest
@@ -134,6 +134,9 @@ jobs:
           head -2 "$c" | tail -1
           grep -q '<failure' "$c" && { echo "KeylineSocialCustomTabTest FAILED"; exit 1; }
           echo "KeylineSocialCustomTabTest: passed"
+          n=out/renders/after-network-and-servers-RENDER.png
+          [ -s "$n" ] || { echo "KeylineNetworkClarity226Render after render missing"; exit 1; }
+          echo "KeylineNetworkClarity226Render: $n written"
 
       - name: Test failure details
         if: failure()
