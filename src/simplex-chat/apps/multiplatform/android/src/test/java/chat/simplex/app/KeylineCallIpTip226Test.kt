@@ -2,6 +2,8 @@ package chat.simplex.app
 
 import chat.simplex.common.views.call.NO_VPN_RELAY_TIP
 import chat.simplex.common.views.call.RELAYED_BADGE
+import chat.simplex.common.views.call.RELAYED_SHEET
+import chat.simplex.common.views.call.relayedSheetText
 import chat.simplex.common.views.call.callIsRelayed
 import chat.simplex.common.views.call.keylineVideoRelayNotice
 import chat.simplex.common.views.call.KeylineCallFlash
@@ -102,7 +104,28 @@ class KeylineCallIpTip226Test {
     assertFalse("old Relay on label is gone from the live badge", labels.contains("\"Relay on\""))
   }
 
+  @Test fun relayed_sheet_uses_contact_display_name_and_omits_this_call_switch() {
+    assertEquals(
+      "This call goes through a relay, so %s shouldn't see your IP address. The relay operator can still see it.",
+      RELAYED_SHEET,
+    )
+    assertEquals(
+      "This call goes through a relay, so Ava shouldn't see your IP address. The relay operator can still see it.",
+      relayedSheetText("Ava"),
+    )
+    val badge = src("common/src/androidMain/kotlin/chat/simplex/common/views/call/KeylineCallIpBadge.android.kt")
+    val sheet = badge.substringAfter("if (KeylineCallFlash.showSheet)")
+    assertTrue("relayed sheet uses the contact display name", sheet.contains("relayedSheetText(call.contact.displayName)"))
+    assertTrue(sheet.contains("if (relayed) relayedSheetText(call.contact.displayName) else HIDE_IP_FLASH"))
+    assertTrue("this-call relay action is hidden when already relayed", sheet.contains("if (!relayed)"))
+    val whenRelayedOff = sheet.substringAfter("if (!relayed)")
+    assertTrue(whenRelayedOff.contains("Use relay on this call"))
+    val beforeSwitch = sheet.substringBefore("if (!relayed)")
+    assertFalse("do not show Use relay on this call in the relayed branch", beforeSwitch.contains("Use relay on this call"))
+  }
+
   @Test fun tor_video_explainer_unchanged() {
+
     val ps = File(mp, "../../../../pc-identity/src/main/kotlin/pc/security/PrivacyStatus.kt").canonicalFile
     assertTrue(ps.isFile)
     assertTrue(ps.readText().contains("const val TOR_VIDEO = \"Video calls still use a relay that can see your IP address.\""))

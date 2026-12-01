@@ -34,8 +34,9 @@ import java.io.File
 
 /**
  * Sample call-screen renders for the no-VPN yellow IP tip (Ava is the contact, Sam the local user).
- * Three 14.1 cases: direct/no-VPN (tip on, IP visible badge), VPN on (no tip, VPN on badge),
- * relayed/no-VPN (no tip, Relayed: IP hidden from contact badge).
+ * 14.1 cases: direct/no-VPN (tip on, IP visible badge), VPN on (no tip, VPN on badge),
+ * relayed/no-VPN (no tip, Relayed: IP hidden from contact badge), and the relayed
+ * badge sheet open (Ava in the approved sheet copy, no "Use relay on this call").
  * RENDER only, not a device capture. Written under KEYLINE_SCREENSHOT_DIR when set.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -73,9 +74,10 @@ class KeylineCallIpTip226Render {
     androidCallState = {}
   )
 
-  private fun shot(name: String, vpn: Boolean, relayed: Boolean) {
+  private fun shot(name: String, vpn: Boolean, relayed: Boolean, showSheet: Boolean = false) {
     KeylineCallFlash.previewVpnOn = vpn
     KeylineCallFlash.thisCallRelay = false
+    KeylineCallFlash.showSheet = showSheet
     KeylineCallFlash.clear()
     try {
       val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
@@ -104,6 +106,7 @@ class KeylineCallIpTip226Render {
     } finally {
       KeylineCallFlash.previewVpnOn = null
       KeylineCallFlash.thisCallRelay = false
+      KeylineCallFlash.showSheet = false
       KeylineCallFlash.clear()
     }
   }
@@ -122,6 +125,11 @@ class KeylineCallIpTip226Render {
     File(out, "$name-header-crop.png").outputStream().use {
       Bitmap.createBitmap(bmp, 0, 0, w, headH).compress(Bitmap.CompressFormat.PNG, 100, it)
     }
+    val sheetTop = (h * 0.45f).toInt().coerceIn(0, h - 2)
+    val sheet = Bitmap.createBitmap(bmp, 0, sheetTop, w, (h - sheetTop).coerceAtLeast(2))
+    File(out, "$name-sheet-crop.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    val sheetZoom = Bitmap.createScaledBitmap(sheet, sheet.width * 2, sheet.height * 2, false)
+    File(out, "$name-sheet-zoom.png").outputStream().use { sheetZoom.compress(Bitmap.CompressFormat.PNG, 100, it) }
   }
 
   @Test fun call_no_vpn_direct_shows_yellow_tip() =
@@ -132,4 +140,7 @@ class KeylineCallIpTip226Render {
 
   @Test fun call_no_vpn_relayed_shows_relayed_badge_no_tip() =
     shot("keyline-call-ip-tip-no-vpn-relayed-ava-sam-RENDER", vpn = false, relayed = true)
+
+  @Test fun call_no_vpn_relayed_sheet_open() =
+    shot("keyline-call-ip-tip-no-vpn-relayed-sheet-ava-sam-RENDER", vpn = false, relayed = true, showSheet = true)
 }

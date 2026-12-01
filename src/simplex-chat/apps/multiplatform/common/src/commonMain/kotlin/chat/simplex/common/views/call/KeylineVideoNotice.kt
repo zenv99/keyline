@@ -18,6 +18,10 @@ const val NO_VPN_RELAY_TIP = "No VPN detected. Turn on relay so the other person
 const val RELAYED_BADGE = "Relayed: IP hidden from contact"
 const val HIDE_IP_FLASH = "Turn on a VPN or relay to hide your IP."
 const val MOVED_TO_RELAY_FLASH = "Call moved to relay"
+/** 14.1-approved (1 Dec 2026, 12:15 WITA). %s is the contact's display name. */
+const val RELAYED_SHEET = "This call goes through a relay, so %s shouldn't see your IP address. The relay operator can still see it."
+
+fun relayedSheetText(contactName: String): String = RELAYED_SHEET.format(contactName)
 
 /** True if this call is already going through a relay. */
 fun callIsRelayed(

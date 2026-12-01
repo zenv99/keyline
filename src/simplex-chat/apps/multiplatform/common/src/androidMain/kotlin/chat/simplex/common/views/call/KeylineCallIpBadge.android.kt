@@ -54,8 +54,7 @@ fun KeylineCallIpBadge(call: Call) {
   }
   val (label, color, info) = when (kind) {
     "vpn" -> Triple("VPN on", green, false)
-    // Green, same as "VPN on". No (i): the sheet says "Turn on a VPN or relay to hide your IP.",
-    // which does not describe a call that is already relayed.
+    // Green, same as "VPN on". 14.1 approved this badge with no (i); the sheet uses [relayedSheetText].
     "relay" -> Triple(RELAYED_BADGE, green, false)
     else -> Triple("IP visible", amber, true)
   }
@@ -130,7 +129,11 @@ fun KeylineCallFlashAndSheet(call: Call, flipCamera: (() -> Unit)? = null) {
         .clip(RoundedCornerShape(20.dp)).background(sheetSurface)
         .padding(horizontal = 20.dp, vertical = 16.dp).testTag("kl-ip-info-sheet"),
     ) {
-      Text(HIDE_IP_FLASH, color = cream, style = MaterialTheme.typography.body1)
+      Text(
+        if (relayed) relayedSheetText(call.contact.displayName) else HIDE_IP_FLASH,
+        color = cream,
+        style = MaterialTheme.typography.body1,
+      )
       if (flipCamera != null) {
         Spacer(Modifier.height(12.dp))
         Row(
@@ -142,21 +145,24 @@ fun KeylineCallFlashAndSheet(call: Call, flipCamera: (() -> Unit)? = null) {
           Text(stringResource(MR.strings.icon_descr_flip_camera), color = cream, style = MaterialTheme.typography.body1)
         }
       }
-      Spacer(Modifier.height(16.dp))
-      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("Use relay on this call", color = cream, style = MaterialTheme.typography.body1)
-        Switch(
-          checked = KeylineCallFlash.thisCallRelay,
-          onCheckedChange = { on ->
-            KeylineCallFlash.thisCallRelay = on
-            if (on) {
-              // Reverse of Faster call / klDirect: ICE restart this call to relay-only. UNTESTED on two devices.
-              chatModel.callCommand.add(WCallCommand.KlRelay)
-              KeylineCallFlash.show(MOVED_TO_RELAY_FLASH)
-            }
-          },
-          modifier = Modifier.testTag("kl-this-call-relay"),
-        )
+      // Relayed state: no "Use relay on this call" — the call is already relayed.
+      if (!relayed) {
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+          Text("Use relay on this call", color = cream, style = MaterialTheme.typography.body1)
+          Switch(
+            checked = KeylineCallFlash.thisCallRelay,
+            onCheckedChange = { on ->
+              KeylineCallFlash.thisCallRelay = on
+              if (on) {
+                // Reverse of Faster call / klDirect: ICE restart this call to relay-only. UNTESTED on two devices.
+                chatModel.callCommand.add(WCallCommand.KlRelay)
+                KeylineCallFlash.show(MOVED_TO_RELAY_FLASH)
+              }
+            },
+            modifier = Modifier.testTag("kl-this-call-relay"),
+          )
+        }
       }
     }
   }
