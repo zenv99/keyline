@@ -121,6 +121,7 @@ class KeylineCallIpTip226Test {
     val whenRelayedOff = sheet.substringAfter("if (!relayed)")
     assertTrue(whenRelayedOff.contains("Use relay on this call"))
     val beforeSwitch = sheet.substringBefore("if (!relayed)")
+      .lineSequence().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
     assertFalse("do not show Use relay on this call in the relayed branch", beforeSwitch.contains("Use relay on this call"))
   }
 

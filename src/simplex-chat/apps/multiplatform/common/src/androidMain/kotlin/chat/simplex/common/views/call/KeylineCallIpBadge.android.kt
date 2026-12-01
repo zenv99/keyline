@@ -145,7 +145,7 @@ fun KeylineCallFlashAndSheet(call: Call, flipCamera: (() -> Unit)? = null) {
           Text(stringResource(MR.strings.icon_descr_flip_camera), color = cream, style = MaterialTheme.typography.body1)
         }
       }
-      // Relayed state: no "Use relay on this call" — the call is already relayed.
+      // Already-relayed: omit the this-call relay switch.
       if (!relayed) {
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
