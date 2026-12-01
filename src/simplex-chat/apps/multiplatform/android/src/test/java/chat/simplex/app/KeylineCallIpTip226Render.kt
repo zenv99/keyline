@@ -34,7 +34,8 @@ import java.io.File
 
 /**
  * Sample call-screen renders for the no-VPN yellow IP tip (Ava is the contact, Sam the local user).
- * Three 14.1 cases: direct/no-VPN (tip on), VPN on (no tip), relayed/no-VPN (no tip).
+ * Three 14.1 cases: direct/no-VPN (tip on, IP visible badge), VPN on (no tip, VPN on badge),
+ * relayed/no-VPN (no tip, Relayed: IP hidden from contact badge).
  * RENDER only, not a device capture. Written under KEYLINE_SCREENSHOT_DIR when set.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -129,6 +130,6 @@ class KeylineCallIpTip226Render {
   @Test fun call_with_vpn_shows_nothing() =
     shot("keyline-call-ip-tip-vpn-ava-sam-RENDER", vpn = true, relayed = false)
 
-  @Test fun call_no_vpn_relayed_shows_nothing() =
+  @Test fun call_no_vpn_relayed_shows_relayed_badge_no_tip() =
     shot("keyline-call-ip-tip-no-vpn-relayed-ava-sam-RENDER", vpn = false, relayed = true)
 }

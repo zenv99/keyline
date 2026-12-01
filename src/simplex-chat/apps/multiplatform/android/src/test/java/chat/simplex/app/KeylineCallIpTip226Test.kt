@@ -1,6 +1,7 @@
 package chat.simplex.app
 
 import chat.simplex.common.views.call.NO_VPN_RELAY_TIP
+import chat.simplex.common.views.call.RELAYED_BADGE
 import chat.simplex.common.views.call.callIsRelayed
 import chat.simplex.common.views.call.keylineVideoRelayNotice
 import chat.simplex.common.views.call.KeylineCallFlash
@@ -86,6 +87,19 @@ class KeylineCallIpTip226Test {
     val notice = src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt")
     assertFalse(notice.contains("Video calls use a relay that can see your IP address."))
     assertFalse(notice.contains("KeylineCallFlash.show(VIDEO_RELAY_NOTICE)"))
+  }
+
+  @Test fun relayed_badge_uses_same_detection_and_vpn_on_green() {
+    assertEquals("Relayed: IP hidden from contact", RELAYED_BADGE)
+    val badge = src("common/src/androidMain/kotlin/chat/simplex/common/views/call/KeylineCallIpBadge.android.kt")
+    assertTrue("same callIsRelayed as the tip", badge.contains("val relayed = callIsRelayed("))
+    assertTrue(badge.contains("localCandidate = call.connectionInfo?.localCandidateType"))
+    val labels = badge.substringAfter("val (label, color, info)").substringBefore("Column(Modifier.fillMaxWidth()")
+    assertTrue(labels.contains("RELAYED_BADGE"))
+    assertTrue("green, same as VPN on", labels.contains('"relay" -> Triple(RELAYED_BADGE, green, false)'))
+    assertFalse("no (i) on relayed: sheet text is for the IP-visible case", '"relay" -> Triple(RELAYED_BADGE, green, true)' in labels)
+    assertTrue("IP-visible still has (i)", labels.contains('"IP visible", amber, true)'))
+    assertFalse("old Relay on label is gone from the live badge", labels.contains("\"Relay on\""))
   }
 
   @Test fun tor_video_explainer_unchanged() {

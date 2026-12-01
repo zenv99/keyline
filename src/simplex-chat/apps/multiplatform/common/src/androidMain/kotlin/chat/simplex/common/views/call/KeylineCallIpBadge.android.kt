@@ -40,17 +40,23 @@ private val sheetSurface = Color(0xFF141923)
 fun KeylineCallIpBadge(call: Call) {
   if (!PcBranding.KEYLINE) return
   val vpnOn = KeylineCallFlash.previewVpnOn ?: (detectVpn() == PrivacyStatus.Vpn.ON)
-  val relayOn = KeylineCallFlash.thisCallRelay ||
-    chat.simplex.common.model.ChatController.appPrefs.webrtcPolicyRelay.get() ||
-    PcCallHooks.forceRelay?.invoke() == true
+  val relayed = callIsRelayed(
+    thisCallRelay = KeylineCallFlash.thisCallRelay,
+    relaySettingOn = appPrefs.webrtcPolicyRelay.get(),
+    forceRelay = PcCallHooks.forceRelay?.invoke() == true,
+    localCandidate = call.connectionInfo?.localCandidateType,
+    remoteCandidate = call.connectionInfo?.remoteCandidateType,
+  )
   val kind = when {
     vpnOn -> "vpn"
-    relayOn -> "relay"
+    relayed -> "relay"
     else -> "none"
   }
   val (label, color, info) = when (kind) {
     "vpn" -> Triple("VPN on", green, false)
-    "relay" -> Triple("Relay on", green, false)
+    // Green, same as "VPN on". No (i): the sheet says "Turn on a VPN or relay to hide your IP.",
+    // which does not describe a call that is already relayed.
+    "relay" -> Triple(RELAYED_BADGE, green, false)
     else -> Triple("IP visible", amber, true)
   }
 

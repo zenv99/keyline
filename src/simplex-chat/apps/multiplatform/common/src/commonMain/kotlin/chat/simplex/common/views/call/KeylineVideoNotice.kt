@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
  * PrivacyStatus.Copy.TOR_VIDEO is unchanged.
  */
 const val NO_VPN_RELAY_TIP = "No VPN detected. Turn on relay so the other person shouldn't see your IP address. The relay can still see it."
+const val RELAYED_BADGE = "Relayed: IP hidden from contact"
 const val HIDE_IP_FLASH = "Turn on a VPN or relay to hide your IP."
 const val MOVED_TO_RELAY_FLASH = "Call moved to relay"
 
