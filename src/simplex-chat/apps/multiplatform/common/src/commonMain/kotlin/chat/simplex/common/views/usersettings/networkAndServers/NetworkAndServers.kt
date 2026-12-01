@@ -727,6 +727,7 @@ private fun ServerOperatorRow(
       }
     }
     if (keyline) {
+      Spacer(Modifier.width(12.dp))
       Text(
         stringResource(if (operator.enabled) MR.strings.network_operator_on else MR.strings.network_operator_off),
         color = MaterialTheme.colors.secondary
