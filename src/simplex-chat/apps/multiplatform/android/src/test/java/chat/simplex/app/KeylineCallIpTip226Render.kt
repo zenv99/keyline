@@ -5,9 +5,7 @@ import android.media.AudioDeviceInfo
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Modifier
 import androidx.test.core.app.ApplicationProvider
 import chat.simplex.common.model.Contact
 import chat.simplex.common.model.LocalProfile
@@ -20,7 +18,10 @@ import chat.simplex.common.views.call.CallCapabilities
 import chat.simplex.common.views.call.CallMediaSources
 import chat.simplex.common.views.call.CallMediaType
 import chat.simplex.common.views.call.CallState
+import chat.simplex.common.views.call.ConnectionInfo
 import chat.simplex.common.views.call.KeylineCallFlash
+import chat.simplex.common.views.call.RTCIceCandidate
+import chat.simplex.common.views.call.RTCIceCandidateType
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +34,7 @@ import java.io.File
 
 /**
  * Sample call-screen renders for the no-VPN yellow IP tip (Ava is the contact, Sam the local user).
+ * Three 14.1 cases: direct/no-VPN (tip on), VPN on (no tip), relayed/no-VPN (no tip).
  * RENDER only, not a device capture. Written under KEYLINE_SCREENSHOT_DIR when set.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -50,7 +52,12 @@ class KeylineCallIpTip226Render {
 
   private fun userSam(): Profile = Profile.sampleData.copy(displayName = "Sam", fullName = "Sam")
 
-  private fun call(): Call = Call(
+  private fun ice(type: RTCIceCandidateType) = ConnectionInfo(
+    RTCIceCandidate(type, "udp"),
+    RTCIceCandidate(type, "udp"),
+  )
+
+  private fun call(relayed: Boolean): Call = Call(
     remoteHostId = null,
     userProfile = userSam(),
     contact = contactAva(),
@@ -61,10 +68,11 @@ class KeylineCallIpTip226Render {
     peerMediaSources = CallMediaSources(mic = true, camera = false),
     localCapabilities = CallCapabilities(encryption = true),
     hasSharedKey = true,
+    connectionInfo = if (relayed) ice(RTCIceCandidateType.Relay) else ice(RTCIceCandidateType.Host),
     androidCallState = {}
   )
 
-  private fun shot(name: String, vpn: Boolean) {
+  private fun shot(name: String, vpn: Boolean, relayed: Boolean) {
     KeylineCallFlash.previewVpnOn = vpn
     KeylineCallFlash.thisCallRelay = false
     KeylineCallFlash.clear()
@@ -73,7 +81,7 @@ class KeylineCallIpTip226Render {
       act.setContent {
         SimpleXTheme(darkTheme = true) {
           ActiveCallOverlayLayout(
-            call = call(),
+            call = call(relayed),
             devices = emptyList<AudioDeviceInfo>(),
             currentDevice = mutableStateOf(null),
             enabled = true,
@@ -103,22 +111,24 @@ class KeylineCallIpTip226Render {
     val w = bmp.width
     val h = bmp.height
     if (w < 8 || h < 8) return
-    // Tip sits just above the bottom control pill (~last 28% of the screen).
     val tipTop = (h * 0.62f).toInt().coerceIn(0, h - 2)
     val tipH = (h - tipTop).coerceAtLeast(2)
     val tip = Bitmap.createBitmap(bmp, 0, tipTop, w, tipH)
-    File(out, "$name-tip-crop.png").outputStream().use {
-      tip.compress(Bitmap.CompressFormat.PNG, 100, it)
-    }
+    File(out, "$name-tip-crop.png").outputStream().use { tip.compress(Bitmap.CompressFormat.PNG, 100, it) }
     val zoom = Bitmap.createScaledBitmap(tip, tip.width * 2, tip.height * 2, false)
     File(out, "$name-tip-zoom.png").outputStream().use { zoom.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    // Name + badge at the top
     val headH = (h * 0.32f).toInt().coerceIn(2, h)
     File(out, "$name-header-crop.png").outputStream().use {
       Bitmap.createBitmap(bmp, 0, 0, w, headH).compress(Bitmap.CompressFormat.PNG, 100, it)
     }
   }
 
-  @Test fun call_no_vpn_shows_yellow_tip() = shot("keyline-call-ip-tip-no-vpn-ava-sam-RENDER", vpn = false)
-  @Test fun call_with_vpn_shows_nothing() = shot("keyline-call-ip-tip-vpn-ava-sam-RENDER", vpn = true)
+  @Test fun call_no_vpn_direct_shows_yellow_tip() =
+    shot("keyline-call-ip-tip-no-vpn-direct-ava-sam-RENDER", vpn = false, relayed = false)
+
+  @Test fun call_with_vpn_shows_nothing() =
+    shot("keyline-call-ip-tip-vpn-ava-sam-RENDER", vpn = true, relayed = false)
+
+  @Test fun call_no_vpn_relayed_shows_nothing() =
+    shot("keyline-call-ip-tip-no-vpn-relayed-ava-sam-RENDER", vpn = false, relayed = true)
 }

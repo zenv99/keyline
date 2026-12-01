@@ -435,7 +435,7 @@ fun ActiveCallOverlayLayout(
             PcFasterCallButton(call) // Keyline 1.0.5
             DisabledBackgroundCallsButton()
           }
-          if (PcBranding.KEYLINE) KeylineCallFlashAndSheet(flipCamera = if (call.localMediaSources.camera) flipCamera else null)
+          if (PcBranding.KEYLINE) KeylineCallFlashAndSheet(call, flipCamera = if (call.localMediaSources.camera) flipCamera else null)
         }
       }
 
@@ -541,7 +541,7 @@ fun KeylineCallOverlayWhatsAppStyle(
           }
         }
       }
-      KeylineCallFlashAndSheet(flipCamera = if (call.localMediaSources.camera) flipCamera else null)
+      KeylineCallFlashAndSheet(call, flipCamera = if (call.localMediaSources.camera) flipCamera else null)
       Row(
         Modifier
           .navigationBarsPadding()

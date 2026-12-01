@@ -1,28 +1,53 @@
 package chat.simplex.app
 
 import chat.simplex.common.views.call.NO_VPN_RELAY_TIP
+import chat.simplex.common.views.call.callIsRelayed
 import chat.simplex.common.views.call.keylineVideoRelayNotice
 import chat.simplex.common.views.call.KeylineCallFlash
 import chat.simplex.common.views.call.CallMediaType
+import chat.simplex.common.views.call.RTCIceCandidateType
 import chat.simplex.common.views.call.showNoVpnRelayTip
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
 
 /**
- * Call-screen IP tip: the always-on "relay can see your IP" line is gone; a yellow tip
- * is shown only when this phone has no active VPN and relay is off.
+ * Call-screen IP tip (14.1 approved): yellow tip only when this phone has no active VPN
+ * and this call is not already going through a relay (ICE / this-call / setting / Tor).
  */
 class KeylineCallIpTip226Test {
   private val mp = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() && File(it, "common").isDirectory }
   private fun src(path: String) = File(mp, path).readText()
 
   @Test fun tip_copy_and_visibility() {
-    assertEquals("No VPN detected. Turn on relay to hide your IP address from the other person.", NO_VPN_RELAY_TIP)
-    assertTrue(showNoVpnRelayTip(vpnOn = false, relayOn = false))
-    assertFalse("VPN on: show nothing", showNoVpnRelayTip(vpnOn = true, relayOn = false))
-    assertFalse("relay already on: don't ask to turn it on", showNoVpnRelayTip(vpnOn = false, relayOn = true))
-    assertFalse(showNoVpnRelayTip(vpnOn = true, relayOn = true))
+    assertEquals("No VPN detected. Turn on relay so the other person shouldn't see your IP address. The relay can still see it.", NO_VPN_RELAY_TIP)
+    assertTrue(showNoVpnRelayTip(vpnOn = false, relayed = false))
+    assertFalse("VPN on: show nothing", showNoVpnRelayTip(vpnOn = true, relayed = false))
+    assertFalse("already relayed: don't ask to turn it on", showNoVpnRelayTip(vpnOn = false, relayed = true))
+    assertFalse(showNoVpnRelayTip(vpnOn = true, relayed = true))
+  }
+
+  @Test fun call_is_relayed_uses_ice_or_relay_state() {
+    fun relayed(
+      thisCall: Boolean = false,
+      setting: Boolean = false,
+      force: Boolean = false,
+      local: RTCIceCandidateType? = null,
+      remote: RTCIceCandidateType? = null,
+    ) = callIsRelayed(thisCall, setting, force, local, remote)
+
+    assertFalse("direct Host/Host", relayed(local = RTCIceCandidateType.Host, remote = RTCIceCandidateType.Host))
+    assertFalse("no ICE yet, nothing on", relayed())
+    assertTrue("this-call switch", relayed(thisCall = true))
+    assertTrue("Always use relay setting", relayed(setting = true))
+    assertTrue("Tor / forceRelay (Tor-on video, one-sided Tor)", relayed(force = true))
+    assertTrue("TURN: both ICE relay", relayed(local = RTCIceCandidateType.Relay, remote = RTCIceCandidateType.Relay))
+    assertTrue("TURN fallback: local relay only", relayed(local = RTCIceCandidateType.Relay, remote = RTCIceCandidateType.Host))
+    assertTrue("TURN fallback: remote relay only", relayed(local = RTCIceCandidateType.Host, remote = RTCIceCandidateType.Relay))
+    assertFalse("STUN srflx is not a relay", relayed(local = RTCIceCandidateType.ServerReflexive, remote = RTCIceCandidateType.ServerReflexive))
+    // ICE relay hides the tip even when the setting is off
+    assertFalse(showNoVpnRelayTip(vpnOn = false, relayed = relayed(setting = false, local = RTCIceCandidateType.Relay, remote = RTCIceCandidateType.Relay)))
+    assertTrue(showNoVpnRelayTip(vpnOn = false, relayed = relayed(local = RTCIceCandidateType.Host, remote = RTCIceCandidateType.Host)))
   }
 
   @Test fun video_notice_no_longer_flashes_relay_ip_line() {
@@ -46,10 +71,13 @@ class KeylineCallIpTip226Test {
 
   @Test fun tip_uses_existing_warning_orange_style() {
     val badge = src("common/src/androidMain/kotlin/chat/simplex/common/views/call/KeylineCallIpBadge.android.kt")
-    assertTrue(badge.contains("showNoVpnRelayTip(vpnOn, relayOn)"))
+    assertTrue(badge.contains("showNoVpnRelayTip(vpnOn, relayed)"))
+    assertTrue(badge.contains("callIsRelayed("))
+    assertTrue(badge.contains("localCandidate = call.connectionInfo?.localCandidateType"))
+    assertTrue(badge.contains("remoteCandidate = call.connectionInfo?.remoteCandidateType"))
     assertTrue(badge.contains("NO_VPN_RELAY_TIP"))
     assertTrue(badge.contains("vpnOnActiveNetwork()"))
-    val tip = badge.substringAfter("if (showNoVpnRelayTip(vpnOn, relayOn))").substringBefore("val flash = KeylineCallFlash.line")
+    val tip = badge.substringAfter("if (showNoVpnRelayTip(vpnOn, relayed))").substringBefore("val flash = KeylineCallFlash.line")
     assertTrue("existing WarningOrange pill", tip.contains("WarningOrange.copy(0.3f)"))
     assertTrue(tip.contains("color = WarningOrange"))
     assertTrue(tip.contains("RoundedCornerShape(50)"))
@@ -58,5 +86,11 @@ class KeylineCallIpTip226Test {
     val notice = src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt")
     assertFalse(notice.contains("Video calls use a relay that can see your IP address."))
     assertFalse(notice.contains("KeylineCallFlash.show(VIDEO_RELAY_NOTICE)"))
+  }
+
+  @Test fun tor_video_explainer_unchanged() {
+    val ps = File(mp, "../../../../pc-identity/src/main/kotlin/pc/security/PrivacyStatus.kt").canonicalFile
+    assertTrue(ps.isFile)
+    assertTrue(ps.readText().contains("const val TOR_VIDEO = \"Video calls still use a relay that can see your IP address.\""))
   }
 }

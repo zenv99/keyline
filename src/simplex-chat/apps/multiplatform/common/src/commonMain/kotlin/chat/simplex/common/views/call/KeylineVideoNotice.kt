@@ -5,20 +5,33 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * Keyline call-screen IP copy.
+ * Keyline call-screen IP copy (14.1 approved).
  *
  * The 1.0.5 always-on flash that said video calls use a relay which can see your IP is removed.
- * A yellow tip is shown only when this phone has no active VPN and relay is not already on.
- * The tip tells the user to turn on relay to hide their IP from the other person. It does not
- * claim the relay cannot see the IP: the relay (or, with a VPN, the VPN's IP) is still visible
- * to the relay server. With a VPN, the tip is hidden.
+ * A yellow tip is shown only when this phone has no active VPN and this call is not already
+ * going through a relay (ICE candidate type, this-call relay switch, Always use relay, or
+ * Tor/forceRelay, which covers Tor-on video, one-sided Tor and TURN fallback).
+ * With a VPN, or when this call is already relayed, the tip is hidden.
+ * PrivacyStatus.Copy.TOR_VIDEO is unchanged.
  */
-const val NO_VPN_RELAY_TIP = "No VPN detected. Turn on relay to hide your IP address from the other person."
+const val NO_VPN_RELAY_TIP = "No VPN detected. Turn on relay so the other person shouldn't see your IP address. The relay can still see it."
 const val HIDE_IP_FLASH = "Turn on a VPN or relay to hide your IP."
 const val MOVED_TO_RELAY_FLASH = "Call moved to relay"
 
-/** Yellow tip only when there is no active VPN and relay is not already on. */
-fun showNoVpnRelayTip(vpnOn: Boolean, relayOn: Boolean): Boolean = !vpnOn && !relayOn
+/** True if this call is already going through a relay. */
+fun callIsRelayed(
+  thisCallRelay: Boolean,
+  relaySettingOn: Boolean,
+  forceRelay: Boolean,
+  localCandidate: RTCIceCandidateType? = null,
+  remoteCandidate: RTCIceCandidateType? = null,
+): Boolean =
+  thisCallRelay || relaySettingOn || forceRelay ||
+    localCandidate == RTCIceCandidateType.Relay ||
+    remoteCandidate == RTCIceCandidateType.Relay
+
+/** Yellow tip only when there is no active VPN and this call is not already relayed. */
+fun showNoVpnRelayTip(vpnOn: Boolean, relayed: Boolean): Boolean = !vpnOn && !relayed
 
 object KeylineCallFlash {
   var line by mutableStateOf<String?>(null)
@@ -35,6 +48,6 @@ object KeylineCallFlash {
 @Suppress("UNUSED_PARAMETER")
 fun keylineVideoRelayNotice(media: CallMediaType, proceed: () -> Unit) {
   // 2.2.6+: no always-on "relay can see your IP" flash. The call screen shows a yellow tip
-  // only when no VPN is active (see [showNoVpnRelayTip] / [NO_VPN_RELAY_TIP]).
+  // only when no VPN is active and this call is not already relayed (see [showNoVpnRelayTip] / [NO_VPN_RELAY_TIP]).
   proceed()
 }

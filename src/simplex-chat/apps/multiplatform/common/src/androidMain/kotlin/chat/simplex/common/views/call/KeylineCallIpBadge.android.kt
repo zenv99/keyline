@@ -80,12 +80,16 @@ fun KeylineCallIpBadge(call: Call) {
 }
 
 @Composable
-fun KeylineCallFlashAndSheet(flipCamera: (() -> Unit)? = null) {
+fun KeylineCallFlashAndSheet(call: Call, flipCamera: (() -> Unit)? = null) {
   val vpnOn = KeylineCallFlash.previewVpnOn ?: vpnOnActiveNetwork()
-  val relayOn = KeylineCallFlash.thisCallRelay ||
-    appPrefs.webrtcPolicyRelay.get() ||
-    PcCallHooks.forceRelay?.invoke() == true
-  if (showNoVpnRelayTip(vpnOn, relayOn)) {
+  val relayed = callIsRelayed(
+    thisCallRelay = KeylineCallFlash.thisCallRelay,
+    relaySettingOn = appPrefs.webrtcPolicyRelay.get(),
+    forceRelay = PcCallHooks.forceRelay?.invoke() == true,
+    localCandidate = call.connectionInfo?.localCandidateType,
+    remoteCandidate = call.connectionInfo?.remoteCandidateType,
+  )
+  if (showNoVpnRelayTip(vpnOn, relayed)) {
     // Same yellow/warning style as DisabledBackgroundCallsButton / GrantPermissionButton (WarningOrange pill).
     Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
       Row(

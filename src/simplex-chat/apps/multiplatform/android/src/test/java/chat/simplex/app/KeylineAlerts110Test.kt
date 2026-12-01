@@ -99,10 +99,10 @@ class KeylineAlerts110Test {
     assertFalse(w.contains("voice and video\")"))
     val notice = src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt")
     assertFalse("always-on pre-video relay notice removed", notice.contains("Video calls use a relay that can see your IP address."))
-    assertEquals("No VPN detected. Turn on relay to hide your IP address from the other person.", chat.simplex.common.views.call.NO_VPN_RELAY_TIP)
+    assertEquals("No VPN detected. Turn on relay so the other person shouldn't see your IP address. The relay can still see it.", chat.simplex.common.views.call.NO_VPN_RELAY_TIP)
     assertTrue(notice.contains("fun showNoVpnRelayTip"))
-    assertFalse(chat.simplex.common.views.call.showNoVpnRelayTip(vpnOn = true, relayOn = false))
-    assertFalse(chat.simplex.common.views.call.showNoVpnRelayTip(vpnOn = false, relayOn = true))
-    assertTrue(chat.simplex.common.views.call.showNoVpnRelayTip(vpnOn = false, relayOn = false))
+    assertFalse(chat.simplex.common.views.call.showNoVpnRelayTip(vpnOn = true, relayed = false))
+    assertFalse(chat.simplex.common.views.call.showNoVpnRelayTip(vpnOn = false, relayed = true))
+    assertTrue(chat.simplex.common.views.call.showNoVpnRelayTip(vpnOn = false, relayed = false))
   }
 }
