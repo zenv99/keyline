@@ -55,7 +55,7 @@ import java.net.URI
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w411dp-h3600dp-night-xxhdpi")
 class KeylineMediaUpgrade226Render {
-  private val out = File(System.getenv("KEYLINE_SCREENSHOT_DIR") ?: "/workspace/keyline-226-notes/screenshots").apply { mkdirs() }
+  private val out = File(System.getenv("KEYLINE_SCREENSHOT_DIR") ?: "build/keyline-renders-226").apply { mkdirs() }
 
   @Before fun setUp() {
     androidAppContext = ApplicationProvider.getApplicationContext()
