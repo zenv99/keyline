@@ -245,8 +245,10 @@ data class SettingsUi(val displayName: String, val handle: String, val plusStatu
                       val hideIpRelay: Boolean = false,
                       /** App versionName (BuildConfig / PcBranding.VERSION_NAME), shown under the username. */
                       val versionName: String = "",
-                      /** Biometric / screen-lock unlock. On by default for new installs that can authenticate. */
-                      val biometricUnlock: Boolean = true)
+                      /** Off / Every open / Once a day. Off by default. */
+                      val bioUnlock: BioUnlockChoice = BioUnlockChoice.OFF,
+                      /** False when the phone has no biometric or screen lock enrolled. */
+                      val canUseSystemAuth: Boolean = true)
 
 const val PERMANENT_LINK_OFF = "Off. A link anyone can use many times to ask to connect. One-time invites are more private."
 const val PERMANENT_LINK_ON = "On. Anyone with this link can ask to connect, many times. Tap to copy. One-time invites are more private."
@@ -321,14 +323,16 @@ class SettingsActions(
     val updateFetcher: LatestJsonFetcher? = null,
     /** Opens [KeylineUpdate.RELEASES_URL] in the browser (Download button, or the row when [updateFetcher] is null). */
     val onOpenReleases: () -> Unit = {},
-    /** Biometric unlock toggle (SYSTEM lock). Off goes through the confirm dialog in the tab first. */
-    val onBiometricUnlock: (Boolean) -> Unit = {},
+    /** Biometric unlock three-way choice (SYSTEM lock). Off goes through the confirm dialog in the tab first. */
+    val onBioUnlock: (BioUnlockChoice) -> Unit = {},
 )
 
 @Composable
 fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
     var privacyInfo by rememberSaveable { mutableStateOf(false) }
     var confirmBioOff by rememberSaveable { mutableStateOf(false) }
+    var confirmBioNoCred by rememberSaveable { mutableStateOf(false) }
+    var showBioChoices by rememberSaveable { mutableStateOf(false) }
     if (privacyInfo) YourPrivacySheet(onDismiss = { privacyInfo = false })
     if (a.showHideIpPrompt) HideIpVpnPrompt(ui.version, a.onHideIpPromptRelay, a.onHideIpPromptUseVpn)
     // 2.2.6: manual update check. Runs only from a tap on the row; never on open, never in the background.
@@ -364,10 +368,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
         // but this switch is the only KeyLine control that turns it off / deletes it.
         SectionHeader("Privacy & security")
         Group {
-            SettingRow(Icons.Default.Lock, BioUnlockCopy.TOGGLE_LABEL, BioUnlockCopy.TOGGLE_SUB, BioUnlockCopy.ROW_TAG,
-                trailing = { Switch(ui.biometricUnlock, { on -> if (on) a.onBiometricUnlock(true) else confirmBioOff = true },
-                    colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent),
-                    modifier = Modifier.testTag(BioUnlockCopy.SWITCH_TAG)) })
+            BioUnlockChoiceRow(ui, onOpen = { showBioChoices = true })
             SettingRow(KeylineIcons.Shield, "Privacy & security", "App lock, screen protection, delivery receipts", "kl-set-privacy", onClick = a.onPrivacy)
             // Opt-in reusable contact link, off by default; one-time invites stay the default way to connect.
             a.onPermanentLink?.let { toggle ->
@@ -441,13 +442,46 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
         }
         Spacer(Modifier.height(16.dp))
     }
+    if (showBioChoices) BioUnlockChoiceDialog(
+        current = ui.bioUnlock,
+        onPick = { c ->
+            showBioChoices = false
+            when {
+                c == ui.bioUnlock -> {}
+                c == BioUnlockChoice.OFF -> confirmBioOff = true
+                ui.bioUnlock == BioUnlockChoice.OFF && !ui.canUseSystemAuth -> confirmBioNoCred = true
+                else -> a.onBioUnlock(c)
+            }
+        },
+        onDismiss = { showBioChoices = false },
+    )
     if (confirmBioOff) BioUnlockOffConfirmDialog(
-        onTurnOff = { confirmBioOff = false; a.onBiometricUnlock(false) },
+        onTurnOff = { confirmBioOff = false; a.onBioUnlock(BioUnlockChoice.OFF) },
         onKeepOn = { confirmBioOff = false },
     )
+    if (confirmBioNoCred) BioUnlockNoCredentialDialog(onOk = { confirmBioNoCred = false })
     }
 }
 
+
+@Composable
+private fun BioUnlockChoiceRow(ui: SettingsUi, onOpen: () -> Unit) {
+    SettingRow(
+        Icons.Default.Lock,
+        BioUnlockCopy.TOGGLE_LABEL,
+        BioUnlockCopy.subtitle(ui.bioUnlock),
+        BioUnlockCopy.ROW_TAG,
+        onClick = onOpen,
+        trailing = {
+            Text(
+                ui.bioUnlock.label,
+                color = KeylineColors.Muted,
+                fontSize = 14.sp,
+                modifier = Modifier.testTag(BioUnlockCopy.VALUE_TAG),
+            )
+        },
+    )
+}
 
 @Composable
 private fun Group(content: @Composable ColumnScope.() -> Unit) =

@@ -86,3 +86,5 @@ fun Context.getWorkManagerInstance(): WorkManager {
   }
   return WorkManager.getInstance(this)
 }
+
+actual fun monotonicElapsedRealtimeMs(): Long = android.os.SystemClock.elapsedRealtime()

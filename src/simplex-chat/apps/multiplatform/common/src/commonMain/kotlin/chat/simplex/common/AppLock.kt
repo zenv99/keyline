@@ -91,6 +91,7 @@ object AppLock {
           LAResult.Success -> {
             m.showAuthScreen.value = true
             appPrefs.performLA.set(true)
+            markUnlocked()
             laTurnedOnAlert()
           }
           is LAResult.Failed -> { /* Can be called multiple times on every failure */ }
@@ -121,6 +122,7 @@ object AppLock {
             ChatModel.showAuthScreen.value = true
             appPrefs.performLA.set(true)
             appPrefs.laMode.set(LAMode.PASSCODE)
+            markUnlocked()
             laTurnedOnAlert()
           },
           cancel = {
@@ -160,8 +162,10 @@ object AppLock {
             oneTime = false,
             completed = { laResult ->
               when (laResult) {
-                LAResult.Success ->
+                LAResult.Success -> {
                   userAuthorized.value = true
+                  markUnlocked()
+                }
                 is LAResult.Failed -> { /* Can be called multiple times on every failure */ }
                 is LAResult.Error -> {
                   laFailed.value = true
@@ -210,6 +214,7 @@ object AppLock {
           LAResult.Success -> {
             m.showAuthScreen.value = true
             prefPerformLA.set(true)
+            markUnlocked()
             laTurnedOnAlert()
           }
           is LAResult.Failed -> { /* Can be called multiple times on every failure */ }
@@ -269,21 +274,72 @@ object AppLock {
 
   fun elapsedRealtime(): Long = System.nanoTime() / 1_000_000
 
+  /**
+   * Record a successful unlock (or first enable) so the Once a day window can survive
+   * process death. Uses [monotonicElapsedRealtimeMs] (elapsed-realtime since boot on
+   * Android) plus wall-clock time, both in SharedPreferences.
+   *
+   * After a device reboot, elapsed-realtime restarts and is smaller than the persisted
+   * value, so [onceADayWindowExpired] asks for unlock again.
+   */
+  fun markUnlocked() {
+    ChatController.appPrefs.keylineLaLastUnlockElapsed.set(monotonicElapsedRealtimeMs())
+    ChatController.appPrefs.keylineLaLastUnlockWall.set(System.currentTimeMillis())
+  }
+
+  fun onceADayWindowExpired(): Boolean {
+    val prefs = ChatController.appPrefs
+    return onceADayWindowExpired(
+      lastUnlockElapsedMs = prefs.keylineLaLastUnlockElapsed.get(),
+      lastUnlockWallMs = prefs.keylineLaLastUnlockWall.get(),
+      nowElapsedMs = monotonicElapsedRealtimeMs(),
+      nowWallMs = System.currentTimeMillis(),
+    )
+  }
+
+  /**
+   * Once a day: 24 hours since the last successful unlock. The timestamps are persisted
+   * in SharedPreferences (same store as [ChatController.appPrefs.laLockDelay]), so the
+   * window survives app restarts and process death on the same boot. A reboot resets
+   * elapsed-realtime and we ask again. See [onceADayWindowExpired].
+   */
+  fun onceADayWindowExpired(
+    lastUnlockElapsedMs: Long,
+    lastUnlockWallMs: Long,
+    nowElapsedMs: Long,
+    nowWallMs: Long,
+    windowMs: Long = 86_400_000L,
+  ): Boolean {
+    if (lastUnlockElapsedMs <= 0L) return true
+    if (nowElapsedMs < lastUnlockElapsedMs) return true // reboot (or clock reset)
+    if (nowElapsedMs - lastUnlockElapsedMs >= windowMs) return true
+    if (lastUnlockWallMs > 0L && nowWallMs - lastUnlockWallMs >= windowMs) return true
+    return false
+  }
+
   fun recheckAuthState() {
     if (ChatModel.showCallView.value) {
       // BiometricPrompt drops a prompt requested while MainActivity is stopped (call on lock screen), so request it again
       if (userAuthorized.value == false) runAuthenticate()
       return
     }
-    val enteredBackgroundVal = enteredBackground.value
     val delay = ChatController.appPrefs.laLockDelay.get()
-    if (enteredBackgroundVal == null || elapsedRealtime() - enteredBackgroundVal >= delay * 1000) {
+    val mustLock = if (delay == 86_400) {
+      onceADayWindowExpired()
+    } else {
+      val enteredBackgroundVal = enteredBackground.value
+      enteredBackgroundVal == null || elapsedRealtime() - enteredBackgroundVal >= delay * 1000L
+    }
+    if (mustLock) {
       if (userAuthorized.value != false) {
         /** [runAuthenticate] will be called in [MainScreen] if needed. Making like this prevents double showing of passcode on start */
         setAuthState()
       } else if (!ChatModel.activeCallViewIsVisible.value) {
         runAuthenticate()
       }
+    } else if (ChatController.appPrefs.performLA.get()) {
+      // Process death (or a Once a day return) with the window still open: stay unlocked.
+      userAuthorized.value = true
     }
   }
   fun appWasHidden() {

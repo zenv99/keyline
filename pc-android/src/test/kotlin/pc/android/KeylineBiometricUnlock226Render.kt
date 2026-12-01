@@ -21,26 +21,40 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import pc.android.home.BioUnlockChoice
 import pc.android.home.BioUnlockCopy
 import pc.android.home.KeylineSettingsTab
 import pc.android.home.KeylineTheme
 import pc.android.home.SettingsActions
+import pc.android.home.SettingsUi
 import pc.android.ui.PcTheme
 import java.io.File
 
-/** RENDER-only: Settings top with the biometric unlock toggle, and the turn-off confirm dialog. Demo name Ava. */
+/**
+ * RENDER-only: Privacy & security with biometric unlock Off, Every open, and Once a day.
+ * Demo names Ava and Sam.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-night-xxhdpi")
 class KeylineBiometricUnlock226Render {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val out = System.getenv("PC_SCREENSHOT_DIR")?.let { File(it).apply { mkdirs() } }
-    private val ava = KeylineSamples.settings.copy(
+
+    private fun ava(choice: BioUnlockChoice = BioUnlockChoice.OFF) = KeylineSamples.settings.copy(
         displayName = "Ava",
         handle = "ID +0 1111 2222 3333 4444",
         version = "KeyLine 2.2.6",
         versionName = "2.2.6",
-        biometricUnlock = true,
+        bioUnlock = choice,
+    )
+
+    private fun sam(choice: BioUnlockChoice = BioUnlockChoice.ONCE_A_DAY) = KeylineSamples.settings.copy(
+        displayName = "Sam",
+        handle = "ID +0 5555 6666 7777 8888",
+        version = "KeyLine 2.2.6",
+        versionName = "2.2.6",
+        bioUnlock = choice,
     )
 
     private fun capture(name: String) {
@@ -52,27 +66,37 @@ class KeylineBiometricUnlock226Render {
         File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun settings(startOn: Boolean = true, openOffDialog: Boolean = false) {
+    private fun settings(ui: SettingsUi, openMenu: Boolean = false, openOffDialog: Boolean = false) {
         Assume.assumeTrue(out != null)
         rule.setContent {
             PcTheme(dark = true, dynamic = false) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     KeylineTheme {
-                        var on by remember { mutableStateOf(startOn) }
+                        var choice by remember { mutableStateOf(ui.bioUnlock) }
                         Box(Modifier.fillMaxSize()) {
-                            KeylineSettingsTab(ava.copy(biometricUnlock = on), SettingsActions(onBiometricUnlock = { on = it }))
+                            KeylineSettingsTab(ui.copy(bioUnlock = choice), SettingsActions(onBioUnlock = { choice = it }))
                         }
                     }
                 }
             }
         }
+        if (openMenu || openOffDialog) {
+            rule.onNodeWithTag(BioUnlockCopy.ROW_TAG).performClick()
+            rule.waitForIdle()
+        }
         if (openOffDialog) {
-            rule.onNodeWithTag(BioUnlockCopy.SWITCH_TAG).performClick()
+            rule.onNodeWithTag(BioUnlockCopy.OPTION_OFF_TAG).performClick()
             rule.waitForIdle()
         }
     }
 
-    @Test fun a_settings_top_toggle_on() { settings(); capture("biolock-settings-on") }
+    @Test fun a_privacy_off_ava() { settings(ava(BioUnlockChoice.OFF)); capture("biolock-privacy-off-ava") }
 
-    @Test fun b_turn_off_dialog() { settings(openOffDialog = true); capture("biolock-turn-off-dialog") }
+    @Test fun b_privacy_every_open_ava() { settings(ava(BioUnlockChoice.EVERY_OPEN)); capture("biolock-privacy-every-open-ava") }
+
+    @Test fun c_privacy_once_a_day_sam() { settings(sam(BioUnlockChoice.ONCE_A_DAY)); capture("biolock-privacy-once-a-day-sam") }
+
+    @Test fun d_choice_menu_once_a_day_sam() { settings(sam(BioUnlockChoice.ONCE_A_DAY), openMenu = true); capture("biolock-choice-menu-once-a-day-sam") }
+
+    @Test fun e_turn_off_dialog_ava() { settings(ava(BioUnlockChoice.EVERY_OPEN), openOffDialog = true); capture("biolock-turn-off-dialog-ava") }
 }

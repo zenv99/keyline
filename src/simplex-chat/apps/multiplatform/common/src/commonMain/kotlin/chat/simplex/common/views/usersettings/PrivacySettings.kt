@@ -485,7 +485,7 @@ private fun showUserGroupsReceiptsAlert(
   )
 }
 
-private val laDelays = listOf(10, 30, 60, 180, 600, 0)
+private val laDelays = listOf(0, 86_400)
 
 @Composable
 fun SimplexLockView(
@@ -550,7 +550,7 @@ fun SimplexLockView(
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colors.background.copy(1f), contentColor = LocalContentColor.current) {
                   SetAppPasscodeView(
                     submit = {
-                      laLockDelay.set(30)
+                      laLockDelay.set(0)
                       currentLAMode.set(toLAMode)
                       passcodeAlert(generalGetString(MR.strings.passcode_set))
                     },
@@ -653,7 +653,7 @@ fun SimplexLockView(
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colors.background.copy(1f), contentColor = LocalContentColor.current) {
                   SetAppPasscodeView(
                     submit = {
-                      laLockDelay.set(30)
+                      laLockDelay.set(0)
                       chatModel.controller.appPrefs.performLA.set(true)
                       passcodeAlert(generalGetString(MR.strings.passcode_set))
                     },
@@ -902,15 +902,15 @@ private fun TextListItem(n: String, text: String) {
 }
 
 private fun laDelayText(t: Int): String {
-  val m = t / 60
-  val s = t % 60
-  return if (t == 0) {
-    generalGetString(MR.strings.la_immediately)
-  } else if (m == 0 || s != 0) {
-    // there are no options where both minutes and seconds are needed
-    generalGetString(MR.strings.la_seconds).format(s)
-  } else {
-    generalGetString(MR.strings.la_minutes).format(m)
+  return when (t) {
+    0 -> "Every open"
+    86_400 -> "Once a day"
+    else -> {
+      val m = t / 60
+      val s = t % 60
+      if (m == 0 || s != 0) generalGetString(MR.strings.la_seconds).format(s)
+      else generalGetString(MR.strings.la_minutes).format(m)
+    }
   }
 }
 

@@ -155,6 +155,12 @@ class AppPreferences {
   val keylineBioUnlockInstallKind = mkStrPreference("KeylineBioUnlockInstallKind226", null)
   /** One-time default-on / upgrade-prompt policy has finished (enabled, asked, or no-credential notice shown). */
   val keylineBioUnlockPolicyDone = mkBoolPreference("KeylineBioUnlockPolicyDone226", false)
+  /** One-time map of leftover short lock delays (10 s–10 min) to Every open (0). */
+  val keylineBioUnlockDelayMigrate226 = mkBoolPreference("KeylineBioUnlockDelayMigrate226", false)
+  /** Elapsed-realtime ms since boot at the last successful unlock (0 = never). Survives process death. */
+  val keylineLaLastUnlockElapsed = mkLongPreference("KeylineLaLastUnlockElapsed", 0L)
+  /** Wall-clock ms at the last successful unlock (0 = never). */
+  val keylineLaLastUnlockWall = mkLongPreference("KeylineLaLastUnlockWall", 0L)
   val webrtcIceServers = mkStrPreference(SHARED_PREFS_WEBRTC_ICE_SERVERS, null)
   val privacyProtectScreen = mkBoolPreference(SHARED_PREFS_PRIVACY_PROTECT_SCREEN, true)
   val privacyAcceptImages = mkBoolPreference(SHARED_PREFS_PRIVACY_ACCEPT_IMAGES, true)

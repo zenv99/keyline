@@ -48,3 +48,5 @@ private fun applyAppLocale() {
   if (lang == null || lang == Locale.getDefault().language) return
   Locale.setDefault(Locale.forLanguageTag(lang))
 }
+
+actual fun monotonicElapsedRealtimeMs(): Long = System.currentTimeMillis()

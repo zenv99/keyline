@@ -27,6 +27,14 @@ expect fun isAppVisibleAndFocused(): Boolean
 
 expect fun appLinkSchemeRegistered(): Boolean
 
+/**
+ * Monotonic milliseconds since boot on Android ([android.os.SystemClock.elapsedRealtime],
+ * includes deep sleep). Used to persist the Once a day unlock window across process death.
+ * After a reboot the value restarts, which is how we detect a reboot and ask again.
+ * Desktop falls back to wall-clock time.
+ */
+expect fun monotonicElapsedRealtimeMs(): Long
+
 val appVersionInfo: Pair<String, Int?> = if (appPlatform == AppPlatform.ANDROID)
   BuildConfigCommon.ANDROID_VERSION_NAME to BuildConfigCommon.ANDROID_VERSION_CODE
 else
@@ -88,10 +96,25 @@ fun keylineNoteBioUnlockInstallKind(prefs: AppPreferences = ChatController.appPr
   )
 }
 
+/**
+ * Existing users who already have a short lock delay (10 s through 10 min) map to
+ * Every open (delay 0). Once a day (86400) and Immediate (0) are left alone. Off
+ * users keep their stored delay until they pick a new choice.
+ */
+fun keylineMigrateBioUnlockShortDelays(prefs: AppPreferences = ChatController.appPrefs) {
+  if (prefs.keylineBioUnlockDelayMigrate226.get()) return
+  val delay = prefs.laLockDelay.get()
+  if (prefs.performLA.get() && delay != 0 && delay != 86_400) {
+    prefs.laLockDelay.set(0)
+  }
+  prefs.keylineBioUnlockDelayMigrate226.set(true)
+}
+
 fun runMigrations() {
   runCatching { keylineMigrateKeepAlive() }
   runCatching { keylineMigrateRelayDefault() }
   runCatching { keylineNoteBioUnlockInstallKind() }
+  runCatching { keylineMigrateBioUnlockShortDelays() }
   val lastMigration = ChatController.appPrefs.lastMigratedVersionCode
   if (lastMigration.get() < BuildConfigCommon.ANDROID_VERSION_CODE) {
     while (true) {
