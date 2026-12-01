@@ -65,4 +65,12 @@ class KeylineMediaFullSize227Test {
     assertTrue(src.contains("if (!openKeylineMediaFullSize(ci, chat, media) && canOpen && preview != null) openProfilePhoto(preview)"))
     assertTrue(src.contains("ImageFullScreenView({ providerForGallery(items, ci.id, chat) {} }, close)"))
   }
+
+  @Test fun profile_photo_viewer_fills_the_screen_like_the_gallery() {
+    val mp = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() && File(it, "common").isDirectory }
+    val src = File(mp, "common/src/commonMain/kotlin/chat/simplex/common/views/helpers/ChatInfoImage.kt").readText()
+    val viewer = src.substringAfter("fun openProfilePhoto(")
+    assertTrue(viewer.contains(".imageZoomable(zoom, bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)).fillMaxSize()"))
+    assertFalse(viewer.substringBefore("\n}\n").contains("fillMaxWidth().imageZoomable"))
+  }
 }

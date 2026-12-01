@@ -203,7 +203,7 @@ androidComponents {
     // KeyLine 2.2.5 (test): versionCode 431. View-once send/hide fixes, Block copy, call mirror, IP-visible amber, More tab Mesh + invites.
     // KeyLine 2.2.6 (test): versionCode 432. Contacts A-Z, scan fixes, Settings regroup + Check for updates, relay toggle, Mesh/Gear, contact media + starred from the database.
     // KeyLine 2.2.6 release: versionCode 433 (432 was the 2.2.6 test build). Adds the app version under the username.
-    // KeyLine 2.2.7 (test, not released): versionCode 434. Contact profile Media opens the full-size photo or video (upstream gallery), not the small message preview.
+    // KeyLine 2.2.7 (test, not released): versionCode 434. Profile photos open full screen at screen width; contact Media opens the full-size photo or video (upstream gallery), not the small message preview.
     onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(434) } }
 }
 

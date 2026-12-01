@@ -372,23 +372,29 @@ fun PreviewChatInfoImage() {
 }
 
 
-/** 2.2.4: open a profile photo full screen with the existing imageZoomable pinch/pan; tap or back closes. */
+/**
+ * 2.2.4: open a profile photo full screen with the existing imageZoomable pinch/pan; tap or back closes.
+ * 2.2.7: fill the screen like the chat's full-screen viewer (ImageFullScreenView: imageZoomable(aspect).fillMaxSize(),
+ * ContentScale.Fit). With fillMaxWidth only, the picture kept its own pixel height, so Fit drew it at its own small
+ * size (a 12.5 KB profile photo is about 460 px, a third of the screen width).
+ */
 fun openProfilePhoto(image: String?) {
   if (image.isNullOrBlank()) return
   ModalManager.fullscreen.showCustomModal { close ->
     BackHandler(onBack = close)
     val zoom = remember { ImageZoomState() }
+    val bitmap = remember(image) { base64ToBitmap(image) }
     Box(
       Modifier.fillMaxSize().background(Color.Black)
         .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = close)
         .testTag("kl-photo-zoom"),
       contentAlignment = Alignment.Center,
     ) {
-      Base64AsyncImage(
-        base64ImageString = image,
+      Image(
+        bitmap = bitmap,
         contentDescription = stringResource(MR.strings.image_descr_profile_image),
         contentScale = ContentScale.Fit,
-        modifier = Modifier.fillMaxWidth().imageZoomable(zoom, null),
+        modifier = Modifier.imageZoomable(zoom, bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)).fillMaxSize(),
       )
     }
   }
