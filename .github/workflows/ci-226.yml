@@ -102,22 +102,38 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Unit + Robolectric render tests (pc-android and android fossPcTest)
+      - name: Unit + Robolectric render tests (pc-android)
         working-directory: ${{ env.MP }}
         env:
           PC_SCREENSHOT_DIR: ${{ github.workspace }}/out/renders
           KEYLINE_SCREENSHOT_DIR: ${{ github.workspace }}/out/renders
         run: |
           mkdir -p "$PC_SCREENSHOT_DIR"
-          ./gradlew --no-daemon --continue :pc-android:testDebugUnitTest :android:testFossPcTestUnitTest
+          ./gradlew --no-daemon :pc-android:testDebugUnitTest
 
-      - name: Check the My QR invite-delete test ran and passed
+      - name: Unit + Robolectric render tests (android fossPcTest)
+        if: always()
+        working-directory: ${{ env.MP }}
+        env:
+          PC_SCREENSHOT_DIR: ${{ github.workspace }}/out/renders
+          KEYLINE_SCREENSHOT_DIR: ${{ github.workspace }}/out/renders
+        run: |
+          mkdir -p "$PC_SCREENSHOT_DIR"
+          ./gradlew --no-daemon :android:testFossPcTestUnitTest
+
+      - name: Check the invite-delete and A+ Social Custom Tab tests ran and passed
         if: always()
         run: |
-          f=$(grep -l 'deleting_a_pending_invite_removes_it_from_my_qr' pc-android/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -1)
+          R=pc-android/build/test-results/testDebugUnitTest
+          f=$(grep -l 'deleting_a_pending_invite_removes_it_from_my_qr' $R/*.xml 2>/dev/null | head -1)
           [ -n "$f" ] || { echo "invite-delete test result not found"; exit 1; }
           grep -A3 'name="deleting_a_pending_invite_removes_it_from_my_qr"' "$f" | grep -q '<failure' && { echo "invite-delete test FAILED"; exit 1; }
           echo "deleting_a_pending_invite_removes_it_from_my_qr: passed"
+          c=$R/TEST-pc.android.KeylineSocialCustomTabTest.xml
+          [ -f "$c" ] || { echo "KeylineSocialCustomTabTest result not found"; exit 1; }
+          head -2 "$c" | tail -1
+          grep -q '<failure' "$c" && { echo "KeylineSocialCustomTabTest FAILED"; exit 1; }
+          echo "KeylineSocialCustomTabTest: passed"
 
       - name: Test failure details
         if: failure()
@@ -131,11 +147,45 @@ jobs:
         working-directory: ${{ env.MP }}
         run: ./gradlew --no-daemon :android:assembleFossPcTest -x testFossPcTestUnitTest
 
+      - name: Installable test APK (separate app id tech.keyline.app.citest, throwaway CI key, NOT for release)
+        if: success()
+        working-directory: ${{ env.MP }}
+        run: |
+          set -e
+          mkdir -p "$GITHUB_WORKSPACE/out/apk-unsigned"
+          find android/build/outputs -name '*.apk' -exec cp {} "$GITHUB_WORKSPACE/out/apk-unsigned/" \;
+          G=android/build.gradle.kts
+          sed -i 's/v.applicationId.set("tech.keyline.app")/v.applicationId.set("tech.keyline.app.citest")/' $G
+          sed -i 's/"tech.keyline.app.provider"/"tech.keyline.app.citest.provider"/' $G
+          sed -i 's/manifestPlaceholders\["app_name"\] = "KeyLine"/manifestPlaceholders["app_name"] = "KeyLine Test"/' $G
+          grep -c 'tech.keyline.app.citest' $G | grep -qx 2
+          ./gradlew --no-daemon :android:assembleFossPcTest -x testFossPcTestUnitTest
+          KS=/tmp/citest.jks; KSPASS=$(openssl rand -hex 16); export KSPASS
+          keytool -genkeypair -keystore $KS -storepass:env KSPASS -alias citest -keyalg RSA -keysize 2048 -validity 30 -dname "CN=KeyLine CI test" > /dev/null
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p "$GITHUB_WORKSPACE/out/test-install"
+          for a in $(find android/build/outputs/apk -name '*pcTest*.apk'); do
+            abi=$(basename "$a" | sed -E 's/.*foss-(.*)-pcTest.*/\1/')
+            o="$GITHUB_WORKSPACE/out/test-install/keyline-2.2.6-citest-$abi.apk"
+            "$BT/apksigner" sign --ks $KS --ks-pass env:KSPASS --ks-key-alias citest --out "$o" "$a"
+            "$BT/apksigner" verify "$o"
+            "$BT/aapt2" dump badging "$o" | head -1
+          done
+          rm -f $KS
+          cd "$GITHUB_WORKSPACE/out/test-install" && sha256sum *.apk | tee SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: keyline-226-citest-installable-${{ github.sha }}
+          path: out/test-install/
+          retention-days: 7
+
       - name: Collect APKs, checksums, renders and reports
         if: always()
         run: |
           mkdir -p out/apk out/reports
-          find $MP/android/build/outputs -name '*.apk' -exec cp {} out/apk/ \; || true
+          if [ -d out/apk-unsigned ]; then cp out/apk-unsigned/*.apk out/apk/; else find $MP/android/build/outputs -name '*.apk' -exec cp {} out/apk/ \; || true; fi
           find $MP/android/build/outputs -name 'mapping.txt' -exec cp {} out/apk/ \; || true
           (cd out/apk && ls -la && sha256sum *.apk | tee SHA256SUMS.txt) || true
           cp -r pc-android/build/reports/tests out/reports/pc-android 2>/dev/null || true
@@ -214,7 +264,8 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           working-directory: ${{ env.MP }}
-          script: ./gradlew --no-daemon :pc-android:connectedDebugAndroidTest
+          # app_onboarding_on_device targets the retired onboarding screen (tag pc-skip), so the smoke run covers the two keystore tests.
+          script: ./gradlew --no-daemon :pc-android:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=pc.android.DeviceTests#keystore_wrap_roundtrip_and_tamper,pc.android.DeviceTests#identity_on_device_with_keystore_and_schnorr
 
       - name: Collect instrumented test reports
         if: always()
