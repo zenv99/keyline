@@ -209,6 +209,9 @@ fun ModalData.NetworkAndServersView(closeNetworkAndServers: () -> Unit) {
     val showCustomModal = { it: @Composable (close: () -> Unit) -> Unit -> ModalManager.start.showCustomModal { close -> it(close) } }
 
     AppBarTitle(stringResource(MR.strings.network_and_servers))
+    if (chat.simplex.common.PcBranding.KEYLINE) {
+      SectionTextFooter(stringResource(MR.strings.network_servers_leave_alone_footer))
+    }
     // TODO: Review this and socks.
     if (!chatModel.desktopNoUserNoRemote) {
       SectionView(generalGetString(MR.strings.network_preset_servers_title)) {
@@ -703,15 +706,34 @@ private fun ServerOperatorRow(
       })
     )
     TextIconSpaced()
-    Text(operator.displayName, color = if (operator.enabled) MaterialTheme.colors.onBackground else MaterialTheme.colors.secondary)
-    if (chat.simplex.common.PcBranding.KEYLINE && operator.recommended) {
-      Spacer(Modifier.width(8.dp))
-      Text("Recommended", color = MaterialTheme.colors.primary, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-        modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(MaterialTheme.colors.primary.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 2.dp))
+    val keyline = chat.simplex.common.PcBranding.KEYLINE
+    val showRecommended = keyline && operator.operatorTag == OperatorTag.SimpleX
+    val description = if (keyline) when (operator.operatorTag) {
+      OperatorTag.SimpleX -> stringResource(MR.strings.network_operator_preset_desc)
+      OperatorTag.Flux -> stringResource(MR.strings.network_operator_flux_desc)
+      else -> null
+    } else null
+    Column(Modifier.weight(1f)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(operator.displayName, color = if (operator.enabled) MaterialTheme.colors.onBackground else MaterialTheme.colors.secondary)
+        if (showRecommended) {
+          Spacer(Modifier.width(8.dp))
+          Text(stringResource(MR.strings.network_operator_recommended), color = MaterialTheme.colors.primary, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(MaterialTheme.colors.primary.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 2.dp))
+        }
+      }
+      if (description != null) {
+        Text(description, color = MaterialTheme.colors.secondary, fontSize = 14.sp, lineHeight = 18.sp)
+      }
     }
-
+    if (keyline) {
+      Text(
+        stringResource(if (operator.enabled) MR.strings.network_operator_on else MR.strings.network_operator_off),
+        color = MaterialTheme.colors.secondary
+      )
+    }
     if (currUserServers.value.getOrNull(index) != userServers.value.getOrNull(index)) {
-      Spacer(Modifier.weight(1f))
+      if (!keyline) Spacer(Modifier.weight(1f)) else Spacer(Modifier.width(8.dp))
       UnsavedChangesIndicator()
     }
   }

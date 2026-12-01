@@ -2168,6 +2168,13 @@
 
   <!-- NetworkAndServers.kt -->
   <string name="network_preset_servers_title">Preset servers</string>
+  <!-- KeyLine 2.2.6 proposal for 14.1 Legal: Network & Servers clarity. -->
+  <string name="network_servers_leave_alone_footer">These settings are already set up for privacy. Only change them if you know what they do.</string>
+  <string name="network_operator_preset_desc">The default, well-tested network for messages and files.</string>
+  <string name="network_operator_flux_desc">A second operator, so neither one sees who talks to whom.</string>
+  <string name="network_operator_recommended">Recommended</string>
+  <string name="network_operator_on">On</string>
+  <string name="network_operator_off">Off</string>
   <string name="operator_review_conditions">Review conditions</string>
   <string name="operator_conditions_accepted">Accepted conditions</string>
   <string name="operator_conditions_accepted_for_enabled_operators_on">Conditions will be automatically accepted for enabled operators on: %s.</string>
