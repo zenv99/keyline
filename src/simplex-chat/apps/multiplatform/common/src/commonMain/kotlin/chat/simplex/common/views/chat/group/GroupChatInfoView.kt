@@ -671,7 +671,8 @@ fun ModalData.GroupChatInfoLayout(
         if (!groupInfo.isOwner && channelLink != null) {
           SectionTextFooter(stringResource(MR.strings.you_can_share_channel_link_anybody_will_be_able_to_connect))
         }
-        if (groupInfo.isOwner && groupLink != null) {
+        // KeyLine: no SimpleX name (simplex.domains) entry.
+        if (!chat.simplex.common.PcBranding.KEYLINE && groupInfo.isOwner && groupLink != null) {
           SectionDividerSpaced()
           val channelDomain = groupInfo.groupProfile.publicGroup?.publicGroupAccess?.groupDomainClaim?.shortName
           SectionView(title = if (channelDomain != null) generalGetString(MR.strings.channel_simplex_name) else null) {

@@ -371,6 +371,7 @@ private fun UserAddressLayout(
             SectionTextFooter(stringResource(MR.strings.add_your_team_members_to_conversations))
           }
 
+          if (!chat.simplex.common.PcBranding.KEYLINE) { // KeyLine: no SimpleX name (simplex.domains) entry
           SectionDividerSpaced()
           val domain = user?.profile?.contactDomain?.domain
           SectionView(title = if (domain != null) generalGetString(MR.strings.your_simplex_name) else null) {
@@ -402,6 +403,7 @@ private fun UserAddressLayout(
               },
               iconColor = MaterialTheme.colors.secondary
             )
+          }
           }
 
           SectionDividerSpaced()
