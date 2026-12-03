@@ -7,6 +7,11 @@ anywhere outside Settings → Legal.
   --apk PATH       scan a built APK: resources.arsc (all locales), dex string literals that read as UI text,
                    bundled assets, and the core library's display strings that Keyline patches.
 
+  Both modes also fail on upstream host literals (simplex.domains, simplex.chat, simplex.im; any sub-domain) in UI text and
+                   links: every locale of the string resources, Kotlin string literals, and the APK's resources.arsc and dex. A literal is
+                   allowed only through HOST_ALLOW below (Settings -> Legal, preset servers, protocol/link parsing, preview samples,
+                   upstream screens gated by PcBranding.KEYLINE). Anything new fails the build.
+
 Not counted as user-visible (protocol / compatibility identifiers, never drawn): package and class names, URI schemes
 (simplex:/), relay host names inside connection links, preference keys, JSON serial names, log tags, database names.
 Runtime text from the core (names, item text, relay hosts) is covered by KeylineCoreFreshProfileTest + KeylineBrand.
@@ -92,8 +97,94 @@ def looks_visible(lit: str) -> bool:
         return False            # SimplexService::lock, PrivacySimplexLinkMode, simplex:/, simplex_v1, smp8.simplex.im ...
     return bool(WORD_BRAND.search(t))
 
-def scan_sources() -> list[str]:
+# Upstream host literals (simplex.domains, simplex.chat, simplex.im and their sub-domains): ratchet, not a clean slate.
+# file name -> (max literals allowed in that file, reason). A new file, or more literals than listed, fails the build.
+HOST = re.compile(r"(?<![A-Za-z0-9-])(?:[A-Za-z0-9-]+\.)*simplex\.(?:domains|chat|im)(?![A-Za-z0-9-])", re.I)
+HOST_ALLOW = {
+    # Settings -> Legal and the preset (server) code: kept on purpose
+    "KeylineTabs.kt": (1, "Settings -> Legal: upstream privacy policy link"),
+    "SimpleXAPI.kt": (7, "preset servers and operators (smp/xftp *.simplex.im), kept"),
+    # protocol / link parsing / samples: never shown as text or links
+    "Utils.kt": (2, "short-link and connection-link format parsing"),
+    "ComposeView.kt": (2, "recognises simplex.chat connection links pasted into the message box"),
+    "MigrateToDevice.kt": (1, "archive link format (https://simplex.chat/file), not shown"),
+    "QRCode.kt": (1, "compose preview sample"),
+    "ContactConnectionInfoView.kt": (2, "compose preview sample"),
+    "UserAddressView.kt": (2, "compose preview sample"),
+    "SettingsView.kt": (3, "upstream support-chat address, only used in sections gated by !PcBranding.KEYLINE"),
+    # upstream screens KeyLine never shows (gated by PcBranding.KEYLINE) or now hidden
+    "WhatsNewView.kt": (32, "release notes / crowdfunding: never shown (shouldShowWhatsNew returns false when PcBranding.KEYLINE)"),
+    "SetSimplexNameView.kt": (3, "Get SimpleX name screen: entry rows hidden when PcBranding.KEYLINE (2.2.7)"),
+    # BASELINE, REVIEW PENDING (HOSS / Zen): reachable learn-more or feature links in upstream screens, left unchanged in 2.2.7
+    "AddContactLearnMore.kt": (1, "REVIEW: learn-more link (user guide)"),
+    "IncognitoView.kt": (1, "REVIEW: learn-more link (user guide)"),
+    "UserAddressLearnMore.kt": (1, "REVIEW: learn-more link (user guide)"),
+    "RTCServers.kt": (1, "REVIEW: calls help link"),
+    "ProtocolServersView.kt": (1, "REVIEW: run-your-own-server link"),
+    "CIFileView.kt": (1, "REVIEW: content-moderation blog link"),
+    "ChannelWebPageView.kt": (1, "REVIEW: channel web page preview script URL"),
+    "BadgeStore.kt": (2, "REVIEW: supporter-badge purchase URLs"),
+    "BadgesHowItWorksView.kt": (1, "REVIEW: supporter-badge blog link"),
+    "ChatInfoImage.kt": (1, "REVIEW: crowdfunding link"),
+}
+
+def host_literals() -> list[tuple[str, int, str]]:
+    """(file, line, literal) for every Kotlin string literal that holds an upstream host."""
+    out = []
+    roots = [MP / "common/src/commonMain/kotlin", MP / "common/src/androidMain/kotlin", MP / "android/src/main/java",
+             ROOT / "pc-android/src/main/kotlin", ROOT / "pc-identity/src/main/kotlin"]
+    lit_re = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+    for r in roots:
+        for p in sorted(r.rglob("*.kt")):
+            for i, line in enumerate(strip_kotlin_comments(p.read_text(encoding="utf-8", errors="replace")).splitlines(), 1):
+                if line.strip().startswith(("import ", "package ")):
+                    continue
+                for m in lit_re.finditer(line):
+                    if HOST.search(m.group(1)):
+                        out.append((p.name, i, m.group(1)))
+    return out
+
+def scan_hosts_sources() -> list[str]:
     hits: list[str] = []
+    for p in sorted(glob.glob(str(MP / "common/src/commonMain/moko-resources/*/strings.xml"))) + \
+             sorted(glob.glob(str(MP / "android/src/main/res/values*/strings.xml"))) + \
+             sorted(glob.glob(str(ROOT / "pc-android/src/main/res/values*/strings.xml"))):
+        raw = re.sub(r"<!--.*?-->", "", Path(p).read_text(encoding="utf-8", errors="replace"), flags=re.S)
+        for m in re.finditer(r'<(string|item)\b([^>]*)>([\s\S]*?)</\1>', raw):
+            if HOST.search(m.group(3)):
+                hits.append(f"{p}:{raw[:m.start()].count(chr(10)) + 1}: resource value shows an upstream host: {re.sub(r'\s+', ' ', m.group(3))[:140]}")
+    per: dict[str, list[tuple[int, str]]] = {}
+    for f, i, lit in host_literals():
+        per.setdefault(f, []).append((i, lit))
+    for f, lits in sorted(per.items()):
+        cap = HOST_ALLOW.get(f)
+        if cap is None:
+            for i, lit in lits:
+                hits.append(f"{f}:{i}: Kotlin literal holds an upstream host (simplex.domains/simplex.chat/simplex.im), not allowed here: {lit[:120]}")
+        elif len(lits) > cap[0]:
+            hits.append(f"{f}: {len(lits)} upstream-host literals, {cap[0]} allowed ({cap[1]}); new ones: {[l[:60] for _, l in lits[cap[0]:]]}")
+    return hits
+
+def scan_hosts_apk(apk: Path) -> list[str]:
+    hits: list[str] = []
+    known = [re.split(r"\$", lit)[0] for _, _, lit in host_literals()]  # dex keeps the part before a string template
+    if AAPT2:
+        out = subprocess.run([AAPT2[0], "dump", "strings", str(apk)], capture_output=True).stdout.decode("utf-8", "replace")
+        for l in out.splitlines():
+            v = l.split(" : ", 1)[-1]
+            if HOST.search(v):
+                hits.append(f"{apk}: resources.arsc shows an upstream host: {v[:140]}")
+    with zipfile.ZipFile(apk) as z:
+        for n in z.namelist():
+            if n.endswith(".dex"):
+                for s in re.findall(rb"[\x20-\x7e]{6,}", z.read(n)):
+                    t = s.decode("ascii", "ignore")
+                    if HOST.search(t) and not any(k in t or t in k or t[1:] in k for k in known if len(k) > 5):  # dex strings may carry a 1-char length prefix
+                        hits.append(f"{apk}: {n} string holds an upstream host that no allowed source literal explains: {t[:140]}")
+    return hits
+
+def scan_sources() -> list[str]:
+    hits: list[str] = scan_hosts_sources()
     # 1. string resources, every locale
     for p in sorted(glob.glob(str(MP / "common/src/commonMain/moko-resources/*/strings.xml"))) + \
              sorted(glob.glob(str(MP / "android/src/main/res/values*/strings.xml"))) + \
@@ -141,6 +232,7 @@ def scan_apk(apk: Path) -> list[str]:
     hits: list[str] = []
     if not apk.exists():
         return [f"APK missing: {apk}"]
+    hits += scan_hosts_apk(apk)
     # aapt2 prints 4-byte characters (emoji) as replacement bytes, so compare without them
     def norm(x: str) -> str: return re.sub(r"\s+", " ", re.sub(r"[\ufffd\U00010000-\U0010ffff]", "", x)).strip()
     allowed_vals = {norm(v.replace("\\'", "'").replace("&amp;", "&")) for v in restored_values()}
