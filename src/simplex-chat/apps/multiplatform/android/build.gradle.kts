@@ -11,7 +11,7 @@ plugins {
 }
 
 // Keyline release version name; also used for the release APK file names (keyline-<version>-<abi>.apk).
-val keylineVersionName = "2.2.6"
+val keylineVersionName = "2.2.7"
 
 android {
     compileSdk = 36
@@ -203,7 +203,8 @@ androidComponents {
     // KeyLine 2.2.5 (test): versionCode 431. View-once send/hide fixes, Block copy, call mirror, IP-visible amber, More tab Mesh + invites.
     // KeyLine 2.2.6 (test): versionCode 432. Contacts A-Z, scan fixes, Settings regroup + Check for updates, relay toggle, Mesh/Gear, contact media + starred from the database.
     // KeyLine 2.2.6 release: versionCode 433 (432 was the 2.2.6 test build). Adds the app version under the username.
-    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(433) } }
+    // KeyLine 2.2.7: versionCode 434. Chat core 7.1.5 (simplexmq 7.1.1.0) for the interrupted-ack and cancelled-connect fixes.
+    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(434) } }
 }
 
 // The graph is checked rather than the requested task, because every aggregate task
