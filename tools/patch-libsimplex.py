@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Reproduce the libsimplex.so shipped in Keyline APKs from the official SimpleX Chat v7.1.5 build.
+"""Reproduce the libsimplex.so shipped in Keyline APKs from the official SimpleX Chat v7.1.6 build.
 
 Keyline does not rebuild the Haskell chat core. It takes libsimplex.so / libsupport.so from the
-official, signed SimpleX Chat v7.1.5 Android APKs and replaces three user-visible display strings
+official, signed SimpleX Chat v7.1.6 Android APKs and replaces three user-visible display strings
 with same-length Keyline strings. The matching source change is in
 src/simplex-chat/src/Simplex/Chat/Library/Internal.hs (team contact profile); the "SimpleX links"
 label is a group-feature display name in the core.

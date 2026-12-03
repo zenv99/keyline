@@ -19,7 +19,7 @@ Signing certificate SHA-256: `9bcb0799ab47b6f051d2873cb15e881e3dc225735c64316e00
 
 Layout:
 
-- `src/simplex-chat/`: the modified SimpleX Chat app and chat core (upstream base v7.1.4, chat core v7.1.5)
+- `src/simplex-chat/`: the modified SimpleX Chat app and chat core (upstream base v7.1.4, chat core v7.1.6)
 - `pc-android/`: KeyLine Android module (KeyLine screens, consent and legal texts, calls)
 - `pc-identity/`: KeyLine identity and link handling (Kotlin)
 - `scripts/`, `brand/`, `tools/`, `metadata/`: build guards and build helpers

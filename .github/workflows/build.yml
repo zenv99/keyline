@@ -45,13 +45,13 @@ jobs:
           "$SDKM" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" "cmake;3.22.1" "ndk;23.1.7779620" > /tmp/sdk.log || { tail -40 /tmp/sdk.log; exit 1; }
           tail -3 /tmp/sdk.log
 
-      - name: Chat-core libraries (official SimpleX Chat v7.1.5 + KeyLine string patch, hashes from BUILDING.md)
+      - name: Chat-core libraries (official SimpleX Chat v7.1.6 + KeyLine string patch, hashes from BUILDING.md)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
           mkdir -p /tmp/core && cd /tmp/core
-          gh release download v7.1.5 -R simplex-chat/simplex-chat -p simplex-aarch64.apk -p simplex-armv7a.apk
+          gh release download v7.1.6 -R simplex-chat/simplex-chat -p simplex-aarch64.apk -p simplex-armv7a.apk
           cd "$GITHUB_WORKSPACE"
           BASE=src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs
           for pair in "arm64-v8a simplex-aarch64.apk" "armeabi-v7a simplex-armv7a.apk"; do
@@ -62,11 +62,11 @@ jobs:
             python3 tools/patch-libsimplex.py "/tmp/libsimplex-$abi.so" "$BASE/$abi/libsimplex.so"
           done
           cat > /tmp/expected.sha256 <<'SUMS'
-          f21b7093f5f038524d896ef2a732b0d61726d46fb6597df46e1110f5ab861617  /tmp/libsimplex-arm64-v8a.so
-          14d62c7875efb068d7c37f0ce70bb946987900eff0e02bd77c351199b06d7773  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/arm64-v8a/libsimplex.so
+          785fcbe7a2c895f02433c2dc0f46ff95092d01e75794f8c8a9e39f5759322a44  /tmp/libsimplex-arm64-v8a.so
+          7d072f167bef01fd633dae23d873d9c4a53de24b1cbde2b061cb0a0813f91a40  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/arm64-v8a/libsimplex.so
           acbabf60244517ec227f84afdbb166c7f2d00e31274d229bbba70926ff240f36  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/arm64-v8a/libsupport.so
-          056cd32cea58378ef3a58ed2b85df51cc30eae1103df5f28defa5ecaa1ec50ae  /tmp/libsimplex-armeabi-v7a.so
-          658c7bfc85ba6bcfe010e11f67eb1b94d1dbcca2de5df9e5a84f3ea2b17ba166  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/armeabi-v7a/libsimplex.so
+          d6418854fd33f9ff157e8aa7f2ac07bbea6fc01f3010313695a570f359d8dd7f  /tmp/libsimplex-armeabi-v7a.so
+          4c45e08554a79d40e22d96aae3f9dafa1f933377a574d67127ef7fcb0d72f4d6  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/armeabi-v7a/libsimplex.so
           e8d3489fec86fb4074a23b711c9dfe61aacdab8bcf9755a33cb317d2beb20b57  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/armeabi-v7a/libsupport.so
           SUMS
           sed -i 's/^ *//' /tmp/expected.sha256

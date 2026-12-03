@@ -421,8 +421,8 @@ semialign 1.3: BSD3
 semigroupoids 6.0.0.1: BSD2 (© Copyright (C) 2011-2015 Edward A. Kmett)
 simple-logger 0.1.1: MIT
 simple-sendfile 0.2.32: BSD3
-simplex-chat 7.1.5.0: AGPL-3 (© 2020-22 simplex.chat)
-simplexmq 7.1.1.0: AGPL-3.0-only (© 2020-2022 simplex.chat)
+simplex-chat 7.1.6.0: AGPL-3 (© 2020-22 simplex.chat)
+simplexmq 7.1.1.1: AGPL-3.0-only (© 2020-2022 simplex.chat)
 socks 0.6.1: BSD3 (© Vincent Hanquez <vincent@snarc.org>)
 split 0.2.4: BSD3 (© (c) Brent Yorgey, Louis Wasserman 2008-2012)
 splitmix 0.1.0.5: BSD3
@@ -487,7 +487,7 @@ SQLCipher (in libsimplex.so): BSD-3-Clause (SQLite itself is public domain)
 GNU MP (GMP) (in libsimplex.so, libsupport.so; Haskell big integers): LGPL-3.0-or-later or GPL-2.0-or-later
 GNU libiconv (in libsimplex.so, libsupport.so): LGPL-2.1-or-later
 libffi (in libsimplex.so): MIT
-libbbs (in libsimplex.so, simplexmq pin 59a0f4bf): Apache-2.0 (© 2025 Fraunhofer AISEC)
+libbbs (in libsimplex.so, simplexmq pin 5a51a430): Apache-2.0 (© 2025 Fraunhofer AISEC)
 zlib 1.3 / 1.3.1 (in libsimplex.so, libtor.so): Zlib
 zstd (in libsimplex.so, libtor.so): BSD-3-Clause
 XZ Utils / liblzma (in libtor.so): 0BSD / public domain
