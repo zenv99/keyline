@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import chat.simplex.common.PcBranding
 import chat.simplex.common.model.*
 import chat.simplex.common.model.ChatController.appPrefs
 import chat.simplex.common.ui.theme.*
@@ -672,7 +673,7 @@ fun ModalData.GroupChatInfoLayout(
           SectionTextFooter(stringResource(MR.strings.you_can_share_channel_link_anybody_will_be_able_to_connect))
         }
         // KeyLine: no SimpleX name (simplex.domains) entry.
-        if (!chat.simplex.common.PcBranding.KEYLINE && groupInfo.isOwner && groupLink != null) {
+        if (!PcBranding.KEYLINE && groupInfo.isOwner && groupLink != null) {
           SectionDividerSpaced()
           val channelDomain = groupInfo.groupProfile.publicGroup?.publicGroupAccess?.groupDomainClaim?.shortName
           SectionView(title = if (channelDomain != null) generalGetString(MR.strings.channel_simplex_name) else null) {
