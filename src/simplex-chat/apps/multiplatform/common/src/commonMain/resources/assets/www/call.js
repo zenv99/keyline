@@ -85,11 +85,18 @@ const processCommand = (function () {
                 sdpSemantics: "unified-plan",
             },
             iceCandidates: {
-                delay: 750,
-                extrasInterval: 1500,
+                // KeyLine 2.2.9: 300 ms (upstream 750). The offer/answer goes out sooner; anything gathered later follows as extras.
+                delay: 300,
+                // KeyLine 2.2.9: 500 ms (upstream 1500). Late candidates (usually the relay one) reach the other phone sooner.
+                // Only sent when there are new candidates, as the standard x.call.extra message.
+                extrasInterval: 500,
                 extrasTimeout: 12000,
             },
         };
+    }
+    // KeyLine 2.2.9: a relay candidate ("typ relay") is the one a relay-only call needs to connect.
+    function isRelayCandidate(c) {
+        return !!c && (c.type === "relay" || (typeof c.candidate === "string" && / typ relay( |$)/.test(c.candidate)));
     }
     function getIceCandidates(conn, config) {
         return new Promise((resolve, _) => {
@@ -97,26 +104,44 @@ const processCommand = (function () {
             let resolved = false;
             let extrasInterval;
             let extrasTimeout;
+            // KeyLine 2.2.9: with "Always use relay" (or Extra security) only relay candidates exist, and the TURN relay
+            // usually answers after the first delay, so the offer/answer used to go out with no usable candidate and the
+            // call waited for the next extras tick. Now the first relay candidate goes out at once.
+            const relayOnly = (() => {
+                try {
+                    return conn.getConfiguration().iceTransportPolicy == "relay";
+                }
+                catch (e) {
+                    return false;
+                }
+            })();
             const delay = setTimeout(() => {
                 if (!resolved) {
                     resolveIceCandidates();
-                    extrasInterval = setInterval(() => {
-                        sendIceCandidates();
-                    }, config.iceCandidates.extrasInterval);
-                    extrasTimeout = setTimeout(() => {
-                        clearInterval(extrasInterval);
-                        sendIceCandidates();
-                    }, config.iceCandidates.extrasTimeout);
+                    startExtras();
                 }
             }, config.iceCandidates.delay);
-            conn.onicecandidate = ({ candidate: c }) => c && candidates.push(c);
+            conn.onicecandidate = ({ candidate: c }) => {
+                if (!c)
+                    return;
+                candidates.push(c);
+                if (!isRelayCandidate(c))
+                    return;
+                if (!resolved) {
+                    if (relayOnly) {
+                        resolveIceCandidates();
+                        startExtras();
+                    }
+                }
+                else if (extrasInterval !== undefined) {
+                    // gathering still running: send the relay candidate now instead of on the next tick
+                    sendIceCandidates();
+                }
+            };
             conn.onicegatheringstatechange = () => {
                 if (conn.iceGatheringState == "complete") {
                     if (resolved) {
-                        if (extrasInterval)
-                            clearInterval(extrasInterval);
-                        if (extrasTimeout)
-                            clearTimeout(extrasTimeout);
+                        stopExtras();
                         sendIceCandidates();
                     }
                     else {
@@ -124,6 +149,25 @@ const processCommand = (function () {
                     }
                 }
             };
+            function startExtras() {
+                if (extrasInterval !== undefined)
+                    return;
+                extrasInterval = setInterval(() => {
+                    sendIceCandidates();
+                }, config.iceCandidates.extrasInterval);
+                extrasTimeout = setTimeout(() => {
+                    stopExtras();
+                    sendIceCandidates();
+                }, config.iceCandidates.extrasTimeout);
+            }
+            function stopExtras() {
+                if (extrasInterval !== undefined)
+                    clearInterval(extrasInterval);
+                if (extrasTimeout !== undefined)
+                    clearTimeout(extrasTimeout);
+                extrasInterval = undefined;
+                extrasTimeout = undefined;
+            }
             function resolveIceCandidates() {
                 if (delay)
                     clearTimeout(delay);

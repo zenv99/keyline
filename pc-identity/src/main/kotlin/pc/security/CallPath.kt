@@ -78,3 +78,12 @@ object MixedTorCall {
     /** Callee side: an incoming audio invitation from [contact] while we wait for a re-placed relay call. */
     fun isRelayRedial(waitUntilMs: Long?, nowMs: Long, audio: Boolean): Boolean = audio && waitUntilMs != null && nowMs < waitUntilMs
 }
+
+/**
+ * KeyLine 2.2.9: when a call may use the onion (Tor) path. Only when private calls are available on this phone AND Tor is
+ * actually on for messages (KeylineTor.isOn). A stale private-calls flag with Tor off must never trigger the onion attempt:
+ * that attempt plus the relay redial made Tor-off calls take 15-20 s after Accept.
+ */
+object OnionCallGate {
+    fun useOnion(privateCallsAvailable: Boolean, torOnForMessages: Boolean): Boolean = privateCallsAvailable && torOnForMessages
+}
