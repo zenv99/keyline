@@ -59,6 +59,13 @@ object PcCallFlow {
   /** Keyline 1.0.5: the embedded Tor, so KeylineTor can point messaging at it. */
   fun embeddedTor(): pc.android.voice.EmbeddedTor? = if (installed) engine.tor else null
   private fun torOnly() = chat.simplex.common.views.keyline.KeylineTor.isOn()
+  /**
+   * KeyLine 2.2.9: onion calls only while Tor is really on for messages. The old "pc-voice" onion_default flag can stay true
+   * after Tor was turned off another way (upstream "Use SOCKS proxy" switch, a failed switch-off, an old install). Then a
+   * Tor-off phone still hosted an onion on Accept (3 s + up to 8 s publish wait), the other phone dialed it (6 s), it failed,
+   * and the call was ended and placed again on WebRTC: 15-20 s after Accept. Now Tor off = straight to WebRTC.
+   */
+  private fun onionOn() = pc.security.OnionCallGate.useOnion(engine.available(), torOnly())
   /** Badge while a Tor-only audio call has no onion attempt yet (caller waiting for the callee's offer). */
   val connectingOverTor = PrivateCallState(torOnly = true)
   fun torOnlyActive() = installed && torOnly()
@@ -83,7 +90,7 @@ object PcCallFlow {
   private val callHolds = ConcurrentHashMap<Long, Boolean>()
   private const val CALL_HOLD_WATCHDOG_MS = 3 * 60_000L
   private fun holdTorForCall(contactId: Long) {
-    if (!engine.available()) return
+    if (!onionOn()) return
     if (callHolds.putIfAbsent(contactId, true) == null) {
       engine.demand.acquire(pc.security.TorRunPolicy.Reason.CALL)
       // if no call with this contact is up by then (missed call whose end we didn't see), let Tor go
@@ -140,7 +147,7 @@ object PcCallFlow {
     }
     relayNext.remove(id)
     if (inv.callType.media == CallMediaType.Audio) holdTorForCall(id)
-    if (inv.callType.media == CallMediaType.Audio && engine.available())
+    if (inv.callType.media == CallMediaType.Audio && onionOn())
       prepared[id] = scope.async { runCatching { engine.prepareHost(20_000) }.onFailure { Log.e(TAG, "pc: prepareHost ${it.message}") }.getOrNull() }
     return false
   }
@@ -213,7 +220,7 @@ object PcCallFlow {
     scope.launch {
       val strict = torOnly()
       val st = PrivateCallState(torOnly = strict)
-      if (offer == null || !engine.available()) {
+      if (offer == null || !onionOn()) {
         st.onionUnavailable(if (offer == null) "bad offer" else "private calls off")
         if (strict) endTorOnly(id, call.remoteHostId, call.contact, midCall = false) else fallback(call, st)
         return@launch

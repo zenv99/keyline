@@ -389,11 +389,18 @@ const processCommand = (function () {
         sdpSemantics: "unified-plan",
       },
       iceCandidates: {
-        delay: 750,
-        extrasInterval: 1500,
+        // KeyLine 2.2.9: 300 ms (upstream 750). The offer/answer goes out sooner; anything gathered later follows as extras.
+        delay: 300,
+        // KeyLine 2.2.9: 500 ms (upstream 1500). Late candidates (usually the relay one) reach the other phone sooner.
+        extrasInterval: 500,
         extrasTimeout: 12000,
       },
     }
+  }
+
+  // KeyLine 2.2.9: a relay candidate ("typ relay") is the one a relay-only call needs to connect.
+  function isRelayCandidate(c: RTCIceCandidate | null): boolean {
+    return !!c && (c.type === "relay" || (typeof c.candidate === "string" && / typ relay( |$)/.test(c.candidate)))
   }
 
   function getIceCandidates(conn: RTCPeerConnection, config: CallConfig) {
@@ -402,25 +409,38 @@ const processCommand = (function () {
       let resolved = false
       let extrasInterval: number | undefined
       let extrasTimeout: number | undefined
+      // KeyLine 2.2.9: relay-only calls send the first relay candidate at once (it usually arrives after the first delay)
+      const relayOnly = (() => {
+        try {
+          return conn.getConfiguration().iceTransportPolicy == "relay"
+        } catch (e) {
+          return false
+        }
+      })()
       const delay = setTimeout(() => {
         if (!resolved) {
           resolveIceCandidates()
-          extrasInterval = setInterval(() => {
-            sendIceCandidates()
-          }, config.iceCandidates.extrasInterval)
-          extrasTimeout = setTimeout(() => {
-            clearInterval(extrasInterval)
-            sendIceCandidates()
-          }, config.iceCandidates.extrasTimeout)
+          startExtras()
         }
       }, config.iceCandidates.delay)
 
-      conn.onicecandidate = ({candidate: c}) => c && candidates.push(c)
+      conn.onicecandidate = ({candidate: c}) => {
+        if (!c) return
+        candidates.push(c)
+        if (!isRelayCandidate(c)) return
+        if (!resolved) {
+          if (relayOnly) {
+            resolveIceCandidates()
+            startExtras()
+          }
+        } else if (extrasInterval !== undefined) {
+          sendIceCandidates()
+        }
+      }
       conn.onicegatheringstatechange = () => {
         if (conn.iceGatheringState == "complete") {
           if (resolved) {
-            if (extrasInterval) clearInterval(extrasInterval)
-            if (extrasTimeout) clearTimeout(extrasTimeout)
+            stopExtras()
             sendIceCandidates()
           } else {
             resolveIceCandidates()
@@ -428,10 +448,27 @@ const processCommand = (function () {
         }
       }
 
+      function startExtras() {
+        if (extrasInterval !== undefined) return
+        extrasInterval = setInterval(() => {
+          sendIceCandidates()
+        }, config.iceCandidates.extrasInterval)
+        extrasTimeout = setTimeout(() => {
+          stopExtras()
+          sendIceCandidates()
+        }, config.iceCandidates.extrasTimeout)
+      }
+
+      function stopExtras() {
+        if (extrasInterval !== undefined) clearInterval(extrasInterval)
+        if (extrasTimeout !== undefined) clearTimeout(extrasTimeout)
+        extrasInterval = undefined
+        extrasTimeout = undefined
+      }
+
       function resolveIceCandidates() {
         if (delay) clearTimeout(delay)
         resolved = true
-        // console.log("resolveIceCandidates", JSON.stringify(candidates))
         console.log("resolveIceCandidates")
         const iceCandidates = serialize(candidates)
         candidates = []
@@ -440,7 +477,6 @@ const processCommand = (function () {
 
       function sendIceCandidates() {
         if (candidates.length === 0) return
-        // console.log("sendIceCandidates", JSON.stringify(candidates))
         console.log("sendIceCandidates")
         const iceCandidates = serialize(candidates)
         candidates = []
@@ -448,6 +484,7 @@ const processCommand = (function () {
       }
     })
   }
+
 
   async function initializeCall(config: CallConfig, mediaType: CallMediaType, aesKey?: string, canReconnect?: boolean): Promise<Call> {
     let pc: RTCPeerConnection
