@@ -38,7 +38,8 @@ actual class VideoPlayer actual constructor(
   // init { setPreviewAndDuration() }
 
   val player = ExoPlayer.Builder(androidAppContext,
-    DefaultRenderersFactory(androidAppContext))
+    // Try the next decoder (e.g. software) when the first one cannot start, instead of a black picture
+    DefaultRenderersFactory(androidAppContext).setEnableDecoderFallback(true))
     /*.setLoadControl(DefaultLoadControl.Builder()
       .setPrioritizeTimeOverSizeThresholds(false) // Could probably save some megabytes in memory in case it will be needed
       .createDefaultLoadControl())*/
@@ -60,6 +61,30 @@ actual class VideoPlayer actual constructor(
         true // disallow to play multiple instances simultaneously
       )
     }
+
+  private var cantPlayShown = false
+
+  /** A video this phone cannot decode: say so (with Open with / Share) instead of a silent black picture. */
+  private fun cantPlay(why: String) {
+    brokenVideo.value = true
+    if (cantPlayShown) return
+    cantPlayShown = true
+    Log.e(TAG, "KeyLine video cannot be played: $why")
+    CoroutineScope(Dispatchers.Main).launch {
+      runCatching { player.stop() }
+      showVideoCantPlayAlert(uri)
+    }
+  }
+
+  init {
+    player.addListener(object: Player.Listener {
+      override fun onPlayerError(error: PlaybackException) = cantPlay("${error.errorCodeName} ${error.message}")
+      override fun onTracksChanged(tracks: Tracks) {
+        val video = tracks.groups.filter { it.type == TRACK_TYPE_VIDEO }.map { it.isSupported(true) }
+        if (VideoCompatPolicy.videoUnplayable(video)) cantPlay("no supported video track")
+      }
+    })
+  }
 
   private val listener: MutableState<((position: Long?, state: TrackState) -> Unit)?> = mutableStateOf(null)
   private var progressJob: Job? = null

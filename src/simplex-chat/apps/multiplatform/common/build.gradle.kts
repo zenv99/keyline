@@ -98,6 +98,11 @@ kotlin {
 
         // Video support
         implementation("com.google.android.exoplayer:exoplayer:2.19.1")
+        // Convert videos to H.264 SDR before sending (Apache-2.0, Google); no network use
+        val media3Version = "1.8.0"
+        implementation("androidx.media3:media3-transformer:$media3Version")
+        implementation("androidx.media3:media3-effect:$media3Version")
+        implementation("androidx.media3:media3-common:$media3Version")
 
         // Biometric authentication
         implementation("androidx.biometric:biometric:1.2.0-alpha05")
