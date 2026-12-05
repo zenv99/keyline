@@ -188,7 +188,9 @@ private fun VideoView(modifier: Modifier, uri: URI, defaultPreview: ImageBitmap,
     snapshotFlow { isCurrentPage.value }
       .distinctUntilChanged()
       .collect {
-        if (it) play() else stop()
+        // Keyline 2.2.10: a viewer that is composed again while the video is already playing (rotation, recreate) must not
+        // call play(): it seeks to the last saved progress and the picture jumps back and replays a moment.
+        if (it) { if (fullScreenVideoNeedsPlay(player.videoPlaying.value)) play() } else stop()
         player.enableSound(true)
       }
   }
@@ -197,6 +199,9 @@ private fun VideoView(modifier: Modifier, uri: URI, defaultPreview: ImageBitmap,
     FullScreenVideoView(player, modifier, close)
   }
 }
+
+/** True when the current page must start playback; false when it is already playing (keep it running, no seek). */
+fun fullScreenVideoNeedsPlay(alreadyPlaying: Boolean): Boolean = !alreadyPlaying
 
 @Composable
 expect fun FullScreenVideoView(player: VideoPlayer, modifier: Modifier, close: () -> Unit)

@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.text.BidiFormatter
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.*
@@ -43,7 +44,19 @@ private val sharedPreferencesThemes: SharedPreferences by lazy { androidAppConte
 actual val settings: Settings by lazy { SharedPreferencesSettings(sharedPreferences) }
 actual val settingsThemes: Settings by lazy { SharedPreferencesSettings(sharedPreferencesThemes) }
 
-actual fun windowOrientation(): WindowOrientation = when (mainActivity.get()?.resources?.configuration?.orientation) {
+/**
+ * Keyline 2.2.10: MainActivity handles orientation changes itself (no recreate). Bumped from MainActivity.onConfigurationChanged;
+ * [windowOrientation] reads it, so composables that call it recompose on rotation like they did when the Activity was recreated.
+ */
+private val windowConfigTick = mutableStateOf(0)
+
+fun notifyWindowConfigurationChanged() {
+  windowConfigTick.value += 1
+}
+
+actual fun windowOrientation(): WindowOrientation = orientationOf(windowConfigTick.value)
+
+private fun orientationOf(@Suppress("UNUSED_PARAMETER") tick: Int): WindowOrientation = when (mainActivity.get()?.resources?.configuration?.orientation) {
   Configuration.ORIENTATION_PORTRAIT -> WindowOrientation.PORTRAIT
   Configuration.ORIENTATION_LANDSCAPE -> WindowOrientation.LANDSCAPE
   else -> WindowOrientation.UNDEFINED
