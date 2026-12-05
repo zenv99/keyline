@@ -40,7 +40,8 @@ actual class RecorderNative: RecorderInterface {
     rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
     rec.setAudioChannels(1)
     rec.setAudioSamplingRate(16000)
-    rec.setAudioEncodingBitRate(32000)
+    // Keyline 2.2.9: 24 kbps (was 32). Speech stays clear at 16 kHz mono AAC; notes up to ~21 s fit one 64 KB file chunk (was ~16 s).
+    rec.setAudioEncodingBitRate(24000)
     rec.setMaxDuration(MAX_VOICE_MILLIS_FOR_SENDING)
     val fileToSave = File.createTempFile(generateNewFileName("voice", "${RecorderInterface.extension}_", tmpDir), ".tmp", tmpDir)
     fileToSave.deleteOnExit()
