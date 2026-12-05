@@ -152,6 +152,12 @@ fun KeylineCallTrustedChip(call: Call) {
     chat.simplex.common.views.chat.KeylineTrusted.toggle(chatId, on, call.remoteHostId)
     KeylineCallFlash.show(if (on) chat.simplex.common.views.chat.KeylineTrustedCopy.NEXT_CALL else "Not trusted from your next call.")
   }
+  KeylineTrustedChipContent(trusted) { set(it) }
+}
+
+/** Stateless chip (also used by the render test). */
+@Composable
+fun KeylineTrustedChipContent(trusted: Boolean, set: (Boolean) -> Unit) {
   Row(
     Modifier.testTag("kl-call-trusted")
       .clip(RoundedCornerShape(50))
