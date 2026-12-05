@@ -48,7 +48,10 @@ class KeylineKeepAliveFsi20Test {
     val locked = ntf.substringAfter(".setFullScreenIntent(fullScreenPendingIntent, true)\n          .also").substringBefore("} else {")
     assertTrue(locked.contains("if (!keylineFullScreenAllowed()) b"))
     assertTrue("heads-up can be tapped", locked.contains(".setContentIntent(fullScreenPendingIntent)"))
-    assertTrue("answer from the heads-up", locked.contains("AcceptCallAction") && locked.contains("RejectCallAction"))
+    // 2.2.10: Answer/Decline come from the system CallStyle on every path (heads-up included), not addAction.
+    assertTrue("answer from the heads-up", ntf.contains("chatPendingIntent(AcceptCallAction, invitation.user.userId, contactId)") &&
+      ntf.contains("chatPendingIntent(RejectCallAction, invitation.user.userId, contactId, true)") &&
+      ntf.contains(".setStyle(CallNotificationStyle.incoming(caller, declineIntent, acceptIntent"))
     // the home banner reads the same permission
     val ui = src("common/src/androidMain/kotlin/chat/simplex/common/views/keyline/KeylineAppUi.android.kt")
     assertTrue(ui.contains("canUseFullScreenIntent()"))
