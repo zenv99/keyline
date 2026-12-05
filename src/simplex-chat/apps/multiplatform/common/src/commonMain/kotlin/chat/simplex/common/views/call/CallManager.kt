@@ -31,6 +31,7 @@ class CallManager(val chatModel: ChatModel) {
   }
 
   fun acceptIncomingCall(invitation: RcvCallInvitation) = withBGApi {
+    if (chat.simplex.common.views.chat.KeylinePq.refuse(invitation.contact.contactId, invitation.contact)) { endCall(invitation); return@withBGApi } // KeyLine 2.2.11
     val call = chatModel.activeCall.value
     val contactInfo = chatModel.controller.apiContactInfo(invitation.remoteHostId, invitation.contact.contactId)
     val profile = contactInfo?.second ?: invitation.user.profile.toProfile()

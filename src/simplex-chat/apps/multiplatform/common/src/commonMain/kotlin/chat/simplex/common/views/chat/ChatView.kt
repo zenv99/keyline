@@ -319,6 +319,15 @@ fun ChatView(
                       color = MaterialTheme.colors.secondary
                     )
                   }
+                  val klPqLine = if (PcBranding.KEYLINE) KeylinePq.lineFor(chatInfo) else null // KeyLine 2.2.11
+                  if (klPqLine != null) {
+                    Text(
+                      klPqLine,
+                      Modifier.padding(top = 4.dp),
+                      fontSize = 14.sp,
+                      color = MaterialTheme.colors.secondary
+                    )
+                  }
                   ComposeView(
                     rhId = remoteHostId.value, chatModel, chatsCtx, Chat(remoteHostId = chatRh, chatInfo = chatInfo, chatItems = emptyList()), composeState, showCommandsMenu, attachmentOption,
                     showChooseAttachment = { scope.launch { attachmentBottomSheetState.show() } },
@@ -953,8 +962,11 @@ private fun connectingText(chatInfo: ChatInfo): String? {
   }
 }
 
-fun startChatCall(remoteHostId: Long?, chatInfo: ChatInfo, media: CallMediaType) =
+fun startChatCall(remoteHostId: Long?, chatInfo: ChatInfo, media: CallMediaType) {
+  val ct = (chatInfo as? ChatInfo.Direct)?.contact
+  if (ct != null && chat.simplex.common.views.chat.KeylinePq.refuse(ct.contactId, ct)) return // KeyLine 2.2.11: Trusted needs quantum protection
   keylineCallPrivacyGate(media, (chatInfo as? ChatInfo.Direct)?.contact?.contactId) { startChatCallNow(remoteHostId, chatInfo, media) } // Keyline 1.0.5: video relay notice first
+}
 
 private fun startChatCallNow(remoteHostId: Long?, chatInfo: ChatInfo, media: CallMediaType) {
   withBGApi {
@@ -1726,6 +1738,7 @@ fun ChatInfoToolbarTitle(cInfo: ChatInfo, imageSize: Dp = 40.dp, iconColor: Colo
           cInfo.displayName, cInfo.nameBadge, fontWeight = FontWeight.SemiBold,
           maxLines = 1, overflow = TextOverflow.Ellipsis
         )
+        if (PcBranding.KEYLINE && KeylinePq.lockFor(cInfo)) KeylinePqLock() // KeyLine 2.2.11: Trusted + quantum protection on
       }
       if (PcBranding.KEYLINE) {
         KeylineToolbarStatus(cInfo)
@@ -1902,6 +1915,11 @@ private fun SupportChatsCountToolbar(
     }
     Divider(Modifier.align(Alignment.BottomStart))
   }
+}
+
+@Composable
+private fun KeylinePqLock() {
+  Icon(painterResource(MR.images.ic_lock), "Quantum-safe", Modifier.size(14.dp * fontSizeSqrtMultiplier).padding(start = 3.dp), tint = MaterialTheme.colors.secondary)
 }
 
 @Composable

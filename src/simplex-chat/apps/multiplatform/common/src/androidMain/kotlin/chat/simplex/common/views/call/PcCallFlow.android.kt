@@ -120,6 +120,7 @@ object PcCallFlow {
     PcCallHooks.onEnded = ::onEnded
     PcCallHooks.onRemoteEnded = { id -> remoteEndedAt[id] = now() }
     PcCallHooks.forceRelay = { torOnly() || socksProxyOn() } // Tor or any SOCKS: a WebRTC call never goes direct
+    PcCallHooks.directOverride = { c -> PcFasterCall.phase(c) != PcFasterCall.Phase.IDLE } // 2.2.11: Faster call = direct
   }
 
   /** For the badge: the onion state of the call with this contact (active onion call, or the attempt that preceded a relay call). */

@@ -74,30 +74,34 @@ class KeylineTrustedSocks2210Test {
     assertTrue(src("commonMain/kotlin/chat/simplex/common/views/chat/KeylineTrusted.kt").contains("fun currentCallRelay(contactId: Long): Boolean = startedRelay[contactId] ?: callRelay(contactId)"))
   }
 
-  // ---- capability mark removal ----
-  @Test fun markRemovedWhenNoLongerNeeded() {
+  // ---- 2.2.11: the capability mark is gone for good ----
+  @Test fun ownMarkAlwaysStripped() {
     val withMark = KeylineSeen.withMark("pilot")
-    assertEquals("nothing needs it -> removed, text kept", "pilot" to true, KeylineSeen.bioChange(withMark, want = false))
-    assertEquals("needed -> kept", withMark to false, KeylineSeen.bioChange(withMark, want = true))
-    assertEquals("needed, missing -> added", withMark to true, KeylineSeen.bioChange("pilot", want = true))
-    assertEquals("not needed, absent -> untouched", "pilot" to false, KeylineSeen.bioChange("pilot", want = false))
+    assertEquals("old mark -> removed, text kept", "pilot" to true, KeylineSeen.bioChange(withMark))
+    assertEquals("no mark -> untouched", "pilot" to false, KeylineSeen.bioChange("pilot"))
+    assertEquals("no bio -> untouched", null to false, KeylineSeen.bioChange(null))
   }
   @Test fun markOnlyBio_becomesEmpty_neverABlankLine() {
     val onlyMark = KeylineSeen.withMark(null)
-    assertEquals(null to true, KeylineSeen.bioChange(onlyMark, want = false))
-    assertNull(KeylineSeen.bioFor(onlyMark, want = false))
-    assertNull(KeylineSeen.bioFor("   ", want = false))
-    assertNull(KeylineSeen.bioFor(null, want = false))
-    assertEquals("pilot", KeylineSeen.stripMark(KeylineSeen.bioFor("pilot", true)))
+    assertEquals(null to true, KeylineSeen.bioChange(onlyMark))
+    assertNull(KeylineSeen.bioWithoutMark(onlyMark))
+    assertNull(KeylineSeen.bioWithoutMark("   "))
+    assertNull(KeylineSeen.bioWithoutMark(null))
+    assertEquals("pilot", KeylineSeen.bioWithoutMark(" pilot" + KeylineSeen.MARK))
   }
-  @Test fun markWanted_onlyWhileTrustedOrEveryone() {
-    assertFalse(KeylineSeen.wantMark(anyTrusted = false, everyone = false))
-    assertTrue(KeylineSeen.wantMark(true, false)); assertTrue(KeylineSeen.wantMark(false, true))
+  @Test fun noCodePathAddsTheMark() {
+    val seen = src("commonMain/kotlin/chat/simplex/common/views/chat/KeylineSeen.kt")
+    assertFalse(seen.contains("fun syncMark(") || seen.contains("fun wantMark(") || seen.contains("fun bioFor("))
+    assertFalse(seen.contains("withMark(clean)"))
+    // withMark is only a test fixture: nothing in the app calls it
+    val common = File(mp, "common/src/commonMain/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }
+    common.forEach { f -> if (f.name != "KeylineSeen.kt") assertFalse(f.path, f.readText().contains("KeylineSeen.withMark(")) }
   }
-  @Test fun syncMarkWiredToToggleAndSetting() {
-    assertTrue(src("commonMain/kotlin/chat/simplex/common/views/chat/KeylineTrusted.kt").contains("KeylineSeen.syncMark(rh)"))
-    assertTrue(src("commonMain/kotlin/chat/simplex/common/views/usersettings/PrivacySettings.kt").contains("KeylineSeen.syncMark(chatModel.remoteHostId())"))
+  @Test fun stripWiredToStartToggleSettingsAndEditor() {
+    assertTrue(src("commonMain/kotlin/chat/simplex/common/views/chat/KeylineTrusted.kt").contains("KeylineSeen.syncTrusted(rh)"))
+    assertTrue(src("commonMain/kotlin/chat/simplex/common/views/usersettings/PrivacySettings.kt").contains("KeylineSeen.stripOwnMark(chatModel.remoteHostId())"))
+    assertTrue(src("commonMain/kotlin/chat/simplex/common/model/SimpleXAPI.kt").contains("KeylineSeen.syncTrusted(null)"))
     val u = src("commonMain/kotlin/chat/simplex/common/views/usersettings/UserProfileView.kt")
-    assertTrue("editor hides the mark and re-adds it only if wanted", u.contains("KeylineSeen.stripMark(profile.shortDescr)") && u.contains("KeylineSeen.bioFor("))
+    assertTrue("editor hides the mark and never re-adds it", u.contains("KeylineSeen.stripMark(profile.shortDescr)") && u.contains("KeylineSeen.bioWithoutMark(shortDescr)"))
   }
 }

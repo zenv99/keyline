@@ -280,7 +280,7 @@ class KeylineHomeTest {
 
     @Test fun legal_14_1_cards_links_and_full_licenses() {
         val simplex = OPEN_SOURCE_CREDITS.first { it.first == "SimpleX Chat" }.third
-        assertTrue(simplex.endsWith("Complete source for this version: github.com/zenv99/keyline-source (tag v2.2.10-source)."))
+        assertTrue(simplex.endsWith("Complete source for this version: github.com/zenv99/keyline-source (tag v2.2.11-source)."))
         assertFalse(OPEN_SOURCE_CREDITS.any { it.third.contains("on request") })
         // every linked phrase is really in its card, and every link is https to the operator's own site
         LEGAL_CARD_LINKS.forEach { (card, links) ->

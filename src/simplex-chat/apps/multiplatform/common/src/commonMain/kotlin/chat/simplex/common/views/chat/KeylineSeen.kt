@@ -14,49 +14,56 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * KeyLine 2.2.10 seen receipts (green ticks).
+ * KeyLine 2.2.10 seen receipts (green ticks). 2.2.11: private handshake instead of a profile mark.
  *
  * Upstream SimpleX has delivery receipts only. A KeyLine "seen" signal is one ordinary E2E chat message whose
  * content is the core's catch-all MCUnknown type `keyline.seen` (no new crypto, no core change):
  *   { "type": "keyline.seen", "text": "", "v": 1, "ids": ["<itemSharedMsgId>", ...] }
  * KeyLine hides these items (never shown or notified) and deletes them locally.
  *
- * Interop: a stock SimpleX or older KeyLine app would show an unknown-format bubble, so we only ever send it to a
- * contact whose profile bio carries the invisible capability [MARK] (added only by KeyLine 2.2.10+). We add our
- * own mark while any contact is Trusted or "Seen ticks for everyone" is on.
- * Sending rule: (contact is Trusted || global setting on) && contact has the mark. Direct chats only.
+ * 2.2.10 advertised support with an invisible [MARK] in the profile bio, which every contact received.
+ * 2.2.11 never adds it and strips it from our bio. Instead it sends one private "hello" (the same `keyline.seen`
+ * message with no ids and "hi": 1) over the normal E2E chat, only to contacts marked Trusted. A 2.2.10 app treats it as
+ * an empty seen signal: hidden, deleted, no effect. Any seen message we receive (hello or ticks) proves the contact
+ * runs KeyLine 2.2.11+; contacts still on 2.2.10 are recognised by their own old mark.
+ * Sending rule: (contact is Trusted || global setting on) && contact is known to run KeyLine. Direct chats only.
+ * Nothing is sent to a contact who is not Trusted, except seen ticks when "Seen ticks for everyone" is on.
  */
 object KeylineSeen {
   const val TYPE = "keyline.seen"
-  /** Zero-width capability mark: invisible separator + ZWSP + ZWNJ + ZWJ + invisible separator. No letters or digits. */
+  /** 2.2.10 zero-width capability mark (never added by 2.2.11; read on 2.2.10 contacts, stripped from our own bio). */
   const val MARK = "\u2063\u200B\u200C\u200D\u2063"
   private const val MAX_IDS_PER_SIGNAL = 100
   private const val MAX_STORED = 5000
 
   // ---- pure helpers (unit-tested) ----
   fun hasMark(bio: String?): Boolean = bio?.contains(MARK) == true
+  /** Test fixture / 2.2.10 format only. 2.2.11 never writes the mark. */
   fun withMark(bio: String?): String = if (hasMark(bio)) bio!! else (bio ?: "") + MARK
   fun stripMark(bio: String?): String? = bio?.replace(MARK, "")
-  fun shouldSend(trusted: Boolean, everyone: Boolean, peerHasMark: Boolean): Boolean = (trusted || everyone) && peerHasMark
-  fun wantMark(anyTrusted: Boolean, everyone: Boolean): Boolean = anyTrusted || everyone
-  /** What to store in our bio: [typed] (mark removed) plus the mark only while [want]. Empty -> null, so no blank bio line. */
-  fun bioFor(typed: String?, want: Boolean): String? {
-    val clean = (stripMark(typed) ?: "").trim()
-    val out = if (want) withMark(clean) else clean
-    return out.ifEmpty { null }
-  }
-  /** Null = nothing to change; otherwise the new bio (possibly null = empty) that makes the mark match [want]. */
-  fun bioChange(current: String?, want: Boolean): Pair<String?, Boolean> =
-    if (want == hasMark(current)) current to false else bioFor(current, want) to true
+  /** What to store in our bio: [typed] with any old mark removed. Empty -> null, so no blank bio line. */
+  fun bioWithoutMark(typed: String?): String? = (stripMark(typed) ?: "").trim().ifEmpty { null }
+  /** Our own bio: unchanged when it has no mark, otherwise the bio without it (true = must save). */
+  fun bioChange(current: String?): Pair<String?, Boolean> =
+    if (!hasMark(current)) current to false else bioWithoutMark(current) to true
+  /** Contact runs KeyLine with seen support: it sent us a seen message (2.2.11+), or still carries the 2.2.10 mark. */
+  fun peerCapable(knownPeer: Boolean, peerHasOldMark: Boolean): Boolean = knownPeer || peerHasOldMark
+  fun shouldSend(trusted: Boolean, everyone: Boolean, peerCapable: Boolean): Boolean = (trusted || everyone) && peerCapable
+  /** The hello goes once, only to a Trusted contact. */
+  fun shouldHello(trusted: Boolean, helloAlreadySent: Boolean): Boolean = trusted && !helloAlreadySent
 
-  fun encode(ids: List<String>): JsonObject = buildJsonObject {
+  fun encode(ids: List<String>, hello: Boolean = false): JsonObject = buildJsonObject {
     put("type", TYPE)
     put("text", "")
     put("v", 1)
     putJsonArray("ids") { ids.forEach { add(it) } }
+    if (hello) put("hi", 1)
   }
 
   fun content(ids: List<String>): MsgContent.MCUnknown = MsgContent.MCUnknown(TYPE, "", encode(ids))
+  fun helloContent(): MsgContent.MCUnknown = MsgContent.MCUnknown(TYPE, "", encode(emptyList(), hello = true))
+  fun isHello(mc: MsgContent?): Boolean =
+    isSignalContent(mc) && (((mc as MsgContent.MCUnknown).json as? JsonObject)?.get("hi") as? JsonPrimitive)?.intOrNull == 1
 
   fun isSignalContent(mc: MsgContent?): Boolean = mc is MsgContent.MCUnknown && mc.type == TYPE
 
@@ -83,10 +90,17 @@ object KeylineSeen {
 
   private fun file(): File = storeOverride ?: File(appFilesDir, "keyline_seen_ids.v1")
 
+  /** 2.2.11: contacts (chat ids "@<id>") that sent us a seen message, so they run KeyLine 2.2.11+. */
+  val peers = KlIdSet("keyline_seen_peers.v1")
+  /** 2.2.11: Trusted contacts we already sent the hello to. */
+  val helloSent = KlIdSet("keyline_seen_hello.v1")
+
   fun resetForTest(file: File) {
     synchronized(lock) {
       storeOverride = file; seen.clear(); order.clear(); sentSignals.clear(); loaded = false; revision++
     }
+    peers.resetForTest(File(file.parentFile, file.name + ".peers"))
+    helloSent.resetForTest(File(file.parentFile, file.name + ".hello"))
   }
 
   private fun ensureLoaded() {
@@ -135,7 +149,12 @@ object KeylineSeen {
 
   /** Incoming signal (from processReceivedMsg). Never added to the chat, never notified; deleted locally. */
   fun onSignalItem(rh: Long?, cInfo: ChatInfo, ci: ChatItem) {
-    if (ci.chatDir is CIDirection.DirectRcv && cInfo is ChatInfo.Direct) markSeen(decode(ci.content.msgContent))
+    if (ci.chatDir is CIDirection.DirectRcv && cInfo is ChatInfo.Direct) {
+      peers.add(cInfo.id) // 2.2.11: any seen message (hello or ticks) = KeyLine 2.2.11+
+      markSeen(decode(ci.content.msgContent))
+      maybeHello(rh, cInfo.contact) // they're on KeyLine: if we trust them, say hello back (no unknown bubble possible)
+      pqNudge(rh, cInfo.contact) // 2.2.11: Trusted but not quantum-safe yet: keep the ratchet moving with an empty signal
+    }
     withBGApi {
       try {
         chatModel.controller.apiDeleteChatItems(rh, cInfo.chatType, cInfo.apiId, null, listOf(ci.id), CIDeleteMode.cidmInternal)
@@ -151,31 +170,77 @@ object KeylineSeen {
     val contact = (chatModel.getChat(chatId)?.chatInfo as? ChatInfo.Direct)?.contact ?: return
     val everyone = chatModel.controller.appPrefs.keylineSeenReceiptsAll.get()
     val trusted = KeylineTrusted.isTrusted(chatId)
-    syncMark(rh)
-    if (!shouldSend(trusted, everyone, hasMark(contact.profile.shortDescr))) return
+    stripOwnMark(rh)
+    if (!shouldSend(trusted, everyone, peerCapable(peers.contains(chatId), hasMark(contact.profile.shortDescr)))) return
+    if (trusted && KeylinePq.blocked(contact.contactId, contact)) return // 2.2.11: no ticks to a Trusted contact until quantum-safe
     if (!contact.ready || !contact.active) return
     sentSignals.addAll(ids)
-    withBGApi {
-      ids.chunked(MAX_IDS_PER_SIGNAL).forEach { chunk ->
-        try {
-          val sent = chatModel.controller.apiSendMessages(
-            rh, ChatType.Direct, contact.contactId, scope = null,
-            composedMessages = listOf(ComposedMessage(fileSource = null, quotedItemId = null, msgContent = content(chunk), mentions = emptyMap()))
-          )
-          val itemIds = sent?.map { it.chatItem.id }.orEmpty()
-          // The message is already queued for delivery; remove our local copy so it never shows.
-          if (itemIds.isNotEmpty()) chatModel.controller.apiDeleteChatItems(rh, ChatType.Direct, contact.contactId, null, itemIds, CIDeleteMode.cidmInternal)
-        } catch (e: Exception) { Log.e(TAG, "KeylineSeen.send: ${e.message}") }
-      }
+    withBGApi { ids.chunked(MAX_IDS_PER_SIGNAL).forEach { chunk -> sendHidden(rh, contact, content(chunk)) } }
+  }
+
+  /** Send one hidden signal over the normal E2E chat and remove our local copy so it never shows. */
+  private suspend fun sendHidden(rh: Long?, contact: Contact, mc: MsgContent): Boolean = try {
+    val sent = chatModel.controller.apiSendMessages(
+      rh, ChatType.Direct, contact.contactId, scope = null,
+      composedMessages = listOf(ComposedMessage(fileSource = null, quotedItemId = null, msgContent = mc, mentions = emptyMap()))
+    )
+    val itemIds = sent?.map { it.chatItem.id }.orEmpty()
+    if (itemIds.isNotEmpty()) chatModel.controller.apiDeleteChatItems(rh, ChatType.Direct, contact.contactId, null, itemIds, CIDeleteMode.cidmInternal)
+    sent != null
+  } catch (e: Exception) { Log.e(TAG, "KeylineSeen.send: ${e.message}"); false }
+
+  /** 2.2.11: one private hello to a Trusted contact (never to anyone else). */
+  fun maybeHello(rh: Long?, contact: Contact) {
+    if (!PcBranding.KEYLINE) return
+    val chatId = "@${contact.contactId}"
+    if (!shouldHello(KeylineTrusted.isTrusted(chatId), helloSent.contains(chatId))) return
+    if (!contact.ready || !contact.active) return
+    if (!helloSent.add(chatId)) return // claim it first, so two triggers never send twice
+    withBGApi { if (!sendHidden(rh, contact, helloContent())) helloSent.remove(chatId) }
+  }
+
+  private val nudges = ConcurrentHashMap<String, Int>()
+  const val MAX_PQ_NUDGES = 6
+  /** Pure: send one more empty signal to reach quantum protection? Bounded per app run. */
+  fun shouldNudge(trusted: Boolean, pqBlocked: Boolean, peerCapable: Boolean, sentThisRun: Int): Boolean =
+    trusted && pqBlocked && peerCapable && sentThisRun < MAX_PQ_NUDGES
+
+  /**
+   * 2.2.11: the core marks quantum protection on only after messages have gone both ways on the PQ ratchet. While a
+   * Trusted contact is not there yet, user content is refused, so KeyLine sends the empty hidden signal (no text, no ids)
+   * to move the ratchet forward. Only to a Trusted contact known to run KeyLine; at most [MAX_PQ_NUDGES] per run.
+   */
+  fun pqNudge(rh: Long?, contact: Contact) {
+    if (!PcBranding.KEYLINE) return
+    val chatId = "@${contact.contactId}"
+    val trusted = KeylineTrusted.isTrusted(chatId)
+    val capable = peerCapable(peers.contains(chatId), hasMark(contact.profile.shortDescr))
+    if (!shouldNudge(trusted, KeylinePq.blocked(contact.contactId, contact), capable, nudges[chatId] ?: 0)) return
+    if (!contact.ready || !contact.active) return
+    nudges.merge(chatId, 1, Int::plus)
+    withBGApi { sendHidden(rh, contact, helloContent()) }
+  }
+
+  /** Chat start, Trusted switched on, settings: strip the old mark and say hello to Trusted contacts that haven't had it. */
+  fun syncTrusted(rh: Long?) {
+    if (!PcBranding.KEYLINE) return
+    stripOwnMark(rh)
+    chatModel.chats.value.filter { it.remoteHostId == rh }.forEach { chat ->
+      val ct = (chat.chatInfo as? ChatInfo.Direct)?.contact ?: return@forEach
+      if (KeylineTrusted.isTrusted(chat.id)) maybeHello(rh, ct)
     }
   }
 
+  /** Contact deleted: forget everything we kept about them. */
+  fun forgetContact(chatId: String) {
+    peers.remove(chatId); helloSent.remove(chatId)
+  }
+
   @Volatile private var markInFlight = false
-  /** Make the invisible capability mark in our bio match what we need: present while any contact is Trusted or "Seen ticks for everyone" is on, otherwise removed. */
-  fun syncMark(rh: Long?) {
+  /** 2.2.11 migration: the old invisible capability mark leaves our bio for good (first launch, and any later sign of it). */
+  fun stripOwnMark(rh: Long?) {
     val user = chatModel.currentUser.value ?: return
-    val want = wantMark(KeylineTrusted.anyTrusted(), chatModel.controller.appPrefs.keylineSeenReceiptsAll.get())
-    val (bio, changed) = bioChange(user.profile.shortDescr, want)
+    val (bio, changed) = bioChange(user.profile.shortDescr)
     if (!changed || markInFlight) return
     markInFlight = true
     withBGApi {
@@ -183,8 +248,42 @@ object KeylineSeen {
         val p = user.profile.toProfile()
         val updated = chatModel.controller.apiUpdateProfile(rh ?: user.remoteHostId, p.copy(shortDescr = bio))
         if (updated != null) withContext(Dispatchers.Main) { chatModel.updateCurrentUser(rh ?: user.remoteHostId, updated.first) }
-      } catch (e: Exception) { Log.e(TAG, "KeylineSeen.ensureMark: ${e.message}") }
+      } catch (e: Exception) { Log.e(TAG, "KeylineSeen.stripOwnMark: ${e.message}") }
       finally { markInFlight = false }
     }
+  }
+}
+
+/** Small persisted set of chat ids (one per line, atomic rewrite). */
+class KlIdSet(private val fileName: String) {
+  private val lock = Any()
+  private val ids = ConcurrentHashMap.newKeySet<String>()
+  @Volatile private var loaded = false
+  @Volatile private var override: File? = null
+  private fun file(): File = override ?: File(appFilesDir, fileName)
+
+  fun resetForTest(f: File) = synchronized(lock) { override = f; ids.clear(); loaded = false }
+
+  private fun ensureLoaded() {
+    if (loaded) return
+    synchronized(lock) {
+      if (loaded) return
+      val f = file()
+      if (f.exists()) f.readLines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { ids.add(it) }
+      loaded = true
+    }
+  }
+
+  fun contains(id: String): Boolean { ensureLoaded(); return ids.contains(id) }
+  fun add(id: String): Boolean { ensureLoaded(); return synchronized(lock) { ids.add(id).also { if (it) persist() } } }
+  fun remove(id: String): Boolean { ensureLoaded(); return synchronized(lock) { ids.remove(id).also { if (it) persist() } } }
+
+  private fun persist() {
+    try {
+      val f = file(); f.parentFile?.mkdirs()
+      val tmp = File(f.parentFile, f.name + ".tmp")
+      tmp.writeText(ids.sorted().joinToString("\n"))
+      if (!tmp.renameTo(f)) { f.writeText(tmp.readText()); tmp.delete() }
+    } catch (e: Exception) { Log.e(TAG, "KlIdSet.persist: ${e.message}") }
   }
 }

@@ -43,7 +43,7 @@ fun UserProfileView(chatModel: ChatModel, close: () -> Unit) {
       close = close,
       saveProfile = { displayName, fullName, shortDescr, description, image ->
         withBGApi {
-          val updatedProfile = profile.copy(displayName = displayName.trim(), fullName = fullName.trim(), shortDescr = if (chat.simplex.common.PcBranding.KEYLINE) chat.simplex.common.views.chat.KeylineSeen.bioFor(shortDescr, chat.simplex.common.views.chat.KeylineSeen.wantMark(chat.simplex.common.views.chat.KeylineTrusted.anyTrusted(), chatModel.controller.appPrefs.keylineSeenReceiptsAll.get())) else shortDescr.trim().ifEmpty { null }, description = description.trim().ifEmpty { null }, image = image)
+          val updatedProfile = profile.copy(displayName = displayName.trim(), fullName = fullName.trim(), shortDescr = if (chat.simplex.common.PcBranding.KEYLINE) chat.simplex.common.views.chat.KeylineSeen.bioWithoutMark(shortDescr) else shortDescr.trim().ifEmpty { null }, description = description.trim().ifEmpty { null }, image = image)
           val updated = chatModel.controller.apiUpdateProfile(user.remoteHostId, updatedProfile)
           if (updated != null) {
             val (newProfile, _) = updated

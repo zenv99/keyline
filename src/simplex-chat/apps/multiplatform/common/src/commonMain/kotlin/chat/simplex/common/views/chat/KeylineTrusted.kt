@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * KeyLine 2.2.10: per-contact "Trusted" mark, stored on this phone only (never sent).
+ * 2.2.11: Trusted contacts (only) get one private hello over the E2E chat, see [KeylineSeen].
  * Trusted contacts get seen receipts (green ticks, see [KeylineSeen]) and calls try a direct
  * phone-to-phone path first (WebRTC ICE policy "all": direct, then the existing relay as fallback).
  * Tor/SOCKS mode still forces relay-only for every call.
@@ -105,7 +106,38 @@ object KeylineTrusted {
   private val startedRelay = ConcurrentHashMap<Long, Boolean>()
   fun startCallRelay(contactId: Long): Boolean = callRelay(contactId).also { startedRelay[contactId] = it }
   fun currentCallRelay(contactId: Long): Boolean = startedRelay[contactId] ?: callRelay(contactId)
-  fun clearCall(contactId: Long) { startedRelay.remove(contactId) }
+  fun clearCall(contactId: Long) { startedRelay.remove(contactId); endingForProxy.remove(contactId) }
+
+  /**
+   * 2.2.11 (pure, unit-tested): Tor or a SOCKS proxy was switched on during a call. A call that is going direct
+   * (Trusted call started without relay, or Faster call) would keep sending to the peer from the real IP, outside the
+   * proxy. End it. A call that started on the relay stays as it is.
+   */
+  fun endForProxy(proxyOn: Boolean, startedRelay: Boolean?, directOverride: Boolean): Boolean =
+    proxyOn && (startedRelay == false || directOverride)
+
+  private val endingForProxy = ConcurrentHashMap.newKeySet<Long>()
+
+  /** Production: called by the network settings when the SOCKS proxy setting is applied ([proxyOn] = the new value). */
+  fun onProxySetting(proxyOn: Boolean) {
+    if (!chat.simplex.common.PcBranding.KEYLINE) return
+    val call = chat.simplex.common.platform.chatModel.activeCall.value ?: return
+    val id = call.contact.contactId
+    val on = proxyOn || socksOn() || chat.simplex.common.views.call.PcCallHooks.forceRelay?.invoke() == true
+    val direct = runCatching { chat.simplex.common.views.call.PcCallHooks.directOverride?.invoke(call) == true }.getOrDefault(false)
+    if (!endForProxy(on, startedRelay[id], direct)) return
+    if (!endingForProxy.add(id)) return
+    chat.simplex.common.views.helpers.withBGApi { chat.simplex.common.platform.chatModel.callManager.endCall(call) }
+    chat.simplex.common.views.helpers.AlertManager.shared.showAlertMsg(title = KeylineTrustedCopy.CALL_ENDED, text = KeylineTrustedCopy.CALL_ENDED_TOR)
+  }
+
+  /** Contact deleted: not Trusted any more, and nothing more is sent to them. */
+  fun onContactDeleted(chatId: String) {
+    ensureLoaded()
+    if (ids.contains(chatId)) setTrusted(chatId, false)
+    KeylineSeen.forgetContact(chatId)
+    KeylinePq.forgetContact(chatId)
+  }
 
   /** One-time explainer, shown the first time Trusted is turned on for any contact. Returns true if it should show now. */
   fun takeFirstTimeExplainer(): Boolean {
@@ -118,7 +150,7 @@ object KeylineTrusted {
   /** Turn Trusted on/off from the profile or the call screen (same stored value). */
   fun toggle(chatId: String, on: Boolean, rh: Long?) {
     setTrusted(chatId, on)
-    KeylineSeen.syncMark(rh) // adds the capability mark while any contact is Trusted, removes it when none is left
+    KeylineSeen.syncTrusted(rh) // 2.2.11: private hello to a newly Trusted contact; no profile mark
     if (on) {
       if (takeFirstTimeExplainer()) {
         chat.simplex.common.views.helpers.AlertManager.shared.showAlertMsg(
@@ -136,5 +168,7 @@ object KeylineTrustedCopy {
   const val EXPLAINER = "Faster direct calls and read ticks. They'll see your IP and when you read messages. Use a VPN to hide your IP."
   const val NEXT_CALL = "Trusted from your next call."
   const val SEEN_ALL = "Seen ticks for everyone"
+  const val CALL_ENDED = "Call ended"
+  const val CALL_ENDED_TOR = "Tor is on. Call again."
   const val SEEN_ALL_FOOTER = "Off: only Trusted contacts see when you read. Only KeyLine 2.2.10 or newer shows green ticks."
 }

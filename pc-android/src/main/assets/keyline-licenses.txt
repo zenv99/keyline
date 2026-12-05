@@ -1,6 +1,6 @@
 KeyLine open-source licenses
 
-KeyLine is free software under the GNU Affero General Public License version 3 (AGPL-3.0). It is a modified version of SimpleX Chat (app and core), © SimpleX Chat Ltd, AGPL-3.0. Complete source for this version: github.com/zenv99/keyline-source (tag v2.2.10-source).
+KeyLine is free software under the GNU Affero General Public License version 3 (AGPL-3.0). It is a modified version of SimpleX Chat (app and core), © SimpleX Chat Ltd, AGPL-3.0. Complete source for this version: github.com/zenv99/keyline-source (tag v2.2.11-source).
 
 This list is generated from the build: the Android runtime libraries (Gradle), the chat core's Haskell packages (cabal plan) and the native libraries in the app. Full texts of the BSD-3-Clause licenses for Tor, tor-android and WebRTC, and of Apache-2.0, follow the lists. The full AGPL-3.0 text is under Legal, Read the full AGPL-3.0 licence.
 

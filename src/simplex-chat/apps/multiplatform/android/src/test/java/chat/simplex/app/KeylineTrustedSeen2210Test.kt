@@ -92,17 +92,17 @@ class KeylineTrustedSeen2210Test {
     assertFalse(KeylineSeen.hasMark("pilot"))
   }
   @Test fun neverSendToStockOrOlderApps() {
-    // No mark = stock SimpleX or KeyLine before 2.2.10: never sent, even if Trusted or everyone is on.
-    assertFalse(KeylineSeen.shouldSend(trusted = true, everyone = true, peerHasMark = false))
-    assertTrue(KeylineSeen.shouldSend(trusted = true, everyone = false, peerHasMark = true))
-    assertTrue(KeylineSeen.shouldSend(trusted = false, everyone = true, peerHasMark = true))
+    // Not known as KeyLine (no hello, no 2.2.10 mark) = stock SimpleX or older KeyLine: never sent, even if Trusted or everyone is on.
+    assertFalse(KeylineSeen.shouldSend(trusted = true, everyone = true, peerCapable = false))
+    assertTrue(KeylineSeen.shouldSend(trusted = true, everyone = false, peerCapable = true))
+    assertTrue(KeylineSeen.shouldSend(trusted = false, everyone = true, peerCapable = true))
     // Default (global off) + not trusted: nothing sent.
-    assertFalse(KeylineSeen.shouldSend(trusted = false, everyone = false, peerHasMark = true))
+    assertFalse(KeylineSeen.shouldSend(trusted = false, everyone = false, peerCapable = true))
   }
-  @Test fun markOnlyWhenSomeoneTrustedOrEveryone() {
-    assertFalse(KeylineSeen.wantMark(anyTrusted = false, everyone = false))
-    assertTrue(KeylineSeen.wantMark(anyTrusted = true, everyone = false))
-    assertTrue(KeylineSeen.wantMark(anyTrusted = false, everyone = true))
+  @Test fun capableByHandshakeOrOldMark() {
+    assertTrue(KeylineSeen.peerCapable(knownPeer = true, peerHasOldMark = false))
+    assertTrue(KeylineSeen.peerCapable(knownPeer = false, peerHasOldMark = true))
+    assertFalse(KeylineSeen.peerCapable(knownPeer = false, peerHasOldMark = false))
   }
 
   // ---- ticks ----

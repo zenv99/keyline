@@ -807,6 +807,8 @@ object ChatController {
       withLongRunningApi { BadgeStore.presentUnfinished() }
       // Keyline 2.2.9: upload voice notes and files to the nearest file server (event: chat start)
       if (chat.simplex.common.PcBranding.KEYLINE) withBGApi { chat.simplex.common.KeylineXftpFastest.refresh(null) }
+      // KeyLine 2.2.11: strip the old 2.2.10 bio mark, private hello to Trusted contacts (event: chat start)
+      if (chat.simplex.common.PcBranding.KEYLINE) withBGApi { chat.simplex.common.views.chat.KeylineSeen.syncTrusted(null) }
       if (appPrefs.shouldDeleteDatabaseBackups.get()) {
         deleteDatabaseBackups()
         appPrefs.shouldDeleteDatabaseBackups.set(false)
@@ -1478,6 +1480,9 @@ object ChatController {
   suspend fun apiReorderChatTags(rh: Long?, tagIds: List<Long>) = sendCommandOkResp(rh, CC.ApiReorderChatTags(tagIds))
 
   suspend fun apiSendMessages(rh: Long?, type: ChatType, id: Long, scope: GroupChatScope?, sendAsGroup: Boolean = false, live: Boolean = false, ttl: Int? = null, sign: Boolean = false, composedMessages: List<ComposedMessage>): List<AChatItem>? {
+    // KeyLine 2.2.11: Trusted contact without active quantum protection: refuse (hidden KeyLine signals are gated in KeylineSeen)
+    if (type == ChatType.Direct && composedMessages.any { !chat.simplex.common.views.chat.KeylineSeen.isSignalContent(it.msgContent) } &&
+      chat.simplex.common.views.chat.KeylinePq.refuse(id)) return null
     val cmd = CC.ApiSendMessages(type, id, scope, sendAsGroup, live, ttl, sign, composedMessages)
     return processSendMessageCmd(rh, cmd)
   }
@@ -1537,6 +1542,7 @@ object ChatController {
   }
 
   suspend fun apiForwardChatItems(rh: Long?, toChatType: ChatType, toChatId: Long, toScope: GroupChatScope?, sendAsGroup: Boolean = false, fromChatType: ChatType, fromChatId: Long, fromScope: GroupChatScope?, itemIds: List<Long>, ttl: Int?): List<ChatItem>? {
+    if (toChatType == ChatType.Direct && chat.simplex.common.views.chat.KeylinePq.refuse(toChatId)) return null // KeyLine 2.2.11
     val cmd = CC.ApiForwardChatItems(toChatType, toChatId, toScope, sendAsGroup, fromChatType, fromChatId, fromScope, itemIds, ttl)
     return processSendMessageCmd(rh, cmd)?.map { it.chatItem }
   }
@@ -1563,6 +1569,7 @@ object ChatController {
   }
 
   suspend fun apiUpdateChatItem(rh: Long?, type: ChatType, id: Long, scope: GroupChatScope?, itemId: Long, updatedMessage: UpdatedMessage, live: Boolean = false): AChatItem? {
+    if (type == ChatType.Direct && chat.simplex.common.views.chat.KeylinePq.refuse(id)) return null // KeyLine 2.2.11
     val r = sendCmd(rh, CC.ApiUpdateChatItem(type, id, scope, itemId, updatedMessage, live))
     when {
       r is API.Result && r.res is CR.ChatItemUpdated -> return r.res.chatItem
@@ -1739,6 +1746,7 @@ object ChatController {
   }
 
   suspend fun apiSetNetworkConfig(cfg: NetCfg, showAlertOnError: Boolean = true, ctrl: ChatCtrl? = null): Boolean {
+    if (cfg.useSocksProxy) chat.simplex.common.views.chat.KeylineTrusted.onProxySetting(true) // KeyLine 2.2.11: no direct call under Tor/SOCKS
     val r = sendCmd(null, CC.APISetNetworkConfig(cfg), ctrl)
     if (r.result is CR.CmdOk) return true
     Log.e(TAG, "apiSetNetworkConfig bad response: ${r.responseType} ${r.details}")
@@ -2146,7 +2154,7 @@ object ChatController {
     val r = sendCmd(rh, CC.ApiDeleteChat(type, id, chatDeleteMode))
     val res = r.result
     val success = when {
-      res is CR.ContactDeleted && type == ChatType.Direct -> true
+      res is CR.ContactDeleted && type == ChatType.Direct -> { chat.simplex.common.views.chat.KeylineTrusted.onContactDeleted("@$id"); true } // KeyLine 2.2.11
       res is CR.ContactConnectionDeleted && type == ChatType.ContactConnection -> true
       res is CR.GroupDeletedUser && type == ChatType.Group -> true
       else -> {
@@ -2194,6 +2202,7 @@ object ChatController {
     chatModel.deletedChats.value += rh to type.type + id
     val r = sendCmd(rh, CC.ApiDeleteChat(type, id, chatDeleteMode))
     val contact = if (r is API.Result && r.res is CR.ContactDeleted) {
+      chat.simplex.common.views.chat.KeylineTrusted.onContactDeleted("@$id") // KeyLine 2.2.11
       r.res.contact
     } else {
       val titleId = MR.strings.error_deleting_contact
@@ -2434,6 +2443,7 @@ object ChatController {
   }
 
   suspend fun apiSendCallInvitation(rh: Long?, contact: Contact, callType: CallType): Boolean {
+    if (chat.simplex.common.views.chat.KeylinePq.refuse(contact.contactId, contact)) return false // KeyLine 2.2.11
     val r = sendCmd(rh, CC.ApiSendCallInvitation(contact, callType))
     return r.result is CR.CmdOk
   }
@@ -3695,8 +3705,13 @@ object ChatController {
       }
       is CR.CallInvitation -> {
         val inv = r.callInvitation.copy(remoteHostId = rhId)
-        chat.simplex.common.views.call.KlCallTime.start("callee: invitation received (ringing)") // KeyLine 2.2.10
-        if (chat.simplex.common.views.call.PcCallHooks.onInvitation?.invoke(inv) != true) chatModel.callManager.reportNewIncomingCall(inv)
+        // KeyLine 2.2.11: Trusted contact without active quantum protection: decline at once, never ring
+        if (chat.simplex.common.views.chat.KeylinePq.blocked(inv.contact.contactId, inv.contact)) {
+          apiRejectCall(rhId, inv.contact)
+        } else {
+          chat.simplex.common.views.call.KlCallTime.start("callee: invitation received (ringing)") // KeyLine 2.2.10
+          if (chat.simplex.common.views.call.PcCallHooks.onInvitation?.invoke(inv) != true) chatModel.callManager.reportNewIncomingCall(inv)
+        }
       }
       is CR.CallOffer -> {
         chat.simplex.common.views.call.KlCallTime.mark("caller: offer received") // KeyLine 2.2.10
@@ -4208,6 +4223,7 @@ object ChatController {
    * */
   fun setNetCfg(cfg: NetCfg) {
     appPrefs.networkUseSocksProxy.set(cfg.useSocksProxy)
+    chat.simplex.common.views.chat.KeylineTrusted.onProxySetting(cfg.useSocksProxy) // KeyLine 2.2.11: no direct call under Tor/SOCKS
     appPrefs.networkHostMode.set(cfg.hostMode)
     appPrefs.networkRequiredHostMode.set(cfg.requiredHostMode)
     appPrefs.networkSessionMode.set(cfg.sessionMode)
