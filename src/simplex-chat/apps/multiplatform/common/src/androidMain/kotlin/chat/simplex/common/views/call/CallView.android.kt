@@ -318,13 +318,7 @@ private fun ActiveCallOverlay(call: Call, chatModel: ChatModel, callAudioDeviceM
         updateActiveCall(call) { it.copy(wantsToEnableCamera = true) }
       }
     },
-    toggleSound = {
-      val enableSpeaker = callAudioDeviceManager.currentDevice.value?.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-      val preferredInternalDevice = callAudioDeviceManager.devices.value.firstOrNull { it.type == if (enableSpeaker) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
-      if (preferredInternalDevice != null) {
-        callAudioDeviceManager.selectDevice(preferredInternalDevice.id)
-      }
-    },
+    toggleSound = { callAudioDeviceManager.toggleSpeaker() },
     flipCamera = { chatModel.callCommand.add(WCallCommand.Camera(call.localCamera.flipped)) }
   )
 }
@@ -395,10 +389,10 @@ fun ActiveCallOverlayLayout(
           devices.none { it.id == currentDevice.value?.id }
         ) {
           val isSpeaker = currentDevice.value?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-          ToggleSoundButton(enabled, isSpeaker, !call.peerMediaSources.mic, toggleSound, size = size)
+          ToggleSoundButton(enabled, isSpeaker, false, toggleSound, size = size)
         } else {
           ExposedDropDownSettingWithIcon(
-            devices.map { Triple(it, if (call.peerMediaSources.mic) it.icon else MR.images.ic_volume_off, if (it.name != null) generalGetString(it.name!!) else it.productName.toString()) },
+            devices.map { Triple(it, it.icon, if (it.name != null) generalGetString(it.name!!) else it.productName.toString()) },
             currentDevice,
             fontSize = 18.sp,
             boxSize = size,
@@ -563,7 +557,7 @@ fun KeylineCallOverlayWhatsAppStyle(
         } else {
           ControlButton(painterResource(MR.images.ic_videocam_off), MR.strings.icon_descr_video_on, enabled, toggleVideo, background = btnBg, size = 52.dp)
         }
-        ToggleSoundButton(enabled, isSpeaker, !call.peerMediaSources.mic, toggleSound, size = 52.dp)
+        ToggleSoundButton(enabled, isSpeaker, false, toggleSound, size = 52.dp)
         ToggleMicButton(call, enabled, toggleAudio, size = 52.dp)
         ControlButton(
           painterResource(MR.images.ic_call_end_filled),

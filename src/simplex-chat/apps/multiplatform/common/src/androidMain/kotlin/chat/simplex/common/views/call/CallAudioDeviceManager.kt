@@ -22,6 +22,14 @@ interface CallAudioDeviceManagerInterface {
   // AudioDeviceInfo.AudioDeviceType
   fun selectDevice(id: Int)
 
+  // KeyLine 2.2.10: speaker button. Speaker -> earpiece (or the connected headset), anything else -> speaker.
+  fun toggleSpeaker() {
+    val devs = devices.value
+    val targetType = speakerToggleTargetType(currentDevice.value?.type, devs.map { it.type }) ?: return
+    val target = devs.lastOrNull { it.type == targetType } ?: return
+    selectDevice(target.id)
+  }
+
   companion object {
     fun new(): CallAudioDeviceManagerInterface =
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -30,6 +38,21 @@ interface CallAudioDeviceManagerInterface {
         PreSCallAudioDeviceManager()
       }
   }
+}
+
+private fun isInternalAudioType(type: Int) = type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE || type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+
+/**
+ * Which AudioDeviceInfo type the speaker button must switch to, or null when there is nothing to switch to.
+ * KeyLine 2.2.10: upstream only switched to the speaker when the current device was exactly the earpiece, so with no
+ * known current device (or a headset) the button did nothing.
+ */
+fun speakerToggleTargetType(currentType: Int?, availableTypes: List<Int>): Int? {
+  if (currentType != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+    return if (AudioDeviceInfo.TYPE_BUILTIN_SPEAKER in availableTypes) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else null
+  }
+  if (AudioDeviceInfo.TYPE_BUILTIN_EARPIECE in availableTypes) return AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+  return availableTypes.lastOrNull { !isInternalAudioType(it) }
 }
 
 @RequiresApi(Build.VERSION_CODES.S)
@@ -65,6 +88,7 @@ class PostSCallAudioDeviceManager: CallAudioDeviceManagerInterface {
 
   override fun start() {
     am.mode = AudioManager.MODE_IN_COMMUNICATION
+    devices.value = am.availableCommunicationDevices
     currentDevice.value = am.communicationDevice
     am.registerAudioDeviceCallback(audioCallback, null)
     am.addOnCommunicationDeviceChangedListener(Executors.newSingleThreadExecutor(), listener)
@@ -105,7 +129,8 @@ class PostSCallAudioDeviceManager: CallAudioDeviceManagerInterface {
   override fun selectDevice(id: Int) {
     val device = devices.value.lastOrNull { it.id == id }
     if (device != null && am.communicationDevice?.id != id ) {
-      am.setCommunicationDevice(device)
+      // KeyLine 2.2.10: show the new route at once; the change listener corrects it if the system disagrees
+      if (am.setCommunicationDevice(device)) currentDevice.value = device
     }
   }
 }
