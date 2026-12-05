@@ -30,7 +30,10 @@ class KeylineCallSpeed229Test {
 
   @Test fun callJs_fasterIceBatches_sameProtocol() {
     val js = src("common/src/commonMain/resources/assets/www/call.js")
-    assertTrue(js.contains("delay: 300,"))
+    // KeyLine 2.2.10: 600 ms is only the cap; the first batch goes 60 ms after the first srflx/relay candidate
+    assertTrue(js.contains("delay: 600,"))
+    assertTrue(js.contains("settle: 60,"))
+    assertTrue("first batch waits for a STUN/relay candidate", js.contains("function isReachableCandidate(c)"))
     assertTrue(js.contains("extrasInterval: 500,"))
     assertTrue(js.contains("extrasTimeout: 12000,"))
     assertTrue("relay candidate flushed at once", js.contains("function isRelayCandidate(c)"))

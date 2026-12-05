@@ -85,9 +85,11 @@ const processCommand = (function () {
                 sdpSemantics: "unified-plan",
             },
             iceCandidates: {
-                // KeyLine 2.2.9: 300 ms (upstream 750). The offer/answer goes out sooner; anything gathered later follows as extras.
-                delay: 300,
-                // KeyLine 2.2.9: 500 ms (upstream 1500). Late candidates (usually the relay one) reach the other phone sooner.
+                // KeyLine 2.2.10: cap for the first batch (upstream: fixed 750 ms). Normally it goes earlier, right after the
+                // first STUN (srflx) or relay candidate plus "settle" ms; see getIceCandidates.
+                delay: 600,
+                settle: 60,
+                // KeyLine 2.2.9: 500 ms (upstream 1500). Late host candidates follow sooner; srflx/relay go at once (after settle).
                 // Only sent when there are new candidates, as the standard x.call.extra message.
                 extrasInterval: 500,
                 extrasTimeout: 12000,
@@ -98,15 +100,19 @@ const processCommand = (function () {
     function isRelayCandidate(c) {
         return !!c && (c.type === "relay" || (typeof c.candidate === "string" && / typ relay( |$)/.test(c.candidate)));
     }
+    // KeyLine 2.2.10: a candidate the other phone can reach across NAT: server-reflexive (from STUN) or relay.
+    function isReachableCandidate(c) {
+        return !!c && (c.type === "srflx" || c.type === "relay" || (typeof c.candidate === "string" && / typ (srflx|relay)( |$)/.test(c.candidate)));
+    }
     function getIceCandidates(conn, config) {
         return new Promise((resolve, _) => {
             let candidates = [];
             let resolved = false;
             let extrasInterval;
             let extrasTimeout;
-            // KeyLine 2.2.9: with "Always use relay" (or Extra security) only relay candidates exist, and the TURN relay
-            // usually answers after the first delay, so the offer/answer used to go out with no usable candidate and the
-            // call waited for the next extras tick. Now the first relay candidate goes out at once.
+            let flushTimer;
+            let settling = false;
+            // KeyLine 2.2.9: with "Always use relay" (or Extra security) only relay candidates exist.
             const relayOnly = (() => {
                 try {
                     return conn.getConfiguration().iceTransportPolicy == "relay";
@@ -115,27 +121,37 @@ const processCommand = (function () {
                     return false;
                 }
             })();
-            const delay = setTimeout(() => {
+            // KeyLine 2.2.10: the offer/answer goes out as soon as the first candidate the other phone can reach has arrived
+            // (STUN srflx; relay when relay-only), plus a short settle so a second network's candidate rides along.
+            // config.iceCandidates.delay is only the cap. 2.2.9 sent at a fixed 300 ms, which on long routes is often before the
+            // STUN reply: the offer then had only private (host) addresses and direct calls waited for an extra message.
+            let delay = setTimeout(firstBatch, config.iceCandidates.delay);
+            function firstBatch() {
                 if (!resolved) {
                     resolveIceCandidates();
                     startExtras();
                 }
-            }, config.iceCandidates.delay);
+            }
             conn.onicecandidate = ({ candidate: c }) => {
                 if (!c)
                     return;
                 candidates.push(c);
-                if (!isRelayCandidate(c))
+                const useful = relayOnly ? isRelayCandidate(c) : isReachableCandidate(c);
+                if (!useful)
                     return;
                 if (!resolved) {
-                    if (relayOnly) {
-                        resolveIceCandidates();
-                        startExtras();
+                    if (!settling) {
+                        settling = true;
+                        clearTimeout(delay);
+                        delay = setTimeout(firstBatch, config.iceCandidates.settle);
                     }
                 }
-                else if (extrasInterval !== undefined) {
-                    // gathering still running: send the relay candidate now instead of on the next tick
-                    sendIceCandidates();
+                else if (extrasInterval !== undefined && flushTimer === undefined) {
+                    // gathering still running: send reachable candidates now (after the settle) instead of on the next tick
+                    flushTimer = setTimeout(() => {
+                        flushTimer = undefined;
+                        sendIceCandidates();
+                    }, config.iceCandidates.settle);
                 }
             };
             conn.onicegatheringstatechange = () => {
@@ -165,14 +181,16 @@ const processCommand = (function () {
                     clearInterval(extrasInterval);
                 if (extrasTimeout !== undefined)
                     clearTimeout(extrasTimeout);
+                if (flushTimer !== undefined)
+                    clearTimeout(flushTimer);
                 extrasInterval = undefined;
                 extrasTimeout = undefined;
+                flushTimer = undefined;
             }
             function resolveIceCandidates() {
                 if (delay)
                     clearTimeout(delay);
                 resolved = true;
-                // console.log("resolveIceCandidates", JSON.stringify(candidates))
                 console.log("resolveIceCandidates");
                 const iceCandidates = serialize(candidates);
                 candidates = [];
@@ -181,7 +199,6 @@ const processCommand = (function () {
             function sendIceCandidates() {
                 if (candidates.length === 0)
                     return;
-                // console.log("sendIceCandidates", JSON.stringify(candidates))
                 console.log("sendIceCandidates");
                 const iceCandidates = serialize(candidates);
                 candidates = [];
