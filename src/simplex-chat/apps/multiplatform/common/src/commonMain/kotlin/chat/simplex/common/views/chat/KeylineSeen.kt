@@ -63,7 +63,7 @@ object KeylineSeen {
   fun content(ids: List<String>): MsgContent.MCUnknown = MsgContent.MCUnknown(TYPE, "", encode(ids))
   fun helloContent(): MsgContent.MCUnknown = MsgContent.MCUnknown(TYPE, "", encode(emptyList(), hello = true))
   fun isHello(mc: MsgContent?): Boolean =
-    isSignalContent(mc) && (((mc as MsgContent.MCUnknown).json as? JsonObject)?.get("hi") as? JsonPrimitive)?.intOrNull == 1
+    isSignalContent(mc) && (((mc as MsgContent.MCUnknown).json as? JsonObject)?.get("hi") as? JsonPrimitive)?.let { !it.isString && it.intOrNull == 1 } == true
 
   fun isSignalContent(mc: MsgContent?): Boolean = mc is MsgContent.MCUnknown && mc.type == TYPE
 

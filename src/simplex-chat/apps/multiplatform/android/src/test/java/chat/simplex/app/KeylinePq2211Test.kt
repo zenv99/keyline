@@ -53,6 +53,7 @@ class KeylinePq2211Test {
     KeylinePq.everOn.resetForTest(f)
     assertTrue(KeylinePq.everOn.contains("@5"))
     KeylineSeen.resetForTest(tmp("pqseen")); KeylineTrusted.resetForTest(tmp("pqtr"))
+    KeylinePq.everOn.resetForTest(f)
     KeylineTrusted.onContactDeleted("@5")
     assertFalse(KeylinePq.everOn.contains("@5"))
   }

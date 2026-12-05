@@ -60,6 +60,7 @@ class KeylineHandshake2211Test {
     val f = tmp("seen2211")
     KeylineSeen.resetForTest(f)
     KeylineTrusted.resetForTest(tmp("trusted2211"))
+    chat.simplex.common.views.chat.KeylinePq.everOn.resetForTest(tmp("pq2211"))
     KeylineTrusted.setTrusted("@9", true)
     KeylineSeen.peers.add("@9"); KeylineSeen.helloSent.add("@9")
     KeylineSeen.resetForTest(f) // reload from disk
