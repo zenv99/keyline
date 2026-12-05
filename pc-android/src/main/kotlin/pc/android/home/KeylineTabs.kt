@@ -859,8 +859,13 @@ fun AboutKeylineScreen(version: String, onBack: () -> Unit) {
 /** Legal (27 Nov 2026): the one upstream attribution line, also in NOTICE.md and at the top of LICENSE. */
 const val KEYLINE_UPSTREAM_ATTRIBUTION = "Based on SimpleX Chat, copyright SimpleX Chat Ltd, licensed AGPLv3. Not affiliated with or endorsed by SimpleX Chat Ltd."
 
+/** Public source repo (one commit and one v<versionName>-source tag per released version). Keep KEYLINE_SOURCE_TAG equal to the app's versionName + "-source" (KeylineSourceLink2210Test checks it). */
+const val KEYLINE_SOURCE_REPO = "github.com/zenv99/keyline-source"
+const val KEYLINE_SOURCE_URL = "https://$KEYLINE_SOURCE_REPO"
+const val KEYLINE_SOURCE_TAG = "v2.2.10-source"
+
 val OPEN_SOURCE_CREDITS = listOf(
-    Triple("SimpleX Chat", "© SimpleX Chat Ltd and contributors", "AGPL-3.0. KeyLine is a modified version of the SimpleX Chat app and its core. Complete source for this version: github.com/zenv99/keyline (tag v2.0)."),
+    Triple("SimpleX Chat", "© SimpleX Chat Ltd and contributors", "AGPL-3.0. KeyLine is a modified version of the SimpleX Chat app and its core. Complete source for this version: $KEYLINE_SOURCE_REPO (tag $KEYLINE_SOURCE_TAG)."),
     Triple("SimpleX relays (preset operator)", "Operated by SimpleX Chat Ltd", "Preset relays are used under their operator's published privacy policy and conditions of use."),
     Triple("Flux relays", "Operated by InFlux Technologies", "Used under Flux's published privacy policy and conditions of use."),
     Triple("Tor (tor-android)", "© The Tor Project, Guardian Project", "BSD-3-Clause"),
@@ -878,7 +883,7 @@ val OPEN_SOURCE_CREDITS = listOf(
  * embeds is PRIVACY.md. Flux: runonflux.com privacy policy and terms of service. Source link: the public repo.
  */
 val LEGAL_CARD_LINKS: Map<String, List<Pair<String, String>>> = mapOf(
-    "SimpleX Chat" to listOf("github.com/zenv99/keyline" to "https://github.com/zenv99/keyline"),
+    "SimpleX Chat" to listOf(KEYLINE_SOURCE_REPO to KEYLINE_SOURCE_URL),
     "SimpleX relays (preset operator)" to listOf(
         "privacy policy" to "https://simplex.chat/privacy/",
         "conditions of use" to "https://github.com/simplex-chat/simplex-chat/blob/stable/PRIVACY.md"),
