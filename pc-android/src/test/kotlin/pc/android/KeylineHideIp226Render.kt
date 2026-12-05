@@ -79,7 +79,7 @@ class KeylineHideIp226Render {
 
     @Test fun settings_toggle_off() {
         settings(relayOn = false)
-        // 2.2.6: the toggle is in Privacy & security, under Extra security: Tor.
+        // The toggle is in Network, under Extra security: Tor.
         rule.onNodeWithTag(HideIpCopy.RECOMMEND_TAG).performScrollTo()
         capture("226-hideip-off")
     }

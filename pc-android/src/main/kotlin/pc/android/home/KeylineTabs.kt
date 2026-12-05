@@ -245,7 +245,7 @@ data class SettingsUi(val displayName: String, val handle: String, val plusStatu
                       val extraTorStatus: String? = null,
                       /** 2.2.6: Settings hide-my-IP relay toggle. Off by default; maps to webrtcPolicyRelay. */
                       val hideIpRelay: Boolean = false,
-                      /** App versionName (BuildConfig / PcBranding.VERSION_NAME), shown under the username. */
+                      /** App versionName (BuildConfig / PcBranding.VERSION_NAME). Profile shows it under the name. */
                       val versionName: String = "",
                       /** Off / Every open / Once a day. Off by default. */
                       val bioUnlock: BioUnlockChoice = BioUnlockChoice.OFF,
@@ -325,7 +325,7 @@ class SettingsActions(
     val showHideIpPrompt: Boolean = false,
     val onHideIpPromptRelay: () -> Unit = {},
     val onHideIpPromptUseVpn: () -> Unit = {},
-    /** 2.2.6: manual "Check for updates" (About). Fetches latest.json once per tap; null = no in-app fetch, the row opens releases/latest. */
+    /** Manual "Check for updates" (under Version, at the top). Fetches latest.json once per tap; null = no in-app fetch, the row opens releases/latest. */
     val updateFetcher: LatestJsonFetcher? = null,
     /** Opens [KeylineUpdate.RELEASES_URL] in the browser (Download button, or the row when [updateFetcher] is null). */
     val onOpenReleases: () -> Unit = {},
@@ -358,18 +358,26 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
     }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp).testTag("kl-settings-tab"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 2.2.6: Profile card first (avatar, name, ID, QR). The hide-my-IP relay toggle lives in Privacy & security
-        // (under Extra security: Tor); Check for updates is in About, at the bottom. The app version also shows under the name.
+        // Version at the very top, Check for updates directly below. No duplicate version under the name or in About.
+        Group {
+            SettingRow(Icons.Default.Info, "Version", ui.version, "kl-set-version")
+            SettingRow(Icons.Default.Refresh, UpdateCopy.ROW_TITLE, null, UpdateCopy.ROW_TAG, onClick = checkForUpdates)
+        }
+        // Account: profile card (avatar, name, ID, QR), then backup and transfer.
+        SectionHeader("Account")
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KeylineColors.Surface).clickable(onClick = a.onProfile).padding(16.dp).testTag("kl-set-profile"), verticalAlignment = Alignment.CenterVertically) {
             Avatar(ui.displayName, null, 56.dp, ring = true); Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(ui.displayName, color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                if (ui.versionName.isNotEmpty()) Text(ui.versionName, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-set-version"))
                 Text(ui.handle, color = KeylineColors.Muted, fontSize = 14.sp)
             }
             Icon(KeylineIcons.Qr, "My QR", tint = KeylineColors.Accent)
         }
-        // 2.2.6: grouped by topic, most-used first, Advanced then About last (Android/Material settings pattern).
+        Group {
+            SettingRow(Icons.Default.Lock, "Back up my account", "Save an encrypted copy of your account", "kl-set-backup", onClick = a.onBackup)
+            SettingRow(Icons.Default.Phone, "Transfer from old phone", "Move your KeyLine account from another device", "kl-set-transfer", onClick = a.onTransfer)
+            SettingRow(Icons.Default.Lock, RESTORE_ROW_TITLE, RESTORE_ROW_SUB, "kl-set-restore", onClick = a.onRestore)
+        }
         // Permanent contact link stays on Settings: Profile can create, copy and share the forever link,
         // but this switch is the only KeyLine control that turns it off / deletes it.
         SectionHeader("Privacy & security")
@@ -385,19 +393,27 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
                         colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent),
                         modifier = Modifier.testTag("kl-permanent-link-switch")) })
             }
-            SettingRow(KeylineIcons.Shield, EXTRA_TOR_TITLE, extraTorSub(ui), "kl-set-extra-tor", subMaxLines = 10, // Legal 14.1 subtitle is 3 sentences: never truncate
-                trailing = { Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ privacyInfo = true }, Modifier.testTag("kl-extra-tor-info")) { Icon(Icons.Default.Info, YOUR_PRIVACY_INFO_DESC, tint = KeylineColors.Muted) }
-                    Switch(ui.extraSecurityTor, { a.onExtraSecurityTor(it) },
-                    colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-extra-tor-switch")) } })
-            // 2.2.6: hide-my-IP relay toggle, directly below Extra security: Tor.
-            HideIpRelayRow(ui.hideIpRelay, a.onHideIpRelay)
             // Panic wipe PIN Settings row is behind KeylinePrivacyFlags.SHOW_PANIC_WIPE_PIN (keep in sync).
             if (SHOW_PANIC_WIPE_PIN) {
               SettingRow(Icons.Default.Delete, "Panic wipe PIN", "A second PIN that erases your chats, keys and files on this device.", "kl-set-panic-wipe", onClick = a.onPanicWipe)
             }
         }
+        SectionHeader("Network")
+        Group {
+            SettingRow(KeylineIcons.Shield, EXTRA_TOR_TITLE, extraTorSub(ui), "kl-set-extra-tor", subMaxLines = 10, // Legal 14.1 subtitle is 3 sentences: never truncate
+                trailing = { Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ privacyInfo = true }, Modifier.testTag("kl-extra-tor-info")) { Icon(Icons.Default.Info, YOUR_PRIVACY_INFO_DESC, tint = KeylineColors.Muted) }
+                    Switch(ui.extraSecurityTor, { a.onExtraSecurityTor(it) },
+                    colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-extra-tor-switch")) } })
+            // Placement only: hide-my-IP relay toggle stays directly below Extra security: Tor. Logic unchanged.
+            HideIpRelayRow(ui.hideIpRelay, a.onHideIpRelay)
+        }
         HideIpRecommendFooter()
+        Group {
+            SettingRow(KeylineIcons.Globe, GetConnectedCopy.TITLE, GetConnectedCopy.SETTINGS_SUB, "kl-set-get-connected", onClick = a.onGetConnected)
+            SettingRow(KeylineIcons.Relay, "Network & Relays (Advanced)", ui.relaysSummary, "kl-set-network", onClick = a.onNetwork)
+            SettingRow(KeylineIcons.Globe, "T-Satellite eSIM", "Set up Starlink Direct-to-Cell backup and return to KeyLine.", "kl-set-satellite", onClick = a.onSatellite)
+        }
         SectionHeader("Notifications")
         Group {
             SettingRow(Icons.Default.Notifications, "Show notification previews", "When off, the lock screen only shows New message or Incoming call", "kl-set-previews",
@@ -405,45 +421,28 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
                     colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-previews-switch")) })
             SettingRow(KeylineIcons.Battery, "Notifications (Advanced)", ui.notif.title, "kl-set-notifications", onClick = a.onNotifications)
         }
-        SectionHeader("Chats")
+        SectionHeader("Chats & media")
         Group {
             SettingRow(Icons.Default.DateRange, "Disappearing messages", "Allow disappearing messages only if your contact allows them.", "kl-set-disappearing", onClick = a.onDisappearingMessages, subMaxLines = 3)
-        }
-        SectionHeader("Backup & data")
-        Group {
-            SettingRow(Icons.Default.Lock, "Back up my account", "Save an encrypted copy of your account", "kl-set-backup", onClick = a.onBackup)
-            SettingRow(Icons.Default.Phone, "Transfer from old phone", "Move your KeyLine account from another device", "kl-set-transfer", onClick = a.onTransfer)
-            SettingRow(Icons.Default.Lock, RESTORE_ROW_TITLE, RESTORE_ROW_SUB, "kl-set-restore", onClick = a.onRestore)
             SettingRow(KeylineIcons.Chat, "Chat data", "Turn chats on or off, export, import or delete your chats", "kl-set-chat-data", onClick = a.onChatData, subMaxLines = 3)
-        }
-        SectionHeader("Network")
-        Group {
-            SettingRow(KeylineIcons.Globe, GetConnectedCopy.TITLE, GetConnectedCopy.SETTINGS_SUB, "kl-set-get-connected", onClick = a.onGetConnected)
-            SettingRow(KeylineIcons.Relay, "Network & Relays (Advanced)", ui.relaysSummary, "kl-set-network", onClick = a.onNetwork)
-            SettingRow(KeylineIcons.Globe, "T-Satellite eSIM", "Set up Starlink Direct-to-Cell backup and return to KeyLine.", "kl-set-satellite", onClick = a.onSatellite)
         }
         SectionHeader("Appearance")
         Group {
             SettingRow(Icons.Default.Face, "Appearance", "Dark (obsidian)", "kl-set-appearance", onClick = a.onAppearance)
         }
-        // Keyline 2.0 (Legal): "Support", not "Donate"; only when this flavor has addresses (foss), never on google/Play.
-        if (pc.support.Donations.available) {
-            SectionHeader("Support")
-            Group {
-                SettingRow(Icons.Default.Favorite, pc.support.Donations.TITLE, "Voluntary BTC or XMR support", "kl-set-donate", onClick = a.onDonate)
-            }
-        }
         // 2.2.4: A+ Social moved to the More tab (Social, immediately right of Gear). No settings row.
         if (KeylineTeamApps.showSecureKeyboard()) SecureKeyboardCard() // hidden in 2.0.2 until the keyboard has its own page
-        SectionHeader("Advanced")
+        SectionHeader("Help & feedback")
         Group {
+            // Keyline 2.0 (Legal): support row copy stays "Support" / voluntary; only when this flavor has addresses (foss), never on google/Play.
+            if (pc.support.Donations.available) {
+                SettingRow(Icons.Default.Favorite, pc.support.Donations.TITLE, "Voluntary BTC or XMR support", "kl-set-donate", onClick = a.onDonate)
+            }
             SettingRow(Icons.Default.Build, "All settings", "Every option, including profiles and chat preferences", "kl-set-all", onClick = a.onAllSettings)
         }
-        // 2.2.6: About last, with the version row and the manual Check for updates.
         SectionHeader("About")
         Group {
-            SettingRow(Icons.Default.Info, "About KeyLine", ui.version, "kl-set-about", onClick = a.onAbout)
-            SettingRow(Icons.Default.Refresh, UpdateCopy.ROW_TITLE, UpdateCopy.rowSub(ui.version), UpdateCopy.ROW_TAG, onClick = checkForUpdates)
+            SettingRow(Icons.Default.Info, "About KeyLine", null, "kl-set-about", onClick = a.onAbout)
             SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
         }
         Spacer(Modifier.height(16.dp))
