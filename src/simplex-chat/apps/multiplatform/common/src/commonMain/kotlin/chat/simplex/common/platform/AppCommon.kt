@@ -83,6 +83,27 @@ fun keylineMigrateRelayDefault(prefs: AppPreferences = ChatController.appPrefs) 
   prefs.keylineRelayDefaultMigrated.set(true)
 }
 
+/**
+ * KeyLine 2.2.10: direct phone-to-phone is the call default (ICE transport policy "all", then existing SimpleX TURN).
+ * The 2.0 migration wrote relay=true for upgrades that had never stored the pref, after which hasKey cannot tell
+ * that write apart from a later Settings toggle. The only explicit-choice signal is the 2.2.6 "Do you use a VPN?"
+ * prompt: if it was answered and relay is still on, they tapped "Turn on relay" and we keep it. Any other install
+ * still on relay is flipped to direct once; they can turn "Always use relay" back on in Settings.
+ * Tor / any SOCKS proxy still force relay-only at call time (PcCallHooks.forceRelay); this does not change that.
+ * Returns the value to write, or null to leave the setting alone.
+ */
+fun keylineDirectCallDefaultMigrationValue(relayOn: Boolean, hideIpPromptShown: Boolean): Boolean? =
+  if (relayOn && hideIpPromptShown) null else if (relayOn) false else null
+
+fun keylineMigrateDirectCallDefault2210(prefs: AppPreferences = ChatController.appPrefs) {
+  if (prefs.keylineDirectCallDefault2210Migrated.get()) return
+  keylineDirectCallDefaultMigrationValue(
+    relayOn = prefs.webrtcPolicyRelay.get(),
+    hideIpPromptShown = prefs.keylineHideIpVpnPromptShown.get(),
+  )?.let { prefs.webrtcPolicyRelay.set(it) }
+  prefs.keylineDirectCallDefault2210Migrated.set(true)
+}
+
 // LALAL VERSION CODE
 /**
  * Snapshot new-vs-upgrade before [runMigrations] writes the current version code.
@@ -113,6 +134,7 @@ fun keylineMigrateBioUnlockShortDelays(prefs: AppPreferences = ChatController.ap
 fun runMigrations() {
   runCatching { keylineMigrateKeepAlive() }
   runCatching { keylineMigrateRelayDefault() }
+  runCatching { keylineMigrateDirectCallDefault2210() }
   runCatching { keylineNoteBioUnlockInstallKind() }
   runCatching { keylineMigrateBioUnlockShortDelays() }
   val lastMigration = ChatController.appPrefs.lastMigratedVersionCode

@@ -59,6 +59,10 @@ object PcCallFlow {
   /** Keyline 1.0.5: the embedded Tor, so KeylineTor can point messaging at it. */
   fun embeddedTor(): pc.android.voice.EmbeddedTor? = if (installed) engine.tor else null
   private fun torOnly() = chat.simplex.common.views.keyline.KeylineTor.isOn()
+  /** Any SOCKS proxy (embedded Tor, Orbot, or a custom proxy). WebRTC would leak the real IP around it. */
+  private fun socksProxyOn() = runCatching {
+    chat.simplex.common.model.ChatController.appPrefs.networkUseSocksProxy.get()
+  }.getOrDefault(false)
   /**
    * KeyLine 2.2.9: onion calls only while Tor is really on for messages. The old "pc-voice" onion_default flag can stay true
    * after Tor was turned off another way (upstream "Use SOCKS proxy" switch, a failed switch-off, an old install). Then a
@@ -115,7 +119,7 @@ object PcCallFlow {
     PcCallHooks.onAnswer = ::onAnswer
     PcCallHooks.onEnded = ::onEnded
     PcCallHooks.onRemoteEnded = { id -> remoteEndedAt[id] = now() }
-    PcCallHooks.forceRelay = { torOnly() } // Extra security on: a WebRTC call never goes direct
+    PcCallHooks.forceRelay = { torOnly() || socksProxyOn() } // Tor or any SOCKS: a WebRTC call never goes direct
   }
 
   /** For the badge: the onion state of the call with this contact (active onion call, or the attempt that preceded a relay call). */

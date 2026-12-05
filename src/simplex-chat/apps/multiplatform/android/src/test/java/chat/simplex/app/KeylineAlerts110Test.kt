@@ -79,7 +79,7 @@ class KeylineAlerts110Test {
     assertFalse("WebRTC audio offer no longer refused", f.contains("refused a WebRTC audio offer"))
     assertTrue("caller: peer without Tor -> relay + note", f.contains("MixedTorCall.onPeerOffer(torOnly(), peerSentOnionOffer = false)"))
     assertTrue("callee: waits for relay redial before alert", f.contains("MixedTorCall.REDIAL_GRACE_MS") && f.contains("MixedTorCall.isRelayRedial("))
-    assertTrue("relay forced while Tor on", f.contains("PcCallHooks.forceRelay = { torOnly() }"))
+    assertTrue("relay forced while Tor on", f.contains("PcCallHooks.forceRelay = { torOnly() || socksProxyOn() }"))
     assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/views/call/CallManager.kt").contains("PcCallHooks.forceRelay?.invoke() == true"))
     assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/model/SimpleXAPI.kt").contains("PcCallHooks.forceRelay?.invoke() == true"))
     val sec = src("common/src/androidMain/kotlin/chat/simplex/common/views/call/PcCallSecurity.android.kt")

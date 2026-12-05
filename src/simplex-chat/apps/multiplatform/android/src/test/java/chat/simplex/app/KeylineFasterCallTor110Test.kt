@@ -34,7 +34,7 @@ class KeylineFasterCallTor110Test {
   }
 
   @Test fun everyWebRtcStart_isRelayOnly_whenTorOn() {
-    assertTrue(src("common/src/androidMain/kotlin/chat/simplex/common/views/call/PcCallFlow.android.kt").contains("PcCallHooks.forceRelay = { torOnly() }"))
+    assertTrue(src("common/src/androidMain/kotlin/chat/simplex/common/views/call/PcCallFlow.android.kt").contains("PcCallHooks.forceRelay = { torOnly() || socksProxyOn() }"))
     val callee = src("common/src/commonMain/kotlin/chat/simplex/common/views/call/CallManager.kt")
     assertTrue("callee accept", callee.contains("webrtcPolicyRelay.get() || PcCallHooks.forceRelay?.invoke() == true"))
     val caller = src("common/src/commonMain/kotlin/chat/simplex/common/model/SimpleXAPI.kt")

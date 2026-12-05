@@ -135,11 +135,15 @@ class AppPreferences {
   val backgroundServiceBatteryNoticeShown = mkBoolPreference(SHARED_PREFS_SERVICE_BATTERY_NOTICE_SHOWN, false)
   val autoRestartWorkerVersion = mkIntPreference(SHARED_PREFS_AUTO_RESTART_WORKER_VERSION, 0)
   // Keyline 2.0 (27 Nov 2026): relay OFF by default for new installs; the no-VPN prompt offers it before a call.
-  // Existing installs keep relay ON through the one-time migration in runMigrations (keylineMigrateRelayDefault).
+  // Existing installs were written relay ON once by keylineMigrateRelayDefault.
+  // KeyLine 2.2.10: upgrades that never explicitly chose relay (2.2.6 VPN prompt) are flipped to direct once
+  // (keylineMigrateDirectCallDefault2210). Tor/SOCKS still force relay-only at call time.
   val webrtcPolicyRelay = mkBoolPreference(SHARED_PREFS_WEBRTC_POLICY_RELAY, false)
   /** True when the relay setting was ever written (by the user, an import, or the migration). */
   fun webrtcPolicyRelayStored(): Boolean = settings.hasKey(SHARED_PREFS_WEBRTC_POLICY_RELAY)
   val keylineRelayDefaultMigrated = mkBoolPreference("KeylineRelayDefault20Migrated", false)
+  /** KeyLine 2.2.10: one-time flip of implicit "Always use relay" (from the 2.0 upgrade write) to direct P2P. */
+  val keylineDirectCallDefault2210Migrated = mkBoolPreference("KeylineDirectCallDefault2210Migrated", false)
   /** No-VPN call prompt: "Not now" while the VPN is off; cleared when a VPN is seen on, so it shows again after VPN on -> off. */
   val keylineNoVpnPromptDismissed = mkBoolPreference("KeylineNoVpnPromptDismissed", false)
   /** KeyLine 2.2.6: first-use "Do you use a VPN?" prompt was answered (Turn on relay, or I use a VPN). Never re-armed. */
