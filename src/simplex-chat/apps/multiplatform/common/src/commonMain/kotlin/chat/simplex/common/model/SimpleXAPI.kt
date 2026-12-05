@@ -3684,9 +3684,11 @@ object ChatController {
       }
       is CR.CallInvitation -> {
         val inv = r.callInvitation.copy(remoteHostId = rhId)
+        chat.simplex.common.views.call.KlCallTime.start("callee: invitation received (ringing)") // KeyLine 2.2.10
         if (chat.simplex.common.views.call.PcCallHooks.onInvitation?.invoke(inv) != true) chatModel.callManager.reportNewIncomingCall(inv)
       }
       is CR.CallOffer -> {
+        chat.simplex.common.views.call.KlCallTime.mark("caller: offer received") // KeyLine 2.2.10
         if (chat.simplex.common.views.call.PcCallHooks.onOffer?.invoke(r) != true) withCall(r, r.contact) { call ->
           chatModel.activeCall.value = call.copy(callState = CallState.OfferReceived, hasSharedKey = r.sharedKey != null)
           if (r.askConfirmation) {
@@ -3697,6 +3699,7 @@ object ChatController {
         }
       }
       is CR.CallAnswer -> {
+        chat.simplex.common.views.call.KlCallTime.mark("callee: answer received") // KeyLine 2.2.10
         if (chat.simplex.common.views.call.PcCallHooks.onAnswer?.invoke(r) != true) withCall(r, r.contact) { call ->
           chatModel.activeCall.value = call.copy(callState = CallState.AnswerReceived)
           chatModel.callCommand.add(WCallCommand.Answer(answer = r.answer.rtcSession, iceCandidates = r.answer.rtcIceCandidates))

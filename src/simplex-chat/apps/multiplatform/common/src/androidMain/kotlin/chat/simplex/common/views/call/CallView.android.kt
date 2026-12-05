@@ -149,7 +149,9 @@ actual fun ActiveCallView() {
         when (val r = apiMsg.resp) {
           is WCallResponse.Capabilities -> withBGApi {
             val callType = CallType(call.initialCallType, r.capabilities)
+            KlCallTime.mark("caller: mic ready, sending invitation") // KeyLine 2.2.10
             chatModel.controller.apiSendCallInvitation(callRh, call.contact, callType)
+            KlCallTime.mark("caller: invitation queued")
             callState.outgoing = true
             updateActiveCall(call) { it.copy(callState = CallState.InvitationSent, localCapabilities = r.capabilities) }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
@@ -162,7 +164,9 @@ actual fun ActiveCallView() {
             activeCallWaitDeliveryReceipt(scope)
           }
           is WCallResponse.Offer -> withBGApi {
+            KlCallTime.mark("callee: offer ready (mic + ICE)") // KeyLine 2.2.10
             chatModel.controller.apiSendCallOffer(callRh, call.contact, r.offer, r.iceCandidates, call.initialCallType, r.capabilities)
+            KlCallTime.mark("callee: offer queued")
             updateActiveCall(call) { it.copy(callState = CallState.OfferSent, localCapabilities = r.capabilities) }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
               // Starting is delayed to make Android <= 11 working good with Bluetooth
@@ -172,11 +176,14 @@ actual fun ActiveCallView() {
             }
           }
           is WCallResponse.Answer -> withBGApi {
+            KlCallTime.mark("caller: answer ready (ICE)") // KeyLine 2.2.10
             chatModel.controller.apiSendCallAnswer(callRh, call.contact, r.answer, r.iceCandidates)
+            KlCallTime.mark("caller: answer queued")
             updateActiveCall(call) { it.copy(callState = CallState.Negotiated) }
             CallSoundsPlayer.stop()
           }
           is WCallResponse.Ice -> withBGApi {
+            KlCallTime.mark("extra ICE candidates sent") // KeyLine 2.2.10
             chatModel.controller.apiSendCallExtraInfo(callRh, call.contact, r.session, r.iceCandidates)
           }
           is WCallResponse.Connection ->
@@ -190,6 +197,7 @@ actual fun ActiveCallView() {
             } else try {
               val callStatus = json.decodeFromString<WebRTCCallStatus>("\"${r.state.connectionState}\"")
               if (callStatus == WebRTCCallStatus.Connected) {
+                KlCallTime.mark("connected") // KeyLine 2.2.10
                 if (call.callState == CallState.Reconnecting) {
                   CallSoundsPlayer.stop()
                 }
@@ -201,6 +209,7 @@ actual fun ActiveCallView() {
               Log.d(TAG,"call status ${r.state.connectionState} not used")
             }
           is WCallResponse.Connected -> {
+            KlCallTime.mark("path: local ${r.connectionInfo.localCandidateType?.value} / remote ${r.connectionInfo.remoteCandidateType?.value}") // KeyLine 2.2.10
             updateActiveCall(call) { it.copy(callState = CallState.Connected, connectionInfo = r.connectionInfo) }
           }
           is WCallResponse.PeerMedia -> {
@@ -982,6 +991,7 @@ private class LocalContentWebViewClient(val webView: MutableState<WebView?>, pri
     webView.value = view
     staticWebView = view
     Log.d(TAG, "WebRTCView: webview ready")
+    KlCallTime.mark("webview ready") // KeyLine 2.2.10
     // for debugging
     // view.evaluateJavascript("sendMessageToNative = ({resp}) => WebRTCInterface.postMessage(JSON.stringify({command: resp}))", null)
   }
