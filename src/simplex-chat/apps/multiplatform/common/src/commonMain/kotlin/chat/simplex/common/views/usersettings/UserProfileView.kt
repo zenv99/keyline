@@ -43,7 +43,7 @@ fun UserProfileView(chatModel: ChatModel, close: () -> Unit) {
       close = close,
       saveProfile = { displayName, fullName, shortDescr, description, image ->
         withBGApi {
-          val updatedProfile = profile.copy(displayName = displayName.trim(), fullName = fullName.trim(), shortDescr = shortDescr.trim().ifEmpty { null }, description = description.trim().ifEmpty { null }, image = image)
+          val updatedProfile = profile.copy(displayName = displayName.trim(), fullName = fullName.trim(), shortDescr = if (chat.simplex.common.PcBranding.KEYLINE) chat.simplex.common.views.chat.KeylineSeen.bioFor(shortDescr, chat.simplex.common.views.chat.KeylineSeen.wantMark(chat.simplex.common.views.chat.KeylineTrusted.anyTrusted(), chatModel.controller.appPrefs.keylineSeenReceiptsAll.get())) else shortDescr.trim().ifEmpty { null }, description = description.trim().ifEmpty { null }, image = image)
           val updated = chatModel.controller.apiUpdateProfile(user.remoteHostId, updatedProfile)
           if (updated != null) {
             val (newProfile, _) = updated
@@ -66,7 +66,7 @@ fun UserProfileLayout(
   val bottomSheetModalState = rememberModalBottomSheetState(initialValue = ModalBottomSheetValue.Hidden)
   val displayName = remember { mutableStateOf(profile.displayName) }
   val fullName = remember { mutableStateOf(profile.fullName) }
-  val shortDescr = remember { mutableStateOf(profile.shortDescr ?: "") }
+  val shortDescr = remember { mutableStateOf((if (chat.simplex.common.PcBranding.KEYLINE) chat.simplex.common.views.chat.KeylineSeen.stripMark(profile.shortDescr) else profile.shortDescr) ?: "") }
   val description = remember { mutableStateOf(profile.description ?: "") }
   val chosenImage = rememberSaveable { mutableStateOf<URI?>(null) }
   val profileImage = rememberSaveable { mutableStateOf(profile.image) }
@@ -93,7 +93,7 @@ fun UserProfileLayout(
       fun dataUnchanged(): Boolean =
         displayName.value.trim() == profile.displayName &&
             fullName.value.trim() == profile.fullName &&
-            shortDescr.value.trim() == (profile.shortDescr ?: "") &&
+            shortDescr.value.trim() == ((if (chat.simplex.common.PcBranding.KEYLINE) chat.simplex.common.views.chat.KeylineSeen.stripMark(profile.shortDescr) else profile.shortDescr) ?: "") &&
             description.value.trim() == (profile.description ?: "") &&
             profile.image == profileImage.value
       fun onClose(close: () -> Unit): Boolean = if (dataUnchanged() || !canSaveProfile(displayName.value, shortDescr.value, profile)) {

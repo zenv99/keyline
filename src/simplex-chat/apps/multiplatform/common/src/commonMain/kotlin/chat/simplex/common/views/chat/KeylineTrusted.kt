@@ -80,11 +80,25 @@ object KeylineTrusted {
   fun relayFor(trusted: Boolean, relayPref: Boolean, torForcesRelay: Boolean): Boolean =
     torForcesRelay || (relayPref && !trusted)
 
+  /**
+   * Tor (local proxy) or ANY SOCKS proxy (local, LAN or remote): WebRTC does not use the proxy, so a direct call would
+   * show the real IP to the peer. Relay is forced for every contact, Trusted included.
+   */
+  fun forcesRelay(torOn: Boolean, useSocksProxy: Boolean): Boolean = torOn || useSocksProxy
+
+  /** Full decision for one call (pure, unit-tested). */
+  fun relayDecision(trusted: Boolean, relayPref: Boolean, torOn: Boolean, useSocksProxy: Boolean): Boolean =
+    relayFor(trusted, relayPref, forcesRelay(torOn, useSocksProxy))
+
+  /** Production: is any SOCKS proxy on (read straight from the setting, not from a hook that may not be installed yet). */
+  fun socksOn(): Boolean = runCatching { chat.simplex.common.model.ChatController.appPrefs.networkUseSocksProxy.get() }.getOrDefault(false)
+
   /** Production: relay flag for a WebRTC call with [contactId]. */
-  fun callRelay(contactId: Long): Boolean = relayFor(
+  fun callRelay(contactId: Long): Boolean = relayDecision(
     trusted = chat.simplex.common.PcBranding.KEYLINE && isTrustedContact(contactId),
     relayPref = chat.simplex.common.model.ChatController.appPrefs.webrtcPolicyRelay.get(),
-    torForcesRelay = chat.simplex.common.views.call.PcCallHooks.forceRelay?.invoke() == true,
+    torOn = chat.simplex.common.views.call.PcCallHooks.forceRelay?.invoke() == true,
+    useSocksProxy = socksOn(),
   )
 
   /** Relay flag each call actually started with, so toggling Trusted mid-call only affects the next call. */
@@ -104,8 +118,8 @@ object KeylineTrusted {
   /** Turn Trusted on/off from the profile or the call screen (same stored value). */
   fun toggle(chatId: String, on: Boolean, rh: Long?) {
     setTrusted(chatId, on)
+    KeylineSeen.syncMark(rh) // adds the capability mark while any contact is Trusted, removes it when none is left
     if (on) {
-      KeylineSeen.ensureMark(rh)
       if (takeFirstTimeExplainer()) {
         chat.simplex.common.views.helpers.AlertManager.shared.showAlertMsg(
           title = KeylineTrustedCopy.LABEL, text = KeylineTrustedCopy.EXPLAINER, confirmText = "OK"

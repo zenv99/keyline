@@ -34,11 +34,16 @@ class KeylineFasterCallTor110Test {
   }
 
   @Test fun everyWebRtcStart_isRelayOnly_whenTorOn() {
-    assertTrue(src("common/src/androidMain/kotlin/chat/simplex/common/views/call/PcCallFlow.android.kt").contains("PcCallHooks.forceRelay = { torOnly() }"))
+    assertTrue(src("common/src/androidMain/kotlin/chat/simplex/common/views/call/PcCallFlow.android.kt").contains("PcCallHooks.forceRelay = { torOnly() || socksProxyOn() }"))
     val callee = src("common/src/commonMain/kotlin/chat/simplex/common/views/call/CallManager.kt")
-    assertTrue("callee accept", callee.contains("webrtcPolicyRelay.get() || PcCallHooks.forceRelay?.invoke() == true"))
+    // 2.2.10: relay flag comes from KeylineTrusted (Tor forces relay even for Trusted contacts).
+    assertTrue("callee accept", callee.contains("KeylineTrusted.startCallRelay(invitation.contact.contactId)"))
     val caller = src("common/src/commonMain/kotlin/chat/simplex/common/model/SimpleXAPI.kt")
-    assertTrue("caller offer", caller.contains("webrtcPolicyRelay.get() || chat.simplex.common.views.call.PcCallHooks.forceRelay?.invoke() == true"))
+    assertTrue("caller offer", caller.contains("KeylineTrusted.startCallRelay(r.contact.contactId)"))
+    val trusted = src("common/src/commonMain/kotlin/chat/simplex/common/views/chat/KeylineTrusted.kt")
+    assertTrue("tor wins", trusted.contains("torForcesRelay || (relayPref && !trusted)") && trusted.contains("fun forcesRelay(torOn: Boolean, useSocksProxy: Boolean): Boolean = torOn || useSocksProxy"))
+    assertTrue(trusted.contains("relayPref = chat.simplex.common.model.ChatController.appPrefs.webrtcPolicyRelay.get()"))
+    assertTrue(trusted.contains("torOn = chat.simplex.common.views.call.PcCallHooks.forceRelay?.invoke() == true"))
     // the only places that hand a relay flag to call.js
     val starts = listOf("common/src/commonMain/kotlin/chat/simplex/common/views/call/CallManager.kt", "common/src/commonMain/kotlin/chat/simplex/common/model/SimpleXAPI.kt")
       .sumOf { Regex("relay = useRelay").findAll(src(it)).count() }
