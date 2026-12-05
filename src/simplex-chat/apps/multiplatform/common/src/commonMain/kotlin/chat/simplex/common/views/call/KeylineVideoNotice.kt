@@ -25,11 +25,12 @@ object KeylineCallFlash {
   fun clear() { line = null }
 }
 
-fun keylineVideoRelayNotice(media: CallMediaType, proceed: () -> Unit) {
+fun keylineVideoRelayNotice(media: CallMediaType, contactId: Long? = null, proceed: () -> Unit) {
   if (!PcBranding.KEYLINE || media != CallMediaType.Video) { proceed(); return }
   // Keyline 2.0: relay is off by default, so a video call only goes through a relay when Always use relay or Tor mode is on;
   // otherwise this sentence would be false (the no-VPN prompt before it covers the direct case).
-  val relayed = chat.simplex.common.model.ChatController.appPrefs.webrtcPolicyRelay.get() || PcCallHooks.forceRelay?.invoke() == true
+  val relayed = if (contactId != null) chat.simplex.common.views.chat.KeylineTrusted.callRelay(contactId) // 2.2.10: Trusted = direct first
+    else chat.simplex.common.model.ChatController.appPrefs.webrtcPolicyRelay.get() || PcCallHooks.forceRelay?.invoke() == true
   if (relayed) {
     KeylineCallFlash.show(VIDEO_RELAY_NOTICE)
   }

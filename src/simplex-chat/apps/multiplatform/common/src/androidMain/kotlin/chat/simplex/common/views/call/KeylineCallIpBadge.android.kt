@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -39,8 +40,7 @@ fun KeylineCallIpBadge(call: Call) {
   if (!PcBranding.KEYLINE) return
   val vpnOn = KeylineCallFlash.previewVpnOn ?: (detectVpn() == PrivacyStatus.Vpn.ON)
   val relayOn = KeylineCallFlash.thisCallRelay ||
-    chat.simplex.common.model.ChatController.appPrefs.webrtcPolicyRelay.get() ||
-    PcCallHooks.forceRelay?.invoke() == true
+    chat.simplex.common.views.chat.KeylineTrusted.currentCallRelay(call.contact.contactId) // 2.2.10: Trusted contact = direct first
   val kind = when {
     vpnOn -> "vpn"
     relayOn -> "relay"
@@ -135,5 +135,43 @@ fun KeylineCallFlashAndSheet(flipCamera: (() -> Unit)? = null) {
         )
       }
     }
+  }
+}
+
+/**
+ * KeyLine 2.2.10: small "Trusted" chip with a switch on the call screen. Same stored value as the contact
+ * profile switch. It never renegotiates the current call; it applies from the next call.
+ */
+@Composable
+fun KeylineCallTrustedChip(call: Call) {
+  if (!PcBranding.KEYLINE) return
+  chat.simplex.common.views.chat.KeylineTrusted.revision
+  val chatId = "@${call.contact.contactId}"
+  val trusted = chat.simplex.common.views.chat.KeylineTrusted.isTrusted(chatId)
+  fun set(on: Boolean) {
+    chat.simplex.common.views.chat.KeylineTrusted.toggle(chatId, on, call.remoteHostId)
+    KeylineCallFlash.show(if (on) chat.simplex.common.views.chat.KeylineTrustedCopy.NEXT_CALL else "Not trusted from your next call.")
+  }
+  KeylineTrustedChipContent(trusted) { set(it) }
+}
+
+/** Stateless chip (also used by the render test). */
+@Composable
+fun KeylineTrustedChipContent(trusted: Boolean, set: (Boolean) -> Unit) {
+  Row(
+    Modifier.testTag("kl-call-trusted")
+      .clip(RoundedCornerShape(50))
+      .background(cream.copy(alpha = 0.08f))
+      .clickable { set(!trusted) }
+      .padding(start = 12.dp, end = 4.dp, top = 0.dp, bottom = 0.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(chat.simplex.common.views.chat.KeylineTrustedCopy.LABEL, color = if (trusted) green else cream.copy(alpha = 0.75f), style = MaterialTheme.typography.caption, fontWeight = FontWeight.SemiBold)
+    Switch(
+      checked = trusted,
+      onCheckedChange = { set(it) },
+      modifier = Modifier.scale(0.7f).testTag("kl-call-trusted-switch"),
+      colors = androidx.compose.material.SwitchDefaults.colors(checkedThumbColor = green, checkedTrackColor = green.copy(alpha = 0.5f)),
+    )
   }
 }

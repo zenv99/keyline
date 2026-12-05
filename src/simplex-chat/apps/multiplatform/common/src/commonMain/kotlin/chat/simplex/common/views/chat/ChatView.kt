@@ -638,7 +638,7 @@ fun ChatView(
                 if (invitation == null) {
                   AlertManager.shared.showAlertMsg(generalGetString(MR.strings.call_already_ended))
                 } else {
-                  keylineCallPrivacyGate(invitation.callType.media) { chatModel.callManager.acceptIncomingCall(invitation = invitation) }
+                  keylineCallPrivacyGate(invitation.callType.media, invitation.contact.contactId) { chatModel.callManager.acceptIncomingCall(invitation = invitation) }
                 }
               }
             },
@@ -954,7 +954,7 @@ private fun connectingText(chatInfo: ChatInfo): String? {
 }
 
 fun startChatCall(remoteHostId: Long?, chatInfo: ChatInfo, media: CallMediaType) =
-  keylineCallPrivacyGate(media) { startChatCallNow(remoteHostId, chatInfo, media) } // Keyline 1.0.5: video relay notice first
+  keylineCallPrivacyGate(media, (chatInfo as? ChatInfo.Direct)?.contact?.contactId) { startChatCallNow(remoteHostId, chatInfo, media) } // Keyline 1.0.5: video relay notice first
 
 private fun startChatCallNow(remoteHostId: Long?, chatInfo: ChatInfo, media: CallMediaType) {
   withBGApi {

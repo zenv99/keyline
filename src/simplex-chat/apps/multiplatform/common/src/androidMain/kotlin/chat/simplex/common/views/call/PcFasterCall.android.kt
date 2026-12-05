@@ -41,7 +41,7 @@ object PcFasterCall {
   fun ipShared(call: Call) = of(call).ipShared.value
 
   fun available(call: Call): Boolean =
-    allowed(PcBranding.KEYLINE, call.callState == CallState.Connected, controller.appPrefs.webrtcPolicyRelay.get(),
+    allowed(PcBranding.KEYLINE, call.callState == CallState.Connected, chat.simplex.common.views.chat.KeylineTrusted.currentCallRelay(call.contact.contactId),
       call.contact.callReconnectSupported, PcCallFlow.installed && PcCallFlow.isOnion(call.contact.contactId), PcCallFlow.torOnlyActive())
 
   /**

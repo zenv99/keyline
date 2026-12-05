@@ -145,6 +145,7 @@ fun ChatItemView(
   swipeOffset: Float = 0f,
   bubbleInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
+  if (chat.simplex.common.views.chat.KeylineSeen.isSignal(cItem)) return // KeyLine 2.2.10: hidden seen signal (normally deleted on arrival)
   val cInfo = chat.chatInfo
   val uriHandler = LocalUriHandler.current
   val sent = cItem.chatDir.sent

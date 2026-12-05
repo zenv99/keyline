@@ -140,6 +140,9 @@ class AppPreferences {
   // Existing installs keep relay ON through the one-time migration in runMigrations (keylineMigrateRelayDefault).
   val webrtcPolicyRelay = mkBoolPreference(SHARED_PREFS_WEBRTC_POLICY_RELAY, false)
   /** True when the relay setting was ever written (by the user, an import, or the migration). */
+  /** KeyLine 2.2.10: send seen receipts to every contact that supports them (off: Trusted contacts only). */
+  val keylineSeenReceiptsAll = mkBoolPreference("KeylineSeenReceiptsAll", false)
+  val keylineTrustedExplainerShown = mkBoolPreference("KeylineTrustedExplainerShown", false)
   fun webrtcPolicyRelayStored(): Boolean = settings.hasKey(SHARED_PREFS_WEBRTC_POLICY_RELAY)
   val keylineRelayDefaultMigrated = mkBoolPreference("KeylineRelayDefault20Migrated", false)
   /** No-VPN call prompt: "Not now" while the VPN is off; cleared when a VPN is seen on, so it shows again after VPN on -> off. */
@@ -3315,6 +3318,10 @@ object ChatController {
         r.chatItems.forEach { chatItem ->
           val cInfo = chatItem.chatInfo
           val cItem = chatItem.chatItem
+          if (chat.simplex.common.views.chat.KeylineSeen.isSignal(cItem)) { // KeyLine 2.2.10: hidden seen signal
+            chat.simplex.common.views.chat.KeylineSeen.onSignalItem(rhId, cInfo, cItem)
+            return@forEach
+          }
           if (active(r.user)) {
             withContext(Dispatchers.Main) {
               chatModel.chatsContext.addChatItem(rhId, cInfo, cItem)
@@ -3345,7 +3352,7 @@ object ChatController {
         r.chatItems.forEach { chatItem ->
           val cInfo = chatItem.chatInfo
           val cItem = chatItem.chatItem
-          if (!cItem.isDeletedContent && active(r.user)) {
+          if (!cItem.isDeletedContent && active(r.user) && !chat.simplex.common.views.chat.KeylineSeen.isSignal(cItem)) {
             withContext(Dispatchers.Main) {
               chatModel.chatsContext.upsertChatItem(rhId, cInfo, cItem)
             }
@@ -3962,7 +3969,7 @@ object ChatController {
   }
 
   private fun processCallOffer(r: CR.CallOffer) {
-    val useRelay = appPrefs.webrtcPolicyRelay.get() || chat.simplex.common.views.call.PcCallHooks.forceRelay?.invoke() == true // Keyline 1.1.0
+    val useRelay = chat.simplex.common.views.chat.KeylineTrusted.startCallRelay(r.contact.contactId) // Keyline 1.1.0; 2.2.10: Trusted contacts try direct first
     val iceServers = getIceServers()
     chatModel.callCommand.add(WCallCommand.Offer(
       offer = r.offer.rtcSession,
@@ -4078,6 +4085,7 @@ object ChatController {
   private suspend fun chatItemUpdateNotify(rh: Long?, user: UserLike, aChatItem: AChatItem) {
     val cInfo = aChatItem.chatInfo
     val cItem = aChatItem.chatItem
+    if (chat.simplex.common.views.chat.KeylineSeen.isSignal(cItem)) return // KeyLine 2.2.10
     val notify = { ntfManager.notifyMessageReceived(rh, user, cInfo, cItem) }
     if (!activeUser(rh, user)) {
       notify()
