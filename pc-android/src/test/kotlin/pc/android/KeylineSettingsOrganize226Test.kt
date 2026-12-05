@@ -74,7 +74,7 @@ class KeylineSettingsOrganize226Test {
         // One version string only (the top Version row). About no longer repeats it.
         val version = KeylineSamples.settings.version
         val first = tree.indexOf(version)
-        val second = tree.indexOf(version, start = first + 1)
+        val second = tree.indexOf(version, startIndex = first + 1)
         assertTrue("version should appear once at the top", first >= 0 && first < iProfile)
         assertTrue("no duplicate version row", second < 0)
 
