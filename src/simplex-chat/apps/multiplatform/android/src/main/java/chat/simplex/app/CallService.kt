@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import chat.simplex.app.model.CallNotificationStyle
 import chat.simplex.app.model.NtfManager.EndCallAction
 import chat.simplex.app.views.call.CallActivity
 import chat.simplex.common.model.NotificationPreviewMode
@@ -131,6 +132,8 @@ class CallService: Service() {
     return null
   }
 
+  private fun callHasVideo(): Boolean = chatModel.activeCall.value?.hasVideo == true
+
   private fun createNotification(title: String, text: String, icon: Bitmap, connectedAt: Instant? = null): Notification {
     val pendingIntent: PendingIntent = Intent(this, CallActivity::class.java).let { notificationIntent ->
       PendingIntent.getActivity(this, 0, notificationIntent, PendingIntent.FLAG_IMMUTABLE)
@@ -141,6 +144,7 @@ class CallService: Service() {
       PendingIntent.getBroadcast(this, 1, notificationIntent, PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
+    val participant = CallNotificationStyle.person(title, icon)
     val builder =  NotificationCompat.Builder(this, CALL_NOTIFICATION_CHANNEL_ID)
       .setSmallIcon(R.drawable.ntf_icon)
       .setLargeIcon(icon.clipToCircle())
@@ -149,7 +153,11 @@ class CallService: Service() {
       .setContentText(text)
       .setContentIntent(pendingIntent)
       .setSilent(true)
-      .addAction(R.drawable.ntf_icon, generalGetString(MR.strings.call_service_notification_end_call), endCallPendingIntent)
+      // CallStyle: system-sized Hang up on API 31+, compact Hang up action on older Android.
+      // This notification is posted from a foreground service, which Android 14+ requires for CallStyle without a full-screen intent.
+      .setStyle(CallNotificationStyle.ongoing(participant, endCallPendingIntent, callHasVideo()))
+      .addPerson(participant)
+      .setCategory(NotificationCompat.CATEGORY_CALL)
       // pc hardening (M6): ongoing-call notification hides the contact on the lock screen
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setPublicVersion(NotificationCompat.Builder(this, CALL_NOTIFICATION_CHANNEL_ID).setSmallIcon(R.drawable.ntf_icon).setColor(0x88FFFF)
