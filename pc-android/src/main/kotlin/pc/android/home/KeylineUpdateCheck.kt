@@ -29,9 +29,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * 2.2.6 Settings > About > Check for updates. Manual only: one request when the user taps the row, never on start,
- * never in the background, no download or install. Download opens GitHub releases/latest in the browser.
- * Strings are new: 14.1 Legal review before release.
+ * Settings > Check for updates (directly under Version, at the top). Manual only: one request when the user taps the
+ * row, never on start, never in the background, no download or install. The check fetches keyline.tech/latest.json
+ * (via Tor/SOCKS when on). Download opens GitHub keyline-source releases/latest in the browser.
  */
 object UpdateCopy {
     const val ROW_TITLE = "Check for updates"
@@ -55,7 +55,7 @@ fun interface LatestJsonFetcher { suspend fun fetch(): String }
 
 object KeylineUpdate {
     const val LATEST_JSON_URL = "https://keyline.tech/latest.json"
-    const val RELEASES_URL = "https://github.com/zenv99/keyline/releases/latest"
+    const val RELEASES_URL = "https://github.com/zenv99/keyline-source/releases/latest"
     private const val MAX_BYTES = 16 * 1024
 
     sealed class State {
