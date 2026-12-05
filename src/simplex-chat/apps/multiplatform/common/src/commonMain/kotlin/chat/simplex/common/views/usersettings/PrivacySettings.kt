@@ -286,7 +286,7 @@ fun MorePrivacyView(chatModel: ChatModel) {
         SectionDividerSpaced()
         SectionView {
           SettingsPreferenceItem(painterResource(MR.images.ic_double_check), chat.simplex.common.views.chat.KeylineTrustedCopy.SEEN_ALL, appPrefs.keylineSeenReceiptsAll) { on ->
-            if (on) chat.simplex.common.views.chat.KeylineSeen.ensureMark(chatModel.remoteHostId())
+            chat.simplex.common.views.chat.KeylineSeen.syncMark(chatModel.remoteHostId())
           }
         }
         SectionTextFooter(chat.simplex.common.views.chat.KeylineTrustedCopy.SEEN_ALL_FOOTER)

@@ -161,7 +161,7 @@ fun KeylineTrustedChipContent(trusted: Boolean, set: (Boolean) -> Unit) {
   Row(
     Modifier.testTag("kl-call-trusted")
       .clip(RoundedCornerShape(50))
-      .background(cream.copy(alpha = 0.08f))
+      .background(cream.copy(alpha = 0.12f))
       .clickable { set(!trusted) }
       .padding(start = 12.dp, end = 4.dp, top = 0.dp, bottom = 0.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -171,7 +171,10 @@ fun KeylineTrustedChipContent(trusted: Boolean, set: (Boolean) -> Unit) {
       checked = trusted,
       onCheckedChange = { set(it) },
       modifier = Modifier.scale(0.7f).testTag("kl-call-trusted-switch"),
-      colors = androidx.compose.material.SwitchDefaults.colors(checkedThumbColor = green, checkedTrackColor = green.copy(alpha = 0.5f)),
+      colors = androidx.compose.material.SwitchDefaults.colors(
+        checkedThumbColor = green, checkedTrackColor = green.copy(alpha = 0.5f),
+        uncheckedThumbColor = cream, uncheckedTrackColor = cream.copy(alpha = 0.45f), // off must be visible on the dark call screen (same cream as the text)
+      ),
     )
   }
 }

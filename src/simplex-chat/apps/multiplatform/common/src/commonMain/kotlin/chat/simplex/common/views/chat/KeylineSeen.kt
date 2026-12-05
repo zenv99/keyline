@@ -39,6 +39,15 @@ object KeylineSeen {
   fun stripMark(bio: String?): String? = bio?.replace(MARK, "")
   fun shouldSend(trusted: Boolean, everyone: Boolean, peerHasMark: Boolean): Boolean = (trusted || everyone) && peerHasMark
   fun wantMark(anyTrusted: Boolean, everyone: Boolean): Boolean = anyTrusted || everyone
+  /** What to store in our bio: [typed] (mark removed) plus the mark only while [want]. Empty -> null, so no blank bio line. */
+  fun bioFor(typed: String?, want: Boolean): String? {
+    val clean = (stripMark(typed) ?: "").trim()
+    val out = if (want) withMark(clean) else clean
+    return out.ifEmpty { null }
+  }
+  /** Null = nothing to change; otherwise the new bio (possibly null = empty) that makes the mark match [want]. */
+  fun bioChange(current: String?, want: Boolean): Pair<String?, Boolean> =
+    if (want == hasMark(current)) current to false else bioFor(current, want) to true
 
   fun encode(ids: List<String>): JsonObject = buildJsonObject {
     put("type", TYPE)
@@ -142,7 +151,7 @@ object KeylineSeen {
     val contact = (chatModel.getChat(chatId)?.chatInfo as? ChatInfo.Direct)?.contact ?: return
     val everyone = chatModel.controller.appPrefs.keylineSeenReceiptsAll.get()
     val trusted = KeylineTrusted.isTrusted(chatId)
-    if (wantMark(KeylineTrusted.anyTrusted(), everyone)) ensureMark(rh)
+    syncMark(rh)
     if (!shouldSend(trusted, everyone, hasMark(contact.profile.shortDescr))) return
     if (!contact.ready || !contact.active) return
     sentSignals.addAll(ids)
@@ -162,15 +171,17 @@ object KeylineSeen {
   }
 
   @Volatile private var markInFlight = false
-  /** Add the invisible capability mark to our profile bio if missing (sent to contacts by the core's normal profile update). */
-  fun ensureMark(rh: Long?) {
+  /** Make the invisible capability mark in our bio match what we need: present while any contact is Trusted or "Seen ticks for everyone" is on, otherwise removed. */
+  fun syncMark(rh: Long?) {
     val user = chatModel.currentUser.value ?: return
-    if (hasMark(user.profile.shortDescr) || markInFlight) return
+    val want = wantMark(KeylineTrusted.anyTrusted(), chatModel.controller.appPrefs.keylineSeenReceiptsAll.get())
+    val (bio, changed) = bioChange(user.profile.shortDescr, want)
+    if (!changed || markInFlight) return
     markInFlight = true
     withBGApi {
       try {
         val p = user.profile.toProfile()
-        val updated = chatModel.controller.apiUpdateProfile(rh ?: user.remoteHostId, p.copy(shortDescr = withMark(p.shortDescr)))
+        val updated = chatModel.controller.apiUpdateProfile(rh ?: user.remoteHostId, p.copy(shortDescr = bio))
         if (updated != null) withContext(Dispatchers.Main) { chatModel.updateCurrentUser(rh ?: user.remoteHostId, updated.first) }
       } catch (e: Exception) { Log.e(TAG, "KeylineSeen.ensureMark: ${e.message}") }
       finally { markInFlight = false }

@@ -42,7 +42,7 @@ object PcFasterCall {
 
   fun available(call: Call): Boolean =
     allowed(PcBranding.KEYLINE, call.callState == CallState.Connected, chat.simplex.common.views.chat.KeylineTrusted.currentCallRelay(call.contact.contactId),
-      call.contact.callReconnectSupported, PcCallFlow.installed && PcCallFlow.isOnion(call.contact.contactId), PcCallFlow.torOnlyActive())
+      call.contact.callReconnectSupported, PcCallFlow.installed && PcCallFlow.isOnion(call.contact.contactId), PcCallFlow.torOnlyActive() || chat.simplex.common.views.chat.KeylineTrusted.socksOn())
 
   /**
    * Keyline 1.1.0 (spec): while Extra security: Tor is on, Faster call (direct, shows your IP) is never offered,
