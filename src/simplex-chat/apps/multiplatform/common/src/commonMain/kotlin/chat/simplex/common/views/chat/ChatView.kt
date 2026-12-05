@@ -964,6 +964,7 @@ private fun startChatCallNow(remoteHostId: Long?, chatInfo: ChatInfo, media: Cal
       activeCall.value?.androidCallState?.close()
       chatModel.activeCall.value = Call(remoteHostId = remoteHostId, contact = chatInfo.contact, callUUID = null, callState = CallState.WaitCapabilities, initialCallType = media, userProfile = profile, androidCallState = platform.androidCreateActiveCallState())
       chatModel.showCallView.value = true
+      chat.simplex.common.views.call.KlCallTime.start("caller: call tapped") // KeyLine 2.2.10
       chatModel.callCommand.add(WCallCommand.Capabilities(media))
       chat.simplex.common.views.call.PcCallHooks.onOutgoing?.invoke(chatInfo.contact.contactId, media) // Keyline 1.1.0: start Tor while it rings
     }

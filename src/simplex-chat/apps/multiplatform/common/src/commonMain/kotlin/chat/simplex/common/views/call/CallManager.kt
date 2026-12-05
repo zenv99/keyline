@@ -49,6 +49,7 @@ class CallManager(val chatModel: ChatModel) {
   }
 
   private fun justAcceptIncomingCall(invitation: RcvCallInvitation, userProfile: Profile) {
+    KlCallTime.mark("callee: accepted") // KeyLine 2.2.10
     with (chatModel) {
       activeCall.value?.androidCallState?.close()
       activeCall.value = Call(
@@ -65,6 +66,7 @@ class CallManager(val chatModel: ChatModel) {
       val startWebRtc: () -> Unit = {
         val useRelay = controller.appPrefs.webrtcPolicyRelay.get() || PcCallHooks.forceRelay?.invoke() == true // Keyline 1.1.0
         val iceServers = getIceServers()
+        KlCallTime.mark("callee: WebRTC start") // KeyLine 2.2.10
         callCommand.add(WCallCommand.Start(
           media = invitation.callType.media,
           aesKey = invitation.sharedKey,
