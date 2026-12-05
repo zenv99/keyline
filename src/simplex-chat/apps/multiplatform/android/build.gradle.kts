@@ -206,7 +206,8 @@ androidComponents {
     // KeyLine 2.2.8: versionCode 437 (435 and 436 were used by test builds, so 2.2.7 could not install over them). Same code as 2.2.7 (chat core 7.1.6, simplexmq 7.1.1.1); only versionCode and versionName changed.
     // KeyLine 2.2.10: versionCode 439. Call speaker button fix only. Same chat core (7.1.6).
     // Test build 2.2.10-speed1 (speed-test-2210): also versionCode 439, so it installs over 2.2.9 (438) and the 2.2.10 speaker build (439). Next release must be 440 or higher.
-    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(439) } }
+    // KeyLine 2.2.10 release candidate: versionCode 440, above every vc439 test build (speaker, speed1, combined).
+    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(440) } }
 }
 
 // The graph is checked rather than the requested task, because every aggregate task
