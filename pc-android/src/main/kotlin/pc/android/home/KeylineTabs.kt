@@ -325,7 +325,7 @@ class SettingsActions(
     val showHideIpPrompt: Boolean = false,
     val onHideIpPromptRelay: () -> Unit = {},
     val onHideIpPromptUseVpn: () -> Unit = {},
-    /** Manual "Check for updates" (under Version, at the top). Fetches latest.json once per tap; null = no in-app fetch, the row opens releases/latest. */
+    /** Manual "Check for updates" (under Version, below the profile card). Fetches latest.json once per tap; null = no in-app fetch, the row opens releases/latest. */
     val updateFetcher: LatestJsonFetcher? = null,
     /** Opens [KeylineUpdate.RELEASES_URL] in the browser (Download button, or the row when [updateFetcher] is null). */
     val onOpenReleases: () -> Unit = {},
@@ -358,13 +358,8 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
     }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp).testTag("kl-settings-tab"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Version at the very top, Check for updates directly below. No duplicate version under the name or in About.
-        Group {
-            SettingRow(Icons.Default.Info, "Version", ui.version, "kl-set-version")
-            SettingRow(Icons.Default.Refresh, UpdateCopy.ROW_TITLE, null, UpdateCopy.ROW_TAG, onClick = checkForUpdates)
-        }
-        // Account: profile card (avatar, name, ID, QR), then backup and transfer.
-        SectionHeader("Account")
+        // Profile card first (avatar, name, ID, QR). No version under the name.
+        // Then Version, then Check for updates, then Account (backup, transfer, restore).
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KeylineColors.Surface).clickable(onClick = a.onProfile).padding(16.dp).testTag("kl-set-profile"), verticalAlignment = Alignment.CenterVertically) {
             Avatar(ui.displayName, null, 56.dp, ring = true); Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -373,6 +368,11 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             }
             Icon(KeylineIcons.Qr, "My QR", tint = KeylineColors.Accent)
         }
+        Group {
+            SettingRow(Icons.Default.Info, "Version", ui.version, "kl-set-version")
+            SettingRow(Icons.Default.Refresh, UpdateCopy.ROW_TITLE, null, UpdateCopy.ROW_TAG, onClick = checkForUpdates)
+        }
+        SectionHeader("Account")
         Group {
             SettingRow(Icons.Default.Lock, "Back up my account", "Save an encrypted copy of your account", "kl-set-backup", onClick = a.onBackup)
             SettingRow(Icons.Default.Phone, "Transfer from old phone", "Move your KeyLine account from another device", "kl-set-transfer", onClick = a.onTransfer)

@@ -14,7 +14,7 @@ import org.robolectric.annotation.GraphicsMode
 import pc.android.home.*
 import java.io.File
 
-/** Profile still shows versionName under the username. Settings shows Version at the top, not under the name. */
+/** Profile still shows versionName under the username. Settings shows the profile card first, then Version, then Check for updates; no version under the name. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-night-xxhdpi")

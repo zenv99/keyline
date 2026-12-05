@@ -60,7 +60,7 @@ class ScreenshotRenders137 {
         rule.onNodeWithTag("kl-set-aplus-social", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithTag("kl-set-team-apps", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithTag("kl-set-profile").assertExists()
-        // Version and Check for updates are at the top; no standalone hide-my-IP card; relay toggle is in Network.
+        // Profile first, then Version, then Check for updates; no standalone hide-my-IP card; relay toggle is in Network.
         rule.onNodeWithTag("kl-hide-ip-header", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithTag(HideIpCopy.RELAY_ROW_TAG).assertExists()
         rule.onNodeWithTag(UpdateCopy.ROW_TAG).assertExists()

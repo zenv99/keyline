@@ -121,7 +121,7 @@ class KeylineHideIp226Test {
         val iNotif = tree.indexOf("NOTIFICATIONS")
         val iVersion = tree.indexOf(version)
         assertTrue("profile card should be present", iProfile >= 0)
-        assertTrue("version is at the top, before the profile", iVersion >= 0 && iVersion < iProfile)
+        assertTrue("profile card is at the top, then Version", iVersion >= 0 && iProfile < iVersion)
         assertTrue("profile card should come before Privacy", iProfile < iPrivacy)
         assertTrue("Tor and relay belong in Network, after Privacy", iPrivacy < iNetwork && iNetwork < iTor && iTor < iLabel)
         assertTrue("subtitle should follow the label", iLabel < iSub)

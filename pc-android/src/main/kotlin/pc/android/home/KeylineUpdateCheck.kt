@@ -29,7 +29,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Settings > Check for updates (directly under Version, at the top). Manual only: one request when the user taps the
+ * Settings > Check for updates (directly under Version, below the profile card). Manual only: one request when the user taps the
  * row, never on start, never in the background, no download or install. The check fetches keyline.tech/latest.json
  * (via Tor/SOCKS when on). Download opens GitHub keyline-source releases/latest in the browser.
  */

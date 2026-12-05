@@ -30,7 +30,7 @@ import pc.android.home.UpdateCopy
 import pc.android.ui.PcTheme
 import java.io.File
 
-/** RENDER-only: Settings regroup (Version and Check for updates at the top, relay under Tor in Network, About last) and the Check for updates dialog states. */
+/** RENDER-only: Settings regroup (profile first, then Version, then Check for updates; relay under Tor in Network; About last) and the Check for updates dialog states. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-night-xxhdpi")
