@@ -33,7 +33,7 @@ import pc.android.home.SettingsActions
 import pc.android.home.SettingsUi
 
 /**
- * 2.2.6 hide-my-IP: relay toggle in Privacy & security under Extra security: Tor, off by default, one-time VPN prompt,
+ * hide-my-IP: relay toggle in Network under Extra security: Tor, off by default, one-time VPN prompt,
  * Legal-final copy, and the affiliate plug hidden while SHOW_VPN_PLUG is false.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -89,7 +89,7 @@ class KeylineHideIp226Test {
         }
     }
 
-    @Test fun settings_profile_is_first_toggle_persists_and_plug_is_hidden() {
+    @Test fun settings_order_toggle_persists_and_plug_is_hidden() {
         val store = HideIpRelayState()
         rule.setContent {
             KeylineTheme {
@@ -113,6 +113,7 @@ class KeylineHideIp226Test {
         val tree = rule.onRoot(useUnmergedTree = true).printToString()
         val iProfile = tree.indexOf(KeylineSamples.settings.displayName)
         val iPrivacy = tree.indexOf("PRIVACY & SECURITY")
+        val iNetwork = tree.indexOf("NETWORK")
         val iTor = tree.indexOf(EXTRA_TOR_TITLE)
         val iLabel = tree.indexOf(HideIpCopy.TOGGLE_LABEL)
         val iSub = tree.indexOf(HideIpCopy.TOGGLE_SUBTITLE)
@@ -120,12 +121,12 @@ class KeylineHideIp226Test {
         val iNotif = tree.indexOf("NOTIFICATIONS")
         val iVersion = tree.indexOf(version)
         assertTrue("profile card should be present", iProfile >= 0)
-        assertTrue("profile card should be first", iProfile < iPrivacy)
-        assertTrue("relay toggle should be below Extra security: Tor", iPrivacy < iTor && iTor < iLabel)
+        assertTrue("profile card is at the top, then Version", iVersion >= 0 && iProfile < iVersion)
+        assertTrue("profile card should come before Privacy", iProfile < iPrivacy)
+        assertTrue("Tor and relay belong in Network, after Privacy", iPrivacy < iNetwork && iNetwork < iTor && iTor < iLabel)
         assertTrue("subtitle should follow the label", iLabel < iSub)
         assertTrue("recommend footer should be under the toggle", iSub < iRec)
-        assertTrue("recommend footer closes Privacy & security", iRec < iNotif)
-        assertTrue("version is in About at the bottom, not at the top", iVersion > iNotif)
+        assertTrue("recommend footer stays in Network, before Notifications", iRec < iNotif)
 
         rule.onNodeWithTag(HideIpCopy.RELAY_ROW_TAG).performScrollTo()
         rule.onNodeWithTag(HideIpCopy.RELAY_ROW_TAG).performClick()

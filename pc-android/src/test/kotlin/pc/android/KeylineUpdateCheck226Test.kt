@@ -26,7 +26,7 @@ import pc.android.home.SettingsActions
 import pc.android.home.UpdateCopy
 import java.util.concurrent.atomic.AtomicInteger
 
-/** 2.2.6 Settings > About > Check for updates: manual only, fake fetcher for every state. */
+/** Settings > Check for updates (under Version): manual only, fake fetcher for every state. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class KeylineUpdateCheck226Test {
@@ -47,6 +47,8 @@ class KeylineUpdateCheck226Test {
         assertTrue(KeylineUpdate.compare("v2.2.4", current) < 0)
         assertEquals("Version 2.2.6", UpdateCopy.rowSub(current))
         assertEquals("KeyLine 2.2.7 is available", UpdateCopy.available("v2.2.7"))
+        assertEquals("https://github.com/zenv99/keyline-source/releases/latest", KeylineUpdate.RELEASES_URL)
+        assertEquals("https://keyline.tech/latest.json", KeylineUpdate.LATEST_JSON_URL)
     }
 
     @Test fun check_states_with_fake_fetcher() = runBlocking {
@@ -85,13 +87,16 @@ class KeylineUpdateCheck226Test {
         rule.waitForIdle()
     }
 
-    @Test fun row_shows_title_and_version_and_never_fetches_on_open() {
+    @Test fun row_shows_title_under_version_and_never_fetches_on_open() {
         val calls = AtomicInteger()
         val opened = AtomicInteger()
         show({ calls.incrementAndGet(); json("v2.2.6") }, opened)
-        rule.onNodeWithTag(UpdateCopy.ROW_TAG).performScrollTo()
+        rule.onNodeWithTag("kl-set-version").assertExists()
+        rule.onNodeWithText("Version").assertExists()
+        rule.onNodeWithText(current).assertExists()
+        rule.onNodeWithTag(UpdateCopy.ROW_TAG).assertExists()
         rule.onNodeWithText(UpdateCopy.ROW_TITLE).assertExists()
-        rule.onNodeWithText("Version 2.2.6").assertExists()
+        rule.onNodeWithText("Version 2.2.6").assertDoesNotExist()
         rule.waitForIdle()
         assertEquals("no fetch until the user taps", 0, calls.get())
         rule.onNodeWithTag(UpdateCopy.DIALOG_TAG).assertDoesNotExist()

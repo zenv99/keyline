@@ -14,7 +14,7 @@ import org.robolectric.annotation.GraphicsMode
 import pc.android.home.*
 import java.io.File
 
-/** The app versionName is shown in small text under the username on Profile and Settings. */
+/** Profile still shows versionName under the username. Settings shows the profile card first, then Version, then Check for updates; no version under the name. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-night-xxhdpi")
@@ -27,12 +27,16 @@ class VersionUnderUsernameTest {
     )
     private val me = MeUi("Ava", "ID +0 0000 0000 0000 0000", "+0 0000 0000 0000 0000", null, versionName = "2.2.6")
 
-    @Test fun settings_shows_version_under_username() {
+    @Test fun settings_shows_version_at_top_not_under_username() {
         rule.setContent { KeylineTheme { KeylineSettingsTab(settings, SettingsActions()) } }
         rule.waitForIdle()
+        rule.onNodeWithTag("kl-set-version", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("Version").assertIsDisplayed()
+        rule.onNodeWithText("KeyLine 2.2.6").assertIsDisplayed()
         rule.onNodeWithText("Ava").assertIsDisplayed()
-        rule.onNodeWithTag("kl-set-version", useUnmergedTree = true).assertIsDisplayed().assertTextEquals("2.2.6")
         rule.onNodeWithText("ID +0 0000 0000 0000 0000").assertIsDisplayed()
+        // The old under-name line was just "2.2.6" on kl-set-version; that tag is now the Version row.
+        rule.onNodeWithTag("kl-set-version-sub", useUnmergedTree = true).assertTextEquals("KeyLine 2.2.6")
     }
 
     @Test fun profile_shows_version_under_username() {
@@ -61,7 +65,7 @@ class VersionUnderUsernameTest {
         )
     }
 
-    @Test fun render_settings_version_under_username() {
+    @Test fun render_settings_version_at_top() {
         val out = System.getenv("PC_SCREENSHOT_DIR")?.let { File(it).apply { mkdirs() } }
         org.junit.Assume.assumeTrue(out != null)
         rule.setContent {
@@ -75,7 +79,7 @@ class VersionUnderUsernameTest {
         val v = rule.activity.window.decorView
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         rule.runOnUiThread { v.draw(android.graphics.Canvas(bmp)) }
-        File(out, "version-under-username-settings-RENDER.png").outputStream().use {
+        File(out, "version-at-top-settings-RENDER.png").outputStream().use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }

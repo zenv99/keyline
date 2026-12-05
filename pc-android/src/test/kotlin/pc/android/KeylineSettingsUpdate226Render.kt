@@ -30,7 +30,7 @@ import pc.android.home.UpdateCopy
 import pc.android.ui.PcTheme
 import java.io.File
 
-/** RENDER-only: 2.2.6 Settings regroup (relay under Tor, About last) and the Check for updates dialog states. */
+/** RENDER-only: Settings regroup (profile first, then Version, then Check for updates; relay under Tor in Network; About last) and the Check for updates dialog states. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-night-xxhdpi")
@@ -67,14 +67,14 @@ class KeylineSettingsUpdate226Render {
         }
     }
 
-    @Test fun a_settings_top() { settings(); capture("226-settings-top") }
+    @Test fun a_settings_top() { settings(); capture("2210-settings-top") }
 
-    @Test fun b_privacy_relay_below_tor() {
-        settings(); rule.onNodeWithTag(HideIpCopy.RECOMMEND_TAG).performScrollTo(); capture("226-settings-privacy")
+    @Test fun b_network_relay_below_tor() {
+        settings(); rule.onNodeWithTag(HideIpCopy.RECOMMEND_TAG).performScrollTo(); capture("2210-settings-network")
     }
 
     @Test fun c_about_bottom() {
-        settings(); rule.onNodeWithTag("kl-set-legal").performScrollTo(); capture("226-settings-about")
+        settings(); rule.onNodeWithTag("kl-set-legal").performScrollTo(); capture("2210-settings-about")
     }
 
     private fun dialog(s: State, name: String) {
