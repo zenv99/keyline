@@ -149,6 +149,8 @@ object PcCallFlow {
     if (inv.callType.media == CallMediaType.Audio) holdTorForCall(id)
     if (inv.callType.media == CallMediaType.Audio && onionOn())
       prepared[id] = scope.async { runCatching { engine.prepareHost(20_000) }.onFailure { Log.e(TAG, "pc: prepareHost ${it.message}") }.getOrNull() }
+    // KeyLine 2.2.10: load the call page while it rings, so Accept goes straight to WebRTC (no mic or network until Accept)
+    if (!onionOn() || inv.callType.media != CallMediaType.Audio) prewarmCallWebView()
     return false
   }
 
