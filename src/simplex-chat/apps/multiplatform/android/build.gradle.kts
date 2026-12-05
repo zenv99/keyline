@@ -11,7 +11,7 @@ plugins {
 }
 
 // Keyline release version name; also used for the release APK file names (keyline-<version>-<abi>.apk).
-val keylineVersionName = "2.2.10-speed1"
+val keylineVersionName = "2.2.10"
 
 android {
     compileSdk = 36

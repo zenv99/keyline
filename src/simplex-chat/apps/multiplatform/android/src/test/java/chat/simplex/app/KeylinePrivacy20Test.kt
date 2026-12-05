@@ -49,7 +49,7 @@ class KeylinePrivacy20Test {
     val files = listOf("common/src/commonMain/kotlin/chat/simplex/common/views/chat/ChatView.kt", "common/src/commonMain/kotlin/chat/simplex/common/views/call/IncomingCallAlertView.kt",
       "common/src/commonMain/kotlin/chat/simplex/common/platform/NtfManager.kt", "android/src/main/java/chat/simplex/app/views/call/CallActivity.kt")
     files.forEach { assertFalse(it, src(it).contains("keylineVideoRelayNotice(")); assertTrue(it, src(it).contains("keylineCallPrivacyGate(")) }
-    assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/views/chat/ChatView.kt").contains("keylineCallPrivacyGate(media) { startChatCallNow(remoteHostId, chatInfo, media) }"))
+    assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/views/chat/ChatView.kt").contains("keylineCallPrivacyGate(media, (chatInfo as? ChatInfo.Direct)?.contact?.contactId) { startChatCallNow(remoteHostId, chatInfo, media) }"))
     // the video "relay can see your IP" notice is only true when the call is relayed
     assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt").contains("if (relayed)"))
     assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/views/call/KeylineVideoNotice.kt").contains("KeylineCallFlash.show(VIDEO_RELAY_NOTICE)"))
