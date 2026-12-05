@@ -32,11 +32,13 @@ fun ComposeImageView(media: ComposePreview.MediaPreview, cancelImages: () -> Uni
   Row(
     Modifier
       .padding(top = 8.dp)
-      .background(sentColor),
+      .background(sentColor)
+      .heightIn(min = 68.dp)
+      .padding(end = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     LazyRow(
-      Modifier.weight(1f).padding(start = DEFAULT_PADDING_HALF, end = if (cancelEnabled) 0.dp else DEFAULT_PADDING_HALF),
+      Modifier.weight(1f).padding(start = DEFAULT_PADDING_HALF, end = if (cancelEnabled) 8.dp else DEFAULT_PADDING_HALF),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(DEFAULT_PADDING_HALF),
     ) {

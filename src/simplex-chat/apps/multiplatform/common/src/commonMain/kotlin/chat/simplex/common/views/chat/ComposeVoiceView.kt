@@ -52,10 +52,10 @@ fun ComposeVoiceView(
       val audioPlaying = rememberSaveable { mutableStateOf(false) }
       Row(
         Modifier
-          .height(57.dp)
+          .heightIn(min = 68.dp)
           .fillMaxWidth()
           .background(sentColor)
-          .padding(top = 3.dp),
+          .padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         IconButton(
@@ -94,7 +94,7 @@ fun ComposeVoiceView(
         if (showWave) {
           val primary = MaterialTheme.colors.primary
           val unplayed = primary.mixWith(sentColor.copy(1f).mixWith(MaterialTheme.colors.background, sentColor.alpha), VOICE_WAVE_UNPLAYED_MIX)
-          val waveModifier = Modifier.weight(1f).height(32.dp).padding(horizontal = 12.dp)
+          val waveModifier = Modifier.weight(1f).height(32.dp).padding(start = 12.dp, end = 8.dp)
           if (finishedRecording && peaks != null) {
             VoiceWaveform(
               peaks,

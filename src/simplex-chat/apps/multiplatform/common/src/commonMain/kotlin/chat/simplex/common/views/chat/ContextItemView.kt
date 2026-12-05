@@ -102,7 +102,9 @@ fun ContextItemView(
 
   Row(
     Modifier
-      .background(if (sent) sentColor else receivedColor),
+      .background(if (sent) sentColor else receivedColor)
+      .heightIn(min = 68.dp)
+      .padding(end = 4.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
     Row(
@@ -147,6 +149,7 @@ fun ContextItemView(
     ComposePreviewCancelButton(
       contentDescription = stringResource(MR.strings.cancel_verb),
       onClick = cancelContextItem,
+      modifier = Modifier.padding(start = 4.dp),
     )
   }
 }

@@ -6,8 +6,8 @@ import java.io.File
 
 /**
  * KeyLine 2.2.10: incoming and ongoing call notifications use CallStyle (large
- * Answer/Decline and Hang up). Compose preview cancel buttons share a 48.dp
- * touch target and a 32.dp close icon.
+ * Answer/Decline and Hang up). Compose preview cancel buttons use a 56.dp
+ * touch target, a 54.dp filled circle, and a 48.dp thick X (about 2x the original).
  */
 class KeylineUiBigger2210Test {
   private val mp = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() && File(it, "common").isDirectory }
@@ -57,14 +57,23 @@ class KeylineUiBigger2210Test {
     assertFalse(display.contains("MessagingStyle"))
   }
 
-  @Test fun composeCancel_48dpTargetAndLargerIcon() {
+  @Test fun composeCancel_56dpTargetFilledCircleAnd2xIcon() {
     val b = cancelBtn
-    assertTrue(b.contains("val ComposePreviewCancelIconSize = 32.dp"))
-    assertTrue(b.contains("val ComposePreviewCancelTargetSize = 48.dp"))
-    assertTrue(b.contains("modifier.size(ComposePreviewCancelTargetSize)"))
-    assertTrue(b.contains("Modifier.size(ComposePreviewCancelIconSize)"))
-    assertTrue(b.contains("tint = MaterialTheme.colors.primary"))
-    assertTrue(b.contains("painterResource(MR.images.ic_close)"))
+    assertTrue(b.contains("val ComposePreviewCancelIconSize = 48.dp"))
+    assertTrue(b.contains("val ComposePreviewCancelCircleSize = 54.dp"))
+    assertTrue(b.contains("val ComposePreviewCancelTargetSize = 56.dp"))
+    assertTrue(b.contains("val ComposePreviewCancelStroke = 5.5.dp"))
+    assertTrue(b.contains("modifier.size(ComposePreviewCancelTargetSize)") || b.contains(".size(ComposePreviewCancelTargetSize)"))
+    assertTrue(b.contains("Modifier.size(ComposePreviewCancelIconSize)") || b.contains("Canvas(Modifier.size(ComposePreviewCancelIconSize))"))
+    assertTrue(b.contains(".size(ComposePreviewCancelCircleSize)"))
+    assertTrue(b.contains("CircleShape"))
+    assertTrue(b.contains("background(circleColor)"))
+    assertTrue(b.contains("val circleColor = MaterialTheme.colors.primary"))
+    assertTrue(b.contains("val crossColor = MaterialTheme.colors.background"))
+    assertTrue(b.contains("StrokeCap.Round"))
+    // IconButton forces 48.dp, which is too small for this control
+    assertFalse(b.contains("IconButton("))
+    assertFalse(b.contains("painterResource(MR.images.ic_close)"))
   }
 
   @Test fun composePreviews_useSharedCancelButton() {
@@ -85,6 +94,7 @@ class KeylineUiBigger2210Test {
     // old padded 24.dp-looking close icons are gone from these previews
     for ((name, src) in listOf("image" to image, "file" to file, "voice" to voice, "quote" to quote, "link" to link)) {
       assertFalse("$name still uses a raw close IconButton", src.contains("painterResource(MR.images.ic_close)"))
+      assertTrue("$name row is too short for a 56.dp cancel", src.contains("heightIn(min = 68.dp)"))
     }
   }
 
@@ -92,6 +102,7 @@ class KeylineUiBigger2210Test {
     val b = cancelBtn
     assertFalse("do not hard-code a new accent", b.contains("0xFF12B76A") || b.contains("KeylineAccent"))
     assertTrue(b.contains("MaterialTheme.colors.primary"))
+    assertTrue(b.contains("MaterialTheme.colors.background"))
     val image = src("common/src/commonMain/kotlin/chat/simplex/common/views/chat/ComposeImageView.kt")
     val file = src("common/src/commonMain/kotlin/chat/simplex/common/views/chat/ComposeFileView.kt")
     val quote = src("common/src/commonMain/kotlin/chat/simplex/common/views/chat/ContextItemView.kt")
