@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
@@ -43,14 +44,14 @@ actual fun FullScreenImageView(modifier: Modifier, data: ByteArray, imageBitmap:
 
 @Composable
 actual fun FullScreenVideoView(player: VideoPlayer, modifier: Modifier, close: () -> Unit) {
+  // Keyline 2.2.10: the Activity is no longer recreated on rotation, so the resize mode must follow the configuration
+  // (it used to be set once in factory, which was enough only because rotation rebuilt the view).
+  val configuration = LocalConfiguration.current
+  val landscape = fullScreenVideoIsLandscape(configuration.screenWidthDp, configuration.screenHeightDp)
   AndroidView(
     factory = { ctx ->
       StyledPlayerView(ctx).apply {
-        resizeMode = if (ctx.resources.configuration.screenWidthDp > ctx.resources.configuration.screenHeightDp) {
-          AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
-        } else {
-          AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
-        }
+        resizeMode = fullScreenVideoResizeMode(landscape)
         setShowPreviousButton(false)
         setShowNextButton(false)
         setShowSubtitleButton(false)
@@ -61,9 +62,22 @@ actual fun FullScreenVideoView(player: VideoPlayer, modifier: Modifier, close: (
         this.player = player.player
       }
     },
-    modifier
+    modifier,
+    update = { view ->
+      val mode = fullScreenVideoResizeMode(landscape)
+      if (view.resizeMode != mode) view.resizeMode = mode
+      // Same ExoPlayer instance (kept by VideoPlayerHolder): playback continues across the turn, only the view follows the size
+      if (view.player !== player.player) view.player = player.player
+    },
+    // Detach before the holder releases the player, so the view does not hold the surface of a dying player
+    onRelease = { view -> view.player = null }
   )
 }
+
+fun fullScreenVideoIsLandscape(widthDp: Int, heightDp: Int): Boolean = widthDp > heightDp
+
+fun fullScreenVideoResizeMode(landscape: Boolean): Int =
+  if (landscape) AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT else AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
 
 private val imageLoader = ImageLoader.Builder(androidAppContext)
   .networkObserverEnabled(false)

@@ -255,6 +255,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Keyline brand guard: real chat-core fixtures decoded with the app model under Robolectric (KeylineCoreFreshProfileTest)
     testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("com.google.android.exoplayer:exoplayer:2.19.1") // 2.2.10 video viewer test: same version as :common
     testImplementation("fr.acinq.secp256k1:secp256k1-kmp-jni-jvm:0.19.0") // 1.0.2 connect-path test: host JNI for the username directory
     testImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

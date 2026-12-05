@@ -1,6 +1,7 @@
 package chat.simplex.app
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.*
 import android.view.View
@@ -38,6 +39,7 @@ class MainActivity: FragmentActivity() {
       window.setFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
     }
     super.onCreate(savedInstanceState)
+    lastOrientation = resources.configuration.orientation
     onBackPressedDispatcher.addCallback(rootBackCallback) // no lifecycle owner: stays the lowest-priority callback
     // testJson()
     // When call ended and orientation changes, it re-process old intent, it's unneeded.
@@ -60,6 +62,25 @@ class MainActivity: FragmentActivity() {
     }
     SimplexApp.context.schedulePeriodicServiceRestartWorker()
     SimplexApp.context.schedulePeriodicWakeUp()
+  }
+
+  private var lastOrientation = Configuration.ORIENTATION_UNDEFINED
+
+  /**
+   * Keyline 2.2.10: rotation does not recreate this Activity (see the manifest). Compose gets the new Configuration by itself;
+   * this wakes the callers of windowOrientation() and redoes the bar appearance that onCreate used to set after each turn.
+   */
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    if (newConfig.orientation == lastOrientation) return
+    lastOrientation = newConfig.orientation
+    notifyWindowConfigurationChanged()
+    if (chatModel.fullscreenGalleryVisible.value) {
+      platform.androidSetStatusAndNavigationBarAppearance(false, false, blackNavBar = true)
+    } else {
+      val c = CurrentColors.value.colors
+      platform.androidSetStatusAndNavigationBarAppearance(c.isLight, c.isLight)
+    }
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -85,7 +106,8 @@ class MainActivity: FragmentActivity() {
 
   override fun onStop() {
     super.onStop()
-    VideoPlayerHolder.stopAll()
+    // A recreate for locale / font scale / density is not leaving the app: keep the video playing instead of stop + re-prepare + seek
+    if (!isChangingConfigurations) VideoPlayerHolder.stopAll()
     AppLock.appWasHidden()
   }
 
