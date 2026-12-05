@@ -104,7 +104,7 @@ object KeylineXftpFastest {
       val servers = ctrl.getUserServers(null) ?: return
       if (prefs.networkUseSocksProxy.get()) {
         // Tor/SOCKS on: no direct probes. Give upload back to all servers (upstream behaviour).
-        if (ours.isNotEmpty()) setQuietly(restore(servers, ours))?.let { prefs.keylineXftpDemoted.set("") }
+        if (ours.isNotEmpty()) setQuietly(KeylineOperatorPersist.restoreOperatorEnabled(servers, restore(servers, ours)))?.let { prefs.keylineXftpDemoted.set("") }
         return
       }
       val cands = candidates(servers) ?: return
@@ -116,7 +116,9 @@ object KeylineXftpFastest {
       val picked = pick(rtts, cands)
       Log.d(TAG, "KeylineXftpFastest: ${rtts.entries.joinToString { "${hostOf(it.key)?.host}=${it.value}" }} -> ${picked.mapNotNull { hostOf(it)?.host }} (${System.currentTimeMillis() - t0} ms)")
       if (picked.isEmpty()) return // offline or all blocked: change nothing
-      val (updated, newOurs) = apply(servers, picked, ours)
+      val (updated0, newOurs) = apply(servers, picked, ours)
+      // Never re-enable (or disable) Preset relays / Flux; this path only changes XFTP upload roles.
+      val updated = KeylineOperatorPersist.restoreOperatorEnabled(servers, updated0)
       if (updated == servers) { lastNetwork = networkKey; return }
       if (setQuietly(updated) != null) {
         prefs.keylineXftpDemoted.set(newOurs.joinToString("\n"))

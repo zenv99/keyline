@@ -9096,7 +9096,10 @@ data class AppSettings(
     if (privacyMediaBlurRadius != def.privacyMediaBlurRadius) { empty.privacyMediaBlurRadius = privacyMediaBlurRadius }
     if (notificationMode != def.notificationMode) { empty.notificationMode = notificationMode }
     if (notificationPreviewMode != def.notificationPreviewMode) { empty.notificationPreviewMode = notificationPreviewMode }
-    if (webrtcPolicyRelay != def.webrtcPolicyRelay) { empty.webrtcPolicyRelay = webrtcPolicyRelay }
+    // KeyLine: always include this field. Upstream AppSettings.defaults / the Haskell default is
+    // true, so omitting a user "off" lets apiGetAppSettings fill true and importIntoApp would
+    // turn Always use relay back on (e.g. after a backup import).
+    if (chat.simplex.common.PcBranding.KEYLINE || webrtcPolicyRelay != def.webrtcPolicyRelay) { empty.webrtcPolicyRelay = webrtcPolicyRelay }
     if (webrtcICEServers != def.webrtcICEServers) { empty.webrtcICEServers = webrtcICEServers }
     if (confirmRemoteSessions != def.confirmRemoteSessions) { empty.confirmRemoteSessions = confirmRemoteSessions }
     if (connectRemoteViaMulticast != def.connectRemoteViaMulticast) { empty.connectRemoteViaMulticast = connectRemoteViaMulticast }
@@ -9185,7 +9188,9 @@ data class AppSettings(
         privacyMediaBlurRadius = 0,
         notificationMode = AppSettingsNotificationMode.INSTANT,
         notificationPreviewMode = AppSettingsNotificationPreviewMode.MESSAGE,
-        webrtcPolicyRelay = true,
+        // KeyLine calls default to direct; upstream SimpleX default is true. Must match
+        // appPrefs.webrtcPolicyRelay's default so export/import cannot revive relay.
+        webrtcPolicyRelay = if (chat.simplex.common.PcBranding.KEYLINE) false else true,
         webrtcICEServers = emptyList(),
         confirmRemoteSessions = false,
         connectRemoteViaMulticast = true,

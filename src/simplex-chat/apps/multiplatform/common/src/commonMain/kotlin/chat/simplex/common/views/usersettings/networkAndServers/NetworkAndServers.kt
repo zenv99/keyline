@@ -37,6 +37,7 @@ import chat.simplex.common.model.ChatController.getServerOperators
 import chat.simplex.common.model.ChatController.getUserServers
 import chat.simplex.common.model.ChatController.setUserServers
 import chat.simplex.common.model.ChatModel.controller
+import chat.simplex.common.KeylineOperatorPersist
 import chat.simplex.common.platform.*
 import chat.simplex.common.ui.theme.*
 import chat.simplex.common.views.helpers.*
@@ -728,9 +729,15 @@ private fun ServerOperatorRow(
     }
     if (keyline) {
       Spacer(Modifier.width(12.dp))
-      Text(
-        stringResource(if (operator.enabled) MR.strings.network_operator_on else MR.strings.network_operator_off),
-        color = MaterialTheme.colors.secondary
+      // Same immediate persist as SOCKS. Opening the row still shows operator details.
+      // Required-conditions with no deadline: only the operator screen can turn it on (accept first).
+      val blockedOn = operator.conditionsAcceptance is ConditionsAcceptance.Required &&
+        (operator.conditionsAcceptance as ConditionsAcceptance.Required).deadline == null
+      DefaultSwitch(
+        checked = operator.enabled,
+        onCheckedChange = { on ->
+          if (!(on && blockedOn)) applyOperatorEnabledAndPersist(currUserServers, userServers, index, on, rhId)
+        },
       )
     }
     if (currUserServers.value.getOrNull(index) != userServers.value.getOrNull(index)) {
@@ -1021,6 +1028,38 @@ fun findDuplicateHosts(serverErrors: List<UserServersError>): Set<String> {
 
 fun findDuplicateRelayAddresses(serverErrors: List<UserServersError>): Set<String> =
   serverErrors.mapNotNull { (it as? UserServersError.DuplicateChatRelayAddress)?.duplicateAddress }.toSet()
+
+/**
+ * Persist an operator On/Off the same way SOCKS is persisted: write it now, do not wait for Save.
+ * Reverts the in-memory list if validation fails, so a bad toggle cannot be left half-applied.
+ */
+internal fun applyOperatorEnabledAndPersist(
+  currUserServers: MutableState<List<UserOperatorServers>>,
+  userServers: MutableState<List<UserOperatorServers>>,
+  operatorIndex: Int,
+  enabled: Boolean,
+  rhId: Long?,
+) {
+  val previous = userServers.value
+  val next = KeylineOperatorPersist.withOperatorEnabled(previous, operatorIndex, enabled)
+  if (next == previous) return
+  userServers.value = next
+  withBGApi {
+    val (errors, _) = chatController.validateServers(rhId, next) ?: run {
+      userServers.value = previous
+      return@withBGApi
+    }
+    if (errors.isNotEmpty()) {
+      userServers.value = previous
+      val msg = (globalServersErrors(errors) + listOfNotNull(globalSMPServersError(errors), globalXFTPServersError(errors)))
+        .filter { it.isNotBlank() }
+        .joinToString("\n")
+      if (msg.isNotBlank()) AlertManager.shared.showAlertMsg(generalGetString(MR.strings.error), msg)
+      return@withBGApi
+    }
+    saveServers(rhId, currUserServers, userServers)
+  }
+}
 
 private suspend fun saveServers(
   rhId: Long?,

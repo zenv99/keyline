@@ -72,14 +72,26 @@ fun keylineRelayMigrationValue(appRanBefore: Boolean, relayStored: Boolean): Boo
   if (appRanBefore && !relayStored) true else null
 
 /**
+ * Combined rule used by [keylineMigrateRelayDefault]. Once the one-time flag is set, or the user (or a previous
+ * write) has stored a value, this returns null: a later start, network change, SOCKS toggle or app update must
+ * not turn "Always use relay" back on.
+ */
+fun keylineRelayMigrationAction(alreadyMigrated: Boolean, appRanBefore: Boolean, relayStored: Boolean): Boolean? =
+  if (alreadyMigrated || relayStored) null else keylineRelayMigrationValue(appRanBefore, relayStored)
+
+/**
  * Keyline 2.0: Always use relay is OFF by default for new installs. An install that already ran (so it already has a profile)
  * and never touched the setting was relayed under the old default (true), so it is written as true once: nobody is silently
  * moved to direct calls. Runs before the version-code loop below, which is what marks an install as "ran before".
+ * The migrated flag is set even when nothing is written, so this cannot run again.
  */
 fun keylineMigrateRelayDefault(prefs: AppPreferences = ChatController.appPrefs) {
   if (prefs.keylineRelayDefaultMigrated.get()) return
-  keylineRelayMigrationValue(appRanBefore = prefs.lastMigratedVersionCode.get() > 0, relayStored = prefs.webrtcPolicyRelayStored())
-    ?.let { prefs.webrtcPolicyRelay.set(it) }
+  keylineRelayMigrationAction(
+    alreadyMigrated = false,
+    appRanBefore = prefs.lastMigratedVersionCode.get() > 0,
+    relayStored = prefs.webrtcPolicyRelayStored(),
+  )?.let { prefs.webrtcPolicyRelay.set(it) }
   prefs.keylineRelayDefaultMigrated.set(true)
 }
 

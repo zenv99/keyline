@@ -570,7 +570,7 @@ private fun UseOperatorToggle(
         if (enabled) {
           when (val conditionsAcceptance = operator?.conditionsAcceptance) {
             is ConditionsAcceptance.Accepted -> {
-              changeOperatorEnabled(userServers, operatorIndex, true)
+              applyOperatorEnabledAndPersist(currUserServers, userServers, operatorIndex, true, rhId)
             }
 
             is ConditionsAcceptance.Required -> {
@@ -587,14 +587,14 @@ private fun UseOperatorToggle(
                   )
                 }
               } else {
-                changeOperatorEnabled(userServers, operatorIndex, true)
+                applyOperatorEnabledAndPersist(currUserServers, userServers, operatorIndex, true, rhId)
               }
             }
 
             else -> {}
           }
         } else {
-          changeOperatorEnabled(userServers, operatorIndex, false)
+          applyOperatorEnabledAndPersist(currUserServers, userServers, operatorIndex, false, rhId)
         }
       },
     )
@@ -623,7 +623,7 @@ private fun SingleOperatorUsageConditionsView(
       chatModel.conditions.value = r
       updateOperatorsConditionsAcceptance(currUserServers, r.serverOperators)
       updateOperatorsConditionsAcceptance(userServers, r.serverOperators)
-      changeOperatorEnabled(userServers, operatorIndex, true)
+      applyOperatorEnabledAndPersist(currUserServers, userServers, operatorIndex, true, rhId)
       close()
     } catch (ex: Exception) {
       Log.e(TAG, ex.stackTraceToString())
@@ -913,10 +913,3 @@ private fun prepareMarkdown(text: String, parentLink: String): String {
     .replace(localLinkRegex) { it.groupValues.getOrNull(1) ?: it.value }
 }
 
-private fun changeOperatorEnabled(userServers: MutableState<List<UserOperatorServers>>, operatorIndex: Int, enabled: Boolean) {
-  userServers.value = userServers.value.toMutableList().apply {
-    this[operatorIndex] = this[operatorIndex].copy(
-      operator = this[operatorIndex].operator?.copy(enabled = enabled)
-    )
-  }
-}
