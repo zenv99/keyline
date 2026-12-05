@@ -391,7 +391,13 @@ suspend fun MutableState<ComposeState>.processPickedMedia(uris: List<URI>, text:
         val res = getBitmapFromVideo(uri, withAlertOnException = true)
         preview = res.preview?.let { resizeImageToStrSize(it, maxDataSize = 14000) }
         val durationMs = res.duration
-        UploadContent.Video(uri, durationMs?.div(1000)?.toInt() ?: 0)
+        // KeyLine: convert to a format every phone can play (H.264, SDR, 720p) before sending; falls back to the original
+        if (preview == null) {
+          UploadContent.Video(uri, durationMs?.div(1000)?.toInt() ?: 0)
+        } else when (val prep = prepareVideoForSend(uri)) {
+          is VideoPrep.Use -> UploadContent.Video(prep.uri, durationMs?.div(1000)?.toInt() ?: 0)
+          VideoPrep.Cancelled -> null
+        }
       }
     }
     // content and imagesPreview must stay index-aligned and equal-length: both consumers

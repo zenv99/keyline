@@ -63,6 +63,8 @@ class KeylineHoldVideoCapture(
         val provider = future.get()
         cameraProvider = provider
         val recorder = Recorder.Builder()
+          // 3 Mbps is enough for chat and keeps the clip small, so it is sent without conversion
+          .setTargetVideoEncodingBitRate(3_000_000)
           .setQualitySelector(
             QualitySelector.fromOrderedList(
               listOf(Quality.HD, Quality.SD, Quality.LOWEST),
