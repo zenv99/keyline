@@ -65,12 +65,80 @@ import java.io.Closeable
 @SuppressLint("StaticFieldLeak")
 private var staticWebView: WebView? = null
 
+// KeyLine 2.2.10: call page loaded while the phone rings (no mic, no network), so Accept skips WebView start-up
+@SuppressLint("StaticFieldLeak")
+private var prewarmWebView: WebView? = null
+// KeyLine 2.2.10: where a pre-warmed page's WebRTCInterface delivers (its interface is bound before any CallView exists)
+@Volatile private var webRtcResponder: ((WVAPIMessage) -> Unit)? = null
+
+/** KeyLine 2.2.10: start loading call.html for an incoming call that is ringing. Main thread. Freed if the ringing ends unanswered. */
+fun prewarmCallWebView() = withApi {
+  if (staticWebView != null || prewarmWebView != null || chatModel.activeCall.value != null || chatModel.showCallView.value) return@withApi
+  val wv = try {
+    WebView(androidAppContext).apply {
+      reapplyLocale()
+      setupCallWebView(this, LocalContentWebViewClient(mutableStateOf(null), callAssetLoader(androidAppContext)))
+      addJavascriptInterface(WebRTCInterface { msg -> webRtcResponder?.invoke(msg) }, "WebRTCInterface")
+    }
+  } catch (e: Exception) {
+    Log.e(TAG, "prewarmCallWebView: ${e.message}")
+    return@withApi
+  }
+  prewarmWebView = wv
+  wv.loadUrl("file:android_asset/www/android/call.html")
+  KlCallTime.mark("webview pre-warm started")
+  // ringing ended without a call (missed, declined, cancelled): free it. A call that started uses it and frees it as usual.
+  fun idle() = chatModel.activeCallInvitation.value == null && chatModel.activeCall.value == null && !chatModel.showCallView.value
+  while (prewarmWebView === wv || staticWebView === wv) {
+    snapshotFlow { idle() }.first { it }
+    delay(2000)
+    if (!idle()) continue
+    if (prewarmWebView === wv || staticWebView === wv) {
+      if (prewarmWebView === wv) prewarmWebView = null
+      if (staticWebView === wv) staticWebView = null
+      wv.destroy()
+      Log.d(TAG, "prewarmCallWebView: unused, destroyed")
+    }
+    break
+  }
+}
+
+private fun callAssetLoader(ctx: Context) = WebViewAssetLoader.Builder()
+  .addPathHandler("/assets/www/", WebViewAssetLoader.AssetsPathHandler(ctx))
+  .build()
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun setupCallWebView(wv: WebView, client: WebViewClient) = wv.apply {
+  layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+  webChromeClient = object: WebChromeClient() {
+    override fun onPermissionRequest(request: PermissionRequest) {
+      if (request.origin.toString().startsWith("file:/")) {
+        request.grant(request.resources)
+      } else {
+        Log.d(TAG, "Permission request from webview denied.")
+        request.deny()
+      }
+    }
+  }
+  webViewClient = client
+  clearHistory()
+  clearCache(true)
+  setBackgroundColor(android.graphics.Color.BLACK)
+  settings.allowFileAccess = true
+  settings.allowContentAccess = true
+  settings.javaScriptEnabled = true
+  settings.mediaPlaybackRequiresUserGesture = false
+  settings.cacheMode = WebSettings.LOAD_NO_CACHE
+}
+
 // WebView methods must be called on Main thread
 fun activeCallDestroyWebView() = withApi {
   // Stop it when call ended
   platform.androidCallServiceSafeStop()
   staticWebView?.destroy()
   staticWebView = null
+  prewarmWebView?.destroy() // KeyLine 2.2.10
+  prewarmWebView = null
   Log.d(TAG, "CallView: webview was destroyed")
 }
 
@@ -895,35 +963,16 @@ fun WebRTCView(callCommand: SnapshotStateList<WCallCommand>, onResponse: (WVAPIM
     AndroidView(
       factory = {
         try {
-          (staticWebView ?: WebView(androidAppContext)).apply {
+          webRtcResponder = onResponse // KeyLine 2.2.10: a pre-warmed page delivers here
+          // KeyLine 2.2.10: a page pre-warmed on ring that is still loading: keep its load, our client marks it ready
+          val loading = if (staticWebView == null) prewarmWebView else null
+          prewarmWebView = null
+          (staticWebView ?: loading ?: WebView(androidAppContext)).apply {
             reapplyLocale()
-            layoutParams = ViewGroup.LayoutParams(
-              ViewGroup.LayoutParams.MATCH_PARENT,
-              ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-            this.webChromeClient = object: WebChromeClient() {
-              override fun onPermissionRequest(request: PermissionRequest) {
-                if (request.origin.toString().startsWith("file:/")) {
-                  request.grant(request.resources)
-                } else {
-                  Log.d(TAG, "Permission request from webview denied.")
-                  request.deny()
-                }
-              }
-            }
-            this.webViewClient = LocalContentWebViewClient(webView, assetLoader)
-            this.clearHistory()
-            this.clearCache(true)
+            setupCallWebView(this, LocalContentWebViewClient(webView, assetLoader))
             this.addJavascriptInterface(WebRTCInterface(onResponse), "WebRTCInterface")
-            this.setBackgroundColor(android.graphics.Color.BLACK)
-            val webViewSettings = this.settings
-            webViewSettings.allowFileAccess = true
-            webViewSettings.allowContentAccess = true
-            webViewSettings.javaScriptEnabled = true
-            webViewSettings.mediaPlaybackRequiresUserGesture = false
-            webViewSettings.cacheMode = WebSettings.LOAD_NO_CACHE
             if (staticWebView == null) {
-              this.loadUrl("file:android_asset/www/android/call.html")
+              if (loading == null) this.loadUrl("file:android_asset/www/android/call.html")
             } else {
               webView.value = this
             }
@@ -987,6 +1036,7 @@ private class LocalContentWebViewClient(val webView: MutableState<WebView?>, pri
 
   override fun onPageFinished(view: WebView, url: String) {
     super.onPageFinished(view, url)
+    if (prewarmWebView === view) prewarmWebView = null // KeyLine 2.2.10: pre-warmed page is now the ready call page
     view.evaluateJavascript("sendMessageToNative = (msg) => WebRTCInterface.postMessage(JSON.stringify(msg))", null)
     webView.value = view
     staticWebView = view
