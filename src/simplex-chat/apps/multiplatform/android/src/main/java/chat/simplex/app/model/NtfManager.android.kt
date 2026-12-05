@@ -188,6 +188,8 @@ object NtfManager {
     val image = invitation.contact.image
     val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
     val screenOff = displayManager.displays.all { it.state != Display.STATE_ON }
+    val acceptIntent = chatPendingIntent(AcceptCallAction, invitation.user.userId, contactId)
+    val declineIntent = chatPendingIntent(RejectCallAction, invitation.user.userId, contactId, true)
     var ntfBuilder =
       if ((keyguardManager.isKeyguardLocked || screenOff) && appPreferences.callOnLockScreen.get() != CallOnLockScreen.DISABLE) {
         val fullScreenIntent = Intent(context, CallActivity::class.java)
@@ -197,18 +199,13 @@ object NtfManager {
           .also { b ->
             // Keyline 2.0: Android 14+ without the full-screen permission shows this as a heads-up instead of opening CallActivity.
             // Upstream's locked-screen notification had no tap target and no buttons then, so the call could not be answered from it.
-            if (!keylineFullScreenAllowed()) b
-              .setContentIntent(fullScreenPendingIntent)
-              .addAction(R.drawable.ntf_icon, generalGetString(MR.strings.accept), chatPendingIntent(AcceptCallAction, invitation.user.userId, contactId))
-              .addAction(R.drawable.ntf_icon, generalGetString(MR.strings.reject), chatPendingIntent(RejectCallAction, invitation.user.userId, contactId, true))
+            if (!keylineFullScreenAllowed()) b.setContentIntent(fullScreenPendingIntent)
           }
       } else {
         val soundUri = Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + context.packageName + "/raw/ring_once")
         val fullScreenPendingIntent = PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         NotificationCompat.Builder(context, CallChannel)
           .setContentIntent(chatPendingIntent(OpenChatAction, invitation.user.userId, invitation.contact.id))
-          .addAction(R.drawable.ntf_icon, generalGetString(MR.strings.accept), chatPendingIntent(AcceptCallAction, invitation.user.userId, contactId))
-          .addAction(R.drawable.ntf_icon, generalGetString(MR.strings.reject), chatPendingIntent(RejectCallAction, invitation.user.userId, contactId, true))
           .setFullScreenIntent(fullScreenPendingIntent, true)
           .setSound(soundUri)
       }
@@ -230,8 +227,15 @@ object NtfManager {
     else
       base64ToBitmap(image).asAndroidBitmap()
     val body = if (previewMode == NotificationPreviewMode.HIDDEN.name && chat.simplex.common.PcBranding.KEYLINE) "Incoming call" else text
+    val caller = CallNotificationStyle.person(title, largeIcon)
 
+    // CallStyle: system-sized Answer/Decline on API 31+. The same style adds those
+    // actions in the compact view on older Android (the fallback). Do not also
+    // addAction(Accept/Reject) or the buttons would be duplicated. Keep a
+    // full-screen intent so Android 14+ will accept this CallStyle notification.
     ntfBuilder = ntfBuilder
+      .setStyle(CallNotificationStyle.incoming(caller, declineIntent, acceptIntent, invitation.callType.media == CallMediaType.Video))
+      .addPerson(caller)
       .setContentTitle(title)
       .setContentText(body)
       .setPriority(NotificationCompat.PRIORITY_HIGH)

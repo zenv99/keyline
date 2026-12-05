@@ -19,10 +19,11 @@ fun ComposeFileView(fileName: String, cancelFile: () -> Unit, cancelEnabled: Boo
   val sentColor = MaterialTheme.appColors.sentMessage
   Row(
     Modifier
-      .height(60.dp)
       .fillMaxWidth()
       .padding(top = 8.dp)
-      .background(sentColor),
+      .background(sentColor)
+      .heightIn(min = 68.dp)
+      .padding(end = 4.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
     Icon(
@@ -33,16 +34,12 @@ fun ComposeFileView(fileName: String, cancelFile: () -> Unit, cancelEnabled: Boo
         .size(36.dp),
       tint = if (isInDarkTheme()) FileDark else FileLight
     )
-    Text(fileName, maxLines = 1, modifier = Modifier.weight(1f))
+    Text(fileName, maxLines = 1, modifier = Modifier.weight(1f).padding(end = 8.dp))
     if (cancelEnabled) {
-      IconButton(onClick = cancelFile, modifier = Modifier.padding(0.dp)) {
-        Icon(
-          painterResource(MR.images.ic_close),
-          contentDescription = stringResource(MR.strings.icon_descr_cancel_file_preview),
-          tint = MaterialTheme.colors.primary,
-          modifier = Modifier.padding(10.dp)
-        )
-      }
+      ComposePreviewCancelButton(
+        contentDescription = stringResource(MR.strings.icon_descr_cancel_file_preview),
+        onClick = cancelFile,
+      )
     }
   }
 }

@@ -32,11 +32,13 @@ fun ComposeImageView(media: ComposePreview.MediaPreview, cancelImages: () -> Uni
   Row(
     Modifier
       .padding(top = 8.dp)
-      .background(sentColor),
+      .background(sentColor)
+      .heightIn(min = 68.dp)
+      .padding(end = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     LazyRow(
-      Modifier.weight(1f).padding(start = DEFAULT_PADDING_HALF, end = if (cancelEnabled) 0.dp else DEFAULT_PADDING_HALF),
+      Modifier.weight(1f).padding(start = DEFAULT_PADDING_HALF, end = if (cancelEnabled) 8.dp else DEFAULT_PADDING_HALF),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(DEFAULT_PADDING_HALF),
     ) {
@@ -69,13 +71,10 @@ fun ComposeImageView(media: ComposePreview.MediaPreview, cancelImages: () -> Uni
       }
     }
     if (cancelEnabled) {
-      IconButton(onClick = cancelImages) {
-        Icon(
-          painterResource(MR.images.ic_close),
-          contentDescription = stringResource(MR.strings.icon_descr_cancel_image_preview),
-          tint = MaterialTheme.colors.primary,
-        )
-      }
+      ComposePreviewCancelButton(
+        contentDescription = stringResource(MR.strings.icon_descr_cancel_image_preview),
+        onClick = cancelImages,
+      )
     }
   }
     if (mediaTtl != null && PcBranding.KEYLINE) {

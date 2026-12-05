@@ -11,8 +11,6 @@ import androidx.compose.ui.unit.dp
 import chat.simplex.common.model.MsgChatLink
 import chat.simplex.common.ui.theme.appColors
 import chat.simplex.common.views.helpers.ProfileImage
-import dev.icerock.moko.resources.compose.painterResource
-import chat.simplex.res.*
 
 @Composable
 fun ComposeChatLinkView(
@@ -26,12 +24,13 @@ fun ComposeChatLinkView(
       .fillMaxWidth()
       .padding(top = 8.dp)
       .background(sentColor)
-      .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+      .heightIn(min = 68.dp)
+      .padding(start = 8.dp, end = 4.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
     ProfileImage(size = 54.dp, image = chatLink.image, icon = chatLink.iconRes)
     Column(
-      Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp)
+      Modifier.fillMaxWidth().weight(1f).padding(start = 8.dp, end = 8.dp)
     ) {
       Text(chatLink.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
       chatLink.shortDescription?.let { descr ->
@@ -45,9 +44,10 @@ fun ComposeChatLinkView(
       }
     }
     if (cancelEnabled) {
-      IconButton(onClick = cancelPreview) {
-        Icon(painterResource(MR.images.ic_close), null, tint = MaterialTheme.colors.primary)
-      }
+      ComposePreviewCancelButton(
+        contentDescription = null,
+        onClick = cancelPreview,
+      )
     }
   }
 }
