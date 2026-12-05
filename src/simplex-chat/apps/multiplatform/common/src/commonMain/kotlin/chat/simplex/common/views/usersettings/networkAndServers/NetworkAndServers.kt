@@ -264,12 +264,21 @@ fun ModalData.NetworkAndServersView(closeNetworkAndServers: () -> Unit) {
 
       if (currentRemoteHost == null) {
         UseSocksProxySwitch(networkUseSocksProxy, toggleSocksProxy)
+        if (chat.simplex.common.PcBranding.KEYLINE && appPlatform.isAndroid) {
+          // KeyLine 2.2.11: KeylineRelayPick
+          SettingsPreferenceItem(painterResource(MR.images.ic_bolt), stringResource(MR.strings.keyline_relay_pick_auto), appPrefs.keylineRelayPickAuto) {
+            chat.simplex.common.KeylineRelayPick.onSettingChanged(it)
+          }
+        }
         SettingsActionItem(painterResource(MR.images.ic_settings), stringResource(MR.strings.network_socks_proxy_settings), { showCustomModal { SocksProxySettings(networkUseSocksProxy.value, appPrefs.networkProxy, onionHosts, sessionMode = appPrefs.networkSessionMode.get(), false, it) } })
         SettingsActionItem(painterResource(MR.images.ic_cable), stringResource(MR.strings.network_settings), { ModalManager.start.showCustomModal { AdvancedNetworkSettingsView(showModal, it) } })
       }
     }
     if (currentRemoteHost == null && networkUseSocksProxy.value) {
       SectionTextFooter(annotatedStringResource(MR.strings.socks_proxy_setting_limitations))
+    }
+    if (chat.simplex.common.PcBranding.KEYLINE && appPlatform.isAndroid && currentRemoteHost == null) {
+      SectionTextFooter(stringResource(MR.strings.keyline_relay_pick_auto_footer))
     }
 
     SectionDividerSpaced()
@@ -1032,6 +1041,8 @@ private suspend fun saveServers(
     val set = setUserServers(rhId, userServersToSave)
 
     if (set) {
+      // KeyLine 2.2.11: a relay KeyLine turned off that the user turned back on stays on (KeylineRelayPick)
+      if (rhId == null) chat.simplex.common.KeylineRelayPick.onUserSavedServers(currUserServers.value, userServersToSave)
       // Get updated servers to learn new server ids (otherwise it messes up delete of newly added and saved servers)
       val updatedServers = getUserServers(rhId)
       // Get updated operators to update model

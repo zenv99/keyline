@@ -2169,6 +2169,8 @@
   <!-- NetworkAndServers.kt -->
   <string name="network_preset_servers_title">Preset servers</string>
   <!-- KeyLine 2.2.6 proposal for 14.1 Legal: Network & Servers clarity. -->
+  <string name="keyline_relay_pick_auto">Use the fastest relays</string>
+  <string name="keyline_relay_pick_auto_footer">KeyLine checks how fast the preset relays answer and uses the fastest ones for new contacts and files. Existing chats are not affected. Skipped while a SOCKS proxy (Tor) is on.</string>
   <string name="network_servers_leave_alone_footer">You can leave these as they are if you're not sure what they do.</string>
   <string name="network_operator_preset_desc">The default relays. They carry your messages and files.</string>
   <string name="network_operator_flux_desc">A second operator. With both on, your messages are designed to pass through both, so no single operator sees who talks to whom.</string>

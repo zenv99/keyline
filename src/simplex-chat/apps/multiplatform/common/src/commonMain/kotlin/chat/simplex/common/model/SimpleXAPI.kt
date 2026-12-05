@@ -131,6 +131,13 @@ class AppPreferences {
   /** Keyline 2.2.1: one-time cleanup of phantom pending invites (KeylinePhantomInvites). Since = first start of 2.2.1 (ms). */
   val keylinePhantomInviteCleanupSince = mkLongPreference("KeylinePhantomInviteCleanupSince", 0L)
   val keylinePhantomInviteCleanupDone = mkBoolPreference("KeylinePhantomInviteCleanup221Done", false)
+  /** KeyLine 2.2.11: Network & servers > "Use the fastest relays" (default on). See KeylineRelayPick. */
+  val keylineRelayPickAuto = mkBoolPreference("KeylineRelayPickAuto2211", true)
+  /** KeylineRelayPick: servers turned off by KeyLine / pinned on by the user, per user ("userId\tA|P\tserver" lines). */
+  val keylineRelayPickState = mkStrPreference("KeylineRelayPickState2211", null)
+  val keylineRelayPickLastRun = mkLongPreference("KeylineRelayPickLastRun2211", 0L)
+  /** Last measured round trips ("host\tms" lines), for diagnostics. */
+  val keylineRelayPickLastResult = mkStrPreference("KeylineRelayPickLastResult2211", null)
   val keylinePhantomInviteCleanup224Done = mkBoolPreference("KeylinePhantomInviteCleanup224Done", false)
   val backgroundServiceBatteryNoticeShown = mkBoolPreference(SHARED_PREFS_SERVICE_BATTERY_NOTICE_SHOWN, false)
   val autoRestartWorkerVersion = mkIntPreference(SHARED_PREFS_AUTO_RESTART_WORKER_VERSION, 0)
@@ -804,6 +811,8 @@ object ChatController {
         chat.simplex.common.KeylinePhantomInvites.migrateAndSweep(chatModel.chats.value.filter { it.remoteHostId == null })
       }
       withLongRunningApi { BadgeStore.presentUnfinished() }
+      // KeyLine 2.2.11: measure the preset relays a little after start and prefer the fastest (KeylineRelayPick)
+      if (chat.simplex.common.PcBranding.KEYLINE) chat.simplex.common.KeylineRelayPick.onChatStarted()
       if (appPrefs.shouldDeleteDatabaseBackups.get()) {
         deleteDatabaseBackups()
         appPrefs.shouldDeleteDatabaseBackups.set(false)
@@ -1663,10 +1672,12 @@ object ChatController {
     return null
   }
 
-  suspend fun setUserServers(rh: Long?, userServers: List<UserOperatorServers>): Boolean {
+  suspend fun setUserServers(rh: Long?, userServers: List<UserOperatorServers>, quiet: Boolean = false): Boolean {
     val userId = currentUserId("setUserServers")
     val r = sendCmd(rh, CC.ApiSetUserServers(userId, userServers))
     if (r.result is CR.CmdOk) return true
+    // KeyLine 2.2.11: the background relay pick (KeylineRelayPick) never shows an alert
+    if (quiet) { Log.e(TAG, "setUserServers (quiet) bad response: ${r.responseType} ${r.details}"); return false }
     AlertManager.shared.showAlertMsg(
       generalGetString(MR.strings.failed_to_save_servers),
       "${r.responseType}: ${r.details}"

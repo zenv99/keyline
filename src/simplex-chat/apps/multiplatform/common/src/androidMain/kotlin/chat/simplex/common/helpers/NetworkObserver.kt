@@ -90,6 +90,8 @@ class NetworkObserver {
         if (backoff > 0) delay(backoff)
         if (controller.hasChatCtrl() && controller.apiSetNetworkInfo(info)) {
           chatModel.networkInfo.value = info
+          // KeyLine 2.2.11: Wi-Fi <-> mobile changes which relays are nearest (rate-limited inside)
+          chat.simplex.common.KeylineRelayPick.onNetworkOnline(info.networkType)
         }
         // the lock then runs out on its timeout while the core reconnects (60 s direct, 180 s via Tor)
       }
