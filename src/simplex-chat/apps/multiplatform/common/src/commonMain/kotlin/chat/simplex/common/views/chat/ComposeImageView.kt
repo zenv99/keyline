@@ -69,13 +69,10 @@ fun ComposeImageView(media: ComposePreview.MediaPreview, cancelImages: () -> Uni
       }
     }
     if (cancelEnabled) {
-      IconButton(onClick = cancelImages) {
-        Icon(
-          painterResource(MR.images.ic_close),
-          contentDescription = stringResource(MR.strings.icon_descr_cancel_image_preview),
-          tint = MaterialTheme.colors.primary,
-        )
-      }
+      ComposePreviewCancelButton(
+        contentDescription = stringResource(MR.strings.icon_descr_cancel_image_preview),
+        onClick = cancelImages,
+      )
     }
   }
     if (mediaTtl != null && PcBranding.KEYLINE) {

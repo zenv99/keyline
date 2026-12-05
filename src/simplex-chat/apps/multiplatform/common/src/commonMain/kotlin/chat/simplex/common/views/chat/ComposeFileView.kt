@@ -35,14 +35,10 @@ fun ComposeFileView(fileName: String, cancelFile: () -> Unit, cancelEnabled: Boo
     )
     Text(fileName, maxLines = 1, modifier = Modifier.weight(1f))
     if (cancelEnabled) {
-      IconButton(onClick = cancelFile, modifier = Modifier.padding(0.dp)) {
-        Icon(
-          painterResource(MR.images.ic_close),
-          contentDescription = stringResource(MR.strings.icon_descr_cancel_file_preview),
-          tint = MaterialTheme.colors.primary,
-          modifier = Modifier.padding(10.dp)
-        )
-      }
+      ComposePreviewCancelButton(
+        contentDescription = stringResource(MR.strings.icon_descr_cancel_file_preview),
+        onClick = cancelFile,
+      )
     }
   }
 }

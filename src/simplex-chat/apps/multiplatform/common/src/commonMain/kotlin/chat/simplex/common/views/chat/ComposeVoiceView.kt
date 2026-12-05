@@ -114,20 +114,13 @@ fun ComposeVoiceView(
           Spacer(Modifier.weight(1f))
         }
         if (cancelEnabled) {
-          IconButton(
+          ComposePreviewCancelButton(
+            contentDescription = stringResource(MR.strings.icon_descr_cancel_file_preview),
             onClick = {
               AudioPlayer.stop(filePath)
               cancelVoice()
             },
-            modifier = Modifier.padding(0.dp)
-          ) {
-            Icon(
-              painterResource(MR.images.ic_close),
-              contentDescription = stringResource(MR.strings.icon_descr_cancel_file_preview),
-              tint = MaterialTheme.colors.primary,
-              modifier = Modifier.padding(10.dp)
-            )
-          }
+          )
         }
       }
     }

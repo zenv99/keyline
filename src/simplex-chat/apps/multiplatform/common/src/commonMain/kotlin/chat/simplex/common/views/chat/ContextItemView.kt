@@ -144,14 +144,10 @@ fun ContextItemView(
         Text(String.format(generalGetString(if (chatInfo.chatType == ChatType.Local) MR.strings.compose_save_messages_n else MR.strings.compose_forward_messages_n), contextItems.count()), fontStyle = FontStyle.Italic)
       }
     }
-    IconButton(onClick = cancelContextItem) {
-      Icon(
-        painterResource(MR.images.ic_close),
-        contentDescription = stringResource(MR.strings.cancel_verb),
-        tint = MaterialTheme.colors.primary,
-        modifier = Modifier.padding(10.dp)
-      )
-    }
+    ComposePreviewCancelButton(
+      contentDescription = stringResource(MR.strings.cancel_verb),
+      onClick = cancelContextItem,
+    )
   }
 }
 

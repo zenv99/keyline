@@ -11,8 +11,6 @@ import androidx.compose.ui.unit.dp
 import chat.simplex.common.model.MsgChatLink
 import chat.simplex.common.ui.theme.appColors
 import chat.simplex.common.views.helpers.ProfileImage
-import dev.icerock.moko.resources.compose.painterResource
-import chat.simplex.res.*
 
 @Composable
 fun ComposeChatLinkView(
@@ -45,9 +43,10 @@ fun ComposeChatLinkView(
       }
     }
     if (cancelEnabled) {
-      IconButton(onClick = cancelPreview) {
-        Icon(painterResource(MR.images.ic_close), null, tint = MaterialTheme.colors.primary)
-      }
+      ComposePreviewCancelButton(
+        contentDescription = null,
+        onClick = cancelPreview,
+      )
     }
   }
 }
