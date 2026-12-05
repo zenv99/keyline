@@ -365,6 +365,7 @@ const processCommand = (function () {
     peerConnectionConfig: RTCConfigurationWithEncryption & RTCConfigurationWithSdpSemantics
     iceCandidates: {
       delay: number
+      settle: number
       extrasInterval: number
       extrasTimeout: number
     }
@@ -389,9 +390,11 @@ const processCommand = (function () {
         sdpSemantics: "unified-plan",
       },
       iceCandidates: {
-        // KeyLine 2.2.9: 300 ms (upstream 750). The offer/answer goes out sooner; anything gathered later follows as extras.
-        delay: 300,
-        // KeyLine 2.2.9: 500 ms (upstream 1500). Late candidates (usually the relay one) reach the other phone sooner.
+        // KeyLine 2.2.10: cap for the first batch (upstream: fixed 750 ms). Normally it goes earlier, right after the
+        // first STUN (srflx) or relay candidate plus "settle" ms; see getIceCandidates.
+        delay: 600,
+        settle: 60,
+        // KeyLine 2.2.9: 500 ms (upstream 1500). Late host candidates follow sooner; srflx/relay go at once (after settle).
         extrasInterval: 500,
         extrasTimeout: 12000,
       },
@@ -400,91 +403,114 @@ const processCommand = (function () {
 
   // KeyLine 2.2.9: a relay candidate ("typ relay") is the one a relay-only call needs to connect.
   function isRelayCandidate(c: RTCIceCandidate | null): boolean {
-    return !!c && (c.type === "relay" || (typeof c.candidate === "string" && / typ relay( |$)/.test(c.candidate)))
+    return !!c && (c.type === "relay" || (typeof c.candidate === "string" && / typ relay( |$)/.test(c.candidate)));
   }
-
+  // KeyLine 2.2.10: a candidate the other phone can reach across NAT: server-reflexive (from STUN) or relay.
+  function isReachableCandidate(c: RTCIceCandidate | null): boolean {
+    return !!c && (c.type === "srflx" || c.type === "relay" || (typeof c.candidate === "string" && / typ (srflx|relay)( |$)/.test(c.candidate)));
+  }
   function getIceCandidates(conn: RTCPeerConnection, config: CallConfig) {
     return new Promise<string>((resolve, _) => {
-      let candidates: RTCIceCandidate[] = []
-      let resolved = false
-      let extrasInterval: number | undefined
-      let extrasTimeout: number | undefined
-      // KeyLine 2.2.9: relay-only calls send the first relay candidate at once (it usually arrives after the first delay)
+      let candidates: RTCIceCandidate[] = [];
+      let resolved = false;
+      let extrasInterval: number | undefined;
+      let extrasTimeout: number | undefined;
+      let flushTimer: number | undefined;
+      let settling = false;
+      // KeyLine 2.2.9: with "Always use relay" (or Extra security) only relay candidates exist.
       const relayOnly = (() => {
         try {
-          return conn.getConfiguration().iceTransportPolicy == "relay"
-        } catch (e) {
-          return false
+          return conn.getConfiguration().iceTransportPolicy == "relay";
         }
-      })()
-      const delay = setTimeout(() => {
-        if (!resolved) {
-          resolveIceCandidates()
-          startExtras()
+        catch (e) {
+          return false;
         }
-      }, config.iceCandidates.delay)
-
-      conn.onicecandidate = ({candidate: c}) => {
-        if (!c) return
-        candidates.push(c)
-        if (!isRelayCandidate(c)) return
+      })();
+      // KeyLine 2.2.10: the offer/answer goes out as soon as the first candidate the other phone can reach has arrived
+      // (STUN srflx; relay when relay-only), plus a short settle so a second network's candidate rides along.
+      // config.iceCandidates.delay is only the cap. 2.2.9 sent at a fixed 300 ms, which on long routes is often before the
+      // STUN reply: the offer then had only private (host) addresses and direct calls waited for an extra message.
+      let delay: number = setTimeout(firstBatch, config.iceCandidates.delay);
+      function firstBatch() {
         if (!resolved) {
-          if (relayOnly) {
-            resolveIceCandidates()
-            startExtras()
-          }
-        } else if (extrasInterval !== undefined) {
-          sendIceCandidates()
+          resolveIceCandidates();
+          startExtras();
         }
       }
+      conn.onicecandidate = ({ candidate: c }) => {
+        if (!c)
+          return;
+        candidates.push(c);
+        const useful = relayOnly ? isRelayCandidate(c) : isReachableCandidate(c);
+        if (!useful)
+          return;
+        if (!resolved) {
+          if (!settling) {
+            settling = true;
+            clearTimeout(delay);
+            delay = setTimeout(firstBatch, config.iceCandidates.settle);
+          }
+        }
+        else if (extrasInterval !== undefined && flushTimer === undefined) {
+          // gathering still running: send reachable candidates now (after the settle) instead of on the next tick
+          flushTimer = setTimeout(() => {
+            flushTimer = undefined;
+            sendIceCandidates();
+          }, config.iceCandidates.settle);
+        }
+      };
       conn.onicegatheringstatechange = () => {
         if (conn.iceGatheringState == "complete") {
           if (resolved) {
-            stopExtras()
-            sendIceCandidates()
-          } else {
-            resolveIceCandidates()
+            stopExtras();
+            sendIceCandidates();
+          }
+          else {
+            resolveIceCandidates();
           }
         }
-      }
-
+      };
       function startExtras() {
-        if (extrasInterval !== undefined) return
+        if (extrasInterval !== undefined)
+          return;
         extrasInterval = setInterval(() => {
-          sendIceCandidates()
-        }, config.iceCandidates.extrasInterval)
+          sendIceCandidates();
+        }, config.iceCandidates.extrasInterval);
         extrasTimeout = setTimeout(() => {
-          stopExtras()
-          sendIceCandidates()
-        }, config.iceCandidates.extrasTimeout)
+          stopExtras();
+          sendIceCandidates();
+        }, config.iceCandidates.extrasTimeout);
       }
-
       function stopExtras() {
-        if (extrasInterval !== undefined) clearInterval(extrasInterval)
-        if (extrasTimeout !== undefined) clearTimeout(extrasTimeout)
-        extrasInterval = undefined
-        extrasTimeout = undefined
+        if (extrasInterval !== undefined)
+          clearInterval(extrasInterval);
+        if (extrasTimeout !== undefined)
+          clearTimeout(extrasTimeout);
+        if (flushTimer !== undefined)
+          clearTimeout(flushTimer);
+        extrasInterval = undefined;
+        extrasTimeout = undefined;
+        flushTimer = undefined;
       }
-
       function resolveIceCandidates() {
-        if (delay) clearTimeout(delay)
-        resolved = true
-        console.log("resolveIceCandidates")
-        const iceCandidates = serialize(candidates)
-        candidates = []
-        resolve(iceCandidates)
+        if (delay)
+          clearTimeout(delay);
+        resolved = true;
+        console.log("resolveIceCandidates");
+        const iceCandidates = serialize(candidates);
+        candidates = [];
+        resolve(iceCandidates);
       }
-
       function sendIceCandidates() {
-        if (candidates.length === 0) return
-        console.log("sendIceCandidates")
-        const iceCandidates = serialize(candidates)
-        candidates = []
-        sendMessageToNative({resp: {type: "ice", iceCandidates}})
+        if (candidates.length === 0)
+          return;
+        console.log("sendIceCandidates");
+        const iceCandidates = serialize(candidates);
+        candidates = [];
+        sendMessageToNative({ resp: { type: "ice", iceCandidates } });
       }
-    })
+    });
   }
-
 
   async function initializeCall(config: CallConfig, mediaType: CallMediaType, aesKey?: string, canReconnect?: boolean): Promise<Call> {
     let pc: RTCPeerConnection
