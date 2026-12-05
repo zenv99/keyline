@@ -20,10 +20,12 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.*
+import androidx.media3.transformer.Composition
 import chat.simplex.common.helpers.toUri
 import chat.simplex.common.model.ChatModel
 import chat.simplex.common.views.helpers.*
-import chat.simplex.res.MR
+import chat.simplex.res.*
+import SectionItemView
 import dev.icerock.moko.resources.compose.stringResource
 import kotlinx.coroutines.*
 import java.io.File

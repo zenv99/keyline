@@ -8,7 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import chat.simplex.common.model.CryptoFile
 import chat.simplex.common.views.helpers.*
-import chat.simplex.res.MR
+import chat.simplex.res.*
+import SectionItemView
 import dev.icerock.moko.resources.compose.stringResource
 import java.io.File
 import java.net.URI

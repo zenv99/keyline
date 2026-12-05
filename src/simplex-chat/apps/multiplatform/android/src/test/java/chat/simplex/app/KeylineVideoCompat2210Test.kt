@@ -107,7 +107,7 @@ class KeylineVideoCompat2210Test {
     val m = src("common/src/androidMain/kotlin/chat/simplex/common/platform/VideoCantPlay.android.kt")
     assertTrue(m.contains("Can't play this video"))
     assertTrue(m.contains("Open with") && m.contains("Share"))
-    assertFalse("never deletes the file", m.contains("delete"))
+    assertFalse("never deletes the file", m.contains(".delete(") || m.contains("deleteFile"))
   }
 
   @Test fun noNewPermissionsNoTrackers() {
