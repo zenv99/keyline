@@ -128,6 +128,8 @@ class AppPreferences {
   val keylineMessageFadeIn = mkBoolPreference("KeylineMessageFadeIn", true)
   /** Keyline 2.2.1: Settings > Appearance > Time format. "phone" (default) | "12h" | "24h". See KeylineTimeFormat. */
   val keylineTimeFormat = mkStrPreference("KeylineTimeFormat", "phone")
+  /** Keyline 2.2.9: preset file servers KeyLine took off upload because a nearer one answered faster (one per line). See KeylineXftpFastest. */
+  val keylineXftpDemoted = mkStrPreference("KeylineXftpDemoted229", "")
   /** Keyline 2.2.1: one-time cleanup of phantom pending invites (KeylinePhantomInvites). Since = first start of 2.2.1 (ms). */
   val keylinePhantomInviteCleanupSince = mkLongPreference("KeylinePhantomInviteCleanupSince", 0L)
   val keylinePhantomInviteCleanupDone = mkBoolPreference("KeylinePhantomInviteCleanup221Done", false)
@@ -800,6 +802,8 @@ object ChatController {
         chat.simplex.common.KeylinePhantomInvites.migrateAndSweep(chatModel.chats.value.filter { it.remoteHostId == null })
       }
       withLongRunningApi { BadgeStore.presentUnfinished() }
+      // Keyline 2.2.9: upload voice notes and files to the nearest file server (event: chat start)
+      if (chat.simplex.common.PcBranding.KEYLINE) withBGApi { chat.simplex.common.KeylineXftpFastest.refresh(null) }
       if (appPrefs.shouldDeleteDatabaseBackups.get()) {
         deleteDatabaseBackups()
         appPrefs.shouldDeleteDatabaseBackups.set(false)

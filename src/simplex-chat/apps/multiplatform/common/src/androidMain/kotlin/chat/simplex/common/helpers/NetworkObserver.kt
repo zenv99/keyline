@@ -91,6 +91,8 @@ class NetworkObserver {
         if (controller.hasChatCtrl() && controller.apiSetNetworkInfo(info)) {
           chatModel.networkInfo.value = info
         }
+        // Keyline 2.2.9: new network, re-time the file servers (event, no timer)
+        chat.simplex.common.KeylineXftpFastest.refresh("${info.networkType}:${connectivityManager?.activeNetwork}")
         // the lock then runs out on its timeout while the core reconnects (60 s direct, 180 s via Tor)
       }
     } else {
