@@ -181,6 +181,10 @@ android {
                 }
             }
         }
+        // The universal APK carries only the phone ABIs KeyLine ships a chat core for (no partial x86 / x86_64 libs).
+        if ((project.findProperty("keylineUniversal") as String?) == "true") {
+            packaging { jniLibs { excludes += listOf("lib/x86/**", "lib/x86_64/**") } }
+        }
     }
 }
 
