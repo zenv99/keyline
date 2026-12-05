@@ -176,7 +176,8 @@ android {
                     include("arm64-v8a", "armeabi-v7a")
                 } else {
                     include("arm64-v8a", "armeabi-v7a")
-                    isUniversalApk = false
+                    // KeyLine: -PkeylineUniversal=true also writes a universal APK (both ABIs) for sideload users.
+                    isUniversalApk = (project.findProperty("keylineUniversal") as String?) == "true"
                 }
             }
         }
