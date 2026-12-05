@@ -895,6 +895,13 @@ object ChatModel {
     }
 
     fun markChatItemsRead(remoteHostId: Long?, id: ChatId, itemIds: List<Long>? = null) {
+      // KeyLine 2.2.10: seen receipts (sent only to Trusted / opted-in contacts that support them)
+      if (chat.simplex.common.PcBranding.KEYLINE && id.startsWith("@") && chatId.value == id) {
+        val idSet = itemIds?.toHashSet()
+        val shared = chatItems.value.filter { it.meta.itemStatus is CIStatus.RcvNew && it.chatDir is CIDirection.DirectRcv && (idSet == null || idSet.contains(it.id)) }
+          .mapNotNull { it.meta.itemSharedMsgId }
+        if (shared.isNotEmpty()) chat.simplex.common.views.chat.KeylineSeen.onRead(remoteHostId, id, shared)
+      }
       val (markedRead, mentionsMarkedRead) = markItemsReadInCurrentChat(id, itemIds)
       // update preview
       val chatIdx = getChatIndex(remoteHostId, id)
@@ -4046,7 +4053,8 @@ data class CIMeta (
   val deletable: Boolean,
   val editable: Boolean,
   val showGroupAsSender: Boolean,
-  val msgVerified: MsgVerified? = null
+  val msgVerified: MsgVerified? = null,
+  val itemSharedMsgId: String? = null // KeyLine 2.2.10: names the message in a seen signal (core already sends it)
 ) {
   val timestampText: String get() = getTimestampText(itemTs, true)
 
@@ -4061,7 +4069,8 @@ data class CIMeta (
     metaColor: Color = CurrentColors.value.colors.secondary,
     paleMetaColor: Color = CurrentColors.value.colors.secondary
   ): Pair<ImageResource, Color>? =
-    itemStatus.statusIcon(primaryColor, metaColor, paleMetaColor)
+    if (chat.simplex.common.views.chat.KeylineSeen.seenTick(itemStatus, itemSharedMsgId)) MR.images.ic_double_check to primaryColor // KeyLine 2.2.10: seen = green (theme) double tick
+    else itemStatus.statusIcon(primaryColor, metaColor, paleMetaColor)
 
   companion object {
     fun getSample(

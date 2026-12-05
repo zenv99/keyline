@@ -98,5 +98,5 @@ fun NoVpnButtons(onRelay: () -> Unit, onUseVpn: () -> Unit) {
 }
 
 /** Keyline 2.0: every place that places or answers a WebRTC call goes through this (no-VPN prompt, then the video notice). */
-fun keylineCallPrivacyGate(media: CallMediaType, proceed: () -> Unit) =
-  KeylineNoVpnPrompt.gate { keylineVideoRelayNotice(media, proceed) }
+fun keylineCallPrivacyGate(media: CallMediaType, contactId: Long? = null, proceed: () -> Unit) =
+  KeylineNoVpnPrompt.gate { keylineVideoRelayNotice(media, contactId, proceed) }

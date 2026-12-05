@@ -106,7 +106,7 @@ abstract class NtfManager {
       AlertManager.shared.showAlertMsg(generalGetString(MR.strings.call_already_ended))
     } else {
       // Keyline 1.0.5: notification Accept also shows the video relay notice first (no-op for audio / non-Keyline)
-      chat.simplex.common.views.call.keylineCallPrivacyGate(invitation.callType.media) { chatModel.callManager.acceptIncomingCall(invitation = invitation) }
+      chat.simplex.common.views.call.keylineCallPrivacyGate(invitation.callType.media, invitation.contact.contactId) { chatModel.callManager.acceptIncomingCall(invitation = invitation) }
     }
   }
 

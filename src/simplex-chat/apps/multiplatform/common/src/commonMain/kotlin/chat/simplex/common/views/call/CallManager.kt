@@ -64,7 +64,7 @@ class CallManager(val chatModel: ChatModel) {
       )
       showCallView.value = true
       val startWebRtc: () -> Unit = {
-        val useRelay = controller.appPrefs.webrtcPolicyRelay.get() || PcCallHooks.forceRelay?.invoke() == true // Keyline 1.1.0
+        val useRelay = chat.simplex.common.views.chat.KeylineTrusted.startCallRelay(invitation.contact.contactId) // Keyline 1.1.0; 2.2.10: Trusted contacts try direct first
         val iceServers = getIceServers()
         KlCallTime.mark("callee: WebRTC start") // KeyLine 2.2.10
         callCommand.add(WCallCommand.Start(
@@ -88,6 +88,7 @@ class CallManager(val chatModel: ChatModel) {
 
   suspend fun endCall(call: Call) {
     PcCallHooks.onEnded?.invoke(call)
+    chat.simplex.common.views.chat.KeylineTrusted.clearCall(call.contact.contactId) // KeyLine 2.2.10
     with(chatModel) {
       // If there is active call currently and it's with other contact, don't interrupt it
       if (activeCall.value != null && !(activeCall.value?.remoteHostId == call.remoteHostId && activeCall.value?.contact?.id == call.contact.id)) return

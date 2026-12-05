@@ -281,6 +281,16 @@ fun MorePrivacyView(chatModel: ChatModel) {
           }
         }
       )
+      if (chat.simplex.common.PcBranding.KEYLINE) {
+        // KeyLine 2.2.10: seen receipts for every contact (default off: Trusted contacts only)
+        SectionDividerSpaced()
+        SectionView {
+          SettingsPreferenceItem(painterResource(MR.images.ic_double_check), chat.simplex.common.views.chat.KeylineTrustedCopy.SEEN_ALL, appPrefs.keylineSeenReceiptsAll) { on ->
+            if (on) chat.simplex.common.views.chat.KeylineSeen.ensureMark(chatModel.remoteHostId())
+          }
+        }
+        SectionTextFooter(chat.simplex.common.views.chat.KeylineTrustedCopy.SEEN_ALL_FOOTER)
+      }
     }
     SectionBottomSpacer()
   }

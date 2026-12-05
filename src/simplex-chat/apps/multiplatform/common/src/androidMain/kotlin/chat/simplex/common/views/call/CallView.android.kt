@@ -593,7 +593,9 @@ fun KeylineCallOverlayWhatsAppStyle(
       )
       Spacer(Modifier.height(10.dp))
       KeylineCallIpBadge(call)
-      Spacer(Modifier.height(10.dp))
+      Spacer(Modifier.height(6.dp))
+      Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { KeylineCallTrustedChip(call) } // KeyLine 2.2.10
+      Spacer(Modifier.height(6.dp))
       Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,

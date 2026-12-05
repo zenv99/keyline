@@ -51,7 +51,7 @@ fun IncomingCallAlertView(invitation: RcvCallInvitation, chatModel: ChatModel) {
       chatModel.activeCallInvitation.value = null
       ntfManager.cancelCallNotification()
     },
-    acceptCall = { keylineCallPrivacyGate(invitation.callType.media) { cm.acceptIncomingCall(invitation = invitation) } }
+    acceptCall = { keylineCallPrivacyGate(invitation.callType.media, invitation.contact.contactId) { cm.acceptIncomingCall(invitation = invitation) } }
   )
 }
 

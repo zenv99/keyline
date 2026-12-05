@@ -90,6 +90,9 @@ fun KeylineWhatsAppContactRows(
   val ringtone = KeylineRingtones.resolved(contact.contactId)
   val blurOn = appPrefs.privacyMediaBlurRadius.state.value > 0
 
+  KeylineTrustedRow(chat)
+  SectionDividerSpaced()
+
   SectionView {
     SectionItemView({
       ModalManager.end.showModalCloseable { c ->
@@ -454,4 +457,26 @@ suspend fun keylineGroupsInCommon(contact: Contact): List<GroupInfo> {
     } catch (_: Exception) {}
   }
   return out
+}
+
+
+/** KeyLine 2.2.10: per-contact Trusted switch (same stored value as the call-screen chip). */
+@Composable
+fun KeylineTrustedRow(chat: Chat) {
+  KeylineTrusted.revision
+  val trusted = KeylineTrusted.isTrusted(chat.id)
+  SectionView {
+    SectionItemViewSpaceBetween({ KeylineTrusted.toggle(chat.id, !trusted, chat.remoteHostId) }) {
+      Icon(painterResource(MR.images.ic_verified_user), KeylineTrustedCopy.LABEL, tint = if (trusted) MaterialTheme.colors.primary else MaterialTheme.colors.secondary)
+      Column(Modifier.padding(start = 8.dp).weight(1f).testTag("kl-trusted-row")) {
+        Text(KeylineTrustedCopy.LABEL)
+        Text(KeylineTrustedCopy.SUBTITLE, color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2)
+      }
+      DefaultSwitch(
+        checked = trusted,
+        onCheckedChange = { KeylineTrusted.toggle(chat.id, it, chat.remoteHostId) },
+        modifier = Modifier.testTag("kl-trusted-switch"),
+      )
+    }
+  }
 }

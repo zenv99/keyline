@@ -1,0 +1,126 @@
+package chat.simplex.common.views.chat
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import chat.simplex.common.platform.appFilesDir
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * KeyLine 2.2.10: per-contact "Trusted" mark, stored on this phone only (never sent).
+ * Trusted contacts get seen receipts (green ticks, see [KeylineSeen]) and calls try a direct
+ * phone-to-phone path first (WebRTC ICE policy "all": direct, then the existing relay as fallback).
+ * Tor/SOCKS mode still forces relay-only for every call.
+ */
+object KeylineTrusted {
+  private val lock = Any()
+  private val ids = ConcurrentHashMap.newKeySet<String>()
+  @Volatile private var loaded = false
+  @Volatile var storeOverride: File? = null
+  var revision by mutableStateOf(0)
+    private set
+
+  private fun file(): File = storeOverride ?: File(appFilesDir, "keyline_trusted_contacts.v1")
+
+  fun resetForTest(file: File) {
+    synchronized(lock) {
+      storeOverride = file
+      ids.clear()
+      loaded = false
+      revision++
+    }
+  }
+
+  private fun ensureLoaded() {
+    if (loaded) return
+    synchronized(lock) {
+      if (loaded) return
+      val f = file()
+      if (f.exists()) f.readLines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { ids.add(it) }
+      loaded = true
+    }
+  }
+
+  private fun persist() {
+    val f = file()
+    f.parentFile?.mkdirs()
+    val tmp = File(f.parentFile, f.name + ".tmp")
+    tmp.writeText(ids.sorted().joinToString("\n"))
+    if (!tmp.renameTo(f)) { f.writeText(tmp.readText()); tmp.delete() }
+  }
+
+  /** chatId is the direct chat id, "@<contactId>". */
+  fun isTrusted(chatId: String): Boolean {
+    ensureLoaded()
+    return ids.contains(chatId)
+  }
+
+  fun isTrustedContact(contactId: Long): Boolean = isTrusted("@$contactId")
+
+  fun anyTrusted(): Boolean {
+    ensureLoaded()
+    return ids.isNotEmpty()
+  }
+
+  fun setTrusted(chatId: String, trusted: Boolean) {
+    ensureLoaded()
+    synchronized(lock) {
+      if (trusted) ids.add(chatId) else ids.remove(chatId)
+      persist()
+      revision++
+    }
+  }
+
+  /**
+   * Pure call-path rule (unit-tested). Tor/SOCKS always forces relay. A Trusted contact skips
+   * "Always use relay" so the call tries direct first; WebRTC still falls back to the relay by itself
+   * (e.g. when a VPN blocks phone-to-phone traffic). Everyone else keeps the current setting.
+   */
+  fun relayFor(trusted: Boolean, relayPref: Boolean, torForcesRelay: Boolean): Boolean =
+    torForcesRelay || (relayPref && !trusted)
+
+  /** Production: relay flag for a WebRTC call with [contactId]. */
+  fun callRelay(contactId: Long): Boolean = relayFor(
+    trusted = chat.simplex.common.PcBranding.KEYLINE && isTrustedContact(contactId),
+    relayPref = chat.simplex.common.model.ChatController.appPrefs.webrtcPolicyRelay.get(),
+    torForcesRelay = chat.simplex.common.views.call.PcCallHooks.forceRelay?.invoke() == true,
+  )
+
+  /** Relay flag each call actually started with, so toggling Trusted mid-call only affects the next call. */
+  private val startedRelay = ConcurrentHashMap<Long, Boolean>()
+  fun startCallRelay(contactId: Long): Boolean = callRelay(contactId).also { startedRelay[contactId] = it }
+  fun currentCallRelay(contactId: Long): Boolean = startedRelay[contactId] ?: callRelay(contactId)
+  fun clearCall(contactId: Long) { startedRelay.remove(contactId) }
+
+  /** One-time explainer, shown the first time Trusted is turned on for any contact. Returns true if it should show now. */
+  fun takeFirstTimeExplainer(): Boolean {
+    val pref = chat.simplex.common.model.ChatController.appPrefs.keylineTrustedExplainerShown
+    if (pref.get()) return false
+    pref.set(true)
+    return true
+  }
+
+  /** Turn Trusted on/off from the profile or the call screen (same stored value). */
+  fun toggle(chatId: String, on: Boolean, rh: Long?) {
+    setTrusted(chatId, on)
+    if (on) {
+      KeylineSeen.ensureMark(rh)
+      if (takeFirstTimeExplainer()) {
+        chat.simplex.common.views.helpers.AlertManager.shared.showAlertMsg(
+          title = KeylineTrustedCopy.LABEL, text = KeylineTrustedCopy.EXPLAINER, confirmText = "OK"
+        )
+      }
+    }
+  }
+}
+
+/** Short UI copy (Zen: as few words as possible). 14.1 reviews later. */
+object KeylineTrustedCopy {
+  const val LABEL = "Trusted"
+  const val SUBTITLE = "Faster calls. They see your IP."
+  const val EXPLAINER = "Faster direct calls and read ticks. They'll see your IP and when you read messages. Use a VPN to hide your IP."
+  const val NEXT_CALL = "Trusted from your next call."
+  const val SEEN_ALL = "Seen ticks for everyone"
+  const val SEEN_ALL_FOOTER = "Off: only Trusted contacts see when you read. Only KeyLine 2.2.10 or newer shows green ticks."
+}
