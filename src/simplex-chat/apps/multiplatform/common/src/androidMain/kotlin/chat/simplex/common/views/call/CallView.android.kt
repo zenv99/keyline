@@ -461,11 +461,11 @@ fun ActiveCallOverlayLayout(
       @Composable
       fun SelectSoundDevice(size: Dp) {
         if (devices.size == 2 &&
-          devices.all { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE || it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } ||
+          devices.all { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE || isSpeakerType(it.type) } ||
           currentDevice.value == null ||
           devices.none { it.id == currentDevice.value?.id }
         ) {
-          val isSpeaker = currentDevice.value?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+          val isSpeaker = currentDevice.value.isBuiltinSpeaker() // 2.2.11: SPEAKER_SAFE too
           ToggleSoundButton(enabled, isSpeaker, false, toggleSound, size = size)
         } else {
           ExposedDropDownSettingWithIcon(
@@ -627,7 +627,7 @@ fun KeylineCallOverlayWhatsAppStyle(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        val isSpeaker = currentDevice.value?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        val isSpeaker = currentDevice.value.isBuiltinSpeaker() // 2.2.11: SPEAKER_SAFE too
         ControlButton(painterResource(MR.images.ic_more_horiz), MR.strings.icon_descr_more_button, enabled, {
           KeylineCallFlash.showSheet = !KeylineCallFlash.showSheet
         }, background = btnBg, size = 52.dp)

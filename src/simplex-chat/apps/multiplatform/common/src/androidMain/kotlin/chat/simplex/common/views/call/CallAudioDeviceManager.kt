@@ -4,13 +4,13 @@ import android.content.Context
 import android.media.*
 import android.media.AudioManager.OnCommunicationDeviceChangedListener
 import android.os.Build
+import android.os.Looper
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.*
 import chat.simplex.common.platform.*
 import dev.icerock.moko.resources.ImageResource
 import chat.simplex.res.*
 import dev.icerock.moko.resources.StringResource
-import java.util.concurrent.Executors
 
 interface CallAudioDeviceManagerInterface {
   val devices: State<List<AudioDeviceInfo>>
@@ -26,7 +26,8 @@ interface CallAudioDeviceManagerInterface {
   fun toggleSpeaker() {
     val devs = devices.value
     val targetType = speakerToggleTargetType(currentDevice.value?.type, devs.map { it.type }) ?: return
-    val target = devs.lastOrNull { it.type == targetType } ?: return
+    // 2.2.11: some phones list the loudspeaker only as TYPE_BUILTIN_SPEAKER_SAFE
+    val target = devs.lastOrNull { it.type == targetType } ?: devs.lastOrNull { normalizeSpeakerType(it.type) == targetType } ?: return
     selectDevice(target.id)
   }
 
@@ -40,14 +41,31 @@ interface CallAudioDeviceManagerInterface {
   }
 }
 
-private fun isInternalAudioType(type: Int) = type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE || type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+/** Android 12+ TYPE_BUILTIN_SPEAKER_SAFE (value 24; constant kept literal so tests and older SDK stubs compile). */
+const val TYPE_BUILTIN_SPEAKER_SAFE_COMPAT = 24
+
+/** 2.2.11 (PC-162): TYPE_BUILTIN_SPEAKER_SAFE counts as the speaker. */
+fun isSpeakerType(type: Int?): Boolean = type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || type == TYPE_BUILTIN_SPEAKER_SAFE_COMPAT
+fun normalizeSpeakerType(type: Int): Int = if (isSpeakerType(type)) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else type
+fun AudioDeviceInfo?.isBuiltinSpeaker(): Boolean = isSpeakerType(this?.type)
+
+private fun isInternalAudioType(type: Int) = type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE || isSpeakerType(type)
+
+/** 2.2.11 (PC-162): Compose state is written on the main thread (select*() can run from a background coroutine). */
+internal fun onMain(block: () -> Unit) {
+  if (Looper.myLooper() == Looper.getMainLooper()) block()
+  else mainHandler.post(block) // Handler, not Context.mainExecutor (API 28+): KeyLine still runs on Android 8
+}
+private val mainHandler by lazy { android.os.Handler(Looper.getMainLooper()) }
 
 /**
  * Which AudioDeviceInfo type the speaker button must switch to, or null when there is nothing to switch to.
  * KeyLine 2.2.10: upstream only switched to the speaker when the current device was exactly the earpiece, so with no
  * known current device (or a headset) the button did nothing.
  */
-fun speakerToggleTargetType(currentType: Int?, availableTypes: List<Int>): Int? {
+fun speakerToggleTargetType(currentType0: Int?, availableTypes0: List<Int>): Int? {
+  val currentType = currentType0?.let(::normalizeSpeakerType)
+  val availableTypes = availableTypes0.map(::normalizeSpeakerType)
   if (currentType != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
     return if (AudioDeviceInfo.TYPE_BUILTIN_SPEAKER in availableTypes) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else null
   }
@@ -82,16 +100,19 @@ class PostSCallAudioDeviceManager: CallAudioDeviceManagerInterface {
   }
 
   private val listener: OnCommunicationDeviceChangedListener = OnCommunicationDeviceChangedListener { device ->
-    devices.value = am.availableCommunicationDevices
-    currentDevice.value = device
+    val list = am.availableCommunicationDevices
+    val comm = device ?: am.communicationDevice // null on devices without FEATURE_TELEPHONY
+    onMain { devices.value = list; currentDevice.value = comm }
   }
 
   override fun start() {
     am.mode = AudioManager.MODE_IN_COMMUNICATION
-    devices.value = am.availableCommunicationDevices
-    currentDevice.value = am.communicationDevice
+    val list = am.availableCommunicationDevices
+    val comm = am.communicationDevice
+    onMain { devices.value = list; currentDevice.value = comm }
     am.registerAudioDeviceCallback(audioCallback, null)
-    am.addOnCommunicationDeviceChangedListener(Executors.newSingleThreadExecutor(), listener)
+    // 2.2.11: main executor, so a route change recomposes the speaker button
+    am.addOnCommunicationDeviceChangedListener(androidAppContext.mainExecutor, listener)
   }
 
   override fun stop() {
@@ -106,32 +127,34 @@ class PostSCallAudioDeviceManager: CallAudioDeviceManagerInterface {
   override fun selectLastExternalDeviceOrDefault(speaker: Boolean, keepAnyExternal: Boolean) {
     Log.d(TAG, "selectLastExternalDeviceOrDefault: set audio mode, speaker enabled: $speaker")
     val commDevice = am.communicationDevice
-    if (keepAnyExternal && commDevice != null && commDevice.type != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE && commDevice.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+    if (keepAnyExternal && commDevice != null && !isInternalAudioType(commDevice.type)) {
       // some external device selected already, no need to change it
       return
     }
 
     val preferredInternalDevice = if (speaker) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-    val externalDevice = devices.value.lastOrNull { it.type != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE && it.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+    val externalDevice = devices.value.lastOrNull { !isInternalAudioType(it.type) }
     // External device already selected
     if (externalDevice != null && externalDevice.type == am.communicationDevice?.type) {
       return
     }
     if (externalDevice != null) {
-      am.setCommunicationDevice(externalDevice)
-    } else if (am.communicationDevice?.type != preferredInternalDevice) {
-      am.availableCommunicationDevices.firstOrNull { it.type == preferredInternalDevice }?.let {
-        am.setCommunicationDevice(it)
+      selectDevice(externalDevice.id)
+    } else if (am.communicationDevice?.type?.let(::normalizeSpeakerType) != preferredInternalDevice) {
+      (am.availableCommunicationDevices.firstOrNull { it.type == preferredInternalDevice }
+        ?: am.availableCommunicationDevices.firstOrNull { normalizeSpeakerType(it.type) == preferredInternalDevice })?.let {
+        selectDevice(it.id)
       }
     }
   }
 
   override fun selectDevice(id: Int) {
-    val device = devices.value.lastOrNull { it.id == id }
-    if (device != null && am.communicationDevice?.id != id ) {
-      // KeyLine 2.2.10: show the new route at once; the change listener corrects it if the system disagrees
-      if (am.setCommunicationDevice(device)) currentDevice.value = device
-    }
+    val device = devices.value.lastOrNull { it.id == id } ?: am.availableCommunicationDevices.lastOrNull { it.id == id } ?: return
+    // 2.2.11 (PC-162): currentDevice is always updated, on the main thread. Before, an already-active device or a
+    // background-thread write left the button on the old icon, so the next tap did nothing.
+    if (am.communicationDevice?.id == id) { onMain { currentDevice.value = device }; return }
+    // show the new route at once; the change listener corrects it if the system disagrees
+    if (am.setCommunicationDevice(device)) onMain { currentDevice.value = device }
   }
 }
 
@@ -207,7 +230,7 @@ class PreSCallAudioDeviceManager: CallAudioDeviceManagerInterface {
   }
 
   private fun adaptToCurrentlyActiveDevice(newCurrentDevice: AudioDeviceInfo?) {
-    currentDevice.value = newCurrentDevice
+    onMain { currentDevice.value = newCurrentDevice }
   }
 
   private fun AudioDeviceInfo.hasSupportedType(): Boolean = when (type) {
@@ -232,7 +255,7 @@ class PreSCallAudioDeviceManager: CallAudioDeviceManagerInterface {
 val AudioDeviceInfo.icon: ImageResource
   get() = when (this.type) {
     AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> MR.images.ic_volume_down
-    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> MR.images.ic_volume_up
+    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, TYPE_BUILTIN_SPEAKER_SAFE_COMPAT -> MR.images.ic_volume_up
 
     AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
     AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
@@ -248,7 +271,7 @@ val AudioDeviceInfo.icon: ImageResource
 val AudioDeviceInfo.name: StringResource?
   get() = when (this.type) {
     AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> MR.strings.audio_device_earpiece
-    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> MR.strings.audio_device_speaker
+    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, TYPE_BUILTIN_SPEAKER_SAFE_COMPAT -> MR.strings.audio_device_speaker
 
     AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
     AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
