@@ -11,7 +11,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * KeyLine 2.2.11 host upgrade proof (HOSS C2 fallback c). Runs only with KL_C2_HOST=<dir> (skipped in normal suites).
+ * KeyLine 2.2.11 host upgrade proof. Runs only with KL_C2_HOST=<dir> (skipped in normal suites).
  * Input: real data made by the official SimpleX Chat 7.1.6 CLI (the core version in 2.2.10 vc440), exported as the
  * core's own JSON (/user, /contacts), plus the 2.2.10 Trusted list file. Uses the app's own model parsing, the 2.2.11
  * migration functions and the app's own command builders (CC.*.cmdString), and writes the commands the app would send
