@@ -627,6 +627,9 @@ fun NotificationModeScreen(current: NotifChoice, onPick: (NotifChoice) -> Unit, 
 
 enum class ProfileSheetTab { MY_QR, SCAN, SETTINGS }
 
+/** 2.2.11: the first tab is the profile (photo, name, ID, QR). Was "My QR". */
+const val PROFILE_TAB_LABEL = "Profile"
+
 /** A pending contact connection listed under Profile & QR / More > Link (never on home Chats). */
 data class PendingInviteUi(val id: String, val title: String, val subtitle: String)
 
@@ -654,7 +657,9 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                    pendingInvites: List<PendingInviteUi> = emptyList(),
                    onDeletePending: (String) -> Unit = {},
                    scanner: @Composable () -> Unit) {
-    var tab by rememberSaveable { mutableStateOf(initialTab) }
+    // 2.2.11: always open on the tab asked for (Profile from the top-right picture). rememberSaveable could bring back a
+    // saved tab (Settings) after Android recreated the app, so Settings showed first.
+    var tab by remember(initialTab) { mutableStateOf(initialTab) }
     LaunchedEffect(tab) { if (tab == ProfileSheetTab.MY_QR) onMyQrShown() }
     var forever by rememberSaveable { mutableStateOf(initialForever) }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().testTag("kl-profile-sheet")) {
@@ -666,7 +671,7 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(44.dp).clip(CircleShape).background(KeylineColors.Surface).padding(4.dp)) {
             ProfileSheetTab.entries.forEach { t ->
                 val sel = t == tab
-                val label = when (t) { ProfileSheetTab.MY_QR -> "My QR"; ProfileSheetTab.SCAN -> "Scan QR"; ProfileSheetTab.SETTINGS -> "Settings" }
+                val label = when (t) { ProfileSheetTab.MY_QR -> PROFILE_TAB_LABEL; ProfileSheetTab.SCAN -> "Scan QR"; ProfileSheetTab.SETTINGS -> "Settings" }
                 Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(if (sel) KeylineColors.Accent else Color.Transparent).clickable { tab = t }
                     .testTag("kl-sheet-tab-${t.name.lowercase()}"), contentAlignment = Alignment.Center) {
                     Text(label, color = if (sel) KeylineColors.AccentInk else KeylineColors.Muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)

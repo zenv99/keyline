@@ -160,7 +160,7 @@ fun KeylineTopBar(me: MeUi, tab: HomeTab, onProfile: () -> Unit, privacyChip: (@
         Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onProfile).testTag("kl-profile-button"), contentAlignment = Alignment.Center) {
             Avatar(me.displayName, me.avatar, 36.dp, ring = true)
             Box(Modifier.align(Alignment.BottomEnd).size(16.dp).clip(CircleShape).background(KeylineColors.Obsidian), contentAlignment = Alignment.Center) {
-                Icon(KeylineIcons.Qr, "My QR", Modifier.size(11.dp), tint = KeylineColors.Accent)
+                Icon(KeylineIcons.Qr, "Profile", Modifier.size(11.dp), tint = KeylineColors.Accent)
             }
         }
     }
