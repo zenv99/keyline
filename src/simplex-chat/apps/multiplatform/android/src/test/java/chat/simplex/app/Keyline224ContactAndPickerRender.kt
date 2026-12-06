@@ -59,7 +59,7 @@ class Keyline224ContactAndPickerRender {
   }
 
   private fun fixtureFile(name: String): File {
-    val fromEnv = File("/workspace/keyline-224-renders/media-fixtures", name)
+    val fromEnv = File(System.getenv("KEYLINE_MEDIA_FIXTURES") ?: "media-fixtures", name)
     if (fromEnv.isFile) return fromEnv
     val url = javaClass.classLoader.getResource("media-fixtures/$name")
       ?: error("missing test fixture media-fixtures/$name")

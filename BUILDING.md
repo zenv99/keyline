@@ -1,6 +1,6 @@
-# Building the KeyLine 2.0 APK (test build)
+# Building the KeyLine APK
 
-These steps rebuild the Keyline Android APK (`fossPcTest` variant, arm64-v8a) from this
+These steps rebuild the KeyLine Android APK (`fossPcTest` variant) from this
 repository. Official releases are signed with Keyline's release key, which is not published, so a
 rebuilt APK is either unsigned or signed with your own key. Android will not install your build as an
 update over an official Keyline install (uninstall first, or use a separate device or profile).
@@ -21,7 +21,7 @@ Versions used for the official builds:
 ```sh
 git clone --recurse-submodules <this repository URL> keyline
 cd keyline
-git checkout v2.0-test-source    # source for the KeyLine 2.0 test build (versionCode 421)
+git checkout v2.2.11-source      # KeyLine 2.2.11 (versionCode 441); each v<version>-source tag builds that version
 git submodule update --init      # NanoHTTPD (used by the desktop target only)
 ```
 
@@ -32,7 +32,7 @@ module from `pc-android/` (four directories up), and `pc-android` compiles the s
 ## 3. Add the chat-core libraries
 
 Keyline uses the official SimpleX Chat v7.1.6 chat-core libraries (see `NOTICE.md`; upstream source: https://github.com/simplex-chat/simplex-chat/tree/v7.1.6). The build
-needs them for both arm64-v8a and armeabi-v7a (it builds one APK per ABI; the 2.0 test build is published
+needs them for both arm64-v8a and armeabi-v7a (it builds one APK per ABI; releases are published
 for both). Download the official SimpleX Chat v7.1.6 Android APKs `simplex-aarch64.apk` and
 `simplex-armv7a.apk` from https://github.com/simplex-chat/simplex-chat/releases/tag/v7.1.6, then
 extract the libraries and apply Keyline's string patch:
@@ -88,7 +88,8 @@ export ANDROID_HOME=/path/to/android-sdk
 ```
 
 The APKs are written to `android/build/outputs/apk/foss/pcTest/` (one per ABI) and copied to
-`android/build/outputs/apk/keyline/keyline-2.0-arm64-v8a.apk` and `keyline-2.0-armeabi-v7a.apk`. `assembleFossPcTest` also runs the
+`android/build/outputs/apk/keyline/keyline-<version>-arm64-v8a.apk` and `keyline-<version>-armeabi-v7a.apk`.
+Add `-PkeylineUniversal=true` to also build `keyline-<version>-universal.apk` (official 2.2.10 and 2.2.11 builds used it). `assembleFossPcTest` also runs the
 Android unit tests and the brand guard (`scripts/check-keyline-no-upstream-brand.py`). Add
 `-x testFossPcTestUnitTest` to skip the tests. `KeylineConsent20Test` compares the bundled legal texts with an external copy only when
 `-Dkeyline.legalDir=<dir>` points at one; otherwise that comparison is skipped.

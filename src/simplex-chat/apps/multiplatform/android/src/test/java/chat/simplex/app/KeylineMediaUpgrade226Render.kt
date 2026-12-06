@@ -55,7 +55,7 @@ import java.net.URI
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w411dp-h3600dp-night-xxhdpi")
 class KeylineMediaUpgrade226Render {
-  private val out = File(System.getenv("KEYLINE_SCREENSHOT_DIR") ?: "/workspace/keyline-226-notes/screenshots").apply { mkdirs() }
+  private val out = File(System.getenv("KEYLINE_SCREENSHOT_DIR") ?: "build/keyline-screenshots").apply { mkdirs() }
 
   @Before fun setUp() {
     androidAppContext = ApplicationProvider.getApplicationContext()
@@ -70,7 +70,7 @@ class KeylineMediaUpgrade226Render {
   }
 
   private fun fixtureFile(name: String): File {
-    val fromEnv = File("/workspace/keyline-224-renders/media-fixtures", name)
+    val fromEnv = File(System.getenv("KEYLINE_MEDIA_FIXTURES") ?: "media-fixtures", name)
     if (fromEnv.isFile) return fromEnv
     val url = javaClass.classLoader.getResource("media-fixtures/$name")
       ?: error("missing test fixture media-fixtures/$name")

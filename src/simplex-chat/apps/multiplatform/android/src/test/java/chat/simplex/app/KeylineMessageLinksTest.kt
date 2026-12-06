@@ -32,7 +32,7 @@ class KeylineMessageLinksTest {
   }
 
   @Test fun emails_areNotTreatedAsWebLinks() {
-    assertTrue(MessageTextLinks.find("write to zen@keyline.tech please").isEmpty())
+    assertTrue(MessageTextLinks.find("write to someone@example.com please").isEmpty())
   }
 
   @Test fun trailingPunctuation_isNotPartOfTheLink() {

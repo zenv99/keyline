@@ -232,7 +232,7 @@ class Keyline224FeaturesTest {
     assertNull(decodeKeylinePreviewBitmap(null))
     assertNull(decodeKeylinePreviewBitmap(""))
     val src = run {
-      val env = File("/workspace/keyline-224-renders/media-fixtures/ava-trail.jpg")
+      val env = File(System.getenv("KEYLINE_MEDIA_FIXTURES") ?: "media-fixtures", "ava-trail.jpg")
       if (env.isFile) env else {
         val url = javaClass.classLoader.getResource("media-fixtures/ava-trail.jpg")
         assertNotNull(url)
