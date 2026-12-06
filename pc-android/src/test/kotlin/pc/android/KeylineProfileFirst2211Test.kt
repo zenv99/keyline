@@ -31,7 +31,7 @@ class KeylineProfileFirst2211Test {
         rule.onNodeWithTag("kl-profile-avatar").assertExists()
         rule.onNodeWithTag("kl-edit-profile").assertExists()
         rule.onNodeWithTag("kl-sheet-settings").assertDoesNotExist()
-        rule.onNodeWithTag("kl-sheet-tab-my_qr").assert(hasAnyDescendant(hasText(PROFILE_TAB_LABEL)))
+        rule.onNodeWithTag("kl-sheet-tab-my_qr").assertTextEquals(PROFILE_TAB_LABEL)
         rule.onNodeWithTag("kl-sheet-tab-settings").performClick()
         rule.onNodeWithTag("kl-sheet-settings").assertExists()
         rule.onNodeWithText("SETTINGS-CONTENT").assertExists()
