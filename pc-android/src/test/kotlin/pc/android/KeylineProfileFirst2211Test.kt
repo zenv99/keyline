@@ -42,15 +42,18 @@ class KeylineProfileFirst2211Test {
         assertEquals("Profile", PROFILE_TAB_LABEL)
     }
 
-    @Test fun reopening_after_restore_shows_profile_not_settings() {
+    /**
+     * Android recreates the app while the sheet is open on Settings. 2.2.10 kept the tab with rememberSaveable, so the
+     * restored sheet came back on Settings although it was opened for Profile. This must open on Profile.
+     * (Fails on the 2.2.10 line `var tab by rememberSaveable { mutableStateOf(initialTab) }`.)
+     */
+    @Test fun restored_sheet_opens_on_profile_not_a_saved_settings_tab() {
         val restore = StateRestorationTester(rule)
-        var open by mutableStateOf(true)
-        restore.setContent { sheet(open) }
+        restore.setContent { sheet(true) }
         rule.onNodeWithTag("kl-sheet-tab-settings").performClick()
-        rule.onNodeWithTag("kl-sheet-settings").assertExists()
+        rule.onNodeWithTag("kl-sheet-settings").assertExists() // the user was on Settings when Android recreated the app
         restore.emulateSavedInstanceStateRestore()
-        open = false; rule.waitForIdle()
-        open = true; rule.waitForIdle()
+        rule.waitForIdle()
         rule.onNodeWithTag("kl-sheet-settings").assertDoesNotExist()
         rule.onNodeWithTag("kl-profile-avatar").assertExists()
     }
