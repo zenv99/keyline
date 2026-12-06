@@ -153,7 +153,7 @@ object KeylineSeen {
       peers.add(cInfo.id) // 2.2.11: any seen message (hello or ticks) = KeyLine 2.2.11+
       markSeen(decode(ci.content.msgContent))
       maybeHello(rh, cInfo.contact) // they're on KeyLine: if we trust them, say hello back (no unknown bubble possible)
-      pqNudge(rh, cInfo.contact) // 2.2.11: Trusted but not quantum-safe yet: keep the ratchet moving with an empty signal
+      pqNudge(rh, cInfo.contact) // 2.2.11: Trusted but not quantum-resistant yet: keep the ratchet moving with an empty signal
     }
     withBGApi {
       try {
@@ -172,7 +172,7 @@ object KeylineSeen {
     val trusted = KeylineTrusted.isTrusted(chatId)
     stripOwnMark(rh)
     if (!shouldSend(trusted, everyone, peerCapable(peers.contains(chatId), hasMark(contact.profile.shortDescr)))) return
-    if (trusted && KeylinePq.blocked(contact.contactId, contact)) return // 2.2.11: no ticks to a Trusted contact until quantum-safe
+    if (trusted && KeylinePq.blocked(contact.contactId, contact)) return // 2.2.11: no ticks to a Trusted contact until quantum-resistant
     if (!contact.ready || !contact.active) return
     sentSignals.addAll(ids)
     withBGApi { ids.chunked(MAX_IDS_PER_SIGNAL).forEach { chunk -> sendHidden(rh, contact, content(chunk)) } }

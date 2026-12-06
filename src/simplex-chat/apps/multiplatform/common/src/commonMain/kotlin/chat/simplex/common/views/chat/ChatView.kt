@@ -1919,7 +1919,7 @@ private fun SupportChatsCountToolbar(
 
 @Composable
 private fun KeylinePqLock() {
-  Icon(painterResource(MR.images.ic_lock), "Quantum-safe", Modifier.size(14.dp * fontSizeSqrtMultiplier).padding(start = 3.dp), tint = MaterialTheme.colors.secondary)
+  Icon(painterResource(MR.images.ic_lock), "Quantum-resistant", Modifier.size(14.dp * fontSizeSqrtMultiplier).padding(start = 3.dp), tint = MaterialTheme.colors.secondary)
 }
 
 @Composable

@@ -16,8 +16,8 @@ import chat.simplex.common.platform.chatModel
 object KeylinePq {
   enum class State { SAFE, NOT_YET, DOWNGRADED }
 
-  const val NOT_YET_LINE = "Not quantum-safe yet."
-  const val DOWNGRADED_LINE = "Not quantum-safe."
+  const val NOT_YET_LINE = "Not quantum-resistant yet."
+  const val DOWNGRADED_LINE = "Not quantum-resistant."
 
   // ---- pure (unit-tested) ----
   fun state(pqActive: Boolean, wasActive: Boolean): State = when {

@@ -66,8 +66,16 @@ class KeylinePq2211Test {
   }
   @Test fun shortLines() {
     assertNull(KeylinePq.line(true, State.SAFE))
-    assertEquals("Not quantum-safe yet.", KeylinePq.line(true, State.NOT_YET))
-    assertEquals("Not quantum-safe.", KeylinePq.line(true, State.DOWNGRADED))
+    assertEquals("Not quantum-resistant yet.", KeylinePq.line(true, State.NOT_YET))
+    assertEquals("Not quantum-resistant.", KeylinePq.line(true, State.DOWNGRADED))
+  }
+
+  // HOSS C3: non-absolute wording, the upstream term ("quantum resistant"), never "quantum-safe" in the UI
+  @Test fun wordingIsQuantumResistant() {
+    val ui = listOf("commonMain/kotlin/chat/simplex/common/views/chat/KeylinePq.kt", "commonMain/kotlin/chat/simplex/common/views/chat/ChatView.kt",
+      "commonMain/kotlin/chat/simplex/common/views/chat/KeylineSeen.kt", "commonMain/kotlin/chat/simplex/common/views/chat/KeylineTrusted.kt")
+    for (f in ui) assertFalse(f, Regex("quantum[- ]safe", RegexOption.IGNORE_CASE).containsMatchIn(src(f)))
+    assertTrue(src(ui[1]).contains("ic_lock), \"Quantum-resistant\""))
   }
 
   // ---- PQ bootstrap nudges ----
