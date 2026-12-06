@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pc.android.R
 import pc.android.net.ConnectionTransport
+import pc.phonebook.PhoneEntry
 import pc.security.BadgeState
 
 const val SEARCH_PLACEHOLDER = "Search contacts and groups"
@@ -510,10 +511,15 @@ fun SectionHeader(t: String) = Text(t.uppercase(), color = KeylineColors.Dim, fo
 fun ContactsTab(contacts: List<ContactUi>, query: String, onOpen: (ContactUi) -> Unit = {}, onCall: (contactKey: Long, video: Boolean) -> Unit = { _, _ -> },
                 onScanQr: () -> Unit = {},
                 onSearchAction: ((String) -> Unit)? = null,
-                optionsMenu: (@Composable (ContactUi, MutableState<Boolean>) -> Unit)? = null) {
+                optionsMenu: (@Composable (ContactUi, MutableState<Boolean>) -> Unit)? = null,
+                /** 2.2.11: saved phone numbers, listed below the KeyLine contacts with Message (text app) and Call (dialer). */
+                phoneNumbers: List<PhoneEntry> = emptyList(),
+                onPhoneMessage: (PhoneEntry) -> Unit = {},
+                onPhoneCall: (PhoneEntry) -> Unit = {}) {
     val mode = LocalCommMode.current
     val q = query.trim().removePrefix("@").lowercase()
     val c = contacts.filter { q.isEmpty() || it.name.lowercase().contains(q) }
+    val phones = phoneNumbers.filter { q.isEmpty() || it.name.lowercase().contains(q) || it.e164.contains(q.replace(" ", "")) }
     val groups = remember(c) { groupContactsByLetter(c) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -553,6 +559,12 @@ fun ContactsTab(contacts: List<ContactUi>, query: String, onOpen: (ContactUi) ->
                             optionsMenu?.invoke(ct, showMenu)
                         }
                     }
+                }
+            }
+            if (phones.isNotEmpty()) {
+                item(key = "phone-numbers-header") { Box(Modifier.testTag("kl-phone-section")) { SectionHeader("Phone numbers") } }
+                items(phones, key = { "phone-" + it.id }) { e ->
+                    PhoneNumberRow(e, onPhoneMessage, onPhoneCall, tagPrefix = "kl-phone", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
             }
         }

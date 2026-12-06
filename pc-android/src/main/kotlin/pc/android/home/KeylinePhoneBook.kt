@@ -63,8 +63,8 @@ class PhoneBookStore(private val file: File, private val wrapper: () -> SeedWrap
 
 /** 1.1.0: subtitle under the scanner title (the owner's wording, 27 Nov). Same text as PcUiHooks.SCAN_SUBTITLE in the app module. */
 const val PHONE_QR_SCAN_HINT = "Point at QR code of someone's phone number to save it"
-const val PHONE_CALL_NEEDS_NUMBER_TITLE = "Get a KeyLine number to call this"
-const val PHONE_CALL_NEEDS_NUMBER_BODY = "Calling a regular phone number goes through a KeyLine number. KeyLine-to-KeyLine calls never need one."
+/** 2.2.11: where a text to a saved number points when the user has no KeyLine invite link yet (always the newest release). */
+const val KEYLINE_SITE = "https://keyline.tech"
 
 /**
  * "+12025550100" -> "+1 202 555 0100" for NANP (+1, 10 digits). Other numbers: "+CC" then the rest in groups of 3 (last group
@@ -85,10 +85,24 @@ fun displayPhone(e164: String): String {
     return "+" + d.substring(0, ccLen) + " " + groups.joinToString(" ")
 }
 
-/** Opens the system dialer with the number (ACTION_DIAL needs no permission; nothing is dialled without the user's tap). */
-fun dialThroughKeylineNumber(ctx: Context, e164: String): Boolean = try {
-    ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(e164))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
-} catch (e: ActivityNotFoundException) { false }
+/** The system dialer with the number filled in (ACTION_DIAL needs no permission; nothing is dialled without the user's tap). */
+fun dialerIntent(e164: String): Intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(e164))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+/** Opens the system dialer. False when the phone has no dialer app. */
+fun dialPhoneNumber(ctx: Context, e164: String): Boolean = try { ctx.startActivity(dialerIntent(e164)); true } catch (e: ActivityNotFoundException) { false }
+
+/** 2.2.11: the text prefilled for a saved number: the user's own invite link if there is one, else the KeyLine site. */
+fun inviteSmsBody(link: String?): String = "Chat with me on KeyLine: ${link?.trim()?.takeIf { it.isNotEmpty() } ?: KEYLINE_SITE}"
+
+/**
+ * 2.2.11: the phone's own text-message app with [body] typed in and the number as the only recipient. ACTION_SENDTO with
+ * smsto: needs no SMS permission and KeyLine never sends anything: the user reads the text and taps send there.
+ */
+fun smsIntent(e164: String, body: String): Intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$e164"))
+    .putExtra("sms_body", body).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+/** Opens the text-message app. False when the phone has none. */
+fun messageViaSms(ctx: Context, e164: String, body: String): Boolean = try { ctx.startActivity(smsIntent(e164, body)); true } catch (e: ActivityNotFoundException) { false }
 
 /** 2.2.6: the toast after a scanned number is saved, e.g. "Saved +1 555 123 4567". */
 fun phoneSavedToast(e164: String): String = "Saved ${displayPhone(e164)}"
@@ -164,9 +178,29 @@ fun PhoneQrSaveSheet(result: PhoneQr.Result, onSave: (name: String, e164: String
     }
 }
 
-/** Saved phone numbers (Keyline's own list). Call: through the user's Keyline number if they have one, otherwise [onNeedNumber]. */
+/**
+ * 2.2.11: one saved phone number with Message and Call. Used on the Saved phone numbers screen and in the Contacts tab.
+ * [onRemove] null hides the remove button. Tags are "<tagPrefix>-row", "-message", "-call", "-remove".
+ */
 @Composable
-fun SavedNumbersScreen(entries: List<PhoneEntry>, hasKeylineNumber: Boolean, onCall: (PhoneEntry) -> Unit, onNeedNumber: () -> Unit,
+fun PhoneNumberRow(e: PhoneEntry, onMessage: (PhoneEntry) -> Unit, onCall: (PhoneEntry) -> Unit, onRemove: ((PhoneEntry) -> Unit)? = null,
+                   tagPrefix: String = "kl-saved-number", modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().testTag("$tagPrefix-row"), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(e.name, null, 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(e.name, color = KeylineColors.Text, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(displayPhone(e.e164), color = KeylineColors.Muted, fontSize = 13.sp, maxLines = 1)
+        }
+        IconButton({ onMessage(e) }, Modifier.testTag("$tagPrefix-message")) { Icon(KeylineIcons.Chat, "Message", tint = KeylineColors.Accent) }
+        IconButton({ onCall(e) }, Modifier.testTag("$tagPrefix-call")) { Icon(Icons.Default.Call, "Call", tint = KeylineColors.Accent) }
+        if (onRemove != null) IconButton({ onRemove(e) }, Modifier.testTag("$tagPrefix-remove")) { Icon(Icons.Default.Delete, "Remove", tint = KeylineColors.Muted) }
+    }
+}
+
+/** Saved phone numbers (Keyline's own list). 2.2.11: Message opens the text app, Call opens the phone's dialer; neither needs a KeyLine number. */
+@Composable
+fun SavedNumbersScreen(entries: List<PhoneEntry>, onMessage: (PhoneEntry) -> Unit, onCall: (PhoneEntry) -> Unit,
                        onRemove: (PhoneEntry) -> Unit, onBack: () -> Unit) {
     var pendingRemove by remember { mutableStateOf<PhoneEntry?>(null) }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-saved-numbers"),
@@ -179,19 +213,7 @@ fun SavedNumbersScreen(entries: List<PhoneEntry>, hasKeylineNumber: Boolean, onC
         if (entries.isEmpty()) Text("Nothing saved yet. Scan a phone-number QR code on the Scan QR tab.", color = KeylineColors.Muted, fontSize = 14.sp,
             modifier = Modifier.testTag("kl-saved-numbers-empty"))
         else SectionCard("Phone numbers", Icons.Default.Phone) {
-            entries.forEach { e ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("kl-saved-number-row"), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(e.name, null, 40.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(e.name, color = KeylineColors.Text, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(displayPhone(e.e164), color = KeylineColors.Muted, fontSize = 13.sp, maxLines = 1)
-                    }
-                    IconButton({ if (hasKeylineNumber) onCall(e) else onNeedNumber() }, Modifier.testTag("kl-saved-number-call")) {
-                        Icon(Icons.Default.Call, "Call", tint = KeylineColors.Accent) }
-                    IconButton({ pendingRemove = e }, Modifier.testTag("kl-saved-number-remove")) { Icon(Icons.Default.Delete, "Remove", tint = KeylineColors.Muted) }
-                }
-            }
+            entries.forEach { e -> PhoneNumberRow(e, onMessage, onCall, onRemove = { pendingRemove = it }, modifier = Modifier.padding(vertical = 8.dp)) }
         }
     }
     pendingRemove?.let { e ->
@@ -203,19 +225,22 @@ fun SavedNumbersScreen(entries: List<PhoneEntry>, hasKeylineNumber: Boolean, onC
     }
 }
 
-/** Shown when the user taps call on a saved number but has no Keyline number yet. */
+/** 2.2.11: shown right after a scanned number is saved: Message and Call at once, same sheet style as [PhoneQrSaveSheet]. */
 @Composable
-fun NeedKeylineNumberSheet(onGetNumber: () -> Unit, onDismiss: () -> Unit, showGetNumber: Boolean = pc.android.KeylineFeatures.GET_A_NUMBER) {
+fun PhoneSavedSheet(name: String, e164: String, onMessage: () -> Unit, onCall: () -> Unit, onDone: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onDismiss).testTag("kl-need-number-scrim"))
+        Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onDone).testTag("kl-phonesaved-scrim"))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(KeylineColors.Surface)
-            .navigationBarsPadding().padding(22.dp).testTag("kl-need-number-sheet"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            .navigationBarsPadding().padding(22.dp).testTag("kl-phonesaved-sheet"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(KeylineColors.Outline))
-            Text(PHONE_CALL_NEEDS_NUMBER_TITLE, color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.testTag("kl-need-number-title"))
-            Text(PHONE_CALL_NEEDS_NUMBER_BODY, color = KeylineColors.Muted, fontSize = 15.sp)
-            if (showGetNumber) Button(onGetNumber, modifier = Modifier.fillMaxWidth().height(52.dp).testTag("kl-need-number-get"), shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) { Text("Get a number", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
-            TextButton(onDismiss, Modifier.testTag("kl-need-number-cancel")) { Text("Not now", color = KeylineColors.Muted) }
+            Avatar(name.ifBlank { "#" }, null, 64.dp, icon = if (name.isBlank()) Icons.Default.Phone else null)
+            Text("Saved", color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            if (name.isNotBlank()) Text(name, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-phonesaved-name"))
+            Text(displayPhone(e164), color = KeylineColors.Accent, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-phonesaved-number"))
+            Button(onMessage, modifier = Modifier.fillMaxWidth().height(52.dp).testTag("kl-phonesaved-message"), shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) { Text("Message", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+            OutlinedButton(onCall, modifier = Modifier.fillMaxWidth().height(52.dp).testTag("kl-phonesaved-call"), shape = CircleShape) { Text("Call", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+            TextButton(onDone, Modifier.testTag("kl-phonesaved-done")) { Text("Done", color = KeylineColors.Muted) }
         }
     }
 }

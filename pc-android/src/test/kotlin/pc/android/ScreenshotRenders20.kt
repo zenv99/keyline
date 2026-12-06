@@ -41,9 +41,6 @@ class ScreenshotRenders20 {
         KeylineTheme { GetConnectedScreen(onBack = {}, paidLinks = true, vpnOn = false, esimAvailable = true) }
     }
     @Test fun home_new_menu() = shot("2.0-02-home-new-menu-no-get-a-number-RENDER-not-device") { KeylineSamples.Home(fabOpen = true) }
-    @Test fun need_number_sheet() = shot("2.0-03-need-number-sheet-no-button-RENDER-not-device") {
-        KeylineTheme { NeedKeylineNumberSheet(onGetNumber = {}, onDismiss = {}) }
-    }
     @Test fun settings_support_row() = shot("2.0-04-settings-support-row-RENDER-not-device") {
         pc.support.Donations.configure(DonationAddresses.BTC, DonationAddresses.XMR)
         KeylineTheme { KeylineSettingsTab(KeylineSamples.settings, SettingsActions()) }

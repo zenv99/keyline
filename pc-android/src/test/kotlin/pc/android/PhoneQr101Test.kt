@@ -64,28 +64,14 @@ class PhoneQr101Test {
         rule.onNodeWithTag("kl-phoneqr-save").performClick(); assertEquals("Ana Rivera", saved)
     }
 
-    @Test fun s03_savedEntry_withKeylineNumber_calls() {
-        var called: PhoneEntry? = null; var needed = false
-        set { KeylineTheme { SavedNumbersScreen(entries, hasKeylineNumber = true, onCall = { called = it }, onNeedNumber = { needed = true }, onRemove = {}, onBack = {}) } }
+    @Test fun s03_savedEntry_call_and_message() {
+        var called: PhoneEntry? = null; var messaged: PhoneEntry? = null
+        set { KeylineTheme { SavedNumbersScreen(entries, onMessage = { messaged = it }, onCall = { called = it }, onRemove = {}, onBack = {}) } }
         capture("1.0.1-phone-03-saved-entries")
         rule.onAllNodesWithTag("kl-saved-number-call")[0].performClick()
-        assertEquals("+12025550100", called?.e164); assertFalse(needed)
-    }
-
-    @Test fun s04_noKeylineNumber_showsGetNumberPrompt() {
-        var needed = false; var called = false; var getNumber = false
-        set { KeylineTheme {
-            var show by remember { mutableStateOf(false) }
-            Box(Modifier.fillMaxSize()) {
-                SavedNumbersScreen(entries, hasKeylineNumber = false, onCall = { called = true }, onNeedNumber = { needed = true; show = true }, onRemove = {}, onBack = {})
-                if (show) NeedKeylineNumberSheet(onGetNumber = { getNumber = true }, onDismiss = { show = false }, showGetNumber = true) // Keyline 2.0: hidden in the app
-            }
-        } }
-        rule.onAllNodesWithTag("kl-saved-number-call")[0].performClick()
-        assertTrue(needed); assertFalse(called)
-        rule.onNodeWithText(PHONE_CALL_NEEDS_NUMBER_TITLE).assertExists()
-        capture("1.0.1-phone-04-call-needs-keyline-number")
-        rule.onNodeWithTag("kl-need-number-get").performClick(); assertTrue(getNumber)
+        assertEquals("+12025550100", called?.e164)
+        rule.onAllNodesWithTag("kl-saved-number-message")[1].performClick()
+        assertEquals("+12025550142", messaged?.e164)
     }
 
     @Test fun store_isEncryptedAtRest_andRoundTrips() {

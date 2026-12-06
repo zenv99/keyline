@@ -39,13 +39,6 @@ class GetANumberHidden20Test {
         rule.onNodeWithTag("kl-fab-add-number").assertDoesNotExist()
     }
 
-    @Test fun need_number_sheet_has_no_get_a_number_button() {
-        rule.setContent { KeylineTheme { NeedKeylineNumberSheet(onGetNumber = { fail("hidden") }, onDismiss = {}) } }
-        rule.onNodeWithTag("kl-need-number-sheet").assertExists()
-        rule.onNodeWithTag("kl-need-number-get").assertDoesNotExist()
-        rule.onNodeWithTag("kl-need-number-cancel").assertExists()
-    }
-
     @Test fun get_a_number_screen_leaves_at_once() {
         var back = 0
         rule.setContent { KeylineTheme { GetANumberScreen(onBack = { back++ }, onReturnedFromPartner = {}) } }

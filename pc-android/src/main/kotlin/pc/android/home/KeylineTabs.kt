@@ -271,7 +271,7 @@ val YOUR_PRIVACY_LINES = listOf(
 )
 const val YOUR_PRIVACY_CLOSE = "Got it"
 
-/** Same bottom-sheet layout as [NeedKeylineNumberSheet] (scrim + Surface sheet + handle), in a full-width dialog so it can open from a row. */
+/** Same bottom-sheet layout as [PhoneSavedSheet] (scrim + Surface sheet + handle), in a full-width dialog so it can open from a row. */
 @Composable
 fun YourPrivacySheet(onDismiss: () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { YourPrivacySheetContent(onDismiss) }
@@ -861,7 +861,7 @@ const val KEYLINE_UPSTREAM_ATTRIBUTION = "Based on SimpleX Chat, copyright Simpl
 /** Public source repo (one commit and one v<versionName>-source tag per released version). Keep KEYLINE_SOURCE_TAG equal to the app's versionName + "-source" (KeylineSourceLink2210Test checks it). */
 const val KEYLINE_SOURCE_REPO = "github.com/zenv99/keyline-source"
 const val KEYLINE_SOURCE_URL = "https://$KEYLINE_SOURCE_REPO"
-const val KEYLINE_SOURCE_TAG = "v2.2.10-source"
+const val KEYLINE_SOURCE_TAG = "v2.2.11-source"
 
 val OPEN_SOURCE_CREDITS = listOf(
     Triple("SimpleX Chat", "© SimpleX Chat Ltd and contributors", "AGPL-3.0. KeyLine is a modified version of the SimpleX Chat app and its core. Complete source for this version: $KEYLINE_SOURCE_REPO (tag $KEYLINE_SOURCE_TAG)."),

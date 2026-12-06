@@ -915,27 +915,38 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
 
   // 1.0.1: phone numbers saved from a scanned phone-number QR code (Keyline's own encrypted list, no contacts permission).
   val phoneStore = remember { PhoneBookStore.forContext(ctx) }
+  // 2.2.11: the saved numbers also show on the Contacts tab; bumped after every save or remove so that list reloads.
+  var phoneBookVersion by remember { mutableIntStateOf(0) }
+  // 2.2.11: Message opens the phone's text app with a short KeyLine invite typed in (never sent by KeyLine, no SMS permission).
+  // The invite is the user's own permanent contact link when that is on, else the keyline.tech download page. One-time invites
+  // are never put in a text: a one-time link must not go to a second person, and a text is readable by the carrier.
+  val messageNumber: (pc.phonebook.PhoneEntry) -> Unit = { e ->
+    if (!messageViaSms(ctx, e.e164, inviteSmsBody(permanentLinkText()))) showToast("No messaging app")
+  }
+  val callNumber: (pc.phonebook.PhoneEntry) -> Unit = { e -> if (!dialPhoneNumber(ctx, e.e164)) showToast("No phone app to place the call") }
   fun openSavedNumbers() = ModalManager.fullscreen.showCustomModal { close ->
     var book by remember { mutableStateOf(phoneStore.load()) }
-    var needNumber by remember { mutableStateOf(false) }
-    // A Keyline number = a number on the user's Numbers list (partner eSIM). Calls go out on it through the phone's dialer.
-    val hasNumber = remember { NumberOrderStore.forContext(ctx).load().held.isNotEmpty() }
     KeylineTheme {
-      Box(Modifier.fillMaxSize()) {
-        SavedNumbersScreen(book.entries, hasNumber,
-          onCall = { e -> if (!dialThroughKeylineNumber(ctx, e.e164)) showToast("No phone app to place the call") },
-          onNeedNumber = { needNumber = true },
-          onRemove = { e -> val b = phoneStore.load(); b.remove(e.id); phoneStore.save(b); book = b },
-          onBack = close)
-        if (needNumber) NeedKeylineNumberSheet(onGetNumber = { needNumber = false; close(); openNumberPicker() }, onDismiss = { needNumber = false })
-      }
+      SavedNumbersScreen(book.entries,
+        onMessage = messageNumber,
+        onCall = callNumber,
+        onRemove = { e -> val b = phoneStore.load(); b.remove(e.id); phoneStore.save(b); book = b; phoneBookVersion++ },
+        onBack = close)
+    }
+  }
+  fun showPhoneSaved(name: String, e164: String) = ModalManager.fullscreen.showCustomModal { close ->
+    KeylineTheme {
+      PhoneSavedSheet(name, e164,
+        onMessage = { if (!messageViaSms(ctx, e164, inviteSmsBody(permanentLinkText()))) showToast("No messaging app") },
+        onCall = { if (!dialPhoneNumber(ctx, e164)) showToast("No phone app to place the call") },
+        onDone = close)
     }
   }
   fun showPhoneSave(r: pc.phonebook.PhoneQr.Result, withoutCountryCode: String? = null) = ModalManager.fullscreen.showCustomModal { close ->
     KeylineTheme {
       PhoneQrSaveSheet(r, onSave = { name, e164 ->
         runCatching { val b = phoneStore.load(); b.add(name, e164, System.currentTimeMillis() / 1000); phoneStore.save(b) }
-          .onSuccess { close(); showToast(pc.android.home.phoneSavedToast(e164)); openSavedNumbers() }
+          .onSuccess { phoneBookVersion++; close(); showToast(pc.android.home.phoneSavedToast(e164)); showPhoneSaved(name, e164) }
           .onFailure { showToast("Couldn't save the number") }
       }, onDismiss = close, scannedWithoutCountryCode = withoutCountryCode)
     }
@@ -1055,6 +1066,9 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
             },
             onScanQr = { openProfile(ProfileSheetTab.SCAN) },
             onSearchAction = ::searchAction,
+            phoneNumbers = remember(phoneBookVersion) { phoneStore.load().entries },
+            onPhoneMessage = messageNumber,
+            onPhoneCall = callNumber,
             optionsMenu = { ct, showMenu ->
               chats.firstOrNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.contactId == ct.key }?.let { KeylineChatListMenu(it, showMenu) }
             },
