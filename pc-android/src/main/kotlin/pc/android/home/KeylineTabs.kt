@@ -400,7 +400,8 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
         }
         SectionHeader("Network")
         Group {
-            SettingRow(KeylineIcons.Shield, EXTRA_TOR_TITLE, extraTorSub(ui), "kl-set-extra-tor", subMaxLines = 10, // Legal 14.1 subtitle is 3 sentences: never truncate
+            // 2.2.11: the whole row toggles (like the hide-my-IP row below), not only the small switch
+            SettingRow(KeylineIcons.Shield, EXTRA_TOR_TITLE, extraTorSub(ui), "kl-set-extra-tor", onClick = { a.onExtraSecurityTor(!ui.extraSecurityTor) }, subMaxLines = 10, // Legal 14.1 subtitle is 3 sentences: never truncate
                 trailing = { Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ privacyInfo = true }, Modifier.testTag("kl-extra-tor-info")) { Icon(Icons.Default.Info, YOUR_PRIVACY_INFO_DESC, tint = KeylineColors.Muted) }
                     Switch(ui.extraSecurityTor, { a.onExtraSecurityTor(it) },

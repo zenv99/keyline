@@ -823,7 +823,9 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
     val notif = remember { appPrefs.notificationsMode.state }.value.choice()
     val previewHidden = remember { appPrefs.notificationPreviewMode.state }.value == NotificationPreviewMode.HIDDEN.name
     val ops = chatModel.conditions.value.serverOperators
-    var extraTor by remember { mutableStateOf(KeylineTor.extraSecurityOn(ctx)) }
+    // 2.2.11: a tap is held until it has been applied, so the 1 s re-read below can't flip the switch back (pc.android.home.ExtraTorToggle)
+    var extraTorState by remember { mutableStateOf(pc.android.home.ExtraTorToggle(KeylineTor.extraSecurityOn(ctx))) }
+    val extraTor = extraTorState.shown
     // 2.2.6: the switch and status follow what messaging really uses (the core's SOCKS proxy), refreshed while shown.
     var extraTorStatus by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
@@ -832,7 +834,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         val (on, line) = withContext(Dispatchers.IO) {
           KeylineTor.extraSecurityOn(ctx) to pc.security.TorRouteStatus.line(KeylineTor.routeInputs(ctx))
         }
-        extraTor = on; extraTorStatus = line
+        extraTorState = extraTorState.poll(on, System.currentTimeMillis()); extraTorStatus = line
         delay(1_000)
       }
     }
@@ -908,7 +910,15 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         onPermanentLink = { on -> setPermanentLink(on) { link -> copy("Permanent contact link", link) } },
         onCopyPermanentLink = { permanentLinkText()?.let { copy("Permanent contact link", it) } },
         // Keyline 1.1.0: one switch for Tor on messages + calls (off by default). Applied like upstream's "Use SOCKS proxy" switch.
-        onExtraSecurityTor = { on -> extraTor = on; chat.simplex.common.views.helpers.withBGApi { KeylineTor.setExtraSecurity(ctx, on) } }, // 2.2.6: app scope, not the screen
+        // 2.2.11: own coroutine (not the shared one-at-a-time background queue, which can be busy), applied in tap order
+        onExtraSecurityTor = { on ->
+          extraTorState = extraTorState.tap(on, System.currentTimeMillis())
+          chat.simplex.common.views.helpers.withLongRunningApi {
+            KeylineTor.setExtraSecurityOrdered(ctx, on)
+            val now = KeylineTor.extraSecurityOn(ctx)
+            withContext(Dispatchers.Main) { if (extraTorState.pending == on) extraTorState = extraTorState.applied(now) }
+          }
+        }, // app scope, not the screen
         onGetConnected = { openGetConnected() },
       ))
   }

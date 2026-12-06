@@ -9,6 +9,7 @@ import chat.simplex.common.platform.Log
 import chat.simplex.common.platform.TAG
 import chat.simplex.common.platform.chatModel
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Keyline 1.0.5: Tor ON by default. Keyline 1.1.0: OFF by default, opt-in via Settings > "Extra security: Tor" (see applyDefault).
@@ -143,6 +144,10 @@ object KeylineTor {
    * private calls over Tor. OFF: messages and calls direct, embedded Tor stopped (unless a call is in progress, then after it).
    * OFF never touches a non-local proxy the user set up in Advanced network settings.
    */
+  private val extraMutex = kotlinx.coroutines.sync.Mutex()
+  /** 2.2.11: taps run one after another in tap order (on, off, on), on their own coroutine. */
+  suspend fun setExtraSecurityOrdered(ctx: Context, on: Boolean) = extraMutex.withLock { setExtraSecurity(ctx, on) }
+
   suspend fun setExtraSecurity(ctx: Context, on: Boolean) {
     val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     p.edit().putBoolean(K_EXTRA, on).apply()
