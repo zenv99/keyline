@@ -31,7 +31,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.children
 import androidx.core.view.ViewCompat
-import androidx.core.content.ContentInfoCompat
+import androidx.core.view.ContentInfoCompat
 import chat.simplex.common.views.chat.keylineSplitPastedImages
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat

@@ -6,14 +6,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.os.Build
-import androidx.core.content.ContentInfoCompat
+import androidx.core.view.ContentInfoCompat
 import androidx.core.content.FileProvider
 import chat.simplex.common.helpers.APPLICATION_ID
 import chat.simplex.common.helpers.toUri
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.*
-import chat.simplex.common.views.helpers.generalGetString
-import chat.simplex.res.MR
+import chat.simplex.common.views.helpers.*
+import chat.simplex.res.*
 import java.io.File
 
 const val KEYLINE_COPIED = "Copied."
@@ -47,7 +47,9 @@ actual fun keylineCopyImage(ci: ChatItem) {
 /** KeyLine 2.2.12: a paste or drop with images: the image URIs (to attach) and whatever is left for the text field. */
 fun keylineSplitPastedImages(payload: ContentInfoCompat): Pair<List<Uri>, ContentInfoCompat?> {
   if (!payload.clip.description.hasMimeType("image/*")) return emptyList<Uri>() to payload
-  val (images, rest) = payload.partition { it.uri != null }
+  val split = payload.partition { item: ClipData.Item -> item.uri != null } // android.util.Pair
+  val images: ContentInfoCompat? = split.first
+  val rest: ContentInfoCompat? = split.second
   val clip = images?.clip ?: return emptyList<Uri>() to rest
   return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } to rest
 }
