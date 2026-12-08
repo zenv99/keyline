@@ -31,7 +31,7 @@ actual fun keylineCopyImage(ci: ChatItem) {
   val uri: Uri = try {
     if (src.cryptoArgs != null) {
       val dir = File(tmpDir, "keyline_clip").apply { deleteRecursively(); mkdirs() }
-      val out = File(dir, File(name).name)
+      val out = File(dir, keylineClipFileName(name))
       decryptCryptoFile(getAppFilePath(src.filePath), src.cryptoArgs, out.absolutePath)
       FileProvider.getUriForFile(androidAppContext, "$APPLICATION_ID.provider", out)
     } else getAppFileUri(src.filePath).toUri()
@@ -39,7 +39,10 @@ actual fun keylineCopyImage(ci: ChatItem) {
     Log.e(TAG, "keylineCopyImage: " + e.stackTraceToString())
     showToast(generalGetString(MR.strings.file_not_found)); return
   }
-  val clip = ClipData(ClipDescription("Image", arrayOf(imageMimeType(name))), ClipData.Item(uri))
+  val desc = ClipDescription("Image", arrayOf(imageMimeType(name)))
+  // Android 13+: keep the image out of the clipboard preview and keyboard suggestions.
+  if (Build.VERSION.SDK_INT >= 33) desc.extras = android.os.PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+  val clip = ClipData(desc, ClipData.Item(uri))
   (androidAppContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
   if (Build.VERSION.SDK_INT < 33) showToast(KEYLINE_COPIED)
 }
@@ -54,3 +57,10 @@ fun keylineSplitPastedImages(payload: ContentInfoCompat): Pair<List<Uri>, Conten
   // Only content:// URIs: a file:// URI from another app could point at this app's own private files.
   return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri?.takeIf { u -> u.scheme == "content" } } to rest
 }
+
+/** File name for the decrypted copy: the sender's name without any folder part; "image" if nothing usable is left. */
+fun keylineClipFileName(name: String): String {
+  val n = File(name).name
+  return if (n.isBlank() || n == "." || n == "..") "image" else n
+}
+

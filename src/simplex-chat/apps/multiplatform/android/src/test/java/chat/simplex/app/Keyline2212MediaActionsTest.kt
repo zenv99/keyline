@@ -81,6 +81,12 @@ class Keyline2212MediaActionsTest {
     assertTrue(none.isEmpty()); assertSame(text, same)
   }
 
+  @Test fun clip_file_name_has_no_folder_part() {
+    assertEquals("a.jpg", keylineClipFileName("../../a.jpg"))
+    assertEquals("image", keylineClipFileName(".."))
+    assertEquals("image", keylineClipFileName(""))
+  }
+
   @Test fun pasted_file_uri_is_dropped() {
     val f = ContentInfoCompat.Builder(ClipData(ClipDescription("Image", arrayOf("image/png")), ClipData.Item(Uri.parse("file:///data/data/tech.keyline.app/files/x.png"))), ContentInfoCompat.SOURCE_CLIPBOARD).build()
     val (uris, _) = keylineSplitPastedImages(f)
