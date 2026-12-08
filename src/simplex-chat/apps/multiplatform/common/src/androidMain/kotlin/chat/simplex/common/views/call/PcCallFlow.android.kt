@@ -120,6 +120,7 @@ object PcCallFlow {
     PcCallHooks.onEnded = ::onEnded
     PcCallHooks.onRemoteEnded = { id -> remoteEndedAt[id] = now() }
     PcCallHooks.forceRelay = { torOnly() || socksProxyOn() } // Tor or any SOCKS: a WebRTC call never goes direct
+    PcCallHooks.torOn = { torOnly() } // 2.2.12: "Tor on: calls may be late." on the call screens
     PcCallHooks.directOverride = { c -> PcFasterCall.phase(c) != PcFasterCall.Phase.IDLE } // 2.2.11: Faster call = direct
   }
 

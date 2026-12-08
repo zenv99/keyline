@@ -389,6 +389,7 @@ fun IncomingCallLockScreenAlertLayout(
     horizontalAlignment = Alignment.CenterHorizontally
   ) {
     IncomingCallInfo(invitation, chatModel)
+    KeylineTorLateNote(MaterialTheme.colors.secondary, Modifier.padding(top = 6.dp)) // 2.2.12
     Spacer(Modifier.fillMaxHeight().weight(1f))
     if (callOnLockScreen == CallOnLockScreen.ACCEPT) {
       if (chatModel.controller.appPrefs.notificationPreviewMode.get() == NotificationPreviewMode.HIDDEN.name) {

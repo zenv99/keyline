@@ -605,6 +605,7 @@ fun KeylineCallOverlayWhatsAppStyle(
         Spacer(Modifier.width(5.dp))
         Text("End-to-end encrypted", color = muted, fontSize = 12.sp)
       }
+      KeylineTorLateNote(muted, Modifier.fillMaxWidth().padding(top = 4.dp)) // 2.2.12
       Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
         if (!call.hasVideo) {
           Box(Modifier.size(320.dp).clip(CircleShape).background(avatarFill.copy(alpha = 0.16f)))

@@ -23,6 +23,8 @@ object PcCallHooks {
   var onRemoteEnded: ((Long) -> Unit)? = null
   /** Keyline 1.1.0: true = WebRTC calls must use the relay (Extra security: Tor on), whatever the relay preference says. */
   var forceRelay: (() -> Boolean)? = null
+  /** KeyLine 2.2.12: Extra security: Tor is on (messaging uses the Tor proxy on this phone). For the call-screen note. */
+  var torOn: (() -> Boolean)? = null
   /** KeyLine 2.2.11: true = this WebRTC call was switched to direct mid-call (Faster call). */
   var directOverride: ((Call) -> Boolean)? = null
   /** Keyline 2.0: VPN on the active network (TRANSPORT_VPN): true / false, or null when Android can't tell. */
