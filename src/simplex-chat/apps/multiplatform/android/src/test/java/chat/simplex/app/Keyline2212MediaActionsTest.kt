@@ -81,6 +81,12 @@ class Keyline2212MediaActionsTest {
     assertTrue(none.isEmpty()); assertSame(text, same)
   }
 
+  @Test fun pasted_file_uri_is_dropped() {
+    val f = ContentInfoCompat.Builder(ClipData(ClipDescription("Image", arrayOf("image/png")), ClipData.Item(Uri.parse("file:///data/data/tech.keyline.app/files/x.png"))), ContentInfoCompat.SOURCE_CLIPBOARD).build()
+    val (uris, _) = keylineSplitPastedImages(f)
+    assertTrue(uris.isEmpty())
+  }
+
   @Test fun wired_in_gallery_viewer_thumb_and_message_box() {
     val p = src("common/src/commonMain/kotlin/chat/simplex/common/views/chat/KeylineContactProfile.kt")
     assertTrue(p.contains("{ item, show -> KeylineMediaActionItems(item, chat, show) }"))

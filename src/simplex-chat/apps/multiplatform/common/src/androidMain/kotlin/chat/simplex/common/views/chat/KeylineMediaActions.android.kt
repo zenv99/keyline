@@ -51,5 +51,6 @@ fun keylineSplitPastedImages(payload: ContentInfoCompat): Pair<List<Uri>, Conten
   val images: ContentInfoCompat? = split.first
   val rest: ContentInfoCompat? = split.second
   val clip = images?.clip ?: return emptyList<Uri>() to rest
-  return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } to rest
+  // Only content:// URIs: a file:// URI from another app could point at this app's own private files.
+  return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri?.takeIf { u -> u.scheme == "content" } } to rest
 }
