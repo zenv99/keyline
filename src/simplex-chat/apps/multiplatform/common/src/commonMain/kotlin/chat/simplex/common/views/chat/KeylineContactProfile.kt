@@ -8,6 +8,8 @@ import SectionView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -309,11 +311,12 @@ fun openKeylineMediaFullSize(ci: ChatItem, chat: Chat, media: List<ChatItem>): B
   if (!ci.keylineCanOpenFullSize()) return false
   val items = keylineGalleryItems(media)
   ModalManager.fullscreen.showCustomModal(animated = false) { close ->
-    ImageFullScreenView({ providerForGallery(items, ci.id, chat) {} }, close)
+    ImageFullScreenView({ providerForGallery(items, ci.id, chat) {} }, close) { item, show -> KeylineMediaActionItems(item, chat, show) }
   }
   return true
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun KeylineMediaThumb(ci: ChatItem, chat: Chat, media: List<ChatItem>) {
   if (ci.isViewOnceLocked()) {
@@ -329,13 +332,18 @@ private fun KeylineMediaThumb(ci: ChatItem, chat: Chat, media: List<ChatItem>) {
   }
   val preview = ci.keylineMediaPreview()
   val canOpen = decodeKeylinePreviewBitmap(preview) != null
+  val showMenu = remember { mutableStateOf(false) } // 2.2.12: long-press = Copy / Save / Share / Forward
   Box(
-    Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1A1F2B)).clickable {
-      // Full-size file when it is on the phone; the message preview only while the file has not arrived yet.
-      if (!openKeylineMediaFullSize(ci, chat, media) && canOpen && preview != null) openProfilePhoto(preview)
-    },
+    Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1A1F2B)).combinedClickable(
+      onClick = {
+        // Full-size file when it is on the phone; the message preview only while the file has not arrived yet.
+        if (!openKeylineMediaFullSize(ci, chat, media) && canOpen && preview != null) openProfilePhoto(preview)
+      },
+      onLongClick = { if (ci.keylineMediaActions().isNotEmpty()) showMenu.value = true }
+    ).testTag("kl-media-thumb-${ci.id}"),
     contentAlignment = Alignment.Center
   ) {
+    DefaultDropdownMenu(showMenu) { KeylineMediaActionItems(ci, chat, showMenu) }
     val shown = bmp
     if (shown != null) {
       Image(

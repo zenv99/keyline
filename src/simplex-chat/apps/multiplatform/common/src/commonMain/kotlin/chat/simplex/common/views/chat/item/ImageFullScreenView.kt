@@ -11,7 +11,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.material.Icon
+import androidx.compose.material.IconButton
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import chat.simplex.common.model.ChatItem
 import chat.simplex.common.model.CryptoFile
+import chat.simplex.res.MR
+import dev.icerock.moko.resources.compose.painterResource
 import chat.simplex.common.platform.*
 import chat.simplex.common.ui.theme.CurrentColors
 import chat.simplex.common.views.chat.ProviderMedia
@@ -29,10 +36,19 @@ interface ImageGalleryProvider {
   fun onDismiss(index: Int)
   /** True for View once / short-TTL media so FLAG_SECURE blanks screenshots. Default false (PC-109). */
   fun shouldSecurePage(index: Int): Boolean = false
+  /** KeyLine 2.2.12: the chat item on this page, for the viewer's menu. */
+  fun itemAt(index: Int): ChatItem? = null
 }
 
 @Composable
-fun ImageFullScreenView(imageProvider: () -> ImageGalleryProvider, close: () -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+fun ImageFullScreenView(
+  imageProvider: () -> ImageGalleryProvider,
+  close: () -> Unit,
+  /** KeyLine 2.2.12: menu items for the item on screen (top-right menu and long-press). Null = upstream viewer. */
+  actions: (@Composable (ChatItem, MutableState<Boolean>) -> Unit)? = null,
+) {
+  val showActions = remember { mutableStateOf(false) }
   val provider = remember { imageProvider() }
   val pagerState = rememberPagerState(
     initialPage = provider.initialIndex,
@@ -88,7 +104,8 @@ fun ImageFullScreenView(imageProvider: () -> ImageGalleryProvider, close: () -> 
       Modifier
         .fillMaxSize()
         .background(Color.Black)
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = goBack)
+        .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = goBack,
+          onLongClick = if (actions != null) ({ showActions.value = true }) else null)
     ) {
       var settledCurrentPage by remember { mutableStateOf(pagerState.currentPage) }
       LaunchedEffect(pagerState) {
@@ -148,10 +165,23 @@ fun ImageFullScreenView(imageProvider: () -> ImageGalleryProvider, close: () -> 
       }
     }
   }
-  if (appPlatform.isAndroid) {
-    HorizontalPager(state = pagerState) { index -> Content(index) }
-  } else {
-    Content(pagerState.currentPage)
+  Box(Modifier.fillMaxSize()) {
+    if (appPlatform.isAndroid) {
+      HorizontalPager(state = pagerState) { index -> Content(index) }
+    } else {
+      Content(pagerState.currentPage)
+    }
+    if (actions != null) {
+      val current = provider.itemAt(pagerState.currentPage - firstValidPageBeforeScrollingToStart.value)
+      if (current != null) {
+        Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(4.dp)) {
+          IconButton({ showActions.value = true }, Modifier.testTag("kl-media-more")) {
+            Icon(painterResource(MR.images.ic_more_vert), "More", tint = Color.White)
+          }
+          DefaultDropdownMenu(showActions) { actions(current, showActions) }
+        }
+      }
+    }
   }
 }
 

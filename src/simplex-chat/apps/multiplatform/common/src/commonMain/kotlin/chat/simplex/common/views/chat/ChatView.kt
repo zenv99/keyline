@@ -3869,6 +3869,8 @@ fun providerForGallery(
       initialChatId = item.second.id
     }
 
+    override fun itemAt(index: Int): ChatItem? = item(initialIndex - index, initialChatId)?.second
+
     override fun shouldSecurePage(index: Int): Boolean {
       val internalIndex = initialIndex - index
       val item = item(internalIndex, initialChatId)?.second ?: return false

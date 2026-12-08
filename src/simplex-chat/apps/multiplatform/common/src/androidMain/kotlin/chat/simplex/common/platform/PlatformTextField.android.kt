@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.children
+import androidx.core.view.ViewCompat
+import androidx.core.content.ContentInfoCompat
+import chat.simplex.common.views.chat.keylineSplitPastedImages
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.widget.doAfterTextChanged
@@ -141,6 +144,19 @@ actual fun PlatformTextField(
         return InputConnectionCompat.createWrapper(connection, editorInfo, onCommit)
       }
 
+      // KeyLine 2.2.12: Android 12+ sends a paste to the receive-content listener itself; below 12 a plain EditText
+      // does not, so a pasted image is handed over here (developer.android.com/develop/ui/views/receive-rich-content).
+      override fun onTextContextMenuItem(id: Int): Boolean {
+        if (Build.VERSION.SDK_INT < 31 && (id == android.R.id.paste || id == android.R.id.pasteAsPlainText)) {
+          val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip
+          if (clip != null && clip.description.hasMimeType("image/*")) {
+            ViewCompat.performReceiveContent(this, ContentInfoCompat.Builder(clip, ContentInfoCompat.SOURCE_CLIPBOARD).build())
+            return true
+          }
+        }
+        return super.onTextContextMenuItem(id)
+      }
+
       override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         val start = minOf(text.length, minOf(selStart, selEnd))
         val end = minOf(text.length, maxOf(selStart, selEnd))
@@ -149,6 +165,12 @@ actual fun PlatformTextField(
       }
     }
     editText.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    // KeyLine 2.2.12: a pasted or dropped image is attached like a picked photo (same path as a keyboard image above).
+    ViewCompat.setOnReceiveContentListener(editText, arrayOf("image/*")) { _, payload ->
+      val (images, rest) = keylineSplitPastedImages(payload)
+      if (images.isNotEmpty()) ChatModel.sharedContent.value = SharedContent.Media("", images.map { it.toURI() })
+      rest
+    }
     editText.maxLines = 16
     editText.inputType = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or editText.inputType
     editText.imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_ENTER_ACTION
