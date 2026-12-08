@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import chat.simplex.common.helpers.toURI
 import chat.simplex.common.helpers.toUri
+import chat.simplex.common.views.helpers.appOwnFile
 import java.io.*
 import java.net.URI
 
@@ -75,5 +76,7 @@ actual class FileChooserMultipleLauncher actual constructor() {
   }
 }
 
-actual fun URI.inputStream(): InputStream? = androidAppContext.contentResolver.openInputStream(toUri())
+actual fun URI.inputStream(): InputStream? =
+  if (scheme == "file") appOwnFile(this, listOf(tmpDir, filesDir, androidAppContext.cacheDir))?.inputStream() // KeyLine: only the app's own files
+  else androidAppContext.contentResolver.openInputStream(toUri())
 actual fun URI.outputStream(): OutputStream = androidAppContext.contentResolver.openOutputStream(toUri())!!

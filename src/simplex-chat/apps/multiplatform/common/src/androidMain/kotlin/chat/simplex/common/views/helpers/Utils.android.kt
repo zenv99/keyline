@@ -245,7 +245,25 @@ private fun calculateInSampleSize(options: BitmapFactory.Options, reqWidth: Int,
   return inSampleSize
 }
 
+/**
+ * KeyLine: a file:// URI is only read when it is inside the app's own temp, files or cache directory
+ * (hold-to-record and converted videos are written to tmpDir). Any other file:// path is refused.
+ * The path is canonical, so "../" and symlinks cannot leave those directories.
+ */
+fun appOwnFile(uri: URI, roots: List<File>): File? {
+  if (uri.scheme != "file") return null
+  return try {
+    val f = File(uri).canonicalFile
+    if (f.isFile && roots.any { f.path.startsWith(it.canonicalFile.path + File.separator) }) f else null
+  } catch (e: Exception) {
+    null
+  }
+}
+
+private fun appOwnFile(uri: URI): File? = appOwnFile(uri, listOf(tmpDir, filesDir, androidAppContext.cacheDir))
+
 actual fun getFileName(uri: URI): String? {
+  appOwnFile(uri)?.let { return it.name }
   return try {
     androidAppContext.contentResolver.query(uri.toUri(), null, null, null, null)?.use { cursor ->
       val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
@@ -268,6 +286,7 @@ actual fun getAppFilePath(uri: URI): String? {
 }
 
 actual fun getFileSize(uri: URI): Long? {
+  appOwnFile(uri)?.let { return it.length() }
   return androidAppContext.contentResolver.query(uri.toUri(), null, null, null, null)?.use { cursor ->
     val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
     cursor.moveToFirst()
