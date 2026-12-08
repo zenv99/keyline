@@ -1,6 +1,7 @@
 package chat.simplex.app
 
 import chat.simplex.common.platform.androidAppContext
+import chat.simplex.common.platform.filesDir
 import chat.simplex.common.platform.inputStream
 import chat.simplex.common.platform.tmpDir
 import chat.simplex.common.views.helpers.appOwnFile
@@ -82,6 +83,14 @@ class KeylineVideoFileUriTest {
       assertEquals("VID_20261208_test.mp4", getFileName(uri))
       assertEquals(4321L, getFileSize(uri))
       uri.inputStream()!!.use { assertEquals(4321, it.readBytes().size) }
+    } finally { f.delete() }
+  }
+  @Test fun databaseFolderTopLevelIsRefused() {
+    val f = File(filesDir, "kl_test_chat.db").also { it.parentFile?.mkdirs(); it.writeBytes(ByteArray(16)) }
+    try {
+      val uri = f.toURI()
+      assertNull(getFileName(uri))
+      assertNull(uri.inputStream())
     } finally { f.delete() }
   }
   @Test fun outsideFileGivesNothingFromPlatformFunctions() {

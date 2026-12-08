@@ -260,7 +260,13 @@ fun appOwnFile(uri: URI, roots: List<File>): File? {
   }
 }
 
-private fun appOwnFile(uri: URI): File? = appOwnFile(uri, listOf(tmpDir, filesDir, androidAppContext.cacheDir))
+/**
+ * The app's own folders a file:// URI may point into: temp (hold-to-record, converted video), cache, received files
+ * and wallpapers. Not the whole files folder: the chat database and its key files sit at its top level.
+ */
+fun keylineOwnFileRoots(): List<File> = listOf(tmpDir, androidAppContext.cacheDir, appFilesDir, File(filesDir, "assets"))
+
+private fun appOwnFile(uri: URI): File? = appOwnFile(uri, keylineOwnFileRoots())
 
 actual fun getFileName(uri: URI): String? {
   appOwnFile(uri)?.let { return it.name }
