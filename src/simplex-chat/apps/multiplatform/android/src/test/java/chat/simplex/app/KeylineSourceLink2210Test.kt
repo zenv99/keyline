@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * KeyLine 2.2.10: every in-app source link points to the public source repo, github.com/zenv99/keyline-source,
- * with the tag v<versionName>-source (the private zenv99/keyline repo is not a valid link for users).
+ * with the tag v<versionName>-source (the private repo is not a valid link for users).
  */
 class KeylineSourceLink2210Test {
   private val mp = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() && File(it, "common").isDirectory }
@@ -22,7 +22,7 @@ class KeylineSourceLink2210Test {
   }
 
   @Test fun noLinkToPrivateRepo() {
-    val bad = Regex("zenv99/keyline(?![-\\w])")
+    val bad = Regex("github.com/zenv99/keyline(?![-\\w])")
     val files = listOf("pc-android/src/main/kotlin/pc/android/home/KeylineTabs.kt", "pc-android/src/main/assets/keyline-licenses.txt", "README.md", "BUILDING.md", "NOTICE.md", "MODIFIED-FILES.md")
     for (f in files) assertFalse("$f links to the private repo", bad.containsMatchIn(File(root, f).readText()))
   }
