@@ -30,6 +30,7 @@ import chat.simplex.common.platform.base64ToBitmap
 import chat.simplex.common.platform.getLoadedFilePath
 import chat.simplex.common.ui.theme.DEFAULT_PADDING
 import chat.simplex.common.views.chat.item.ViewOnceMediaPlaceholder
+import chat.simplex.common.views.chat.item.ImageFullScreenView
 import chat.simplex.common.views.chatlist.toggleChatFavorite
 import chat.simplex.common.views.chatlist.toggleNotifications
 import chat.simplex.common.views.chatlist.updateChatSettings
@@ -125,7 +126,7 @@ fun KeylineWhatsAppContactRows(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
         items(media.take(24), key = { it.id }) { ci ->
-          KeylineMediaThumb(ci)
+          KeylineMediaThumb(ci, chat, media)
         }
       }
     }
@@ -292,8 +293,29 @@ fun KeylineBlockContactRow(chat: Chat, contact: Contact) {
   }
 }
 
+/**
+ * 2.2.12: a tapped photo or video opens the received file in the same full-screen gallery as a tap in the chat
+ * (upstream ImageFullScreenView + providerForGallery: real resolution, pinch zoom, swipe between items, video plays).
+ * 2.2.4-2.2.11 opened the small preview that travels inside the message (about 14 KB), so photos looked small and blurry.
+ * [media] is newest first; the gallery wants oldest first, like the chat. View once media never joins the gallery.
+ */
+fun keylineGalleryItems(media: List<ChatItem>): List<ChatItem> =
+  media.filter { !it.isViewOnceLocked() }.sortedBy { it.meta.itemTs }
+
+fun ChatItem.keylineCanOpenFullSize(): Boolean =
+  !isViewOnceLocked() && isKeylineMedia() && file?.loaded == true && getLoadedFilePath(file) != null
+
+fun openKeylineMediaFullSize(ci: ChatItem, chat: Chat, media: List<ChatItem>): Boolean {
+  if (!ci.keylineCanOpenFullSize()) return false
+  val items = keylineGalleryItems(media)
+  ModalManager.fullscreen.showCustomModal(animated = false) { close ->
+    ImageFullScreenView({ providerForGallery(items, ci.id, chat) {} }, close)
+  }
+  return true
+}
+
 @Composable
-private fun KeylineMediaThumb(ci: ChatItem) {
+private fun KeylineMediaThumb(ci: ChatItem, chat: Chat, media: List<ChatItem>) {
   if (ci.isViewOnceLocked()) {
     ViewOnceMediaPlaceholder(smallView = true, opened = ci.isViewOnceOpenedState()) {}
     return
@@ -309,7 +331,8 @@ private fun KeylineMediaThumb(ci: ChatItem) {
   val canOpen = decodeKeylinePreviewBitmap(preview) != null
   Box(
     Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1A1F2B)).clickable {
-      if (canOpen && preview != null) openProfilePhoto(preview)
+      // Full-size file when it is on the phone; the message preview only while the file has not arrived yet.
+      if (!openKeylineMediaFullSize(ci, chat, media) && canOpen && preview != null) openProfilePhoto(preview)
     },
     contentAlignment = Alignment.Center
   ) {
@@ -372,7 +395,7 @@ fun KeylineMediaTabs(chat: Chat, media: List<ChatItem>, links: List<ChatItem>, d
       Text("Nothing here yet.", Modifier.padding(DEFAULT_PADDING), color = MaterialTheme.colors.secondary)
     } else if (tab == KeylineMediaTab.MEDIA) {
       LazyRow(Modifier.padding(DEFAULT_PADDING), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(list, key = { it.id }) { KeylineMediaThumb(it) }
+        items(list, key = { it.id }) { KeylineMediaThumb(it, chat, media) }
       }
     } else {
       list.forEach { ci ->
