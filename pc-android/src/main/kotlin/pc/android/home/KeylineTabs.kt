@@ -603,7 +603,9 @@ private fun NotifStatusRow(line: String, button: String, tag: String, onClick: (
 @Composable
 fun NotificationModeScreen(current: NotifChoice, onPick: (NotifChoice) -> Unit, onBack: () -> Unit,
                            status: NotifDeliveryStatus? = null, onAllowNotifications: () -> Unit = {}, onUnrestrictBattery: () -> Unit = {},
-                           onAllowFullScreen: () -> Unit = {}) {
+                           onAllowFullScreen: () -> Unit = {},
+                           /** 2.2.12: "Keep KeyLine running" checklist (null = none). */
+                           keepRunning: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-notif-screen"),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsBackTitle("Notifications (Advanced)", onBack)
@@ -615,6 +617,7 @@ fun NotificationModeScreen(current: NotifChoice, onPick: (NotifChoice) -> Unit, 
             if (status.notificationsAllowed && !status.fullScreenCallsAllowed) NotifStatusRow(NOTIF_FULLSCREEN_LINE, NOTIF_FULLSCREEN_BUTTON, "kl-notif-fullscreen", onAllowFullScreen)
             if (status.notificationsAllowed && status.batteryUnrestricted && status.fullScreenCallsAllowed)
                 Text(NOTIF_ALL_OK_LINE, color = KeylineColors.Accent, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp).testTag("kl-notif-ok"))
+            keepRunning?.invoke()
         }
         NotifChoice.entries.forEach { NotifOption(it, it == current) { onPick(it) } }
         Text("Why not Google push? Push services learn when you get messages and from which servers. KeyLine never sends message content through push. " +

@@ -2,6 +2,7 @@ package chat.simplex.common.views.keyline
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -408,6 +409,37 @@ private fun keylineBatteryIntent() = Intent(Settings.ACTION_REQUEST_IGNORE_BATTE
   data = Uri.parse("package:${androidAppContext.packageName}")
 }
 
+// ---------------- keep KeyLine running (2.2.12) ----------------
+
+/** Set once the checklist has shown by itself on the chat list; it never shows by itself again. */
+private const val KEEP_RUNNING_SHOWN_KEY = "keep_running_shown_2212"
+
+internal val keylinePhoneMaker: PhoneMaker by lazy { phoneMakerOf(Build.MANUFACTURER, Build.BRAND) }
+
+private fun keepRunningIntent(t: KeepRunningTarget): Intent? = when (t) {
+  is KeepRunningTarget.Maker -> Intent().setComponent(ComponentName(t.pkg, t.cls))
+  KeepRunningTarget.BatteryRequest -> keylineBatteryIntent()
+  KeepRunningTarget.AppDetails -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${androidAppContext.packageName}"))
+  KeepRunningTarget.TextOnly -> null
+}?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+/** Maker screens must resolve first (names vary by OS version); Android's own screens are just tried. */
+private fun canOpenKeepRunning(t: KeepRunningTarget): Boolean = when (t) {
+  is KeepRunningTarget.Maker -> runCatching { keepRunningIntent(t)?.let { androidAppContext.packageManager.resolveActivity(it, 0) } != null }.getOrDefault(false)
+  KeepRunningTarget.TextOnly -> false
+  else -> true
+}
+
+private fun openKeepRunning(targets: List<KeepRunningTarget>): KeepRunningTarget =
+  openFirstKeepRunning(targets, ::canOpenKeepRunning) { t -> keepRunningIntent(t)?.let { i -> runCatching { androidAppContext.startActivity(i) }.isSuccess } ?: false }
+
+@Composable
+private fun KeylineKeepRunning(batteryUnrestricted: Boolean, onDone: (() -> Unit)?) =
+  KeepRunningChecklist(keylinePhoneMaker, batteryUnrestricted,
+    onBattery = { openKeepRunning(batteryStepTargets) },
+    onMaker = { openKeepRunning(makerStepTargets(keylinePhoneMaker, batteryUnrestricted)) },
+    onDone = onDone)
+
 private fun openKeylineSystemSettings(intent: Intent) {
   intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
   runCatching { androidAppContext.startActivity(intent) }.onFailure {
@@ -433,7 +465,8 @@ private fun openKeylineNotificationsScreen() = ModalManager.fullscreen.showCusto
       status = status,
       onAllowNotifications = ::openNotificationSettings,
       onUnrestrictBattery = { openKeylineSystemSettings(keylineBatteryIntent()) },
-      onAllowFullScreen = ::openFullScreenIntentSettings)
+      onAllowFullScreen = ::openFullScreenIntentSettings,
+      keepRunning = if (keylinePhoneMaker != PhoneMaker.OTHER) ({ KeylineKeepRunning(status.batteryUnrestricted, null) }) else null)
   }
 }
 
@@ -755,6 +788,14 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
       null -> {}
     }
   }
+  // 2.2.12: "Keep KeyLine running" shows by itself once (known maker, notifications on, no other fix showing); Done hides it.
+  var keepRunningShownNow by remember { mutableStateOf(false) }
+  var keepRunningDone by remember { mutableStateOf(false) }
+  val showKeepRunning = !keepRunningDone && (keepRunningShownNow ||
+    showKeepRunningOnHome(prefs.getBoolean(KEEP_RUNNING_SHOWN_KEY, false), notifMode.value == NotificationsMode.OFF, keylinePhoneMaker, deliveryFix != null))
+  LaunchedEffect(showKeepRunning) {
+    if (showKeepRunning && !keepRunningShownNow) { keepRunningShownNow = true; prefs.edit().putBoolean(KEEP_RUNNING_SHOWN_KEY, true).apply() }
+  }
   LaunchedEffect(Unit) { KeylineIdentity.load(ctx); keylineId = KeylineIdentity.id }
   // 2.2.6: one-time "Do you use a VPN?" prompt on first open after the update (and before the first call, via KeylineNoVpnPrompt.gate).
   var hideIpPrompt by remember { mutableStateOf(false) }
@@ -1029,6 +1070,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
             optionsMenu = { r, showMenu -> byId[r.id]?.let { KeylineChatListMenu(it, showMenu) } },
             onGetConnected = { openGetConnected() },
             deliveryFix = deliveryFix, onDeliveryFix = onDeliveryFix,
+            keepRunning = if (showKeepRunning) ({ KeylineKeepRunning(delivery.batteryUnrestricted) { keepRunningDone = true } }) else null,
             chatsPaused = chatModel.chatRunning.value == false, onTurnOnChats = { chat.simplex.common.platform.keylineTurnOnChats() })
         },
         calls = { q ->

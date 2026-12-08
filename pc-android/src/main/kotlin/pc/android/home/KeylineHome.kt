@@ -295,11 +295,14 @@ fun ChatRowsList(
     optionsMenu: (@Composable (ChatRowUi, MutableState<Boolean>) -> Unit)? = null,
     deliveryFix: HomeDeliveryFix? = null, onDeliveryFix: () -> Unit = {},
     chatsPaused: Boolean = false, onTurnOnChats: () -> Unit = {},
+    /** 2.2.12: the one-time "Keep KeyLine running" checklist (null = not shown). */
+    keepRunning: (@Composable () -> Unit)? = null,
 ) {
     val shown = remember(rows, query) { filterRows(rows, query) }
     LazyColumn(Modifier.fillMaxSize().testTag("kl-chats-list"), contentPadding = PaddingValues(bottom = 96.dp)) {
         if (chatsPaused) item(key = "kl-chats-paused") { ChatsPausedRow(onTurnOnChats) } // 2.0.1
         if (deliveryFix != null && query.isBlank()) item(key = "kl-delivery-fix") { HomeDeliveryFixRow(deliveryFix, onDeliveryFix) }
+        if (keepRunning != null && query.isBlank()) item(key = "kl-keep-running") { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { keepRunning() } }
         if (query.isNotBlank() && onSearchAction != null) item { SearchActionRow(query, onSearchAction) }
         items(shown, key = { it.id }) { row ->
             val showMenu = remember { mutableStateOf(false) }

@@ -44,6 +44,12 @@
     <intent>
       <action android:name="android.support.customtabs.action.CustomTabsService" />
     </intent>
+    <!-- KeyLine 2.2.12: phone makers' battery screens for "Keep KeyLine running" (resolveActivity before opening). -->
+    <package android:name="com.coloros.safecenter" />
+    <package android:name="com.oppo.safe" />
+    <package android:name="com.miui.securitycenter" />
+    <package android:name="com.samsung.android.lool" />
+    <package android:name="com.samsung.android.sm" />
   </queries>
 
   <!-- Keyline 1.3.7: enableOnBackInvokedCallback="true" (predictive back). MainActivity and CallActivity handle back through
