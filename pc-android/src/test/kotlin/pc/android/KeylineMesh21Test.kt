@@ -93,9 +93,10 @@ class KeylineMesh21Test {
         rule.setContent { KeylineTheme { MeshNetworkScreen(openUrl = { opened += it }, initialCountry = "PH") } }
         assertTrue(opened.isEmpty())
         assertEquals("https://archonaerospace.com/shop#mesh", MeshLinks.MESH_STORE_URL)
-        rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-mesh-shop"))
-        rule.onNodeWithTag("kl-mesh-shop").performClick()
-        assertEquals(listOf(MeshLinks.MESH_STORE_URL), opened)
+        // 2.2.12 draft: the single Shop button is replaced by kit cards; all kits default to "Coming soon" with no link.
+        rule.onNodeWithTag("kl-mesh-shop").assertDoesNotExist()
+        rule.onNodeWithTag("kl-mesh-kit-outdoor-shop").performClick()
+        assertTrue(opened.isEmpty())
         rule.onNodeWithTag("kl-shop-buy-t1000e").assertDoesNotExist()
         rule.onNodeWithTag("kl-mesh-devices").assertDoesNotExist()
         rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-setup-step-4"))

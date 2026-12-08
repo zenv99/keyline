@@ -38,40 +38,23 @@ class KeylineMesh226Test {
         assertTrue("$upper (y=$uy) should be above $lower (y=$ly)", uy < ly)
     }
 
-    @Test fun mesh_order_is_setup_then_live_map_then_rest() {
+    @Test fun mesh_order_is_kits_then_country_then_setup_then_live_map() {
+        // 2.2.12 draft: setup kits first (owner: organize mesh, open the store to products). Replaces the 2.2.6 order.
         showMesh()
-        // First paint: setup is at the top, live map directly under it.
-        rule.onNodeWithText("1 · Set it up in 5 minutes").assertIsDisplayed()
-        rule.onNodeWithTag("kl-mesh-section-setup").assertIsDisplayed()
-        rule.onNodeWithTag("kl-setup-step-1").assertIsDisplayed()
-        rule.onNodeWithTag("kl-mesh-map").assertIsDisplayed()
-        val firstSetup = y("kl-mesh-section-setup")
-        val firstMap = y("kl-mesh-map")
-        assertTrue("setup should sit above the live map ($firstSetup, $firstMap)", firstSetup < firstMap)
-        if (rule.onAllNodesWithTag("kl-mesh-section-intro").fetchSemanticsNodes().isNotEmpty()) {
-            val firstIntro = y("kl-mesh-section-intro")
-            assertTrue("live map should sit above the rest ($firstMap, $firstIntro)", firstMap < firstIntro)
-        }
+        rule.onNodeWithTag("kl-mesh-section-kits").assertIsDisplayed()
+        rule.onNodeWithTag("kl-mesh-kit-outdoor").assertIsDisplayed()
 
-        // Adjacent pairs, measured in one frame each, in screen order.
+        assertAbove("kl-mesh-section-kits", "kl-mesh-country")
+        assertAbove("kl-mesh-country", "kl-mesh-section-setup")
         assertAbove("kl-mesh-section-setup", "kl-mesh-setup")
-        assertAbove("kl-mesh-setup", "kl-mesh-map")
-        assertAbove("kl-mesh-map", "kl-mesh-section-intro")
-        assertAbove("kl-mesh-section-intro", "kl-mesh-country")
-        assertAbove("kl-mesh-country", "kl-mesh-shop")
-        assertAbove("kl-mesh-shop", "kl-mesh-warning")
+        assertAbove("kl-mesh-setup", "kl-mesh-section-map")
+        assertAbove("kl-mesh-section-map", "kl-mesh-warning")
         assertAbove("kl-mesh-warning", "kl-mesh-trademark")
 
-        // Display-order numbering (t995u): setup is 1, country is 2, radio is 3.
-        rule.onNodeWithTag("kl-mesh").performScrollToNode(hasText("2 · Your country"))
-        rule.waitForIdle()
-        rule.onNodeWithText("2 · Your country").assertIsDisplayed()
-        rule.onNodeWithTag("kl-mesh").performScrollToNode(hasText("3 · Get a radio"))
-        rule.waitForIdle()
-        rule.onNodeWithText("3 · Get a radio").assertIsDisplayed()
-        rule.onNodeWithText("3 · Set it up in 5 minutes").assertDoesNotExist()
-        rule.onNodeWithText("1 · Your country").assertDoesNotExist()
-        rule.onNodeWithText("2 · Get a radio").assertDoesNotExist()
+        // Numbered headers (1 · 2 · 3) and the single "Get a radio" Shop button are gone; kits replace them.
+        rule.onNodeWithText(" · ", substring = true).assertDoesNotExist()
+        rule.onNodeWithTag("kl-mesh-shop").assertDoesNotExist()
+        rule.onNodeWithTag("kl-mesh-section-intro").assertDoesNotExist()
     }
 
     @Test fun mesh_screen_does_not_show_removed_privacy_line() {

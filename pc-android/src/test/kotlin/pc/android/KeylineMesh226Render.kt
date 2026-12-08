@@ -67,14 +67,12 @@ class KeylineMesh226Render {
             }
         }
         rule.onNodeWithTag("kl-mesh").assertExists()
-        rule.onNodeWithText("1 · Set it up in 5 minutes").assertExists()
+        rule.onNodeWithText("Pick a setup").assertExists()
         rule.onNodeWithTag("kl-mesh-section-setup").assertExists()
         capture("226-mesh-reorder")
         // Lower headers are below the first paint; capture them so the numbers can be checked.
-        rule.onNodeWithTag("kl-mesh").performScrollToNode(hasText("3 · Get a radio"))
+        rule.onNodeWithTag("kl-mesh").performScrollToNode(hasTestTag("kl-mesh-trademark"))
         rule.waitForIdle()
-        rule.onNodeWithText("2 · Your country").assertExists()
-        rule.onNodeWithText("3 · Get a radio").assertExists()
         capture("226-mesh-renumber-lower")
     }
 }

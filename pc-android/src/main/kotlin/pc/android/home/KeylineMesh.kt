@@ -171,12 +171,18 @@ fun MoreTab(section: MoreSection, onSection: (MoreSection) -> Unit, contacts: @C
 @Composable
 fun MeshNetworkScreen(
     openUrl: (String) -> Unit,
-    openStore: () -> Unit = { openUrl(MeshLinks.MESH_STORE_URL) },
+    openStore: (String) -> Unit = openUrl,
     initialCountry: String? = null,
 ) {
     var iso by rememberSaveable { mutableStateOf(MeshRegions.find(initialCountry)?.iso) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    var openKit by rememberSaveable { mutableStateOf<String?>(null) }
     val country = MeshRegions.find(iso)
+    val kit = MeshKits.byId(KitId.entries.firstOrNull { it.slug == openKit })
+    if (kit != null) {
+        MeshKitDetailScreen(kit, openShop = openStore, onBack = { openKit = null })
+        return
+    }
     if (picking) {
         MeshCountryPicker(onPick = { iso = it.iso; picking = false }, onClose = { picking = false })
         return
@@ -184,8 +190,29 @@ fun MeshNetworkScreen(
     LazyColumn(Modifier.fillMaxSize().testTag("kl-mesh"), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
+            // KeyLine 2.2.12: setup kits first (Outdoor, Indoor, Car, Hiking), with vector icons. Shop shows "Coming soon" until the store is live.
+            Column(Modifier.testTag("kl-mesh-section-kits")) {
+                Text(MeshKitCopy.PICK, color = KeylineColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                MeshKitGrid(MeshKits.all, onOpen = { openKit = it.slug }, openShop = openStore)
+            }
+        }
+        item {
+            MeshCard(Modifier.clickable { picking = true }.testTag("kl-mesh-country")) {
+                Text("Your country", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(country?.name ?: "Choose your country", color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(country?.let { MeshRegions.summary(it) } ?: "Tap to pick. KeyLine shows the right radio band.",
+                    color = if (country != null && country.regions.isEmpty()) KeylineColors.Amber else KeylineColors.Accent, fontSize = 14.sp,
+                    modifier = Modifier.testTag("kl-mesh-band"))
+                Spacer(Modifier.height(6.dp))
+                Text(MeshCopy.LOCAL_RULES, color = KeylineColors.Muted, fontSize = 12.sp)
+            }
+        }
+        item {
             MeshCard(Modifier.testTag("kl-mesh-section-setup")) {
-                Text("1 · Set it up in 5 minutes", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Set it up in 5 minutes", color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 // KeyLine 2.2: picture-by-picture setup
                 MeshSetupSteps(country?.regions?.firstOrNull()?.let { MeshRegions.mhz(it) })
                 Spacer(Modifier.height(8.dp))
@@ -198,43 +225,6 @@ fun MeshNetworkScreen(
             MeshCard(Modifier.testTag("kl-mesh-section-map")) {
                 MeshButton(MeshCopy.OPEN_MAP, "kl-mesh-map", primary = true) { openUrl(MeshLinks.LIVE_MAP) }
                 Text(MeshCopy.OPEN_MAP_SUB, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-        item {
-            MeshCard(Modifier.testTag("kl-mesh-section-intro")) {
-                Text(MeshCopy.TITLE, color = KeylineColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Text(MeshCopy.TAGLINE, color = KeylineColors.Muted, fontSize = 14.sp)
-                Spacer(Modifier.height(12.dp))
-                listOf(MeshCopy.STEP_1, MeshCopy.STEP_2, MeshCopy.STEP_3).forEachIndexed { i, s ->
-                    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(24.dp).clip(CircleShape).background(KeylineColors.Accent), contentAlignment = Alignment.Center) {
-                            Text("${i + 1}", color = KeylineColors.AccentInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text(s, color = KeylineColors.Text, fontSize = 14.sp)
-                    }
-                }
-            }
-        }
-        item {
-            MeshCard(Modifier.clickable { picking = true }.testTag("kl-mesh-country")) {
-                Text("2 · Your country", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(4.dp))
-                Text(country?.name ?: "Choose your country", color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(4.dp))
-                Text(country?.let { MeshRegions.summary(it) } ?: "Tap to pick. KeyLine shows the right radio band.",
-                    color = if (country != null && country.regions.isEmpty()) KeylineColors.Amber else KeylineColors.Accent, fontSize = 14.sp,
-                    modifier = Modifier.testTag("kl-mesh-band"))
-                Spacer(Modifier.height(6.dp))
-                Text(MeshCopy.LOCAL_RULES, color = KeylineColors.Muted, fontSize = 12.sp)
-            }
-        }
-        item {
-            MeshCard {
-                Text("3 · Get a radio", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(12.dp))
-                MeshButton("Shop", "kl-mesh-shop", primary = true, onClick = openStore)
             }
         }
         item {
@@ -287,7 +277,7 @@ fun MeshNetworkScreenForApp(initialCountry: String? = null) {
     val ctx = LocalContext.current
     MeshNetworkScreen(
         openUrl = { pc.android.net.AffiliateLinks.openInCustomTab(ctx, it) },
-        openStore = { pc.android.net.AffiliateLinks.openInSystemBrowser(ctx, MeshLinks.MESH_STORE_URL) },
+        openStore = { url -> pc.android.net.AffiliateLinks.openInSystemBrowser(ctx, url) },
         initialCountry = initialCountry,
     )
 }
