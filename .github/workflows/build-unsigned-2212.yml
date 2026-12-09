@@ -1,0 +1,149 @@
+# KeyLine 2.2.12 review build: unsigned APKs only. No signing material, no release, no tags.
+# The APKs are signed elsewhere with the release key. Chat-core libraries: official SimpleX Chat v7.1.6,
+# patched as in BUILDING.md section 3; the build stops if any SHA-256 differs from the table there.
+name: build-unsigned-2212
+
+on:
+  push:
+    branches: ["claude/review-2212"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      KEYLINE_SCREENSHOT_DIR: ${{ github.workspace }}/out/renders
+      PC_SCREENSHOT_DIR: ${{ github.workspace }}/out/renders
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Release-gate checks (brand, customer strings, legal)
+        run: |
+          set -e
+          pip install --quiet pillow
+          for s in scripts/check-keyline-brand-images.py scripts/check-keyline-no-upstream-brand.py \
+                   scripts/check-keyline-customer-strings.py scripts/check-keyline-legal-approved.py; do
+            echo "== $s"; python3 "$s"
+          done
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Android SDK packages (runner's preinstalled SDK)
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" "cmake;3.22.1" "ndk;23.1.7779620" > /tmp/sdk.log || { tail -40 /tmp/sdk.log; exit 1; }
+          tail -3 /tmp/sdk.log
+
+      - name: Chat-core libraries (official SimpleX Chat v7.1.6 + KeyLine string patch, hashes from BUILDING.md)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p /tmp/core && cd /tmp/core
+          gh release download v7.1.6 -R simplex-chat/simplex-chat -p simplex-aarch64.apk -p simplex-armv7a.apk
+          cd "$GITHUB_WORKSPACE"
+          BASE=src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs
+          for pair in "arm64-v8a simplex-aarch64.apk" "armeabi-v7a simplex-armv7a.apk"; do
+            set -- $pair; abi=$1; apk=/tmp/core/$2
+            mkdir -p "$BASE/$abi"
+            unzip -p "$apk" "lib/$abi/libsupport.so" > "$BASE/$abi/libsupport.so"
+            unzip -p "$apk" "lib/$abi/libsimplex.so" > "/tmp/libsimplex-$abi.so"
+            python3 tools/patch-libsimplex.py "/tmp/libsimplex-$abi.so" "$BASE/$abi/libsimplex.so"
+          done
+          cat > /tmp/expected.sha256 <<'SUMS'
+          785fcbe7a2c895f02433c2dc0f46ff95092d01e75794f8c8a9e39f5759322a44  /tmp/libsimplex-arm64-v8a.so
+          7d072f167bef01fd633dae23d873d9c4a53de24b1cbde2b061cb0a0813f91a40  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/arm64-v8a/libsimplex.so
+          acbabf60244517ec227f84afdbb166c7f2d00e31274d229bbba70926ff240f36  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/arm64-v8a/libsupport.so
+          d6418854fd33f9ff157e8aa7f2ac07bbea6fc01f3010313695a570f359d8dd7f  /tmp/libsimplex-armeabi-v7a.so
+          4c45e08554a79d40e22d96aae3f9dafa1f933377a574d67127ef7fcb0d72f4d6  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/armeabi-v7a/libsimplex.so
+          e8d3489fec86fb4074a23b711c9dfe61aacdab8bcf9755a33cb317d2beb20b57  src/simplex-chat/apps/multiplatform/common/src/commonMain/cpp/android/libs/armeabi-v7a/libsupport.so
+          SUMS
+          sed -i 's/^ *//' /tmp/expected.sha256
+          sha256sum -c /tmp/expected.sha256
+
+      - name: local.properties
+        run: |
+          cat > src/simplex-chat/apps/multiplatform/local.properties <<EOP
+          sdk.dir=$ANDROID_HOME
+          compression.level=0
+          enable_debuggable=true
+          application_id.suffix=.debug
+          app.name=SimpleX Debug
+          EOP
+          sed -i 's/^ *//' src/simplex-chat/apps/multiplatform/local.properties
+          # CI only: the repo's 2 GB Gradle heap is too small for lint + R8 on the release APK
+          sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx10g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/' src/simplex-chat/apps/multiplatform/gradle.properties
+          sed -i 's/^kotlin.daemon.jvmargs=.*/kotlin.daemon.jvmargs=-Xmx3g/' src/simplex-chat/apps/multiplatform/gradle.properties
+
+      # Robolectric downloads its android-all(-instrumented) jars into ~/.m2 at test time (MavenArtifactFetcher).
+      # Cache them, keyed on the Robolectric version, so a download hiccup cannot fail the unit tests.
+      - name: Robolectric version
+        id: robolectric
+        run: |
+          v=$(grep -ohE 'org\.robolectric:robolectric:[0-9.]+' pc-android/build.gradle.kts src/simplex-chat/apps/multiplatform/android/build.gradle.kts | sed 's/.*://' | sort -u | paste -sd- -)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Robolectric android-all jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-${{ runner.os }}-${{ steps.robolectric.outputs.version }}
+          restore-keys: robolectric-android-all-${{ runner.os }}-
+
+      # Gradle dependency + build caching (setup-gradle caches ~/.gradle between runs)
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APKs + Android unit tests (assembleFossPcTest)
+        working-directory: src/simplex-chat/apps/multiplatform
+        run: ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx10g -XX:MaxMetaspaceSize=1g" :android:assembleFossPcTest -PkeylineUniversal=true
+
+      - name: KeyLine module unit tests (pc-android)
+        working-directory: src/simplex-chat/apps/multiplatform
+        run: |
+          if ./gradlew --no-daemon tasks --all 2>/dev/null | grep -q '^pc-android:testDebugUnitTest'; then
+            ./gradlew --no-daemon :pc-android:testDebugUnitTest
+          else
+            ./gradlew --no-daemon tasks --all | grep -i 'pc-android:test' || true
+          fi
+
+      - name: Test failure details
+        if: failure()
+        run: |
+          for f in $(grep -l "<failure" pc-android/build/test-results/testDebugUnitTest/*.xml 2>/dev/null); do
+            echo "== $f"; grep -A15 "<failure" "$f" | head -40
+          done
+
+      - name: Collect APKs + checksums
+        run: |
+          mkdir -p out
+          find src/simplex-chat/apps/multiplatform/android/build/outputs -name '*.apk' -print -exec cp {} out/ \;
+          cd out && ls -la && sha256sum *.apk | tee SHA256SUMS.txt
+
+      - name: Check the APKs are unsigned
+        run: |
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          for f in out/*.apk; do
+            if "$BT/apksigner" verify "$f" > /dev/null 2>&1; then echo "signed APK found: $f"; exit 1; fi
+            "$BT/aapt2" dump badging "$f" | sed -n 1p
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keyline-2.2.12-unsigned-${{ github.sha }}
+          path: |
+            out/*.apk
+            out/SHA256SUMS.txt
+          retention-days: 3
