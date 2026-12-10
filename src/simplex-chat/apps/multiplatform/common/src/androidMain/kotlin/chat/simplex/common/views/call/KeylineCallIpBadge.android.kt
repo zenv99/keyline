@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Switch
 import androidx.compose.material.Text
@@ -35,9 +36,9 @@ private val amber = Color(0xFFF5B942) // existing theme warning/amber (KeylineCo
 private val sheetSurface = Color(0xFF141923)
 private const val HIDE_IP_SHOWN = "kl_hide_ip_flash_shown"
 
+/** The IP state of this call: "vpn", "relay" or "none". Also runs the one-time flash and the flash timeout. */
 @Composable
-fun KeylineCallIpBadge(call: Call) {
-  if (!PcBranding.KEYLINE) return
+private fun keylineCallIpKind(call: Call): String {
   val vpnOn = KeylineCallFlash.previewVpnOn ?: (detectVpn() == PrivacyStatus.Vpn.ON)
   val relayOn = KeylineCallFlash.thisCallRelay ||
     chat.simplex.common.views.chat.KeylineTrusted.currentCallRelay(call.contact.contactId) // 2.2.10: Trusted contact = direct first
@@ -45,11 +46,6 @@ fun KeylineCallIpBadge(call: Call) {
     vpnOn -> "vpn"
     relayOn -> "relay"
     else -> "none"
-  }
-  val (label, color, info) = when (kind) {
-    "vpn" -> Triple("VPN on", green, false)
-    "relay" -> Triple("Relay on", green, false)
-    else -> Triple("IP visible", amber, true)
   }
 
   // First direct call without VPN: one local flash, then never again (the (i) still explains).
@@ -69,6 +65,18 @@ fun KeylineCallIpBadge(call: Call) {
     delay(4000)
     if (KeylineCallFlash.line == t) KeylineCallFlash.clear()
   }
+  return kind
+}
+
+@Composable
+fun KeylineCallIpBadge(call: Call) {
+  if (!PcBranding.KEYLINE) return
+  val kind = keylineCallIpKind(call)
+  val (label, color, info) = when (kind) {
+    "vpn" -> Triple("VPN on", green, false)
+    "relay" -> Triple("Relay on", green, false)
+    else -> Triple("IP visible", amber, true)
+  }
 
   Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     Row(
@@ -85,6 +93,42 @@ fun KeylineCallIpBadge(call: Call) {
         Text("(i)", color = color, style = MaterialTheme.typography.subtitle2, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("kl-ip-info"))
       }
     }
+  }
+}
+
+@Composable
+private fun KeylineBadgeIcon(icon: dev.icerock.moko.resources.ImageResource, description: String, tint: Color, tag: String, onClick: (() -> Unit)? = null) {
+  Box(
+    Modifier.testTag(tag).size(30.dp).clip(CircleShape).background(tint.copy(alpha = 0.16f))
+      .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(painterResource(icon), description, tint = tint, modifier = Modifier.size(16.dp))
+  }
+}
+
+/**
+ * KeyLine 2.2.12: video calls show only this row, in the top strip above the picture: E2E lock, IP state (warning icon when
+ * the IP is visible, shield with VPN or relay) and the Trusted chip. Icons and one chip, no sentences; the words live in
+ * the content descriptions and the "..." sheet.
+ */
+@Composable
+fun KeylineCallVideoBadgeRow(call: Call) {
+  if (!PcBranding.KEYLINE) return
+  val kind = keylineCallIpKind(call)
+  Row(
+    Modifier.testTag("kl-video-badge-row"),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    KeylineBadgeIcon(MR.images.ic_lock, "End-to-end encrypted", green, "kl-video-e2e")
+    val openSheet = { KeylineCallFlash.showSheet = !KeylineCallFlash.showSheet }
+    when (kind) {
+      "vpn" -> KeylineBadgeIcon(MR.images.ic_shield, "VPN on", green, "kl-video-ip", openSheet)
+      "relay" -> KeylineBadgeIcon(MR.images.ic_shield, "Relay on", green, "kl-video-ip", openSheet)
+      else -> KeylineBadgeIcon(MR.images.ic_warning_filled, "IP visible", amber, "kl-video-ip", openSheet)
+    }
+    KeylineCallTrustedChip(call)
   }
 }
 

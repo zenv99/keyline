@@ -5,7 +5,12 @@ import android.media.AudioDeviceInfo
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.Color
+import chat.simplex.common.views.call.keylineVideoTop
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.test.core.app.ApplicationProvider
@@ -65,6 +70,9 @@ class KeylineCallViewProduction224Render {
       val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
       act.setContent {
         SimpleXTheme(darkTheme = true) {
+         Box(Modifier.fillMaxSize().background(Color.Black)) {
+          // stand-in for the video: starts below the top strip, as in ActiveCallView
+          if (video) Box(Modifier.fillMaxSize().padding(top = keylineVideoTop(true)).background(Color(0xFF3C6B57)))
           ActiveCallOverlayLayout(
             call = call(state, video),
             devices = emptyList<AudioDeviceInfo>(),
@@ -77,6 +85,7 @@ class KeylineCallViewProduction224Render {
             toggleSound = {},
             flipCamera = {}
           )
+         }
         }
       }
       repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(120)) }
@@ -94,6 +103,10 @@ class KeylineCallViewProduction224Render {
     val w = bmp.width
     val h = bmp.height
     if (w < 8 || h < 8) return
+    // 2.2.12: the top strip, 3x zoom
+    val topH = (h * 0.12f).toInt().coerceAtLeast(1)
+    val top = Bitmap.createBitmap(bmp, 0, 0, w, topH)
+    File(out, "$name-top-zoom.png").outputStream().use { Bitmap.createScaledBitmap(top, w * 3 / 2, topH * 3 / 2, false).compress(Bitmap.CompressFormat.PNG, 100, it) }
     val barTop = (h * 0.78f).toInt().coerceIn(0, h - 2)
     File(out, "$name-bar-crop.png").outputStream().use {
       Bitmap.createBitmap(bmp, 0, barTop, w, h - barTop).compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -113,5 +126,7 @@ class KeylineCallViewProduction224Render {
   @Test fun production_ringing() = shot("2.2.4-call-production-ringing-RENDER", vpn = false, state = CallState.InvitationSent, video = false)
   @Test fun production_active_no_vpn() = shot("2.2.4-call-production-active-novpn-RENDER", vpn = false, state = CallState.Connected, video = false)
   @Test fun production_active_vpn() = shot("2.2.4-call-production-active-vpn-RENDER", vpn = true, state = CallState.Connected, video = false)
+  @Test fun production_video_vpn() = shot("2.2.12-call-video-vpn-RENDER", vpn = true, state = CallState.Connected, video = true)
+  @Test fun production_video_ip_visible() = shot("2.2.12-call-video-ipvisible-RENDER", vpn = false, state = CallState.Connected, video = true)
   @Test fun production_video() = shot("2.2.4-call-production-video-RENDER", vpn = false, state = CallState.Connected, video = true)
 }

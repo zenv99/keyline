@@ -206,7 +206,16 @@ actual fun ActiveCallView() {
       if (callState.proximityLock?.isHeld == false) callState.proximityLock.acquire()
     }
   }
+  val showOverlay = when {
+    call == null -> false
+    !platform.androidPictureInPictureAllowed() -> true
+    !chatModel.activeCallViewIsCollapsed.value -> true
+    else -> false
+  }
+  val videoTop = keylineVideoTop(call?.hasVideo == true && showOverlay)
   Box(Modifier.fillMaxSize()) {
+    // 2.2.12: KeyLine video calls start below the top strip with the security badges, so no badge sits over the picture.
+    Box(Modifier.fillMaxSize().padding(top = videoTop)) {
     WebRTCView(chatModel.callCommand) { apiMsg ->
       Log.d(TAG, "received from WebRTCView: ${apiMsg.resp.javaClass.simpleName}")
       val call = chatModel.activeCall.value
@@ -345,11 +354,6 @@ actual fun ActiveCallView() {
         }
       }
     }
-    val showOverlay = when {
-      call == null -> false
-      !platform.androidPictureInPictureAllowed() -> true
-      !chatModel.activeCallViewIsCollapsed.value -> true
-      else -> false
     }
     if (call != null && showOverlay && callState != null) {
       ActiveCallOverlay(call, chatModel, callState.callAudioDeviceManager)
@@ -427,6 +431,14 @@ private fun dropAudioManagerOverrides() {
     am.stopBluetoothSco()
   }
 }
+
+/** KeyLine 2.2.12: height of the top strip under the status bar (minimize button, and the security badges on video calls). */
+val KEYLINE_TOP_STRIP_HEIGHT = 48.dp
+
+/** Where a KeyLine video starts: below the status bar and the top strip. 0 when the strip is not shown. */
+@Composable
+fun keylineVideoTop(stripShown: Boolean): Dp =
+  if (stripShown && PcBranding.KEYLINE) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + KEYLINE_TOP_STRIP_HEIGHT else 0.dp
 
 @Composable
 fun ActiveCallOverlayLayout(
@@ -554,12 +566,15 @@ fun KeylineCallOverlayWhatsAppStyle(
   val btnBg = Color.White.copy(alpha = 0.12f)
   Box(Modifier.fillMaxSize().then(if (call.hasVideo) Modifier else Modifier.background(callBg))) {
     Column(Modifier.fillMaxSize()) {
+      // 2.2.12: on a video call this is its own strip above the picture (status bar + 48.dp, solid), holding the security
+      // badge row; ActiveCallView starts the video below it, so nothing sits over the video.
       Box(
         Modifier
           .fillMaxWidth()
+          .then(if (call.hasVideo && PcBranding.KEYLINE) Modifier.background(callBg).testTag("kl-video-top-strip") else Modifier)
           .statusBarsPadding()
           .padding(horizontal = 4.dp)
-          .height(48.dp)
+          .height(KEYLINE_TOP_STRIP_HEIGHT)
       ) {
         IconButton(
           onClick = { chatModel.activeCallViewIsCollapsed.value = true },
@@ -572,6 +587,7 @@ fun KeylineCallOverlayWhatsAppStyle(
             modifier = Modifier.size(28.dp)
           )
         }
+        if (call.hasVideo) Box(Modifier.align(Alignment.Center)) { KeylineCallVideoBadgeRow(call) }
       }
       // Video calls: no text over the picture. Name and status only while connecting; the "..." sheet keeps relay and flip.
       val videoCall = call.hasVideo
