@@ -5,7 +5,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
-import androidx.core.content.ContentInfoCompat
+import androidx.core.view.ContentInfoCompat
 import androidx.test.core.app.ApplicationProvider
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.androidAppContext
