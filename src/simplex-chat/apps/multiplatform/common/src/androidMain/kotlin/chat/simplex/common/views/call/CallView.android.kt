@@ -573,7 +573,10 @@ fun KeylineCallOverlayWhatsAppStyle(
           )
         }
       }
-      Text(
+      // Video calls: no text over the picture. Name and status only while connecting; the "..." sheet keeps relay and flip.
+      val videoCall = call.hasVideo
+      val showName = !videoCall || call.callState != CallState.Connected
+      if (showName) Text(
         call.contact.chatViewName,
         color = text,
         fontSize = 28.sp,
@@ -583,29 +586,33 @@ fun KeylineCallOverlayWhatsAppStyle(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("kl-call-name")
       )
-      Spacer(Modifier.height(4.dp))
-      Text(
-        call.callState.text,
-        color = muted,
-        fontSize = 16.sp,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().testTag("kl-call-status")
-      )
-      Spacer(Modifier.height(10.dp))
-      KeylineCallIpBadge(call)
-      Spacer(Modifier.height(6.dp))
-      Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { KeylineCallTrustedChip(call) } // KeyLine 2.2.10
-      Spacer(Modifier.height(6.dp))
-      Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Icon(painterResource(MR.images.ic_lock), contentDescription = null, tint = muted, modifier = Modifier.size(12.dp))
-        Spacer(Modifier.width(5.dp))
-        Text("End-to-end encrypted", color = muted, fontSize = 12.sp)
+      if (showName) {
+        Spacer(Modifier.height(4.dp))
+        Text(
+          call.callState.text,
+          color = muted,
+          fontSize = 16.sp,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.fillMaxWidth().testTag("kl-call-status")
+        )
       }
-      KeylineTorLateNote(muted, Modifier.fillMaxWidth().padding(top = 4.dp)) // 2.2.12
+      if (!videoCall) {
+        Spacer(Modifier.height(10.dp))
+        KeylineCallIpBadge(call)
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { KeylineCallTrustedChip(call) } // KeyLine 2.2.10
+        Spacer(Modifier.height(6.dp))
+        Row(
+          Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.Center,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Icon(painterResource(MR.images.ic_lock), contentDescription = null, tint = muted, modifier = Modifier.size(12.dp))
+          Spacer(Modifier.width(5.dp))
+          Text("End-to-end encrypted", color = muted, fontSize = 12.sp)
+        }
+        KeylineTorLateNote(muted, Modifier.fillMaxWidth().padding(top = 4.dp)) // 2.2.12
+      }
       Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
         if (!call.hasVideo) {
           Box(Modifier.size(320.dp).clip(CircleShape).background(avatarFill.copy(alpha = 0.16f)))
@@ -615,7 +622,7 @@ fun KeylineCallOverlayWhatsAppStyle(
           }
         }
       }
-      KeylineCallFlashAndSheet(flipCamera = if (call.localMediaSources.camera) flipCamera else null)
+      KeylineCallFlashAndSheet(flipCamera = if (call.localMediaSources.camera) flipCamera else null, showFlash = !videoCall)
       Row(
         Modifier
           .navigationBarsPadding()

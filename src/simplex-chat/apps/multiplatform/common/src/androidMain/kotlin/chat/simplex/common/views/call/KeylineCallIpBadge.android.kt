@@ -89,9 +89,9 @@ fun KeylineCallIpBadge(call: Call) {
 }
 
 @Composable
-fun KeylineCallFlashAndSheet(flipCamera: (() -> Unit)? = null) {
+fun KeylineCallFlashAndSheet(flipCamera: (() -> Unit)? = null, showFlash: Boolean = true) {
   val flash = KeylineCallFlash.line
-  if (flash != null) {
+  if (flash != null && showFlash) {
     Text(
       flash,
       color = cream.copy(alpha = 0.85f),

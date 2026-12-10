@@ -25,6 +25,13 @@ class Keyline2212WiringTest {
     assertTrue(src("android/src/main/java/chat/simplex/app/views/call/CallActivity.kt").contains("KeylineTorLateNote("))
   }
 
+  @Test fun video_call_has_no_text_over_the_picture() {
+    val v = src("common/src/androidMain/kotlin/chat/simplex/common/views/call/CallView.android.kt")
+    assertTrue(v.contains("val showName = !videoCall || call.callState != CallState.Connected"))
+    assertTrue(v.contains("if (!videoCall) {\n        Spacer(Modifier.height(10.dp))\n        KeylineCallIpBadge(call)"))
+    assertTrue(v.contains("showFlash = !videoCall)"))
+  }
+
   @Test fun keep_running_wired_with_real_check_resolve_and_once_flag() {
     val ui = src("common/src/androidMain/kotlin/chat/simplex/common/views/keyline/KeylineAppUi.android.kt")
     assertTrue(ui.contains("isIgnoringBatteryOptimizations(androidAppContext.packageName)"))
