@@ -57,6 +57,9 @@ class Keyline2212MediaActionsTest {
     assertFalse(keylineMediaActions(true, true, false, false, forwardingAllowed = false, deleted = false).contains(KeylineMediaAction.FORWARD))
   }
 
+  // Own SDK so this test gets a fresh Robolectric sandbox: the app's folder paths and FileProvider roots are
+  // cached once per sandbox, and every test has a new data folder, so a shared sandbox points them at another test's folder.
+  @Config(sdk = [33], application = android.app.Application::class)
   @Test fun copy_puts_a_provider_content_uri_with_image_type_on_the_clipboard() {
     appFilesDir.mkdirs()
     val f = File(appFilesDir, "kl-copy-test.jpg").also { it.writeBytes(ByteArray(2048) { i -> i.toByte() }) }
