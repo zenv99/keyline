@@ -122,8 +122,8 @@ jobs:
       - name: Test failure details
         if: failure()
         run: |
-          for f in $(grep -l "<failure" pc-android/build/test-results/testDebugUnitTest/*.xml 2>/dev/null); do
-            echo "== $f"; grep -A15 "<failure" "$f" | head -40
+          for f in $(grep -l "<failure" pc-android/build/test-results/testDebugUnitTest/*.xml src/simplex-chat/apps/multiplatform/android/build/test-results/testFossPcTestUnitTest/*.xml 2>/dev/null); do
+            echo "== $f"; grep -A25 "<failure" "$f" | head -60; grep -A40 "<system-out>" "$f" | grep -iE "keyline|E/|Exception" | head -20
           done
 
       - name: Collect APKs + checksums
