@@ -299,10 +299,13 @@ fun KeylineBlockContactRow(chat: Chat, contact: Contact) {
  * 2.2.12: a tapped photo or video opens the received file in the same full-screen gallery as a tap in the chat
  * (upstream ImageFullScreenView + providerForGallery: real resolution, pinch zoom, swipe between items, video plays).
  * 2.2.4-2.2.11 opened the small preview that travels inside the message (about 14 KB), so photos looked small and blurry.
- * [media] is newest first; the gallery wants oldest first, like the chat. View once media never joins the gallery.
+ * [media] is the grid order, newest first, and the gallery keeps that order: swipe left (page + 1) goes to the next item in the
+ * grid, which is the next older one. (2.2.12 first sorted it oldest first like the chat, so from the first thumbnail the swipe
+ * that looked right did nothing and the reverse swipe was needed.) The chat's own gallery is oldest first, like its list: swipe
+ * left is the next, newer message. View once media never joins the gallery.
  */
 fun keylineGalleryItems(media: List<ChatItem>): List<ChatItem> =
-  media.filter { !it.isViewOnceLocked() }.sortedBy { it.meta.itemTs }
+  media.filter { !it.isViewOnceLocked() }.sortedByDescending { it.meta.itemTs }
 
 fun ChatItem.keylineCanOpenFullSize(): Boolean =
   !isViewOnceLocked() && isKeylineMedia() && file?.loaded == true && getLoadedFilePath(file) != null

@@ -79,6 +79,7 @@ fun ImageFullScreenView(
     }
   }
   val scope = rememberCoroutineScope()
+  val zoomStates = remember { mutableMapOf<Int, ImageZoomState>() }
   val playersToRelease = rememberSaveable { mutableSetOf<URI>() }
   DisposableEffectOnGone(
     always = {
@@ -99,6 +100,7 @@ fun ImageFullScreenView(
   fun Content(index: Int) {
     // Index can be huge but in reality at that moment pager state scrolls to 0 and that page should have index 0 too if it's the first one.
     // Or index 1 if it's the second page
+    val pageKey = index
     val index = index - firstValidPageBeforeScrollingToStart.value
     Column(
       Modifier
@@ -138,6 +140,10 @@ fun ImageFullScreenView(
         }
       } else {
         val zoomState = remember { ImageZoomState() }
+        DisposableEffect(zoomState) { // 2.2.12: the swipe-to-close reads the zoom of the page on screen
+          zoomStates[pageKey] = zoomState
+          onDispose { if (zoomStates[pageKey] === zoomState) zoomStates.remove(pageKey) }
+        }
         LaunchedEffect(settledCurrentPage) { zoomState.reset() }
         val aspect = (media as? ProviderMedia.Image)?.let { it.image.width.toFloat() / it.image.height.coerceAtLeast(1) }
         val modifier = Modifier
@@ -165,7 +171,8 @@ fun ImageFullScreenView(
       }
     }
   }
-  Box(Modifier.fillMaxSize()) {
+  // 2.2.12: swipe up or down closes the viewer (only while not zoomed; pinch, paging and video controls are untouched)
+  Box(Modifier.fillMaxSize().gallerySwipeDismiss({ zoomStates[pagerState.currentPage]?.scale ?: 1f }, goBack)) {
     if (appPlatform.isAndroid) {
       HorizontalPager(state = pagerState) { index -> Content(index) }
     } else {

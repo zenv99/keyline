@@ -151,7 +151,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: keyline-2.2.12-call-renders-${{ github.sha }}
-          path: out/renders/2.2.12-call-video-*
+          name: keyline-2.2.12-renders-${{ github.sha }}
+          path: out/renders/2.2.12-*
           if-no-files-found: ignore
           retention-days: 3

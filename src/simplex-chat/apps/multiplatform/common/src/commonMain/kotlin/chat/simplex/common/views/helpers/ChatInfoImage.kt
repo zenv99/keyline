@@ -39,6 +39,7 @@ import chat.simplex.common.platform.*
 import chat.simplex.common.ui.theme.*
 import chat.simplex.common.views.badges.openBadgesView
 import chat.simplex.common.views.chat.item.ImageZoomState
+import chat.simplex.common.views.chat.item.gallerySwipeDismiss
 import chat.simplex.common.views.chat.item.imageZoomable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.platform.testTag
@@ -385,7 +386,9 @@ fun openProfilePhoto(image: String?) {
     val zoom = remember { ImageZoomState() }
     val bitmap = remember(image) { base64ToBitmap(image) }
     Box(
-      Modifier.fillMaxSize().background(Color.Black)
+      Modifier.fillMaxSize()
+        .gallerySwipeDismiss({ zoom.scale }, close) // 2.2.12: swipe up or down closes; the black moves and fades with the picture
+        .background(Color.Black)
         .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = close)
         .testTag("kl-photo-zoom"),
       contentAlignment = Alignment.Center,
