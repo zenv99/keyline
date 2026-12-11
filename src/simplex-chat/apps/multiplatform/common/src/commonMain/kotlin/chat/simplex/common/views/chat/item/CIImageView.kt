@@ -66,21 +66,8 @@ fun CIImageView(
           receiveFile(id)
         },
         waitForFile = { if (file != null) chatModel.openWhenReceived(file, smallView) },
-        showWaitNotice = { f ->
-          when (f.fileProtocol) {
-            FileProtocol.XFTP ->
-              AlertManager.shared.showAlertMsg(
-                generalGetString(MR.strings.waiting_for_image),
-                generalGetString(MR.strings.image_will_be_received_when_contact_completes_uploading)
-              )
-            FileProtocol.SMP ->
-              AlertManager.shared.showAlertMsg(
-                generalGetString(MR.strings.waiting_for_image),
-                generalGetString(MR.strings.image_will_be_received_when_contact_is_online)
-              )
-            FileProtocol.LOCAL -> {}
-          }
-        },
+        // 2.2.12: no "Waiting for image" popup while the image is on its way; it opens when received
+        showWaitNotice = { },
         showError = { f ->
           when (val st = f.fileStatus) {
             is CIFileStatus.RcvError -> showFileErrorAlert(st.rcvFileError, f)
@@ -289,20 +276,8 @@ fun CIImageView(
                 chatModel.openWhenReceived(file, smallView)
                 receiveFile(file.fileId)
               }
-            file.fileStatus is CIFileStatus.RcvAccepted ->
-              when (file.fileProtocol) {
-                FileProtocol.XFTP ->
-                  AlertManager.shared.showAlertMsg(
-                    generalGetString(MR.strings.waiting_for_image),
-                    generalGetString(MR.strings.image_will_be_received_when_contact_completes_uploading)
-                  )
-                FileProtocol.SMP ->
-                  AlertManager.shared.showAlertMsg(
-                    generalGetString(MR.strings.waiting_for_image),
-                    generalGetString(MR.strings.image_will_be_received_when_contact_is_online)
-                  )
-                FileProtocol.LOCAL -> {}
-              }
+            // 2.2.12: no "Waiting for image" popup while the image is on its way; the status icon stays
+            file.fileStatus is CIFileStatus.RcvAccepted -> {}
             file.fileStatus is CIFileStatus.RcvError ->
               showFileErrorAlert(file.fileStatus.rcvFileError, file)
             file.fileStatus is CIFileStatus.RcvWarning ->

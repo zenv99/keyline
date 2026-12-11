@@ -63,21 +63,8 @@ fun CIVideoView(
           receiveFile(id)
         },
         waitForFile = { if (file != null) chatModel.openWhenReceived(file, smallView) },
-        showWaitNotice = { f ->
-          when (f.fileProtocol) {
-            FileProtocol.XFTP ->
-              AlertManager.shared.showAlertMsg(
-                generalGetString(MR.strings.waiting_for_video),
-                generalGetString(MR.strings.video_will_be_received_when_contact_completes_uploading)
-              )
-            FileProtocol.SMP ->
-              AlertManager.shared.showAlertMsg(
-                generalGetString(MR.strings.waiting_for_video),
-                generalGetString(MR.strings.video_will_be_received_when_contact_is_online)
-              )
-            FileProtocol.LOCAL -> {}
-          }
-        },
+        // 2.2.12: no "Waiting for video" popup while the video is on its way; it opens when received
+        showWaitNotice = { },
         showError = { f ->
           when (val st = f.fileStatus) {
             is CIFileStatus.RcvError -> showFileErrorAlert(st.rcvFileError, f)
@@ -155,20 +142,8 @@ fun CIVideoView(
             when (file.fileStatus) {
               CIFileStatus.RcvInvitation, CIFileStatus.RcvAborted ->
                 receiveFileIfValidSize(file, smallView, receiveFile)
-              CIFileStatus.RcvAccepted ->
-                when (file.fileProtocol) {
-                  FileProtocol.XFTP ->
-                    AlertManager.shared.showAlertMsg(
-                      generalGetString(MR.strings.waiting_for_video),
-                      generalGetString(MR.strings.video_will_be_received_when_contact_completes_uploading)
-                    )
-                  FileProtocol.SMP ->
-                    AlertManager.shared.showAlertMsg(
-                      generalGetString(MR.strings.waiting_for_video),
-                      generalGetString(MR.strings.video_will_be_received_when_contact_is_online)
-                    )
-                  FileProtocol.LOCAL -> {}
-                }
+              // 2.2.12: no "Waiting for video" popup while the video is on its way; the status icon stays
+              CIFileStatus.RcvAccepted -> {}
               CIFileStatus.RcvTransfer(rcvProgress = 7, rcvTotal = 10) -> {} // ?
               CIFileStatus.RcvComplete -> {} // ?
               CIFileStatus.RcvCancelled -> {} // TODO
