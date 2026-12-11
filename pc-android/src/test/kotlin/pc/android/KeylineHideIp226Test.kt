@@ -118,7 +118,7 @@ class KeylineHideIp226Test {
         val iLabel = tree.indexOf(HideIpCopy.TOGGLE_LABEL)
         val iSub = tree.indexOf(HideIpCopy.TOGGLE_SUBTITLE)
         val iRec = tree.indexOf(HideIpCopy.VPN_RECOMMEND)
-        val iNotif = tree.indexOf("NOTIFICATIONS")
+        val iNotif = tree.indexOf("CHATS & MEDIA")
         val iVersion = tree.indexOf(version)
         assertTrue("profile card should be present", iProfile >= 0)
         assertTrue("profile card is at the top, then Version", iVersion >= 0 && iProfile < iVersion)
@@ -126,7 +126,7 @@ class KeylineHideIp226Test {
         assertTrue("Tor and relay belong in Network, after Privacy", iPrivacy < iNetwork && iNetwork < iTor && iTor < iLabel)
         assertTrue("subtitle should follow the label", iLabel < iSub)
         assertTrue("recommend footer should be under the toggle", iSub < iRec)
-        assertTrue("recommend footer stays in Network, before Notifications", iRec < iNotif)
+        assertTrue("recommend footer stays in Network, before Chats & media", iRec < iNotif)
 
         rule.onNodeWithTag(HideIpCopy.RELAY_ROW_TAG).performScrollTo()
         rule.onNodeWithTag(HideIpCopy.RELAY_ROW_TAG).performClick()

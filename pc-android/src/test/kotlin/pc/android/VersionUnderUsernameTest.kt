@@ -27,14 +27,14 @@ class VersionUnderUsernameTest {
     )
     private val me = MeUi("Ava", "ID +0 0000 0000 0000 0000", "+0 0000 0000 0000 0000", null, versionName = "2.2.6")
 
-    @Test fun settings_shows_version_at_top_not_under_username() {
+    @Test fun settings_shows_version_at_bottom_not_under_username() {
         rule.setContent { KeylineTheme { KeylineSettingsTab(settings, SettingsActions()) } }
         rule.waitForIdle()
-        rule.onNodeWithTag("kl-set-version", useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithText("Version").assertIsDisplayed()
-        rule.onNodeWithText("KeyLine 2.2.6").assertIsDisplayed()
         rule.onNodeWithText("Ava").assertIsDisplayed()
         rule.onNodeWithText("ID +0 0000 0000 0000 0000").assertIsDisplayed()
+        rule.onNodeWithTag("kl-set-version", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Version").assertIsDisplayed()
+        rule.onNodeWithText("KeyLine 2.2.6").assertIsDisplayed()
         // The old under-name line was just "2.2.6" on kl-set-version; that tag is now the Version row.
         rule.onNodeWithTag("kl-set-version-sub", useUnmergedTree = true).assertTextEquals("KeyLine 2.2.6")
     }

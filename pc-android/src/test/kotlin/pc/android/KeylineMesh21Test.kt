@@ -85,7 +85,7 @@ class KeylineMesh21Test {
         rule.setContent { KeylineTheme { KeylineSettingsTab(KeylineSamples.settings, SettingsActions(onChatData = { opened++ })) } }
         rule.onNodeWithTag("kl-set-chat-data").performScrollTo().performClick()
         assertEquals(1, opened)
-        listOf("ACCOUNT", "PRIVACY & SECURITY", "NETWORK", "NOTIFICATIONS", "CHATS & MEDIA", "APPEARANCE", "HELP & FEEDBACK", "ABOUT").forEach { rule.onNodeWithText(it).assertExists() }
+        listOf("PRIVACY & SECURITY", "NOTIFICATIONS", "NETWORK & TOR", "CHATS & MEDIA", "APPEARANCE", "BACKUP & DATA", "HELP & ABOUT").forEach { rule.onNodeWithText(it).assertExists() }
     }
 
     @Test fun mesh_shop_opens_store_on_tap_and_keeps_setup() {

@@ -48,19 +48,16 @@ class KeylineSettingsOrganize226Test {
         val iCheck = tree.indexOf(UpdateCopy.ROW_TITLE)
         val iProfile = tree.indexOf(KeylineSamples.settings.displayName)
         assertTrue("profile card should be at the top", iProfile >= 0)
-        assertTrue("Version should be directly below the profile", iVersion > iProfile)
-        assertTrue("Check for updates should be directly below Version", iCheck > iVersion)
 
-        // SectionHeader uppercases its label.
+        // SectionHeader uppercases its label. Order: privacy, notifications, network, chats, look, backup & data, help & about last.
         val headers = listOf(
-            "ACCOUNT",
             "PRIVACY & SECURITY",
-            "NETWORK",
             "NOTIFICATIONS",
+            "NETWORK & TOR",
             "CHATS & MEDIA",
             "APPEARANCE",
-            "HELP & FEEDBACK",
-            "ABOUT",
+            "BACKUP & DATA",
+            "HELP & ABOUT",
         )
         val idxs = headers.map { h ->
             val i = tree.indexOf(h)
@@ -68,8 +65,9 @@ class KeylineSettingsOrganize226Test {
             i
         }
         assertTrue("section headers should appear in order", idxs.zipWithNext().all { (a, b) -> a < b })
-        assertTrue("profile, Version and Check for updates come before Account", iProfile < idxs[0] && iVersion < idxs[0] && iCheck < idxs[0])
-        assertFalse("old Backup & data section should be gone", tree.contains("BACKUP & DATA"))
+        assertTrue("profile card comes before every section", iProfile < idxs[0])
+        assertTrue("Version and Check for updates sit at the very bottom, under Help & about", iVersion > idxs.last() && iCheck > iVersion)
+        assertFalse("old Account header is gone", tree.contains("ACCOUNT"))
 
         // One version string only (the top Version row). About no longer repeats it.
         val version = KeylineSamples.settings.version

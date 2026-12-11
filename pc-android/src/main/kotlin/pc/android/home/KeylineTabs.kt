@@ -358,8 +358,8 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
     }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp).testTag("kl-settings-tab"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Profile card first (avatar, name, ID, QR). No version under the name.
-        // Then Version, then Check for updates, then Account (backup, transfer, restore).
+        // 2.2.12 order: profile, then the settings people use most (privacy, notifications, network), then chats, look,
+        // backup & data, and help & about last (with the version line). Same rows, same styling.
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KeylineColors.Surface).clickable(onClick = a.onProfile).padding(16.dp).testTag("kl-set-profile"), verticalAlignment = Alignment.CenterVertically) {
             Avatar(ui.displayName, null, 56.dp, ring = true); Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -367,16 +367,6 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
                 Text(ui.handle, color = KeylineColors.Muted, fontSize = 14.sp)
             }
             Icon(KeylineIcons.Qr, "My QR", tint = KeylineColors.Accent)
-        }
-        Group {
-            SettingRow(Icons.Default.Info, "Version", ui.version, "kl-set-version")
-            SettingRow(Icons.Default.Refresh, UpdateCopy.ROW_TITLE, null, UpdateCopy.ROW_TAG, onClick = checkForUpdates)
-        }
-        SectionHeader("Account")
-        Group {
-            SettingRow(Icons.Default.Lock, "Back up my account", "Save an encrypted copy of your account", "kl-set-backup", onClick = a.onBackup)
-            SettingRow(Icons.Default.Phone, "Transfer from old phone", "Move your KeyLine account from another device", "kl-set-transfer", onClick = a.onTransfer)
-            SettingRow(Icons.Default.Lock, RESTORE_ROW_TITLE, RESTORE_ROW_SUB, "kl-set-restore", onClick = a.onRestore)
         }
         // Permanent contact link stays on Settings: Profile can create, copy and share the forever link,
         // but this switch is the only KeyLine control that turns it off / deletes it.
@@ -398,7 +388,14 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
               SettingRow(Icons.Default.Delete, "Panic wipe PIN", "A second PIN that erases your chats, keys and files on this device.", "kl-set-panic-wipe", onClick = a.onPanicWipe)
             }
         }
-        SectionHeader("Network")
+        SectionHeader("Notifications")
+        Group {
+            SettingRow(Icons.Default.Notifications, "Show notification previews", "When off, the lock screen only shows New message or Incoming call", "kl-set-previews",
+                trailing = { Switch(ui.showPreviews, { a.onShowPreviews(it) },
+                    colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-previews-switch")) })
+            SettingRow(KeylineIcons.Battery, "Notifications (Advanced)", ui.notif.title, "kl-set-notifications", onClick = a.onNotifications)
+        }
+        SectionHeader("Network & Tor")
         Group {
             // 2.2.11: the whole row toggles (like the hide-my-IP row below), not only the small switch
             SettingRow(KeylineIcons.Shield, EXTRA_TOR_TITLE, extraTorSub(ui), "kl-set-extra-tor", onClick = { a.onExtraSecurityTor(!ui.extraSecurityTor) }, subMaxLines = 10, // Legal 14.1 subtitle is 3 sentences: never truncate
@@ -415,17 +412,10 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             SettingRow(KeylineIcons.Relay, "Network & Relays (Advanced)", ui.relaysSummary, "kl-set-network", onClick = a.onNetwork)
             SettingRow(KeylineIcons.Globe, "T-Satellite eSIM", "Set up Starlink Direct-to-Cell backup and return to KeyLine.", "kl-set-satellite", onClick = a.onSatellite)
         }
-        SectionHeader("Notifications")
-        Group {
-            SettingRow(Icons.Default.Notifications, "Show notification previews", "When off, the lock screen only shows New message or Incoming call", "kl-set-previews",
-                trailing = { Switch(ui.showPreviews, { a.onShowPreviews(it) },
-                    colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-previews-switch")) })
-            SettingRow(KeylineIcons.Battery, "Notifications (Advanced)", ui.notif.title, "kl-set-notifications", onClick = a.onNotifications)
-        }
         SectionHeader("Chats & media")
         Group {
             SettingRow(Icons.Default.DateRange, "Disappearing messages", "Allow disappearing messages only if your contact allows them.", "kl-set-disappearing", onClick = a.onDisappearingMessages, subMaxLines = 3)
-            SettingRow(KeylineIcons.Chat, "Chat data", "Turn chats on or off, export, import or delete your chats", "kl-set-chat-data", onClick = a.onChatData, subMaxLines = 3)
+            SettingRow(Icons.Default.Build, "All settings", "Every option, including profiles and chat preferences", "kl-set-all", onClick = a.onAllSettings)
         }
         SectionHeader("Appearance")
         Group {
@@ -433,18 +423,23 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
         }
         // 2.2.4: A+ Social moved to the More tab (Social, immediately right of Gear). No settings row.
         if (KeylineTeamApps.showSecureKeyboard()) SecureKeyboardCard() // hidden in 2.0.2 until the keyboard has its own page
-        SectionHeader("Help & feedback")
+        SectionHeader("Backup & data")
+        Group {
+            SettingRow(Icons.Default.Lock, "Back up my account", "Save an encrypted copy of your account", "kl-set-backup", onClick = a.onBackup)
+            SettingRow(Icons.Default.Phone, "Transfer from old phone", "Move your KeyLine account from another device", "kl-set-transfer", onClick = a.onTransfer)
+            SettingRow(Icons.Default.Lock, RESTORE_ROW_TITLE, RESTORE_ROW_SUB, "kl-set-restore", onClick = a.onRestore)
+            SettingRow(KeylineIcons.Chat, "Chat data", "Turn chats on or off, export, import or delete your chats", "kl-set-chat-data", onClick = a.onChatData, subMaxLines = 3)
+        }
+        SectionHeader("Help & about")
         Group {
             // Keyline 2.0 (Legal): support row copy stays "Support" / voluntary; only when this flavor has addresses (foss), never on google/Play.
             if (pc.support.Donations.available) {
                 SettingRow(Icons.Default.Favorite, pc.support.Donations.TITLE, "Voluntary BTC or XMR support", "kl-set-donate", onClick = a.onDonate)
             }
-            SettingRow(Icons.Default.Build, "All settings", "Every option, including profiles and chat preferences", "kl-set-all", onClick = a.onAllSettings)
-        }
-        SectionHeader("About")
-        Group {
             SettingRow(Icons.Default.Info, "About KeyLine", null, "kl-set-about", onClick = a.onAbout)
             SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
+            SettingRow(Icons.Default.Info, "Version", ui.version, "kl-set-version")
+            SettingRow(Icons.Default.Refresh, UpdateCopy.ROW_TITLE, null, UpdateCopy.ROW_TAG, onClick = checkForUpdates)
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -659,10 +654,15 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                    /** Unaccepted invites, shown here instead of on home Chats. */
                    pendingInvites: List<PendingInviteUi> = emptyList(),
                    onDeletePending: (String) -> Unit = {},
+                   /** 2.2.12: held by the caller so the tab survives a sub-screen opened over the sheet (Back returns to the same tab). */
+                   tabState: MutableState<ProfileSheetTab>? = null,
                    scanner: @Composable () -> Unit) {
     // 2.2.11: always open on the tab asked for (Profile from the top-right picture). rememberSaveable could bring back a
     // saved tab (Settings) after Android recreated the app, so Settings showed first.
-    var tab by remember(initialTab) { mutableStateOf(initialTab) }
+    // 2.2.12: a screen opened from Settings (Notifications, Privacy...) replaces this sheet while it is open, so the tab
+    // lives in the caller's [tabState], created when the sheet is opened: Back from that screen is Settings again.
+    val ownTab = remember(initialTab) { mutableStateOf(initialTab) }
+    var tab by (tabState ?: ownTab)
     LaunchedEffect(tab) { if (tab == ProfileSheetTab.MY_QR) onMyQrShown() }
     var forever by rememberSaveable { mutableStateOf(initialForever) }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().testTag("kl-profile-sheet")) {

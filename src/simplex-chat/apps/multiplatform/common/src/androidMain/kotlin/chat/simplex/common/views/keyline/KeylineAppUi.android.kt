@@ -1010,7 +1010,10 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
     if (handled) { ModalManager.start.closeModals(); handleScannedNonLink(code) } else false
   }
 
-  fun showProfile(t: ProfileSheetTab = ProfileSheetTab.MY_QR, initialForever: Boolean = false) = ModalManager.fullscreen.showCustomModal { close ->
+  fun showProfile(t: ProfileSheetTab = ProfileSheetTab.MY_QR, initialForever: Boolean = false) {
+    // 2.2.12: one tab state per opening of the sheet, outside the modal lambda: it is composed again after a screen opened from Settings closes
+    val sheetTab = mutableStateOf(t)
+    ModalManager.fullscreen.showCustomModal { close ->
     var inviteLink by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     // 2.2.4: My QR on screen may reuse an existing pending invite, but must not create one. Create / Copy / Share do.
@@ -1041,12 +1044,13 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         // 2.1: name and profile photo, through the existing profile editor (photo picker, crop, size limit)
         onEditProfile = { close(); ModalManager.fullscreen.showCustomModal { c -> chat.simplex.common.views.usersettings.UserProfileView(chatModel, c) } },
         // 2.2: One-time / Forever switch; the forever link is the opt-in permanent contact link (same as Settings)
-        foreverLink = permanentLinkText(), onTurnOnForever = { setPermanentLink(true) { } }, initialForever = initialForever) {
+        foreverLink = permanentLinkText(), onTurnOnForever = { setPermanentLink(true) { } }, initialForever = initialForever, tabState = sheetTab) {
         QrScannerView(onResult = { code -> close()
           if (KeylineLink.isKeylineLink(code)) PcUiHooks.pendingLink.value = code
           else if (!handleScannedNonLink(code)) withBGApi { planAndConnect(chatModel.remoteHostId(), code, close = null) } })
       }
     }
+  }
   }
   openProfile = { showProfile(it) }
 
