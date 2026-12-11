@@ -26,7 +26,10 @@ import kotlinx.datetime.Clock
 import chat.simplex.res.*
 
 object NtfManager {
-  const val MessageChannel: String = "chat.simplex.app.MESSAGE_NOTIFICATION"
+  // 2.2.12: new channel id. A channel's badge (launcher dot) setting cannot be changed by the app once the channel exists,
+  // so messages move to a channel created with the dot on; the old one is deleted when the new one is created.
+  const val MessageChannel: String = "chat.simplex.app.MESSAGE_NOTIFICATION_V2"
+  private const val OldMessageChannel: String = "chat.simplex.app.MESSAGE_NOTIFICATION"
   const val MessageGroup: String = "chat.simplex.app.MESSAGE_NOTIFICATION"
   const val OpenChatAction: String = "chat.simplex.app.OPEN_CHAT"
   const val ShowChatsAction: String = "chat.simplex.app.SHOW_CHATS"
@@ -56,6 +59,19 @@ object NtfManager {
   init {
     if (areNotificationsEnabledInSystem()) createNtfChannelsMaybeShowAlert()
   }
+
+  /** Messages: high importance with the launcher dot on (also for hidden-preview notifications, which post on this channel too). */
+  private fun messageNotificationChannel(): NotificationChannel =
+    NotificationChannel(MessageChannel, generalGetString(MR.strings.ntf_channel_messages), NotificationManager.IMPORTANCE_HIGH).also { it.setShowBadge(true) }
+
+  /** Creating an existing channel changes nothing, so this only restores it if it is missing. */
+  private fun ensureMessageChannel() {
+    if (manager.getNotificationChannel(MessageChannel) == null && manager.areNotificationsEnabled()) createNtfChannelsMaybeShowAlert()
+  }
+
+  /** Message notifications on screen (not the group summary), for the launcher count. */
+  private fun activeMessageCount(): Int =
+    runCatching { manager.activeNotifications.count { it.notification.channelId == MessageChannel && it.id != 0 } }.getOrDefault(0)
 
   private fun callNotificationChannel(channelId: String, channelName: String): NotificationChannel {
     val callChannel = NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_HIGH)
@@ -103,6 +119,7 @@ object NtfManager {
   fun displayNotification(user: UserLike, chatId: String, displayName: String, msgText: String, image: String? = null, actions: List<NotificationAction> = emptyList()) {
     if (!user.showNotifications) return
     if (chat.simplex.common.PcBranding.KEYLINE && KeylineBlocked.isBlocked(chatId)) return
+    ensureMessageChannel()
     Log.d(TAG, "notifyMessageReceived $chatId")
     val now = Clock.System.now().toEpochMilliseconds()
     val recentNotification = (now - prevNtfTime.getOrDefault(user.userId to chatId, 0) < msgNtfTimeoutMs)
@@ -133,6 +150,7 @@ object NtfManager {
       .setAutoCancel(true)
       .setVibrate(if (actions.isEmpty()) null else longArrayOf(0, 250, 250, 250))
       .setContentIntent(chatPendingIntent(OpenChatAction, user.userId, chatId))
+      .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
       .setSilent(if (actions.isEmpty()) recentNotification else false)
       // pc hardening (M6): on a locked screen show only a generic public version, never the name or text
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -150,12 +168,14 @@ object NtfManager {
       }
       builder.addAction(0, actionButton, actionPendingIntent)
     }
-    val summary = NotificationCompat.Builder(context, MessageChannel)
+    fun summary(count: Int) = NotificationCompat.Builder(context, MessageChannel)
       .setSmallIcon(R.drawable.ntf_icon)
       .setColor(0x88FFFF)
       .setGroup(MessageGroup)
       .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
       .setGroupSummary(true)
+      .setNumber(count) // launcher count; the dot itself needs only an active notification on a channel with the dot on
+      .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
       .setContentIntent(chatPendingIntent(ShowChatsAction, null))
       .build()
 
@@ -163,7 +183,7 @@ object NtfManager {
       // using cInfo.id only shows one notification per chat and updates it when the message arrives
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
         notify(chatId.hashCode(), builder.build())
-        notify(0, summary)
+        notify(0, summary(activeMessageCount().coerceAtLeast(1)))
       }
     }
   }
@@ -276,19 +296,21 @@ object NtfManager {
       .setContentIntent(chatPendingIntent(ShowChatsAction, null, null))
       .setSilent(false)
 
-    val summary = NotificationCompat.Builder(context, MessageChannel)
+    fun summary(count: Int) = NotificationCompat.Builder(context, MessageChannel)
       .setSmallIcon(R.drawable.ntf_icon)
       .setColor(0x88FFFF)
       .setGroup(MessageGroup)
       .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
       .setGroupSummary(true)
+      .setNumber(count) // launcher count; the dot itself needs only an active notification on a channel with the dot on
+      .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
       .setContentIntent(chatPendingIntent(ShowChatsAction, null))
       .build()
 
     with(NotificationManagerCompat.from(context)) {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
         notify("MESSAGE".hashCode(), builder.build())
-        notify(0, summary)
+        notify(0, summary(activeMessageCount().coerceAtLeast(1)))
       }
     }
   }
@@ -331,7 +353,8 @@ object NtfManager {
    * old ones if needed
    * */
   fun createNtfChannelsMaybeShowAlert() {
-    manager.createNotificationChannel(NotificationChannel(MessageChannel, generalGetString(MR.strings.ntf_channel_messages), NotificationManager.IMPORTANCE_HIGH))
+    manager.createNotificationChannel(messageNotificationChannel())
+    manager.deleteNotificationChannel(OldMessageChannel)
     manager.createNotificationChannel(callNotificationChannel(CallChannel, generalGetString(MR.strings.ntf_channel_calls)))
     // Remove old channels since they can't be edited
     manager.deleteNotificationChannel("chat.simplex.app.CALL_NOTIFICATION")
