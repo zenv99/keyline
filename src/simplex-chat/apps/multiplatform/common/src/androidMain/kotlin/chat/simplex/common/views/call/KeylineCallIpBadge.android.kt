@@ -144,6 +144,22 @@ fun KeylineCallFlashAndSheet(flipCamera: (() -> Unit)? = null, showFlash: Boolea
       modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp).testTag("kl-call-flash"),
     )
   }
+  if (KeylineCallFlash.showTrustedInfo) {
+    Column(
+      Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+        .clip(RoundedCornerShape(20.dp)).background(sheetSurface)
+        .clickable { KeylineCallFlash.showTrustedInfo = false }
+        .padding(horizontal = 20.dp, vertical = 16.dp).testTag("kl-trusted-info-sheet"),
+    ) {
+      // 2.2.12: one line only. Tor or any SOCKS proxy forces the relay, so never claim a direct call then.
+      val forcedRelay = chat.simplex.common.views.call.PcCallHooks.forceRelay?.invoke() == true ||
+        chat.simplex.common.views.chat.KeylineTrusted.socksOn()
+      Text(
+        if (forcedRelay) chat.simplex.common.views.chat.KeylineTrustedCopy.CALL_INFO_RELAY else chat.simplex.common.views.chat.KeylineTrustedCopy.CALL_INFO,
+        color = cream, style = MaterialTheme.typography.body2,
+      )
+    }
+  }
   if (KeylineCallFlash.showSheet) {
     Column(
       Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
@@ -196,21 +212,27 @@ fun KeylineCallTrustedChip(call: Call) {
     chat.simplex.common.views.chat.KeylineTrusted.toggle(chatId, on, call.remoteHostId)
     KeylineCallFlash.show(if (on) chat.simplex.common.views.chat.KeylineTrustedCopy.NEXT_CALL else "Not trusted from your next call.")
   }
-  KeylineTrustedChipContent(trusted) { set(it) }
+  KeylineTrustedChipContent(trusted, onInfo = { KeylineCallFlash.showTrustedInfo = !KeylineCallFlash.showTrustedInfo }) { set(it) }
 }
 
 /** Stateless chip (also used by the render test). */
 @Composable
-fun KeylineTrustedChipContent(trusted: Boolean, set: (Boolean) -> Unit) {
+fun KeylineTrustedChipContent(trusted: Boolean, onInfo: (() -> Unit)? = null, set: (Boolean) -> Unit) {
   Row(
     Modifier.testTag("kl-call-trusted")
       .clip(RoundedCornerShape(50))
       .background(cream.copy(alpha = 0.12f))
-      .clickable { set(!trusted) }
-      .padding(start = 12.dp, end = 4.dp, top = 0.dp, bottom = 0.dp),
+      // 2.2.12: tapping the chip (not the switch) explains what Trusted does; the switch still turns it on or off
+      .then(if (onInfo != null) Modifier.clickable { onInfo() } else Modifier.clickable { set(!trusted) })
+      .padding(start = 4.dp, end = 4.dp, top = 0.dp, bottom = 0.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text(chat.simplex.common.views.chat.KeylineTrustedCopy.LABEL, color = if (trusted) green else cream.copy(alpha = 0.75f), style = MaterialTheme.typography.caption, fontWeight = FontWeight.SemiBold)
+    Box(
+      Modifier.testTag("kl-call-trusted-label").heightIn(min = 48.dp).padding(start = 8.dp, end = 4.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(chat.simplex.common.views.chat.KeylineTrustedCopy.LABEL, color = if (trusted) green else cream.copy(alpha = 0.75f), style = MaterialTheme.typography.caption, fontWeight = FontWeight.SemiBold)
+    }
     Switch(
       checked = trusted,
       onCheckedChange = { set(it) },

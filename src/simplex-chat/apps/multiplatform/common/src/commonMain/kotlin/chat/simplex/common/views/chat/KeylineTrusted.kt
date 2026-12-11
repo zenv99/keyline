@@ -167,6 +167,9 @@ object KeylineTrustedCopy {
   const val SUBTITLE = "Faster calls. They see your IP."
   const val EXPLAINER = "Faster direct calls and read ticks. They'll see your IP and when you read messages. Use a VPN to hide your IP."
   const val NEXT_CALL = "Trusted from your next call."
+  // 2.2.12: what Trusted does on a call, shown by tapping the Trusted chip (from KeylineTrusted docs and EXPLAINER)
+  const val CALL_INFO = "Direct call, better quality. Your IP may be visible to the caller unless you use a VPN. Read receipts enabled."
+  const val CALL_INFO_RELAY = "Tor on: call goes through the relay."
   const val SEEN_ALL = "Seen ticks for everyone"
   const val CALL_ENDED = "Call ended"
   const val CALL_ENDED_TOR = "Tor is on. Call again."

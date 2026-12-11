@@ -18,6 +18,8 @@ object KeylineCallFlash {
     private set
   var thisCallRelay by mutableStateOf(false)
   var showSheet by mutableStateOf(false)
+  /** 2.2.12: the small "what Trusted does" sheet, opened by tapping the Trusted label on the call screen. */
+  var showTrustedInfo by mutableStateOf(false)
   /** Test/render only: force the call-screen VPN badge. Null in production uses [detectVpn]. */
   var previewVpnOn: Boolean? = null
 
