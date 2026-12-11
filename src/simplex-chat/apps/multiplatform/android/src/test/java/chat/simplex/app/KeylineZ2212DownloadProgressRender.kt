@@ -37,7 +37,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w411dp-h891dp-night-xxhdpi")
-class Keyline2212DownloadProgressRender {
+class KeylineZ2212DownloadProgressRender {
   @Before fun setUp() { androidAppContext = ApplicationProvider.getApplicationContext() }
   private val out = System.getenv("KEYLINE_SCREENSHOT_DIR")?.let { File(it).apply { mkdirs() } }
 
@@ -66,7 +66,8 @@ class Keyline2212DownloadProgressRender {
       "accepted, not started" to CIFileStatus.RcvAccepted,
       "downloading 40%" to CIFileStatus.RcvTransfer(4, 10),
     )
-    val act = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    val act = controller.get()
     act.setContent {
       SimpleXTheme {
         Column(Modifier.fillMaxSize().background(Color(0xFF101418)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -79,10 +80,15 @@ class Keyline2212DownloadProgressRender {
         }
       }
     }
-    repeat(12) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(120)) }
+    // run a fixed number of queued tasks: the progress spinners animate forever, so idle()/idleFor() never finish
+    repeat(400) { shadowOf(Looper.getMainLooper()).runOneTask() }
+    // advance the clock so the indeterminate spinners are drawn as visible arcs, not their tiny start dot
+    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(350))
+    repeat(400) { shadowOf(Looper.getMainLooper()).runOneTask() }
     val v = act.window.decorView
     val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
     v.draw(android.graphics.Canvas(bmp))
+    controller.pause().stop().destroy() // stop the endless progress spinners so later tests are not held up
     File(out, "2.2.12-download-progress-bubbles.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
   }
 }

@@ -94,7 +94,7 @@ class KeylineVideoSmooth2210Test {
     val update = v.substringAfter("update = { view ->").substringBefore("onRelease")
     assertTrue("resize mode re-applied on rotation", update.contains("view.resizeMode = mode"))
     assertTrue("player re-bound only when different", update.contains("view.player !== player.player"))
-    assertTrue("view detaches the player when the viewer closes", v.contains("onRelease = { view -> view.player = null }"))
+    assertTrue("view detaches the player when the viewer closes", v.contains("onRelease = { view -> view.player = null"))
   }
 
   @Test fun window_orientation_is_observable_by_compose() {

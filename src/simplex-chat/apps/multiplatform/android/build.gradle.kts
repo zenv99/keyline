@@ -118,7 +118,11 @@ android {
     buildFeatures {
         buildConfig = true
     }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // 2.2.12: the unit-test JVM ran out of memory (default 512m) with the new render tests
+        unitTests.all { it.maxHeapSize = "2g" }
+    }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
