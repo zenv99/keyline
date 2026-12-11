@@ -51,8 +51,9 @@ class KeylineRelayOffTorOptional226Test {
         .contains("runCatching { ChatController.apiSetNetworkConfig(conf, showAlertOnError = false) }\n"))
   }
 
-  @Test fun update_check_direct_when_tor_off_proxy_when_on() {
-    assertTrue(ui.contains("if (appPrefs.networkUseSocksProxy.get()) appPrefs.networkProxy.get().let"))
-    assertTrue(ui.contains("} else null"))
+  @Test fun update_check_makes_no_network_call_so_nothing_leaks_with_tor_off_or_on() {
+    // 2.2.12: Check for updates opens the releases page in the browser; the app fetches nothing itself.
+    assertTrue(!ui.contains("HttpLatestJsonFetcher"))
+    assertTrue(!ui.contains("updateFetcher"))
   }
 }
