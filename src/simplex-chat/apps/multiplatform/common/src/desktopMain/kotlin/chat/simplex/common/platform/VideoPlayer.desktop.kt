@@ -169,6 +169,8 @@ actual class VideoPlayer actual constructor(
     return true*/
   }
 
+  override fun setPlaybackSpeed(speed: Float) {}
+
   override fun release(remove: Boolean) {
     CoroutineScope(playerThread.asCoroutineDispatcher()).launch {
       if (isReleased.get()) return@launch

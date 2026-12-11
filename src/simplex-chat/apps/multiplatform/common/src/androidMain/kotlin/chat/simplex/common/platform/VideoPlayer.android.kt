@@ -213,6 +213,10 @@ actual class VideoPlayer actual constructor(
     return true
   }
 
+  override fun setPlaybackSpeed(speed: Float) {
+    runCatching { player.setPlaybackSpeed(speed) }
+  }
+
   override fun release(remove: Boolean) {
     player.release()
     keepScreenOn(false)

@@ -20,6 +20,8 @@ interface VideoPlayerInterface {
   fun play(resetOnEnd: Boolean)
   fun enableSound(enable: Boolean): Boolean
   fun release(remove: Boolean)
+  /** KeyLine 2.2.12: hold-to-play at 2x in the full-screen viewer. */
+  fun setPlaybackSpeed(speed: Float) {}
 }
 
 expect class VideoPlayer(

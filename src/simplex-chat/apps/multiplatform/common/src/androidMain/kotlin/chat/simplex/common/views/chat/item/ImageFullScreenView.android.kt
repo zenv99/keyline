@@ -1,8 +1,22 @@
 package chat.simplex.common.views.chat.item
 
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.View
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
@@ -48,6 +62,12 @@ actual fun FullScreenVideoView(player: VideoPlayer, modifier: Modifier, close: (
   // (it used to be set once in factory, which was enough only because rotation rebuilt the view).
   val configuration = LocalConfiguration.current
   val landscape = fullScreenVideoIsLandscape(configuration.screenWidthDp, configuration.screenHeightDp)
+  // 2.2.12: press and hold plays at 2x, release goes back to 1x (YouTube / Instagram style)
+  var fast by remember { mutableStateOf(false) }
+  DisposableEffect(player) {
+    onDispose { player.setPlaybackSpeed(1f) }
+  }
+  Box(Modifier.fillMaxSize()) {
   AndroidView(
     factory = { ctx ->
       StyledPlayerView(ctx).apply {
@@ -60,6 +80,11 @@ actual fun FullScreenVideoView(player: VideoPlayer, modifier: Modifier, close: (
         findViewById<View>(com.google.android.exoplayer2.R.id.exo_controls_background).setBackgroundColor(Color.Black.copy(alpha = 0.3f).toArgb())
         findViewById<View>(com.google.android.exoplayer2.R.id.exo_settings).isVisible = false
         this.player = player.player
+        // Observe touches without taking them: tap (controls), swipe to close and paging keep working.
+        val hold = HoldToSpeedUp(ViewConfiguration.get(ctx).scaledTouchSlop.toFloat(),
+          isPlaying = { player.player.isPlaying },
+          setSpeed = { speed -> player.setPlaybackSpeed(speed); fast = speed != 1f })
+        setOnTouchListener { _, e -> hold.onTouch(e); false }
       }
     },
     modifier,
@@ -70,8 +95,63 @@ actual fun FullScreenVideoView(player: VideoPlayer, modifier: Modifier, close: (
       if (view.player !== player.player) view.player = player.player
     },
     // Detach before the holder releases the player, so the view does not hold the surface of a dying player
-    onRelease = { view -> view.player = null }
+    onRelease = { view -> view.player = null; player.setPlaybackSpeed(1f) }
   )
+  if (fast) {
+    Text(
+      "2x",
+      color = Color.White,
+      fontSize = 14.sp,
+      modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp)
+        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 4.dp)
+    )
+  }
+  }
+}
+
+/**
+ * 2.2.12: press and hold on a playing video -> 2x until the finger lifts or the touch turns into a swipe / second finger.
+ * Only watches the events; nothing is consumed.
+ */
+class HoldToSpeedUp(
+  private val slop: Float,
+  private val isPlaying: () -> Boolean,
+  private val setSpeed: (Float) -> Unit,
+  private val handler: Handler = Handler(Looper.getMainLooper()),
+  private val holdMs: Long = ViewConfiguration.getLongPressTimeout().toLong(),
+) {
+  private var downX = 0f
+  private var downY = 0f
+  private var pending = false
+  var fast = false
+    private set
+  private val start = Runnable {
+    pending = false
+    if (isPlaying()) { fast = true; setSpeed(2f) }
+  }
+
+  private fun cancelPending() {
+    if (pending) { handler.removeCallbacks(start); pending = false }
+  }
+
+  private fun endFast() {
+    if (fast) { fast = false; setSpeed(1f) }
+  }
+
+  fun onTouch(e: MotionEvent) {
+    when (e.actionMasked) {
+      MotionEvent.ACTION_DOWN -> {
+        downX = e.x; downY = e.y
+        cancelPending(); endFast()
+        pending = true
+        handler.postDelayed(start, holdMs)
+      }
+      MotionEvent.ACTION_MOVE ->
+        if (pending && (kotlin.math.abs(e.x - downX) > slop || kotlin.math.abs(e.y - downY) > slop)) cancelPending()
+      MotionEvent.ACTION_POINTER_DOWN -> { cancelPending(); endFast() }
+      MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { cancelPending(); endFast() }
+    }
+  }
 }
 
 fun fullScreenVideoIsLandscape(widthDp: Int, heightDp: Int): Boolean = widthDp > heightDp
