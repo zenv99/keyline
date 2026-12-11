@@ -66,7 +66,7 @@ class KeylineSettingsOrganize226Test {
         }
         assertTrue("section headers should appear in order", idxs.zipWithNext().all { (a, b) -> a < b })
         assertTrue("profile card comes before every section", iProfile < idxs[0])
-        assertTrue("Version and Check for updates sit at the very bottom, under Help & about", iVersion > idxs.last() && iCheck > iVersion)
+        assertTrue("Version and Check for updates sit just above Privacy & security (2.2.12)", iVersion > iProfile && iCheck > iVersion && iCheck < idxs.first())
         assertFalse("old Account header is gone", tree.contains("ACCOUNT"))
 
         // One version string only (the top Version row). About no longer repeats it.

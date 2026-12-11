@@ -47,7 +47,7 @@ class KeylineUpdateCheck226Test {
         assertTrue(KeylineUpdate.compare("v2.2.4", current) < 0)
         assertEquals("Version 2.2.6", UpdateCopy.rowSub(current))
         assertEquals("KeyLine 2.2.7 is available", UpdateCopy.available("v2.2.7"))
-        assertEquals("https://github.com/zenv99/keyline-source/releases/latest", KeylineUpdate.RELEASES_URL)
+        assertEquals("https://github.com/zenv99/keyline/releases/latest", KeylineUpdate.RELEASES_URL)
         assertEquals("https://keyline.tech/latest.json", KeylineUpdate.LATEST_JSON_URL)
     }
 

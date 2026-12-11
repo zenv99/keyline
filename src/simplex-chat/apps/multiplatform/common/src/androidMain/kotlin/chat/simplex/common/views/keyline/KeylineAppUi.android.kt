@@ -886,6 +886,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
       permanentLink = chatModel.userAddress.value != null, extraSecurityTor = extraTor, extraTorStatus = extraTorStatus,
       hideIpRelay = hideIpRelay,
       versionName = chat.simplex.common.PcBranding.VERSION_NAME,
+      build = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode.toString() }.getOrDefault(""),
       bioUnlock = BioUnlockPolicy.fromPrefs(
         remember { appPrefs.performLA.state }.value,
         remember { appPrefs.laLockDelay.state }.value,
@@ -908,12 +909,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
           }
         },
         onHideIpRelay = { on -> if (on) KeylineNoVpnPrompt.turnOnRelay() else KeylineNoVpnPrompt.turnOffRelay() },
-        // 2.2.6: manual Check for updates. Same network path as chats: the SOCKS proxy (Tor) when it's on, fail-closed.
-        updateFetcher = remember { pc.android.home.HttpLatestJsonFetcher {
-          if (appPrefs.networkUseSocksProxy.get()) appPrefs.networkProxy.get().let { p ->
-            java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress(p.host.trim('[', ']'), p.port))
-          } else null
-        } },
+        // 2.2.12: Check for updates opens the releases page in the browser; no in-app fetch, no network call from the app
         onOpenReleases = { pc.android.net.AffiliateLinks.openInSystemBrowser(ctx, pc.android.home.KeylineUpdate.RELEASES_URL) },
         // 2.2.12: Send feedback opens the feedback form in the system browser, with the app version only
         onSendFeedback = { pc.android.net.AffiliateLinks.openInSystemBrowser(ctx, "https://admin.archonaerospace.com/feedback?app=keyline&version=" + chat.simplex.common.PcBranding.VERSION_NAME) },

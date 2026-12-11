@@ -10,7 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertTextEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +55,29 @@ class Keyline2212SettingsRender {
                 }
             }
         }
+    }
+
+    /** Zen: Version just above Privacy & security, and Check for updates right under it; Check for updates opens the releases page. */
+    @Test fun version_and_check_for_updates_sit_above_privacy_and_security() {
+        var opened = 0
+        val withBuild = ava.copy(build = "446")
+        rule.setContent {
+            PcTheme(dark = true, dynamic = false) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    KeylineTheme { KeylineSettingsTab(withBuild, SettingsActions(onPermanentLink = {}, onSendFeedback = {}, onOpenReleases = { opened++ })) }
+                }
+            }
+        }
+        rule.waitForIdle()
+        fun top(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        val version = top("kl-set-version"); val check = top("kl-set-check-updates"); val privacy = top("kl-set-privacy")
+        assertTrue("Version above Check for updates", version < check)
+        assertTrue("Check for updates above Privacy & security", check < privacy)
+        rule.onNodeWithTag("kl-set-version-sub", useUnmergedTree = true).assertTextEquals("KeyLine 2.2.12 (446)")
+        rule.onNodeWithTag("kl-set-check-updates").performClick()
+        assertEquals("Check for updates opens the releases page", 1, opened)
+        assertEquals("https://github.com/zenv99/keyline/releases/latest", pc.android.home.KeylineUpdate.RELEASES_URL)
+        if (out != null) capture("2.2.12-settings-version-check-updates")
     }
 
     @Test fun a_top() { Assume.assumeTrue(out != null); settings(); capture("2.2.12-settings-1-top") }

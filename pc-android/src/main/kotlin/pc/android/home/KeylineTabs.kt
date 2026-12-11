@@ -247,6 +247,8 @@ data class SettingsUi(val displayName: String, val handle: String, val plusStatu
                       val hideIpRelay: Boolean = false,
                       /** App versionName (BuildConfig / PcBranding.VERSION_NAME). Profile shows it under the name. */
                       val versionName: String = "",
+                      /** 2.2.12: build number (versionCode) shown after the version in Settings; empty hides it. */
+                      val build: String = "",
                       /** Off / Every open / Once a day. Off by default. */
                       val bioUnlock: BioUnlockChoice = BioUnlockChoice.OFF,
                       /** False when the phone has no biometric or screen lock enrolled. */
@@ -372,6 +374,11 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
         }
         // Permanent contact link stays on Settings: Profile can create, copy and share the forever link,
         // but this switch is the only KeyLine control that turns it off / deletes it.
+        // 2.2.12: Version and Check for updates sit just above Privacy & security (Check for updates opens the releases page in the browser)
+        Group {
+            SettingRow(Icons.Default.Info, "Version", if (ui.build.isNotEmpty()) "${ui.version} (${ui.build})" else ui.version, "kl-set-version")
+            SettingRow(Icons.Default.Refresh, UpdateCopy.ROW_TITLE, null, UpdateCopy.ROW_TAG, onClick = checkForUpdates)
+        }
         SectionHeader("Privacy & security")
         Group {
             BioUnlockChoiceRow(ui, onOpen = { showBioChoices = true })
@@ -440,8 +447,6 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             }
             SettingRow(Icons.Default.Info, "About KeyLine", null, "kl-set-about", onClick = a.onAbout)
             SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
-            SettingRow(Icons.Default.Info, "Version", ui.version, "kl-set-version")
-            SettingRow(Icons.Default.Refresh, UpdateCopy.ROW_TITLE, null, UpdateCopy.ROW_TAG, onClick = checkForUpdates)
         }
         // 2.2.12: Send feedback is the very last item in Settings
         a.onSendFeedback?.let { open ->
