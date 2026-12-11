@@ -24,9 +24,9 @@ class Keyline2212BadgeBackTest {
     // every message builder, the public version and the cancel filters use the same (new) channel constant
     assertEquals(0, Regex("Builder\\(context, \"chat\\.simplex").findAll(s).count())
     assertTrue(s.contains("pcPublicVersion(MessageChannel,"))
-    assertEquals(2, Regex("fun summary\\(count: Int\\)").findAll(s).count())
-    assertEquals(2, Regex("\\.setNumber\\(count\\)").findAll(s).count())
-    assertEquals(2, Regex("notify\\(0, summary\\(activeMessageCount\\(\\)\\.coerceAtLeast\\(1\\)\\)\\)").findAll(s).count())
+    assertEquals(1, Regex("fun messageSummary\\(count: Int\\)").findAll(s).count())
+    assertEquals(1, Regex("\\.setNumber\\(count\\)").findAll(s).count())
+    assertEquals(2, Regex("notify\\(0, messageSummary\\(activeMessageCount\\(\\)\\.coerceAtLeast\\(1\\)\\)\\)").findAll(s).count())
     // the channel is restored if it is missing when a message arrives
     assertTrue(s.contains("ensureMessageChannel()"))
     // the foreground-service channel is the only one with the dot off

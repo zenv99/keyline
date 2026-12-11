@@ -18,6 +18,7 @@ import chat.simplex.app.views.call.CallActivity
 import chat.simplex.app.views.call.getKeyguardManager
 import chat.simplex.common.views.helpers.*
 import chat.simplex.common.views.chat.KeylineBlocked
+import chat.simplex.common.views.chat.KeylineNtfSummary
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.*
 import chat.simplex.common.views.call.CallMediaType
@@ -89,31 +90,58 @@ object NtfManager {
     return callChannel
   }
 
+  /** The group summary for the message notifications; its number is the launcher count. */
+  private fun messageSummary(count: Int) = NotificationCompat.Builder(context, MessageChannel)
+    .setSmallIcon(R.drawable.ntf_icon)
+    .setColor(0x88FFFF)
+    .setGroup(MessageGroup)
+    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+    .setGroupSummary(true)
+    .setNumber(count) // launcher count; the dot itself needs only an active notification on a channel with the dot on
+    .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
+    .setContentIntent(chatPendingIntent(ShowChatsAction, null))
+    .build()
+
+  /**
+   * 2.2.12: after cancelling [cancelling], drop the summary (and with it the launcher dot) when no message notification is left,
+   * else refresh its count. The cancel is applied by the system a moment later, so the list read here may still hold the
+   * notifications being cancelled: they are left out by id instead of trusting the list (the old size check kept the summary,
+   * and the dot, forever).
+   */
+  private fun pruneSummary(cancelling: Set<Int>) {
+    val ids = runCatching {
+      manager.activeNotifications.filter { it.notification.channelId == MessageChannel }.map { it.id }
+    }.getOrDefault(emptyList())
+    val left = KeylineNtfSummary.messagesLeft(ids, cancelling)
+    if (left == 0) manager.cancel(0) else runCatching { if (ids.contains(0)) manager.notify(0, messageSummary(left)) }
+  }
+
   fun cancelNotificationsForChat(chatId: String) {
     val key = prevNtfTime.keys.firstOrNull { it.second == chatId }
     prevNtfTime.remove(key)
     manager.cancel(chatId.hashCode())
-    val msgNtfs = manager.activeNotifications.filter { ntf ->
-      ntf.notification.channelId == MessageChannel
-    }
-    if (msgNtfs.size <= 1) {
-      // Have a group notification with no children so cancel it
-      manager.cancel(0)
-    }
+    pruneSummary(setOf(chatId.hashCode()))
   }
 
   fun cancelNotificationsForUser(userId: Long) {
+    val cancelled = mutableSetOf<Int>()
     prevNtfTime.keys.filter { it.first == userId }.forEach {
       prevNtfTime.remove(it)
       manager.cancel(it.second.hashCode())
+      cancelled.add(it.second.hashCode())
     }
-    val msgNtfs = manager.activeNotifications.filter { ntf ->
-      ntf.notification.channelId == MessageChannel
+    pruneSummary(cancelled)
+  }
+
+  /** 2.2.12: chats that are fully read (here or on another device): clear their notifications and the summary if none is left. */
+  fun cancelNotificationsForReadChats(readChatIds: Collection<String>) {
+    val active = runCatching { manager.activeNotifications.map { it.id }.toSet() }.getOrDefault(emptySet())
+    val cancelled = mutableSetOf<Int>()
+    readChatIds.forEach { id ->
+      val h = id.hashCode()
+      if (h != 0 && active.contains(h)) { manager.cancel(h); cancelled.add(h); prevNtfTime.keys.firstOrNull { it.second == id }?.let { prevNtfTime.remove(it) } }
     }
-    if (msgNtfs.size <= 1) {
-      // Have a group notification with no children so cancel it
-      manager.cancel(0)
-    }
+    pruneSummary(cancelled)
   }
 
   fun displayNotification(user: UserLike, chatId: String, displayName: String, msgText: String, image: String? = null, actions: List<NotificationAction> = emptyList()) {
@@ -168,22 +196,11 @@ object NtfManager {
       }
       builder.addAction(0, actionButton, actionPendingIntent)
     }
-    fun summary(count: Int) = NotificationCompat.Builder(context, MessageChannel)
-      .setSmallIcon(R.drawable.ntf_icon)
-      .setColor(0x88FFFF)
-      .setGroup(MessageGroup)
-      .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
-      .setGroupSummary(true)
-      .setNumber(count) // launcher count; the dot itself needs only an active notification on a channel with the dot on
-      .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
-      .setContentIntent(chatPendingIntent(ShowChatsAction, null))
-      .build()
-
     with(NotificationManagerCompat.from(context)) {
       // using cInfo.id only shows one notification per chat and updates it when the message arrives
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
         notify(chatId.hashCode(), builder.build())
-        notify(0, summary(activeMessageCount().coerceAtLeast(1)))
+        notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
       }
     }
   }
@@ -296,21 +313,10 @@ object NtfManager {
       .setContentIntent(chatPendingIntent(ShowChatsAction, null, null))
       .setSilent(false)
 
-    fun summary(count: Int) = NotificationCompat.Builder(context, MessageChannel)
-      .setSmallIcon(R.drawable.ntf_icon)
-      .setColor(0x88FFFF)
-      .setGroup(MessageGroup)
-      .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
-      .setGroupSummary(true)
-      .setNumber(count) // launcher count; the dot itself needs only an active notification on a channel with the dot on
-      .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
-      .setContentIntent(chatPendingIntent(ShowChatsAction, null))
-      .build()
-
     with(NotificationManagerCompat.from(context)) {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
         notify("MESSAGE".hashCode(), builder.build())
-        notify(0, summary(activeMessageCount().coerceAtLeast(1)))
+        notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
       }
     }
   }

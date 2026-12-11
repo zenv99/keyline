@@ -114,6 +114,8 @@ abstract class NtfManager {
   abstract fun hasNotificationsForChat(chatId: String): Boolean
   abstract fun cancelNotificationsForChat(chatId: String)
   abstract fun cancelNotificationsForUser(userId: Long)
+  /** 2.2.12: clear notifications of chats that have nothing unread left, and the summary / launcher dot if none remains. */
+  open fun cancelNotificationsForReadChats(readChatIds: Collection<String>) {}
   abstract fun displayNotification(user: UserLike, chatId: String, displayName: String, msgText: String, image: String? = null, actions: List<Pair<NotificationAction, () -> Unit>> = emptyList())
   abstract fun cancelCallNotification()
   abstract fun cancelAllNotifications()

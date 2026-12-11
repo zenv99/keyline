@@ -134,6 +134,8 @@ class SimplexApp: Application(), LifecycleEventObserver {
                     if (indexOfCurrentChat >= 0) chats[indexOfCurrentChat] = chats[indexOfCurrentChat].copy(chatStats = oldStats)
                   }
                   chatModel.chatsContext.updateChats(chats)
+                  // 2.2.12: chats read elsewhere or already read: clear their notifications, and the launcher dot if none is left
+                  runCatching { ntfManager.cancelNotificationsForReadChats(chats.filter { it.chatStats.unreadCount == 0 && !it.chatStats.unreadChat }.map { it.id }) }
                 }
               }.onFailure { Log.e(TAG, it.stackTraceToString()) }
             }
@@ -220,6 +222,7 @@ class SimplexApp: Application(), LifecycleEventObserver {
       override fun hasNotificationsForChat(chatId: String): Boolean = NtfManager.hasNotificationsForChat(chatId)
       override fun cancelNotificationsForChat(chatId: String) = NtfManager.cancelNotificationsForChat(chatId)
       override fun cancelNotificationsForUser(userId: Long) = NtfManager.cancelNotificationsForUser(userId)
+      override fun cancelNotificationsForReadChats(readChatIds: Collection<String>) = NtfManager.cancelNotificationsForReadChats(readChatIds)
       override fun displayNotification(user: UserLike, chatId: String, displayName: String, msgText: String, image: String?, actions: List<Pair<NotificationAction, () -> Unit>>) = NtfManager.displayNotification(user, chatId, displayName, msgText, image, actions.map { it.first })
       override fun androidCreateNtfChannelsMaybeShowAlert() = NtfManager.createNtfChannelsMaybeShowAlert()
       override fun cancelCallNotification() = NtfManager.cancelCallNotification()
