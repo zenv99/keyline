@@ -61,7 +61,7 @@ class KeylineProfileFirst2211Test {
     @Test fun wiring_top_bar_opens_profile_tab_and_tab_is_not_saveable() {
         val mp = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "pc-android").isDirectory && File(it, "src/simplex-chat").isDirectory }
         val tabs = File(mp, "pc-android/src/main/kotlin/pc/android/home/KeylineTabs.kt").readText()
-        assertTrue(tabs.contains("var tab by remember(initialTab) { mutableStateOf(initialTab) }"))
+        assertTrue(tabs.contains("val ownTab = remember(initialTab) { mutableStateOf(initialTab) }")) // 2.2.12: caller-held tabState, still not saveable
         assertFalse(tabs.contains("var tab by rememberSaveable { mutableStateOf(initialTab) }"))
         val ui = File(mp, "src/simplex-chat/apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/views/keyline/KeylineAppUi.android.kt").readText()
         assertTrue(ui.contains("KeylineHomeScreen(me, tab, { tab = it }, query, { query = it }, onProfile = { openProfile(ProfileSheetTab.MY_QR) }"))
