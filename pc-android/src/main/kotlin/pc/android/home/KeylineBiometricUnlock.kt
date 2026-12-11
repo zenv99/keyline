@@ -35,14 +35,15 @@ object BioUnlockCopy {
     const val OPTION_EVERY_OPEN = "Every open"
     const val OPTION_ONCE_A_DAY = "Once a day"
 
-    /** Subtitle when the choice is Off. 14.1 Legal, 1 Dec 2026. */
-    const val SUB_OFF = "KeyLine opens without asking."
-    const val SUB_EVERY_OPEN = "Asks every time you open or return to KeyLine."
+    /** 2.2.12: the line under App lock is the same for every choice (Off, Every open, Once a day). */
+    const val SUB_ALL = "Lock with fingerprint or face"
+    const val SUB_OFF = SUB_ALL
+    const val SUB_EVERY_OPEN = SUB_ALL
     /**
      * 14.1 once-a-day subtitle, without "You can make it stricter in lock settings."
      * That sentence no longer applies: Off / Every open / Once a day is the only control.
      */
-    const val SUB_ONCE_A_DAY = "Asks for your fingerprint, face or screen lock once a day."
+    const val SUB_ONCE_A_DAY = SUB_ALL
     /** Dropped from [SUB_ONCE_A_DAY]. Flag for 14.1 Legal. */
     const val SUB_ONCE_A_DAY_DROPPED = "You can make it stricter in lock settings."
 

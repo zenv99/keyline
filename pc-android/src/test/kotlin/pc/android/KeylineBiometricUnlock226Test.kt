@@ -125,9 +125,9 @@ class KeylineBiometricUnlock226Test {
         assertEquals("Off", BioUnlockCopy.OPTION_OFF)
         assertEquals("Every open", BioUnlockCopy.OPTION_EVERY_OPEN)
         assertEquals("Once a day", BioUnlockCopy.OPTION_ONCE_A_DAY)
-        assertEquals("KeyLine opens without asking.", BioUnlockCopy.SUB_OFF)
-        assertEquals("Asks every time you open or return to KeyLine.", BioUnlockCopy.SUB_EVERY_OPEN)
-        assertEquals("Asks for your fingerprint, face or screen lock once a day.", BioUnlockCopy.SUB_ONCE_A_DAY)
+        assertEquals("Lock with fingerprint or face", BioUnlockCopy.SUB_OFF)
+        assertEquals("Lock with fingerprint or face", BioUnlockCopy.SUB_EVERY_OPEN)
+        assertEquals("Lock with fingerprint or face", BioUnlockCopy.SUB_ONCE_A_DAY)
         assertFalse(BioUnlockCopy.SUB_ONCE_A_DAY.contains("stricter in lock settings"))
         assertEquals("You can make it stricter in lock settings.", BioUnlockCopy.SUB_ONCE_A_DAY_DROPPED)
         assertEquals("Turn off biometric unlock?", BioUnlockCopy.OFF_TITLE)
@@ -140,9 +140,9 @@ class KeylineBiometricUnlock226Test {
             "Recommended. KeyLine asks for your fingerprint, face or screen lock once a day. Encryption can't protect your chats if someone has your phone unlocked.",
             BioUnlockCopy.UPGRADE_BODY,
         )
-        assertEquals("Asks every time you open or return to KeyLine.", BioUnlockCopy.subtitle(BioUnlockChoice.EVERY_OPEN))
-        assertEquals("Asks for your fingerprint, face or screen lock once a day.", BioUnlockCopy.subtitle(BioUnlockChoice.ONCE_A_DAY))
-        assertEquals("KeyLine opens without asking.", BioUnlockCopy.subtitle(BioUnlockChoice.OFF))
+        assertEquals("Lock with fingerprint or face", BioUnlockCopy.subtitle(BioUnlockChoice.EVERY_OPEN))
+        assertEquals("Lock with fingerprint or face", BioUnlockCopy.subtitle(BioUnlockChoice.ONCE_A_DAY))
+        assertEquals("Lock with fingerprint or face", BioUnlockCopy.subtitle(BioUnlockChoice.OFF))
     }
 
     @Test fun choice_is_off_by_default_first_in_privacy_and_security() {
