@@ -331,6 +331,8 @@ class SettingsActions(
     val onOpenReleases: () -> Unit = {},
     /** Biometric unlock three-way choice (SYSTEM lock). Off goes through the confirm dialog in the tab first. */
     val onBioUnlock: (BioUnlockChoice) -> Unit = {},
+    /** 2.2.12: "Send feedback", the last row in Settings. Null hides the row. */
+    val onSendFeedback: (() -> Unit)? = null,
 )
 
 @Composable
@@ -440,6 +442,12 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
             SettingRow(Icons.Default.Info, "Version", ui.version, "kl-set-version")
             SettingRow(Icons.Default.Refresh, UpdateCopy.ROW_TITLE, null, UpdateCopy.ROW_TAG, onClick = checkForUpdates)
+        }
+        // 2.2.12: Send feedback is the very last item in Settings
+        a.onSendFeedback?.let { open ->
+            Group {
+                SettingRow(Icons.Default.Email, "Send feedback", null, "kl-set-feedback", onClick = open)
+            }
         }
         Spacer(Modifier.height(16.dp))
     }

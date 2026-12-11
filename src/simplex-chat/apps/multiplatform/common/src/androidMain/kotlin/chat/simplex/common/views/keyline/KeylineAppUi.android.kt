@@ -915,6 +915,8 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
           } else null
         } },
         onOpenReleases = { pc.android.net.AffiliateLinks.openInSystemBrowser(ctx, pc.android.home.KeylineUpdate.RELEASES_URL) },
+        // 2.2.12: Send feedback opens the feedback form in the system browser, with the app version only
+        onSendFeedback = { pc.android.net.AffiliateLinks.openInSystemBrowser(ctx, "https://admin.archonaerospace.com/feedback?app=keyline&version=" + chat.simplex.common.PcBranding.VERSION_NAME) },
         onProfile = { openProfile(ProfileSheetTab.MY_QR) },
         onPlus = { openPlus() },
         onNotifications = { openKeylineNotificationsScreen() },

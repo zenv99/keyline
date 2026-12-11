@@ -48,7 +48,7 @@ class Keyline2212SettingsRender {
         rule.setContent {
             PcTheme(dark = true, dynamic = false) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    KeylineTheme { KeylineSettingsTab(ava, SettingsActions(onPermanentLink = {})) }
+                    KeylineTheme { KeylineSettingsTab(ava, SettingsActions(onPermanentLink = {}, onSendFeedback = {})) }
                 }
             }
         }
@@ -56,7 +56,7 @@ class Keyline2212SettingsRender {
 
     @Test fun a_top() { Assume.assumeTrue(out != null); settings(); capture("2.2.12-settings-1-top") }
     @Test fun b_middle() { Assume.assumeTrue(out != null); settings(); rule.onNodeWithTag("kl-set-chat-data").performScrollTo(); capture("2.2.12-settings-2-middle") }
-    @Test fun c_bottom() { Assume.assumeTrue(out != null); settings(); rule.onNodeWithTag("kl-set-legal").performScrollTo(); capture("2.2.12-settings-3-bottom") }
+    @Test fun c_bottom() { Assume.assumeTrue(out != null); settings(); rule.onNodeWithTag("kl-set-feedback").performScrollTo(); capture("2.2.12-settings-3-bottom") }
 
     /** The sheet's tab comes from the caller's state, so composing the sheet again (after a screen above it closes) keeps Settings. */
     @Test fun sheet_keeps_settings_tab_from_caller_state() {
