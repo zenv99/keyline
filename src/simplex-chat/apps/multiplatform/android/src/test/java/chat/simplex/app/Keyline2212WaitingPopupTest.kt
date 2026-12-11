@@ -26,4 +26,12 @@ class Keyline2212WaitingPopupTest {
       assertTrue(s.contains("waitForFile = { if (file != null) chatModel.openWhenReceived(file, smallView) }"))
     }
   }
+  @Test fun accepted_but_not_started_shows_the_spinner_not_the_waiting_dots() {
+    for (name in listOf("CIImageView.kt", "CIVideoView.kt")) {
+      val s = File(item + name).readText()
+      assertFalse("$name must not show the waiting dots for an accepted file", s.contains("is CIFileStatus.RcvAccepted -> fileIcon(painterResource(MR.images.ic_more_horiz)"))
+      assertTrue("$name shows the spinner for an accepted file", s.contains("is CIFileStatus.RcvAccepted -> progressIndicator()"))
+      assertTrue("$name still shows progress while transferring", s.contains("is CIFileStatus.RcvTransfer ->"))
+    }
+  }
 }

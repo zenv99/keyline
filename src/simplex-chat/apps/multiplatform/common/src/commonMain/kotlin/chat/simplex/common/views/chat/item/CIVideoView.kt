@@ -570,7 +570,8 @@ private fun fileStatusIcon(file: CIFile?, smallView: Boolean) {
             fileIcon(painterResource(MR.images.ic_close), MR.strings.icon_descr_file)
           else
             fileIcon(painterResource(MR.images.ic_arrow_downward), MR.strings.icon_descr_video_asked_to_receive)
-        is CIFileStatus.RcvAccepted -> fileIcon(painterResource(MR.images.ic_more_horiz), MR.strings.icon_descr_waiting_for_video)
+        // 2.2.12: accepted but not started yet: show the spinner, not the "..." waiting icon
+        is CIFileStatus.RcvAccepted -> progressIndicator()
         is CIFileStatus.RcvTransfer ->
           if (file.fileProtocol == FileProtocol.XFTP && file.fileStatus.rcvProgress < file.fileStatus.rcvTotal) {
             progressCircle(file.fileStatus.rcvProgress, file.fileStatus.rcvTotal)
