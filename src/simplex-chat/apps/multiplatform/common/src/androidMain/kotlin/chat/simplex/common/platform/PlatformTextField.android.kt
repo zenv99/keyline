@@ -226,7 +226,8 @@ actual fun PlatformTextField(
     it.setHintTextColor(hintColor.toArgb())
     it.hint = placeholder
     it.textSize = textStyle.value.fontSize.value * appPrefs.fontScale.get()
-    it.isFocusable = composeState.value.preview !is ComposePreview.VoicePreview
+    // 2.2.12: keep the message box focusable while recording or previewing a voice message, so the keyboard stays open
+    it.isFocusable = true
     it.isFocusableInTouchMode = it.isFocusable
     if (cs.message.text != it.text.toString() || cs.message.selection.start != it.selectionStart || cs.message.selection.end != it.selectionEnd) {
       it.setText(cs.message.text)
