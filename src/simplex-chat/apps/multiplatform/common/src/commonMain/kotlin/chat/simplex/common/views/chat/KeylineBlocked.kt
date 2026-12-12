@@ -59,4 +59,7 @@ object KeylineBlocked {
       revision++
     }
   }
+
+  /** 2.2.12: contact deleted: off the list, since a new contact can later get the same id. */
+  fun forget(chatId: String) { runCatching { if (isBlocked(chatId)) setBlocked(chatId, false) } }
 }
