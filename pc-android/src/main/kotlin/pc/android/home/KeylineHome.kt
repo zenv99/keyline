@@ -117,7 +117,7 @@ fun KeylineHomeScreen(
     val goTab: (HomeTab) -> Unit = { fabOpen = false; onTab(it) }
     Scaffold(
         containerColor = KeylineColors.Obsidian,
-        topBar = { KeylineTopBar(me, tab, onProfile = onProfile, privacyChip = privacyChip) },
+        topBar = { KeylineTopBar(me, tab, onProfile = onProfile, privacyChip = privacyChip, onScanQr = { fabOpen = false; onNewAction(NewAction.SCAN_QR) }) },
         bottomBar = { KeylineBottomBar(tab, goTab, unreadChats, missedCalls, showNumbers = showGetANumber) },
         floatingActionButton = {
             when (tab) {
@@ -150,12 +150,14 @@ const val PUBLIC_GROUP_FAB_LABEL = "Not end-to-end encrypted"
 const val HOME_TITLE = "KeyLine"
 
 @Composable
-fun KeylineTopBar(me: MeUi, tab: HomeTab, onProfile: () -> Unit, privacyChip: (@Composable () -> Unit)? = null) {
+fun KeylineTopBar(me: MeUi, tab: HomeTab, onProfile: () -> Unit, privacyChip: (@Composable () -> Unit)? = null, onScanQr: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().background(KeylineColors.Obsidian).statusBarsPadding().padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 6.dp).testTag("kl-topbar"),
         verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.keyline_logo), "KeyLine", Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
         Spacer(Modifier.width(10.dp))
         Text(if (tab == HomeTab.CHATS) HOME_TITLE else tab.label, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text, modifier = Modifier.weight(1f).testTag("kl-home-title"))
+        // 2.2.12: camera on the Chats top bar opens the QR scanner (like WhatsApp)
+        if (tab == HomeTab.CHATS && onScanQr != null) IconButton(onScanQr, Modifier.size(42.dp).testTag("kl-top-scan")) { Icon(KeylineIcons.Camera, "Scan QR code", tint = KeylineColors.Text) }
         if (tab == HomeTab.CHATS && privacyChip != null) { privacyChip(); Spacer(Modifier.width(6.dp)) }
         Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onProfile).testTag("kl-profile-button"), contentAlignment = Alignment.Center) {
             Avatar(me.displayName, me.avatar, 36.dp, ring = true)

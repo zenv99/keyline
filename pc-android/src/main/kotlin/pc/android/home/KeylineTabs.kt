@@ -337,8 +337,38 @@ class SettingsActions(
     val onSendFeedback: (() -> Unit)? = null,
 )
 
+/** 2.2.12: WhatsApp-style Settings: a short menu, each topic on its own page. */
+enum class SettingsPage(val title: String, val sub: String, val tag: String) {
+    PRIVACY("Privacy & security", "App lock, contact link", "kl-set-page-privacy"),
+    NOTIFICATIONS("Notifications", "Previews, Instant mode", "kl-set-page-notifications"),
+    NETWORK("Network", "Tor, relays, satellite", "kl-set-page-network"),
+    CHATS("Chats", "Disappearing messages, all settings", "kl-set-page-chats"),
+    APPEARANCE("Appearance", "Theme", "kl-set-page-appearance"),
+    BACKUP("Backup & transfer", "Back up, restore, move phones", "kl-set-page-backup"),
+    HELP("Help & about", "About, legal, feedback", "kl-set-page-help"),
+}
+
+private fun SettingsPage.icon(): ImageVector = when (this) {
+    SettingsPage.PRIVACY -> KeylineIcons.Shield
+    SettingsPage.NOTIFICATIONS -> Icons.Default.Notifications
+    SettingsPage.NETWORK -> KeylineIcons.Relay
+    SettingsPage.CHATS -> KeylineIcons.Chat
+    SettingsPage.APPEARANCE -> Icons.Default.Face
+    SettingsPage.BACKUP -> Icons.Default.Lock
+    SettingsPage.HELP -> Icons.Default.Info
+}
+
+/**
+ * [paged] true (the app): profile, Version, Check for updates, then one row per topic; each topic opens its own page
+ * with Back to the menu. [paged] false: every row on one page, in the same order (used by the screen tests).
+ */
 @Composable
-fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
+fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions, paged: Boolean = false, initialPage: SettingsPage? = null) {
+    var page by rememberSaveable { mutableStateOf(initialPage) }
+    if (paged && page != null) BackHandler { page = null }
+    fun show(p: SettingsPage) = !paged || page == p
+    val flat = !paged
+    val menu = paged && page == null
     var privacyInfo by rememberSaveable { mutableStateOf(false) }
     var confirmBioOff by rememberSaveable { mutableStateOf(false) }
     var confirmBioNoCred by rememberSaveable { mutableStateOf(false) }
@@ -364,7 +394,14 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp).testTag("kl-settings-tab"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 2.2.12 order: profile, then the settings people use most (privacy, notifications, network), then chats, look,
         // backup & data, and help & about last (with the version line). Same rows, same styling.
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KeylineColors.Surface).clickable(onClick = a.onProfile).padding(16.dp).testTag("kl-set-profile"), verticalAlignment = Alignment.CenterVertically) {
+        val open = page
+        if (paged && open != null) {
+            Row(Modifier.fillMaxWidth().testTag("kl-set-page-header"), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ page = null }, Modifier.testTag("kl-set-page-back")) { Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text) }
+                Text(open.title, color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            }
+        }
+        if (flat || menu) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(KeylineColors.Surface).clickable(onClick = a.onProfile).padding(16.dp).testTag("kl-set-profile"), verticalAlignment = Alignment.CenterVertically) {
             Avatar(ui.displayName, null, 56.dp, ring = true); Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(ui.displayName, color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -375,11 +412,15 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
         // Permanent contact link stays on Settings: Profile can create, copy and share the forever link,
         // but this switch is the only KeyLine control that turns it off / deletes it.
         // 2.2.12: Version and Check for updates sit just above Privacy & security (Check for updates opens the releases page in the browser)
-        Group {
+        if (flat || menu) Group {
             SettingRow(Icons.Default.Info, "Version", if (ui.build.isNotEmpty()) "${ui.version} (${ui.build})" else ui.version, "kl-set-version")
             SettingRow(Icons.Default.Refresh, UpdateCopy.ROW_TITLE, null, UpdateCopy.ROW_TAG, onClick = checkForUpdates)
         }
-        SectionHeader("Privacy & security")
+        if (menu) Group {
+            SettingsPage.entries.forEach { p -> SettingRow(p.icon(), p.title, p.sub, p.tag, onClick = { page = p }) }
+        }
+        if (show(SettingsPage.PRIVACY)) {
+        if (flat) SectionHeader("Privacy & security")
         Group {
             BioUnlockChoiceRow(ui, onOpen = { showBioChoices = true })
             SettingRow(KeylineIcons.Shield, "Privacy & security", "App lock, screen protection, delivery receipts", "kl-set-privacy", onClick = a.onPrivacy)
@@ -397,14 +438,18 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
               SettingRow(Icons.Default.Delete, "Panic wipe PIN", "A second PIN that erases your chats, keys and files on this device.", "kl-set-panic-wipe", onClick = a.onPanicWipe)
             }
         }
-        SectionHeader("Notifications")
+        }
+        if (show(SettingsPage.NOTIFICATIONS)) {
+        if (flat) SectionHeader("Notifications")
         Group {
             SettingRow(Icons.Default.Notifications, "Show notification previews", "When off, the lock screen only shows New message or Incoming call", "kl-set-previews",
                 trailing = { Switch(ui.showPreviews, { a.onShowPreviews(it) },
                     colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-previews-switch")) })
             SettingRow(KeylineIcons.Battery, "Notifications (Advanced)", ui.notif.title, "kl-set-notifications", onClick = a.onNotifications)
         }
-        SectionHeader("Network & Tor")
+        }
+        if (show(SettingsPage.NETWORK)) {
+        if (flat) SectionHeader("Network & Tor")
         Group {
             // 2.2.11: the whole row toggles (like the hide-my-IP row below), not only the small switch
             SettingRow(KeylineIcons.Shield, EXTRA_TOR_TITLE, extraTorSub(ui), "kl-set-extra-tor", onClick = { a.onExtraSecurityTor(!ui.extraSecurityTor) }, subMaxLines = 10, // Legal 14.1 subtitle is 3 sentences: never truncate
@@ -421,25 +466,33 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             SettingRow(KeylineIcons.Relay, "Network & Relays (Advanced)", ui.relaysSummary, "kl-set-network", onClick = a.onNetwork)
             SettingRow(KeylineIcons.Globe, "T-Satellite eSIM", "Set up Starlink Direct-to-Cell backup and return to KeyLine.", "kl-set-satellite", onClick = a.onSatellite)
         }
-        SectionHeader("Chats & media")
+        }
+        if (show(SettingsPage.CHATS)) {
+        if (flat) SectionHeader("Chats & media")
         Group {
             SettingRow(Icons.Default.DateRange, "Disappearing messages", "Allow disappearing messages only if your contact allows them.", "kl-set-disappearing", onClick = a.onDisappearingMessages, subMaxLines = 3)
             SettingRow(Icons.Default.Build, "All settings", "Every option, including profiles and chat preferences", "kl-set-all", onClick = a.onAllSettings)
         }
-        SectionHeader("Appearance")
+        }
+        if (show(SettingsPage.APPEARANCE)) {
+        if (flat) SectionHeader("Appearance")
         Group {
             SettingRow(Icons.Default.Face, "Appearance", "Dark (obsidian)", "kl-set-appearance", onClick = a.onAppearance)
         }
         // 2.2.4: A+ Social moved to the More tab (Social, immediately right of Gear). No settings row.
         if (KeylineTeamApps.showSecureKeyboard()) SecureKeyboardCard() // hidden in 2.0.2 until the keyboard has its own page
-        SectionHeader("Backup & data")
+        }
+        if (show(SettingsPage.BACKUP)) {
+        if (flat) SectionHeader("Backup & data")
         Group {
             SettingRow(Icons.Default.Lock, "Back up my account", "Save an encrypted copy of your account", "kl-set-backup", onClick = a.onBackup)
             SettingRow(Icons.Default.Phone, "Transfer from old phone", "Move your KeyLine account from another device", "kl-set-transfer", onClick = a.onTransfer)
             SettingRow(Icons.Default.Lock, RESTORE_ROW_TITLE, RESTORE_ROW_SUB, "kl-set-restore", onClick = a.onRestore)
             SettingRow(KeylineIcons.Chat, "Chat data", "Turn chats on or off, export, import or delete your chats", "kl-set-chat-data", onClick = a.onChatData, subMaxLines = 3)
         }
-        SectionHeader("Help & about")
+        }
+        if (show(SettingsPage.HELP)) {
+        if (flat) SectionHeader("Help & about")
         Group {
             // Keyline 2.0 (Legal): support row copy stays "Support" / voluntary; only when this flavor has addresses (foss), never on google/Play.
             if (pc.support.Donations.available) {
@@ -453,6 +506,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions) {
             Group {
                 SettingRow(Icons.Default.Email, "Send feedback", null, "kl-set-feedback", onClick = open)
             }
+        }
         }
         Spacer(Modifier.height(16.dp))
     }

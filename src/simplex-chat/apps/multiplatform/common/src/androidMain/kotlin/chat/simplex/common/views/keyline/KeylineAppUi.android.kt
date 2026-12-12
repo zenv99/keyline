@@ -959,7 +959,7 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
           }
         }, // app scope, not the screen
         onGetConnected = { openGetConnected() },
-      ))
+      ), paged = true)
   }
 
   // 1.0.1: phone numbers saved from a scanned phone-number QR code (Keyline's own encrypted list, no contacts permission).
