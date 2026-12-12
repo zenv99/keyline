@@ -9,6 +9,9 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.runtime.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.app.NotificationManagerCompat
 import chat.simplex.common.AppLock
@@ -50,7 +53,7 @@ private fun openPrivacySheet() {
     ModalManager.start.showCustomModal { close ->
         val snapshot = rememberPrivacySnapshot()
         var explainer by remember { mutableStateOf<PS.Row?>(null) }
-        PcTheme(dark = true, dynamic = false) {
+        PcTheme(dark = true, dynamic = false) { KlSystemBarsFrame {
             val row = explainer
             if (row == null) {
                 PrivacyStatusSheet(
@@ -61,9 +64,18 @@ private fun openPrivacySheet() {
             } else {
                 PrivacyExplainer(row, onFix = row.fixLabel?.let { { fixPrivacyRow(row); close() } })
             }
-        }
+        } }
     }
 }
+
+/** 2.2.12: full-screen KeyLine sheets keep clear of the status bar (clock) and the navigation bar. */
+@androidx.compose.runtime.Composable
+private fun KlSystemBarsFrame(content: @androidx.compose.runtime.Composable () -> Unit) =
+    androidx.compose.foundation.layout.Box(
+        androidx.compose.ui.Modifier.fillMaxSize()
+            .background(androidx.compose.ui.graphics.Color(0xFF141923))
+            .systemBarsPadding()
+    ) { content() }
 
 /** Keyline 2.0: last evaluated "call IP exposed" (no VPN + relay off + no Tor voice), for the chip / VPN-row tap. */
 @Volatile internal var snapshotCallIpExposed = false
@@ -203,8 +215,8 @@ object PrivacyCallBridge {
 fun openVpnExplainer() {
     val row = PS.evaluate(PS.Inputs(vpn = detectVpn())).now.single { it.id == PS.RowId.VPN }
     ModalManager.start.showCustomModal { close ->
-        PcTheme(dark = true, dynamic = false) {
+        PcTheme(dark = true, dynamic = false) { KlSystemBarsFrame {
             PrivacyExplainer(row, onFix = row.fixLabel?.let { { fixPrivacyRow(row); close() } })
-        }
+        } }
     }
 }
