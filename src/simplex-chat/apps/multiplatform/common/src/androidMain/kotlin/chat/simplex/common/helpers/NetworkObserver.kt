@@ -101,7 +101,7 @@ class NetworkObserver {
         if (controller.hasChatCtrl() && controller.apiSetNetworkInfo(info)) {
           chatModel.networkInfo.value = info
         }
-        release() // offline: nothing to reconnect, so no reason to keep the CPU awake
+        // 2.2.12: keep the lock (upstream): the next network usually comes up within it and the relays reconnect
       }
     }
   }

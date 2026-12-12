@@ -1,33 +1,26 @@
 package chat.simplex.common
 
 /**
- * Keyline 2.0 (27 Nov 2026: lighter Instant mode, calls must still always ring). Pure logic, unit-tested.
+ * Wake locks for receiving while the phone sleeps. Pure logic, unit-tested.
  *
- * Receive loop (SimpleXAPI.startReceiver): upstream holds a partial wake lock for 30 s after EVERY received event, mainly to
- * avoid a race with the incoming-call activity (upstream comment). Keyline keeps the full 30 s after call signalling events
- * and holds 10 s after everything else, which is still long enough to post a notification (that happens inside
- * processReceivedMsg, before the hold starts). The 60 s safety timeout on each lock is unchanged.
- *
- * Network changes (NetworkObserver): upstream takes a 180 s wake lock on every change and never releases it early, and the
- * locks stack on flapping networks. Keyline releases the previous lock when a new change arrives, holds 60 s after going
- * online on a direct connection (two direct connect timeouts, NetCfg.defaults tcpConnectTimeout background 45 s) and keeps 180 s
- * only when messages go through a SOCKS proxy (Tor), where reconnecting is slow. Going offline there is nothing to reconnect,
- * so the lock is held only until the offline state has been reported.
- *
- * SMP ping interval (NetCfg.defaults, 20 min) and TCP keepalive (Keyline 120 s) are not changed.
+ * KeyLine 2.2.12: back to upstream SimpleX timing. Instant notifications depend on these short wake-ups to reconnect dead
+ * relay connections in deep sleep (upstream comment in SimplexService). Keyline 2.0 had shortened them for battery
+ * (10 s after events, 60 s after network changes, early release when offline); on phones with strict deep sleep that left
+ * messages waiting until the app was opened. Kept from 2.0: one network lock at a time (no stacking) and the flap backoff.
  */
 object KeylineWakePolicy {
   const val RECEIVE_LOCK_TIMEOUT_MS = 60_000L
   const val RECEIVE_HOLD_CALL_MS = 30_000L
-  const val RECEIVE_HOLD_OTHER_MS = 10_000L
+  /** 2.2.12: upstream's 30 s after every event again (10 s was too short to reconnect on phones with strict deep sleep). */
+  const val RECEIVE_HOLD_OTHER_MS = 30_000L
   fun receiveHoldMs(callSignal: Boolean): Long = if (callSignal) RECEIVE_HOLD_CALL_MS else RECEIVE_HOLD_OTHER_MS
 
-  /** 2.2.12: back to upstream's 180 s. The relays reconnect inside this window after a network change; 60 s was too short
-   *  on phones with strict deep sleep, which left dead connections until the app was opened. */
+  /** 2.2.12: upstream's 180 s for every network change again. SimpleX relies on this window to reconnect while the phone
+   *  sleeps; the shorter 2.0 values left dead connections on phones with strict deep sleep until the app was opened. */
   const val NETWORK_LOCK_DIRECT_MS = 180_000L
   const val NETWORK_LOCK_PROXY_MS = 180_000L
-  /** Offline: held only until the offline state is reported; this is just the safety cap. */
-  const val NETWORK_LOCK_OFFLINE_CAP_MS = 20_000L
+  /** 2.2.12: offline holds 180 s too, like upstream, so a quick Wi-Fi -> mobile switch reconnects before the phone sleeps. */
+  const val NETWORK_LOCK_OFFLINE_CAP_MS = 180_000L
   fun networkLockMs(online: Boolean, viaProxy: Boolean): Long = when {
     !online -> NETWORK_LOCK_OFFLINE_CAP_MS
     viaProxy -> NETWORK_LOCK_PROXY_MS
