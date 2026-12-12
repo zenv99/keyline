@@ -264,6 +264,7 @@ class SimplexApp: Application(), LifecycleEventObserver {
         }
         if (mode != NotificationsMode.SERVICE) {
           getWorkManagerInstance().cancelUniqueWork(SimplexService.SERVICE_START_WORKER_WORK_NAME_PERIODIC)
+          KeepConnectedWorker.cancel()
         }
         if (mode != NotificationsMode.PERIODIC) {
           MessagesFetcherWorker.cancelAll()
@@ -282,6 +283,7 @@ class SimplexApp: Application(), LifecycleEventObserver {
 
       override fun androidChatStopped() {
         getWorkManagerInstance().cancelUniqueWork(SimplexService.SERVICE_START_WORKER_WORK_NAME_PERIODIC)
+        KeepConnectedWorker.cancel()
         SimplexService.safeStopService()
         MessagesFetcherWorker.cancelAll()
       }

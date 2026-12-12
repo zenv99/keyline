@@ -144,6 +144,7 @@ class SimplexService: Service() {
           return@withLongRunningApi
         }
         saveServiceState(self, ServiceState.STARTED)
+        KeepConnectedWorker.schedule() // KeyLine 2.2.12: reconnect if deep sleep left the relay connections dead
 // Permanent wakelock prevents deep sleep and results in high battery usage.
 // Instead, the app relies on being whitelisted for unrestricted battery usage,
 // and also takes wakelock on network events and on network information changes, which allows it to reconnect.

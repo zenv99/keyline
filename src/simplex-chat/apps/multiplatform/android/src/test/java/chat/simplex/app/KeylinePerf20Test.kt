@@ -27,7 +27,7 @@ class KeylinePerf20Test {
   }
 
   @Test fun network_lock_sizes() {
-    assertEquals(60_000L, KeylineWakePolicy.networkLockMs(online = true, viaProxy = false))
+    assertEquals(180_000L, KeylineWakePolicy.networkLockMs(online = true, viaProxy = false))
     assertEquals(180_000L, KeylineWakePolicy.networkLockMs(online = true, viaProxy = true))
     assertEquals(20_000L, KeylineWakePolicy.networkLockMs(online = false, viaProxy = true))
     val obs = src("common/src/androidMain/kotlin/chat/simplex/common/helpers/NetworkObserver.kt")

@@ -22,7 +22,9 @@ object KeylineWakePolicy {
   const val RECEIVE_HOLD_OTHER_MS = 10_000L
   fun receiveHoldMs(callSignal: Boolean): Long = if (callSignal) RECEIVE_HOLD_CALL_MS else RECEIVE_HOLD_OTHER_MS
 
-  const val NETWORK_LOCK_DIRECT_MS = 60_000L
+  /** 2.2.12: back to upstream's 180 s. The relays reconnect inside this window after a network change; 60 s was too short
+   *  on phones with strict deep sleep, which left dead connections until the app was opened. */
+  const val NETWORK_LOCK_DIRECT_MS = 180_000L
   const val NETWORK_LOCK_PROXY_MS = 180_000L
   /** Offline: held only until the offline state is reported; this is just the safety cap. */
   const val NETWORK_LOCK_OFFLINE_CAP_MS = 20_000L
