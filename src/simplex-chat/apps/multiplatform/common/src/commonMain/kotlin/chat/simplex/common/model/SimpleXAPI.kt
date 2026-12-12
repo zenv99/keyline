@@ -2153,8 +2153,9 @@ object ChatController {
     chatModel.deletedChats.value += rh to type.type + id
     val r = sendCmd(rh, CC.ApiDeleteChat(type, id, chatDeleteMode))
     val res = r.result
+    if (res is CR.ContactDeleted && type == ChatType.Direct) chat.simplex.common.views.chat.KeylineBlocked.forget("@$id") // KeyLine 2.2.12
     val success = when {
-      res is CR.ContactDeleted && type == ChatType.Direct -> { chat.simplex.common.views.chat.KeylineTrusted.onContactDeleted("@$id"); chat.simplex.common.views.chat.KeylineBlocked.forget("@$id"); true } // KeyLine 2.2.11, 2.2.12
+      res is CR.ContactDeleted && type == ChatType.Direct -> { chat.simplex.common.views.chat.KeylineTrusted.onContactDeleted("@$id"); true } // KeyLine 2.2.11
       res is CR.ContactConnectionDeleted && type == ChatType.ContactConnection -> true
       res is CR.GroupDeletedUser && type == ChatType.Group -> true
       else -> {
@@ -2202,8 +2203,8 @@ object ChatController {
     chatModel.deletedChats.value += rh to type.type + id
     val r = sendCmd(rh, CC.ApiDeleteChat(type, id, chatDeleteMode))
     val contact = if (r is API.Result && r.res is CR.ContactDeleted) {
-      chat.simplex.common.views.chat.KeylineTrusted.onContactDeleted("@$id") // KeyLine 2.2.11
       chat.simplex.common.views.chat.KeylineBlocked.forget("@$id") // KeyLine 2.2.12
+      chat.simplex.common.views.chat.KeylineTrusted.onContactDeleted("@$id") // KeyLine 2.2.11
       r.res.contact
     } else {
       val titleId = MR.strings.error_deleting_contact
