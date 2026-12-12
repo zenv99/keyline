@@ -130,6 +130,8 @@ class AppPreferences {
   val keylineTimeFormat = mkStrPreference("KeylineTimeFormat", "phone")
   /** Keyline 2.2.9: preset file servers KeyLine took off upload because a nearer one answered faster (one per line). See KeylineXftpFastest. */
   val keylineXftpDemoted = mkStrPreference("KeylineXftpDemoted229", "")
+  /** 2.2.12: messaging relays KeyLine took off new contacts (KeylineSmpFastest), so it only ever undoes its own changes. */
+  val keylineSmpDemoted = mkStrPreference("KeylineSmpDemoted2212", "")
   /** Keyline 2.2.1: one-time cleanup of phantom pending invites (KeylinePhantomInvites). Since = first start of 2.2.1 (ms). */
   val keylinePhantomInviteCleanupSince = mkLongPreference("KeylinePhantomInviteCleanupSince", 0L)
   val keylinePhantomInviteCleanupDone = mkBoolPreference("KeylinePhantomInviteCleanup221Done", false)

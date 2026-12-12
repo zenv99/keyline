@@ -91,8 +91,13 @@ object KeylineXftpFastest {
   private val mutex = kotlinx.coroutines.sync.Mutex()
   @Volatile private var lastNetwork: String? = null
 
-  /** [networkKey] dedupes repeat events for the same network; null = always run (chat start). */
+  /** [networkKey] dedupes repeat events for the same network; null = always run (chat start). 2.2.12: then messaging relays. */
   suspend fun refresh(networkKey: String?) {
+    refreshFiles(networkKey)
+    KeylineSmpFastest.refresh(networkKey) // after files, never at the same time: both save the same server list
+  }
+
+  private suspend fun refreshFiles(networkKey: String?) {
     if (!PcBranding.KEYLINE) return
     val ctrl = ChatModel.controller
     if (!ctrl.hasChatCtrl() || ChatModel.currentUser.value == null) return
@@ -130,6 +135,9 @@ object KeylineXftpFastest {
       mutex.unlock()
     }
   }
+
+  /** 2.2.12: shared with [KeylineSmpFastest]. */
+  internal suspend fun saveQuietly(servers: List<UserOperatorServers>): Unit? = setQuietly(servers)
 
   /** Validate, then save without the upstream error alert (this runs in the background). */
   private suspend fun setQuietly(servers: List<UserOperatorServers>): Unit? {
