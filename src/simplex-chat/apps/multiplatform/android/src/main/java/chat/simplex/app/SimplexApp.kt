@@ -111,14 +111,15 @@ class SimplexApp: Application(), LifecycleEventObserver {
 
   override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
     Log.d(TAG, "onStateChanged: $event")
+    // KeyLine 2.2.12: set here, in event order, from the real lifecycle state. The background blocks below used to set it
+    // too and could run after the app had already left the screen, leaving it "on screen" and holding back notifications.
+    isAppOnForeground = source.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_STOP) {
-      isAppOnForeground = event == Lifecycle.Event.ON_START
       chat.simplex.common.views.keyline.KeylineTor.appForegroundTick?.invoke() // Keyline 1.1.0: Tor hold follows foreground
     }
     withLongRunningApi {
       when (event) {
         Lifecycle.Event.ON_START -> {
-          isAppOnForeground = true
           if (chatModel.chatRunning.value == true) {
             withContext(Dispatchers.Main) {
               kotlin.runCatching {
@@ -143,7 +144,6 @@ class SimplexApp: Application(), LifecycleEventObserver {
           }
         }
         Lifecycle.Event.ON_RESUME -> {
-          isAppOnForeground = true
           if (chatModel.controller.appPrefs.onboardingStage.get() == OnboardingStage.OnboardingComplete && chatModel.currentUser.value != null) {
             SimplexService.showBackgroundServiceNoticeIfNeeded()
           }
@@ -162,7 +162,7 @@ class SimplexApp: Application(), LifecycleEventObserver {
             SimplexService.start()
           }
         }
-        else -> isAppOnForeground = false
+        else -> {}
       }
     }
   }

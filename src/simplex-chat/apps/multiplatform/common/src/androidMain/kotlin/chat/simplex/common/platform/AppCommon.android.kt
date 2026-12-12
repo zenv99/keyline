@@ -18,7 +18,7 @@ actual val appPlatform = AppPlatform.ANDROID
 
 actual val deviceName = android.os.Build.MODEL
 
-var isAppOnForeground: Boolean = false
+@Volatile var isAppOnForeground: Boolean = false
 
 @Suppress("ConstantLocale")
 val defaultLocale: Locale = Locale.getDefault()

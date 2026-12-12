@@ -137,6 +137,7 @@ object KeylineTrusted {
     if (ids.contains(chatId)) setTrusted(chatId, false)
     KeylineSeen.forgetContact(chatId)
     KeylinePq.forgetContact(chatId)
+    if (KeylineBlocked.isBlocked(chatId)) KeylineBlocked.setBlocked(chatId, false) // 2.2.12: a new contact can get the same id
   }
 
   /** One-time explainer, shown the first time Trusted is turned on for any contact. Returns true if it should show now. */
