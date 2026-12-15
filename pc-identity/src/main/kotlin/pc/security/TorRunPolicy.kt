@@ -60,13 +60,11 @@ object TorRunPolicy {
     /**
      * User torrc for the embedded Tor (Guardian Project TorService reads it with -f, after its own torrc-defaults).
      * Only documented Tor client options, no crypto changes:
-     *  - ReducedConnectionPadding 1: Tor's documented option for mobile clients. The guard stops sending netflow padding
-     *    to the phone (by default a cell every 1.5-9.5 s on an idle connection, which keeps waking the CPU and radio);
-     *    the client pads every 9-14 s only while awake and closes idle connections sooner.
-     *    Trade-off: weaker protection against an ISP's netflow-record analysis (padding-spec, section 2).
+     *  - No ReducedConnectionPadding (2.2.13): Tor's default padding keeps the phone's link to its guard alive, so a carrier
+     *    NAT does not drop it while the phone sleeps.
      *  - DormantClientTimeout 10 minutes (Tor's minimum): with no client activity Tor stops building circuits and
      *    fetching directory info. Open streams (Tor on for messages) count as activity, so messaging is unaffected.
      *  - DormantCanceledByStartup 1: starting Tor for a call always starts it active.
      */
-    const val TORRC: String = "ReducedConnectionPadding 1\nDormantClientTimeout 10 minutes\nDormantCanceledByStartup 1\n"
+    const val TORRC: String = "DormantClientTimeout 10 minutes\nDormantCanceledByStartup 1\n"
 }

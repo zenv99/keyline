@@ -239,6 +239,8 @@ class AppPreferences {
   val networkTCPKeepCnt = mkIntPreference(SHARED_PREFS_NETWORK_TCP_KEEP_CNT, KeepAliveOpts.defaults.keepCnt)
   /** Keyline 2.0: one-time move of a saved upstream 30/15/4 keepalive to 120/15/4 (see [keylineMigrateKeepAlive]). */
   val keylineKeepAlive120Migrated = mkBoolPreference("KeylineKeepAlive120Migrated", false)
+  /** 2.2.13: one-time move of a saved Keyline 120/15/4 keepalive back to upstream 30/15/4 (see [keylineMigrateKeepAlive]). */
+  val keylineKeepAlive30Migrated = mkBoolPreference("KeylineKeepAlive30Migrated2213", false)
   val incognito = mkBoolPreference(SHARED_PREFS_INCOGNITO, false)
   val liveMessageAlertShown = mkBoolPreference(SHARED_PREFS_LIVE_MESSAGE_ALERT_SHOWN, false)
   val signMessageAlertShown = mkBoolPreference(SHARED_PREFS_SIGN_MESSAGE_ALERT_SHOWN, false)
@@ -5835,15 +5837,16 @@ data class KeepAliveOpts(
   val keepCnt: Int // times
 ) {
   companion object {
-    // Keyline 1.1.0: first TCP keepalive after 120 s idle instead of 30 s (each probe wakes the cellular radio). 120 s stays under
-    // the shortest carrier NAT/firewall idle timeout measured across 73 carriers (255 s; Wang et al., SIGCOMM 2011); AT&T documents
-    // 1800 s. Dead connections are still detected within 120 + 4 x 15 s. Users who changed it in Advanced network settings keep theirs.
+    // KeyLine 2.2.13: upstream's 30 s again (Keyline 1.1.0 to 2.2.12 used 120 s). While the phone sleeps it only wakes for short
+    // windows, and a dead relay link must be found inside one of them (30 + 4 x 15 s at the latest). Users who changed it keep theirs.
     val defaults: KeepAliveOpts =
-      KeepAliveOpts(keepIdle = 120, keepIntvl = 15, keepCnt = 4)
+      KeepAliveOpts(keepIdle = 30, keepIntvl = 15, keepCnt = 4)
     /** Upstream / simplexmq defaultKeepAliveOpts (30/15/4). Builds before 1.1.0 saved these into prefs on any network change. */
     val upstreamDefaults: KeepAliveOpts = KeepAliveOpts(keepIdle = 30, keepIntvl = 15, keepCnt = 4)
-    /** Keyline 2.0: an exact upstream-default value is moved to Keyline's 120 s; anything else (a user's own choice, or off) is kept. */
-    fun keylineUpgrade(o: KeepAliveOpts?): KeepAliveOpts? = if (o == upstreamDefaults) defaults else o
+    /** The 120/15/4 that Keyline 1.1.0 to 2.2.12 saved. */
+    val keyline120: KeepAliveOpts = KeepAliveOpts(keepIdle = 120, keepIntvl = 15, keepCnt = 4)
+    /** Saved Keyline 120 s value goes back to upstream 30 s; a user's own choice (or off) is kept. */
+    fun keylineUpgrade(o: KeepAliveOpts?): KeepAliveOpts? = if (o == keyline120) defaults else o
   }
 }
 

@@ -86,7 +86,8 @@ class NetworkObserver {
     noNetworkJob.cancel()
     if (info.online) {
       // a lone change applies at once; only flapping networks wait (only the latest state is applied)
-      noNetworkJob = withBGApi {
+      // upstream: an online apply is never cancelled by a later change (only the pending offline report is)
+      withBGApi {
         if (backoff > 0) delay(backoff)
         if (controller.hasChatCtrl() && controller.apiSetNetworkInfo(info)) {
           chatModel.networkInfo.value = info

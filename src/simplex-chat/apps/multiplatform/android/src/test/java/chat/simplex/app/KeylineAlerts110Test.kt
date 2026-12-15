@@ -13,9 +13,9 @@ class KeylineAlerts110Test {
   private val mp = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() && File(it, "common").isDirectory }
   private fun src(path: String) = File(mp, path).readText()
 
-  @Test fun tcpKeepAlive_default120s_underShortestMeasuredCarrierTimeout() {
+  @Test fun tcpKeepAlive_default30s_upstream_underShortestMeasuredCarrierTimeout() {
     val k = KeepAliveOpts.defaults
-    assertEquals(120, k.keepIdle)
+    assertEquals(30, k.keepIdle)
     assertTrue("first probe must come well before a 255 s carrier NAT timeout", k.keepIdle + k.keepIntvl < 255)
     assertEquals(15, k.keepIntvl); assertEquals(4, k.keepCnt)
   }

@@ -32,7 +32,7 @@ class TorRunPolicyTest {
 
     @Test fun torrc_onlyDocumentedClientOptions() {
         val lines = TorRunPolicy.TORRC.trim().lines()
-        assertEquals(listOf("ReducedConnectionPadding 1", "DormantClientTimeout 10 minutes", "DormantCanceledByStartup 1"), lines)
-        assertFalse(TorRunPolicy.TORRC.contains("ConnectionPadding 0"), "padding reduced, not disabled")
+        assertEquals(listOf("DormantClientTimeout 10 minutes", "DormantCanceledByStartup 1"), lines)
+        assertFalse(TorRunPolicy.TORRC.contains("ConnectionPadding"), "full Tor padding: keeps the guard link alive")
     }
 }

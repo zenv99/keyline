@@ -53,18 +53,18 @@ class FifoQueue<E>(private var capacity: Int) : LinkedList<E>() {
 }
 
 /**
- * Keyline 2.0: builds before 1.1.0 (and upstream) saved keepalive 30/15/4 into prefs whenever any network setting was written
- * (e.g. the 1.0.5 Tor default on first start), so an upgraded phone kept sending 30 s to the core although the default is 120 s.
- * Runs once; a value the user picked themselves (anything but exactly 30/15/4) is kept.
+ * KeyLine 2.2.13: Keyline 1.1.0 to 2.2.12 saved keepalive 120/15/4 into prefs. Upstream's 30/15/4 finds a dead relay link inside
+ * the short wake-ups of deep sleep, so a saved 120/15/4 is moved back to 30/15/4 once. A value the user picked themselves
+ * (anything but exactly 120/15/4) is kept, and keepalive turned off stays off.
  */
 fun keylineMigrateKeepAlive(prefs: AppPreferences = ChatController.appPrefs) {
-  if (prefs.keylineKeepAlive120Migrated.get()) return
+  if (prefs.keylineKeepAlive30Migrated.get()) return
   val stored = KeepAliveOpts(prefs.networkTCPKeepIdle.get(), prefs.networkTCPKeepIntvl.get(), prefs.networkTCPKeepCnt.get())
   val upgraded = KeepAliveOpts.keylineUpgrade(stored)
   if (upgraded != null && upgraded != stored) {
     prefs.networkTCPKeepIdle.set(upgraded.keepIdle); prefs.networkTCPKeepIntvl.set(upgraded.keepIntvl); prefs.networkTCPKeepCnt.set(upgraded.keepCnt)
   }
-  prefs.keylineKeepAlive120Migrated.set(true)
+  prefs.keylineKeepAlive30Migrated.set(true)
 }
 
 /** Keyline 2.0: relay default for an install. Returns the value to write, or null to leave the setting alone. */
