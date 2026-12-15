@@ -11,7 +11,7 @@ plugins {
 }
 
 // Keyline release version name; also used for the release APK file names (keyline-<version>-<abi>.apk).
-val keylineVersionName = "2.2.12"
+val keylineVersionName = "2.2.13"
 
 android {
     compileSdk = 36
@@ -216,8 +216,8 @@ androidComponents {
     // KeyLine 2.2.10: versionCode 439. Call speaker button fix only. Same chat core (7.1.6).
     // Test build 2.2.10-speed1 (speed-test-2210): also versionCode 439, so it installs over 2.2.9 (438) and the 2.2.10 speaker build (439). Next release must be 440 or higher.
     // KeyLine 2.2.10 release candidate: versionCode 440, above every vc439 test build (speaker, speed1, combined).
-    // KeyLine 2.2.12: versionCode 442 was the first test build; 443 was the second test build; 446 was the build on test phones; 447 updates over it (background delivery back to upstream timing).
-    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(447) } }
+    // KeyLine 2.2.12: versionCode 442 was the first test build; 443 was the second test build; 446 was the build on test phones; 447 updates over it (background delivery back to upstream timing); 2.2.13 (448): TCP keepalive back to upstream 30 s.
+    onVariants(selector().all()) { v -> v.outputs.forEach { it.versionName.set(keylineVersionName); it.versionCode.set(448) } }
 }
 
 // The graph is checked rather than the requested task, because every aggregate task
