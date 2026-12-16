@@ -98,6 +98,7 @@ class SimplexService: Service() {
     isServiceStarted = false
     stopAfterStart = false
     saveServiceState(this, ServiceState.STOPPED)
+    runCatching { pc.android.phonelinkentry.PhoneLinkEntry.onServiceStop(this) }
 
     // If notification service is enabled and battery optimization is disabled, restart the service
     if (SimplexApp.context.allowToStartServiceAfterAppExit())
@@ -144,6 +145,15 @@ class SimplexService: Service() {
           return@withLongRunningApi
         }
         saveServiceState(self, ServiceState.STARTED)
+        // Built-in JMP (Phone Link, flag builds only; a no-op otherwise): same service, same Tor proxy, keepalive aligned with SMP.
+        runCatching {
+          val ap = chatController.appPrefs
+          val socks = if (ap.networkUseSocksProxy.get()) ap.networkProxy.get().let { it.host to it.port } else null
+          pc.android.phonelinkentry.PhoneLinkEntry.onServiceStart(self, socks, ap.networkTCPKeepIdle.get(),
+            notify = { thread, body -> NtfManager.displayJmpText(thread, body) },
+            ring = { number -> NtfManager.notifyJmpCall(number) })
+          chat.simplex.common.KeylineRadioWake.hook = { pc.android.phonelinkentry.PhoneLinkEntry.onRadioWake() }
+        }
 // Permanent wakelock prevents deep sleep and results in high battery usage.
 // Instead, the app relies on being whitelisted for unrestricted battery usage,
 // and also takes wakelock on network events and on network information changes, which allows it to reconnect.

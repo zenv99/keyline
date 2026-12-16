@@ -17,3 +17,8 @@
 -keep class org.bouncycastle.jce.provider.** { *; }
 -dontwarn **
 -ignorewarnings
+
+# Built-in JMP (Phone Link): Smack loads its startup classes and providers by name from XML; jxmpp/minidns are used through it.
+-keep class org.jivesoftware.smack.** { *; }
+-keep class org.jxmpp.** { *; }
+-keep class org.minidns.** { *; }

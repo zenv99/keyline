@@ -946,6 +946,7 @@ object ChatController {
           releaseLock = getWakeLock(timeout = chat.simplex.common.KeylineWakePolicy.RECEIVE_LOCK_TIMEOUT_MS)
           releaseHoldMs = chat.simplex.common.KeylineWakePolicy.receiveHoldMs(isCallSignal(msg))
           if (msg != null) {
+            runCatching { chat.simplex.common.KeylineRadioWake.hook?.invoke() } // KeyLine 2.2.15: JMP keepalive rides SMP wakes
             val finishedWithoutTimeout = withTimeoutOrNull(60_000L) {
               processReceivedMsg(msg)
               messagesChannel.trySend(msg)

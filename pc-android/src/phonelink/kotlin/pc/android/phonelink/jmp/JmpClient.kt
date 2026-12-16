@@ -1,0 +1,292 @@
+package pc.android.phonelink.jmp
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import pc.identity.SeedWrapper
+import java.io.File
+import java.util.Base64
+
+/** The XMPP stream (Smack in the app, a fake in tests). Blocking calls; the client runs them off the main thread. */
+interface JmpTransport {
+    interface Listener {
+        /** Signed in. [resumed] = XEP-0198 resumed the old session (the server kept unacked stanzas, nothing to resend). */
+        fun onConnected(resumed: Boolean)
+        fun onDisconnected(error: Throwable?)
+        fun onMessage(fromJid: String, body: String, stanzaId: String?)
+        /** The server acked a stanza we sent (XEP-0198), or the stream has no SM and it was written. */
+        fun onAcked(stanzaId: String)
+        /** A message we sent came back as an error. */
+        fun onSendError(stanzaId: String, condition: String?)
+        /** A Jingle Message Initiation element (XEP-0353) in a message from [fromJid] (calls). */
+        fun onJmi(fromJid: String, childXml: String) {}
+        /** A Jingle IQ set (XEP-0166). False: unknown session, answered item-not-found. */
+        fun onJingle(fromJid: String, childXml: String): Boolean = false
+    }
+    var listener: Listener?
+    /** Connects and signs in (resuming if possible). Throws [JmpAuthException] for a wrong JID or password. */
+    fun connect(account: JmpAccount, net: JmpNet)
+    fun disconnect()
+    val connected: Boolean
+    /** Sends a chat message with stanza id [id] (acks and errors come back with it). */
+    fun send(toJid: String, body: String, id: String)
+    /** One IQ round trip; [childXml] is the IQ child, the result is the response child ("" for an empty result). */
+    fun iq(toJid: String, type: String, childXml: String, timeoutMs: Long = 30_000): String
+    /** XEP-0352: active while KeyLine is on screen, inactive in the background (if the server supports it). */
+    fun setActive(active: Boolean)
+    /** XEP-0199 ping to the server; false if it failed. */
+    fun ping(): Boolean
+    /** Our full JID while signed in. */
+    val ownJid: String? get() = null
+    /** Sends a message whose only payload is [childXml] (a JMI element), with a store hint. */
+    fun sendElement(toJid: String, childXml: String, id: String): Unit = throw UnsupportedOperationException("raw stanzas")
+}
+
+class JmpAuthException(msg: String) : Exception(msg)
+class JmpIqException(val condition: String, msg: String) : Exception(msg)
+
+/** A text in a thread. [thread] is the other side's E.164 number, or [JmpAddress.SERVICE_THREAD]. */
+data class JmpText(val id: String, val thread: String, val out: Boolean, val body: String, val atMs: Long, val state: State) {
+    enum class State { SENDING, SENT, FAILED, RECEIVED }
+}
+
+/** Encrypted local files in noBackupFilesDir: one for the sign-in, one for texts. Wrapped with the Keystore key like the unlock code. */
+class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
+    private fun write(name: String, data: ByteArray) { dir.mkdirs(); val t = File(dir, "$name.tmp"); t.writeBytes(wrapper.wrap(data)); check(t.renameTo(File(dir, name))) }
+    private fun read(name: String): ByteArray? = File(dir, name).takeIf { it.exists() }?.let { f -> runCatching { wrapper.unwrap(f.readBytes()) }.getOrNull() }
+    private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
+    private fun un64(s: String) = String(Base64.getDecoder().decode(s), Charsets.UTF_8)
+
+    fun saveAccount(a: JmpAccount) = write(ACCOUNT, ("JA1|" + b64(a.jid) + "|" + b64(a.password)).toByteArray(Charsets.US_ASCII))
+    fun account(): JmpAccount? {
+        val p = read(ACCOUNT)?.toString(Charsets.US_ASCII)?.split('|') ?: return null
+        if (p.size != 3 || p[0] != "JA1") return null
+        return runCatching { JmpAccount(un64(p[1]), un64(p[2])) }.getOrNull()
+    }
+    fun saveTexts(list: List<JmpText>) = write(TEXTS, list.joinToString("\n") { t ->
+        listOf("T1", b64(t.id), b64(t.thread), if (t.out) "o" else "i", b64(t.body), t.atMs.toString(), t.state.name).joinToString("|")
+    }.toByteArray(Charsets.US_ASCII))
+    fun texts(): List<JmpText> = read(TEXTS)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
+        val p = l.split('|'); if (p.size != 7 || p[0] != "T1") return@mapNotNull null
+        runCatching { JmpText(un64(p[1]), un64(p[2]), p[3] == "o", un64(p[4]), p[5].toLong(), JmpText.State.valueOf(p[6])) }.getOrNull()
+    }?.toList() ?: emptyList()
+    /** Sign out: removes the sign-in and the texts from this phone. */
+    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete() }
+    companion object { const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1" }
+}
+
+fun interface JmpNotifier { fun onText(thread: String, body: String) }
+
+/**
+ * The JMP connection inside KeyLine's background service. One per process. Only runs while Phone Link is unlocked
+ * ([licensed]) and an account is saved. Reconnects with [JmpBackoff]; a wrong password stops it ([Status.BAD_LOGIN]).
+ * Texts not yet acked stay SENDING and go again after a fresh (not resumed) sign-in.
+ */
+class JmpClient(
+    private val transport: JmpTransport,
+    private val vault: JmpVault,
+    private val scope: CoroutineScope,
+    private val io: CoroutineDispatcher,
+    private val licensed: () -> Boolean,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val sleep: suspend (Long) -> Unit = { delay(it) },
+    private val newId: () -> String = { java.util.UUID.randomUUID().toString() },
+) : JmpTransport.Listener {
+    enum class Status { SIGNED_OUT, LOCKED, CONNECTING, ONLINE, OFFLINE, BAD_LOGIN }
+
+    private val _status = MutableStateFlow(Status.SIGNED_OUT)
+    val status: StateFlow<Status> = _status
+    private val _texts = MutableStateFlow(vault.texts())
+    val texts: StateFlow<List<JmpText>> = _texts
+    @Volatile var notifier: JmpNotifier? = null
+    /** Thread on screen: no notification for it. */
+    @Volatile var openThread: String? = null
+    @Volatile var net: JmpNet = JmpNet()
+    @Volatile private var wanted = false
+    @Volatile private var lastTrafficMs = 0L
+    /** On the phone an AlarmManager alarm drives the keepalive ([keepAliveTick]); the coroutine pinger is for tests/desktop. */
+    @Volatile var externalKeepAlive = false
+    @Volatile private var iceCache: Pair<String, List<pc.android.phonelink.jmp.call.IceServer>>? = null
+
+    private val signaling = object : pc.android.phonelink.jmp.call.JmpCallSignaling {
+        override val ownJid: String? get() = transport.ownJid
+        override fun sendJmi(toJid: String, childXml: String) = transport.sendElement(toJid, childXml, newId())
+        override fun jingle(toJid: String, childXml: String) { transport.iq(toJid, "set", childXml, 20_000) }
+    }
+
+    /** JMP calls (Jingle over this same stream). */
+    val calls = pc.android.phonelink.jmp.call.JmpCallManager(signaling, scope, io,
+        iceServers = { iceServers() },
+        relayOnly = { net.viaTor && iceCache?.second?.any { s -> s.urls.any { it.startsWith("turn") } } == true },
+        clock = clock, newId = newId, sleep = sleep)
+
+    /** STUN/TURN from the user's own XMPP server (XEP-0215), cached per account; none if it offers none. */
+    private fun iceServers(): List<pc.android.phonelink.jmp.call.IceServer> {
+        val acc = vault.account() ?: return emptyList()
+        iceCache?.let { if (it.first == acc.domain) return it.second }
+        val list = runCatching { pc.android.phonelink.jmp.call.ExtDisco.parse(transport.iq(acc.domain, "get", pc.android.phonelink.jmp.call.ExtDisco.REQUEST, 10_000)) }.getOrDefault(emptyList())
+        iceCache = acc.domain to list
+        return list
+    }
+    private var loop: Job? = null
+    private var pinger: Job? = null
+    private val lock = Any()
+    var attempts = 0; private set
+
+    init { transport.listener = this; if (vault.account() == null) _status.value = Status.SIGNED_OUT }
+
+    val account: JmpAccount? get() = vault.account()
+
+    /** Starts (or keeps) the connection if unlocked and signed in. Called by the service and when the screen opens. */
+    fun start(net: JmpNet = this.net) {
+        this.net = net
+        if (!licensed()) { _status.value = Status.LOCKED; return }
+        if (vault.account() == null) { _status.value = Status.SIGNED_OUT; return }
+        synchronized(lock) { wanted = true; if (loop?.isActive == true || transport.connected) return; connectLoop() }
+    }
+
+    fun stop() {
+        synchronized(lock) { wanted = false; loop?.cancel(); loop = null; pinger?.cancel(); pinger = null }
+        scope.launch(io) { runCatching { transport.disconnect() } }
+        if (_status.value == Status.ONLINE || _status.value == Status.CONNECTING) _status.value = Status.OFFLINE
+    }
+
+    /** Saves the sign-in (Keystore-encrypted) and connects. */
+    fun signIn(account: JmpAccount) {
+        require(JmpAccount.isValidJid(account.jid) && account.password.isNotEmpty())
+        stop(); vault.saveAccount(JmpAccount(account.jid.trim(), account.password)); attempts = 0; start()
+    }
+
+    fun signOut() { stop(); vault.clear(); _texts.value = emptyList(); _status.value = Status.SIGNED_OUT }
+
+    /** Phone network came back: try now instead of waiting out the backoff. */
+    fun onNetworkAvailable() { synchronized(lock) { if (wanted && !transport.connected) { loop?.cancel(); attempts = 0; connectLoop() } } }
+
+    fun setForeground(fg: Boolean) { if (transport.connected) scope.launch(io) { runCatching { transport.setActive(fg) } } }
+
+    private fun connectLoop() {
+        loop = scope.launch(io) {
+            while (isActive && wanted) {
+                val acc = vault.account() ?: run { _status.value = Status.SIGNED_OUT; return@launch }
+                if (!licensed()) { _status.value = Status.LOCKED; return@launch }
+                _status.value = Status.CONNECTING
+                try { transport.connect(acc, net); return@launch }   // onConnected does the rest
+                catch (e: JmpAuthException) { _status.value = Status.BAD_LOGIN; wanted = false; return@launch }
+                catch (e: Exception) { _status.value = Status.OFFLINE }
+                sleep(JmpBackoff.delayMs(attempts++))
+            }
+        }
+    }
+
+    override fun onConnected(resumed: Boolean) {
+        attempts = 0; lastTrafficMs = clock(); _status.value = Status.ONLINE
+        if (!resumed) flushOutbox()
+        startPinger()
+    }
+
+    override fun onDisconnected(error: Throwable?) {
+        pinger?.cancel()
+        calls.onStreamLost()
+        if (!wanted) return
+        _status.value = Status.OFFLINE
+        synchronized(lock) { if (loop?.isActive != true) loop = scope.launch(io) { sleep(JmpBackoff.delayMs(attempts++)); synchronized(lock) { if (wanted && !transport.connected) connectLoop() } } }
+    }
+
+    private fun startPinger() {
+        pinger?.cancel()
+        if (externalKeepAlive) return
+        val every = JmpKeepAlive.pingSec(net.smpKeepIdleSec)
+        pinger = scope.launch(io) {
+            while (isActive && transport.connected) {
+                sleep(every * 1000L)
+                if (JmpKeepAlive.due(lastTrafficMs, clock(), every) && transport.connected) {
+                    if (transport.ping()) lastTrafficMs = clock() else { runCatching { transport.disconnect() }; onDisconnected(null); return@launch }
+                }
+            }
+        }
+    }
+
+    override fun onMessage(fromJid: String, body: String, stanzaId: String?) {
+        val thread = JmpAddress.threadFor(fromJid) ?: return   // KeyLine is not a general XMPP client: only JMP
+        if (body.isBlank()) return
+        lastTrafficMs = clock()
+        add(JmpText(stanzaId ?: newId(), thread, false, body, clock(), JmpText.State.RECEIVED))
+        if (openThread != thread) notifier?.onText(thread, body)
+    }
+
+    override fun onJmi(fromJid: String, childXml: String) { lastTrafficMs = clock(); calls.onJmi(fromJid, childXml) }
+    override fun onJingle(fromJid: String, childXml: String): Boolean { lastTrafficMs = clock(); return calls.onJingle(fromJid, childXml) }
+
+    /**
+     * Doze-safe keepalive, run from the alarm (every [JmpKeepAlive.pingSec]) or when SMP traffic has the radio up anyway
+     * ([early] = true pings once half the interval has passed, so the JMP ping rides the same radio wake). Blocking; IO thread.
+     * Returns false if the stream turned out dead (it then reconnects).
+     */
+    fun keepAliveTick(early: Boolean = false): Boolean {
+        if (!transport.connected) return false
+        val every = JmpKeepAlive.pingSec(net.smpKeepIdleSec)
+        if (!JmpKeepAlive.due(lastTrafficMs, clock(), if (early) every / 2 else every)) return true
+        if (transport.ping()) { lastTrafficMs = clock(); return true }
+        runCatching { transport.disconnect() }; onDisconnected(null); return false
+    }
+
+    override fun onAcked(stanzaId: String) = update(stanzaId) { if (it.state == JmpText.State.SENDING) it.copy(state = JmpText.State.SENT) else it }
+    override fun onSendError(stanzaId: String, condition: String?) = update(stanzaId) { it.copy(state = JmpText.State.FAILED) }
+
+    /** Queues a text to [number] (E.164). Sent now if online, else when the stream is back. */
+    fun send(number: String, body: String): JmpText? {
+        val n = JmpAddress.normalize(number) ?: return null
+        val b = body.trim(); if (b.isEmpty()) return null
+        val t = JmpText(newId(), n, true, b, clock(), JmpText.State.SENDING)
+        add(t)
+        if (transport.connected) scope.launch(io) { sendNow(t) }
+        return t
+    }
+
+    /** Tries a FAILED text again. */
+    fun retry(id: String) { val t = _texts.value.firstOrNull { it.id == id && it.state == JmpText.State.FAILED } ?: return
+        update(id) { it.copy(state = JmpText.State.SENDING) }; if (transport.connected) scope.launch(io) { sendNow(t) } }
+
+    private fun sendNow(t: JmpText) {
+        try {
+            transport.send(JmpAddress.jidFor(t.thread), t.body, t.id)
+            lastTrafficMs = clock()
+        } catch (e: Exception) { /* stays SENDING; goes again on the next sign-in */ }
+    }
+
+    private fun flushOutbox() { _texts.value.filter { it.out && it.state == JmpText.State.SENDING }.forEach { sendNow(it) } }
+
+    /** Ad-hoc command on the gateway: start ([prev] null) or continue it. */
+    suspend fun command(node: String, prev: CommandStep? = null, action: CmdAction? = null, values: Map<String, List<String>> = emptyMap(), to: String = JmpAddress.GATEWAY): CommandStep =
+        withContext(io) {
+            if (!licensed()) throw IllegalStateException("locked")
+            val req = if (prev == null) JmpXml.commandRequest(node, action = CmdAction.EXECUTE)
+                      else JmpXml.commandRequest(node, prev.sessionId, action, prev.form, values)
+            JmpXml.parseCommand(transport.iq(to, "set", req)).also { lastTrafficMs = clock() }
+        }
+
+    suspend fun commandList(to: String = JmpAddress.GATEWAY): List<Pair<String, String>> = withContext(io) {
+        if (!licensed()) throw IllegalStateException("locked")
+        JmpXml.parseCommandList(transport.iq(to, "get", JmpXml.commandListRequest()))
+    }
+
+    /** Threads, newest first: (thread, last text). */
+    fun threads(list: List<JmpText> = _texts.value): List<Pair<String, JmpText>> =
+        list.groupBy { it.thread }.map { (k, v) -> k to v.maxBy { it.atMs } }.sortedByDescending { it.second.atMs }
+
+    private fun add(t: JmpText) = synchronized(lock) {
+        if (_texts.value.any { it.id == t.id && it.thread == t.thread && it.out == t.out }) return@synchronized
+        val l = (_texts.value + t).takeLast(MAX_TEXTS); _texts.value = l; vault.saveTexts(l)
+    }
+    private fun update(id: String, f: (JmpText) -> JmpText) = synchronized(lock) {
+        val l = _texts.value.map { if (it.id == id && it.out) f(it) else it }; if (l != _texts.value) { _texts.value = l; vault.saveTexts(l) }
+    }
+
+    companion object { const val MAX_TEXTS = 5000 }
+}

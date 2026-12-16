@@ -1,0 +1,226 @@
+package pc.android.phonelink.jmp
+
+import org.jivesoftware.smack.ConnectionConfiguration
+import org.jivesoftware.smack.ConnectionListener
+import org.jivesoftware.smack.SmackConfiguration
+import org.jivesoftware.smack.XMPPConnection
+import org.jivesoftware.smack.XMPPException
+import org.jivesoftware.smack.filter.StanzaTypeFilter
+import org.jivesoftware.smack.iqrequest.AbstractIqRequestHandler
+import org.jivesoftware.smack.iqrequest.IQRequestHandler
+import org.jivesoftware.smack.packet.ExtensionElement
+import org.jivesoftware.smack.packet.StanzaError
+import org.jivesoftware.smack.packet.IQ
+import org.jivesoftware.smack.packet.IqData
+import org.jivesoftware.smack.packet.Message
+import org.jivesoftware.smack.packet.Nonza
+import org.jivesoftware.smack.packet.XmlEnvironment
+import org.jivesoftware.smack.provider.IqProvider
+import org.jivesoftware.smack.provider.ProviderManager
+import org.jivesoftware.smack.sasl.SASLErrorException
+import org.jivesoftware.smack.tcp.XMPPTCPConnection
+import org.jivesoftware.smack.tcp.XMPPTCPConnectionConfiguration
+import org.jivesoftware.smack.util.PacketParserUtils
+import org.jivesoftware.smack.xml.XmlPullParser
+import org.jxmpp.JxmppContext
+import org.jxmpp.jid.impl.JidCreate
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.Socket
+import java.net.SocketAddress
+import javax.net.SocketFactory
+
+/**
+ * The real stream: Smack 4.5 (Ignite Realtime, Apache-2.0) over TCP with platform TLS (required), XEP-0198 stream
+ * management + resumption, XEP-0352 client state, and XEP-0199 pings run by [JmpClient] on the SMP-aligned schedule.
+ * With Tor on, the socket goes through KeyLine's SOCKS port and the hostname is resolved by Tor (no DNS on the phone).
+ * Only smack-tcp + smack-android are used; ad-hoc commands go as raw IQs so all XEP-0050/0004 parsing is [JmpXml].
+ */
+class SmackJmpTransport(private val androidContext: android.content.Context?) : JmpTransport {
+    override var listener: JmpTransport.Listener? = null
+    @Volatile private var conn: XMPPTCPConnection? = null
+    @Volatile private var key: Pair<JmpAccount, JmpNet>? = null
+
+    init { setup(androidContext) }
+
+    override val connected: Boolean get() = conn?.isAuthenticated == true
+
+    override fun connect(account: JmpAccount, net: JmpNet) {
+        var c = conn
+        if (c == null || key != account to net || !(c.isDisconnectedButSmResumptionPossible)) {
+            runCatching { c?.instantShutdown() }
+            c = build(account, net); conn = c; key = account to net
+        }
+        try {
+            if (!c.isConnected) c.connect()
+            if (!c.isAuthenticated) c.login()
+        } catch (e: SASLErrorException) { runCatching { c.disconnect() }; throw JmpAuthException("sign-in refused") }
+    }
+
+    private fun build(account: JmpAccount, net: JmpNet): XMPPTCPConnection {
+        val b = XMPPTCPConnectionConfiguration.builder()
+            .setXmppAddressAndPassword(account.bareJid, account.password)
+            .setResource("keyline")
+            .setSecurityMode(ConnectionConfiguration.SecurityMode.required)   // TLS always, platform TLS
+            .setSendPresence(true)                                            // JMP rings only signed-in clients
+            .setConnectTimeout(30_000)
+            .setCompressionEnabled(false)
+        if (net.viaTor) {
+            // Tor: skip SRV/A lookups (they would leak in clear); connect domain:5222 by name through SOCKS.
+            b.setHostAddress(InetAddress.getByAddress(account.domain, byteArrayOf(0, 0, 0, 0))).setPort(5222)
+            b.setSocketFactory(SocksByNameFactory(net.socksHost!!, net.socksPort))
+        }
+        val c = XMPPTCPConnection(b.build())
+        c.setUseStreamManagement(true); c.setUseStreamManagementResumption(true); c.setPreferredResumptionTime(600)
+        c.addConnectionListener(object : ConnectionListener {
+            override fun authenticated(connection: XMPPConnection, resumed: Boolean) { listener?.onConnected(resumed) }
+            override fun connectionClosedOnError(e: Exception) { listener?.onDisconnected(e) }
+        })
+        c.addAsyncStanzaListener({ st ->
+            val m = st as Message
+            val id = m.stanzaId
+            if (m.type == Message.Type.error) { if (id != null) listener?.onSendError(id, m.error?.condition?.toString()) }
+            else {
+                val body = m.body; val from = m.from?.toString()
+                if (body != null && from != null) listener?.onMessage(from, body, id)
+                // Calls: JMI (XEP-0353). A delayed (offline-stored) propose is stale, so ignore anything with a delay stamp.
+                if (from != null && m.getExtension(DELAY_QNAME) == null)
+                    m.extensions.filter { it.namespace == JMI_NS }.forEach { listener?.onJmi(from, it.toXML().toString()) }
+            }
+        }, StanzaTypeFilter.MESSAGE)
+        c.registerIQRequestHandler(object : AbstractIqRequestHandler("jingle", JINGLE_NS, IQ.Type.set, IQRequestHandler.Mode.async) {
+            override fun handleIQRequest(iq: IQ): IQ {
+                val raw = (iq as? RawIq)?.raw; val from = iq.from?.toString()
+                val ok = raw != null && from != null && listener?.onJingle(from, raw) == true
+                return if (ok) IQ.createResultIQ(iq) else IQ.createErrorResponse(iq, StanzaError.Condition.item_not_found)
+            }
+        })
+        return c
+    }
+
+    override val ownJid: String? get() = conn?.user?.toString()
+
+    override fun sendElement(toJid: String, childXml: String, id: String) {
+        val c = conn ?: throw IllegalStateException("offline")
+        val m = c.stanzaFactory.buildMessageStanza().to(JidCreate.from(toJid)).ofType(Message.Type.chat)
+            .addExtension(RawElement.of(childXml)).addExtension(RawElement.of("<store xmlns='urn:xmpp:hints'/>")).build()
+        c.sendStanza(org.jivesoftware.smack.packet.StanzaBuilder.buildMessageFrom(m, id).build())
+    }
+
+    /** An extension element written as given (our own JMI XML). */
+    class RawElement private constructor(private val name: String, private val ns: String, private val xml: String) : ExtensionElement {
+        override fun getElementName() = name
+        override fun getNamespace() = ns
+        override fun toXML(env: XmlEnvironment?): CharSequence = xml
+        companion object {
+            private val START = Regex("^\\s*<([A-Za-z][\\w.-]*)\\s+xmlns='([^']+)'")
+            fun of(xml: String): RawElement { val m = START.find(xml) ?: throw IllegalArgumentException("bad element"); return RawElement(m.groupValues[1], m.groupValues[2], xml) }
+        }
+    }
+
+    override fun disconnect() { conn?.let { c -> runCatching { if (c.isConnected) c.disconnect() } } ; conn = null; key = null }
+
+    override fun send(toJid: String, body: String, id: String) {
+        val c = conn ?: throw IllegalStateException("offline")
+        val m = c.stanzaFactory.buildMessageStanza().to(JidCreate.from(toJid)).ofType(Message.Type.chat).setBody(body).build()
+        // Our id instead of Smack's, so acks and errors map back to the text.
+        val msg = org.jivesoftware.smack.packet.StanzaBuilder.buildMessageFrom(m, id).build()
+        val sm = c.isSmEnabled
+        if (sm) c.addStanzaIdAcknowledgedListener(id) { listener?.onAcked(id) }
+        c.sendStanza(msg)
+        if (!sm) listener?.onAcked(id)
+    }
+
+    override fun iq(toJid: String, type: String, childXml: String, timeoutMs: Long): String {
+        val c = conn ?: throw IllegalStateException("offline")
+        val req = RawIq.request(childXml).apply { to = JidCreate.from(toJid); this.type = if (type == "get") IQ.Type.get else IQ.Type.set }
+        return try {
+            val res: IQ = c.createStanzaCollectorAndSend(req).nextResultOrThrow(timeoutMs)
+            (res as? RawIq)?.raw ?: ""
+        } catch (e: XMPPException.XMPPErrorException) {
+            val cond = e.stanzaError?.condition?.toString() ?: "error"
+            throw JmpIqException(cond, e.stanzaError?.descriptiveText ?: cond)
+        }
+    }
+
+    override fun setActive(active: Boolean) {
+        val c = conn ?: return
+        if (c.isAuthenticated && c.hasFeature("csi", CSI_NS)) c.sendNonza(Csi(active))
+    }
+
+    override fun ping(): Boolean {
+        val c = conn ?: return false
+        return runCatching { iq(c.xmppServiceDomain.toString(), "get", "<ping xmlns='urn:xmpp:ping'/>", 20_000); true }.getOrElse { e -> e is JmpIqException }
+    }
+
+    private class Csi(val active: Boolean) : Nonza {
+        override fun getNamespace() = CSI_NS
+        override fun getElementName() = if (active) "active" else "inactive"
+        override fun toXML(env: XmlEnvironment?): CharSequence = "<${elementName} xmlns='$CSI_NS'/>"
+    }
+
+    /** Socket through a SOCKS5 proxy (Tor) that connects by hostname, so Tor resolves it. */
+    class SocksByNameFactory(private val host: String, private val port: Int) : SocketFactory() {
+        override fun createSocket(): Socket = object : Socket(Proxy(Proxy.Type.SOCKS, InetSocketAddress(InetAddress.getByAddress(host, ipBytes(host)), port))) {
+            override fun connect(endpoint: SocketAddress?, timeout: Int) {
+                val e = endpoint as InetSocketAddress
+                keepAlive = true
+                super.connect(InetSocketAddress.createUnresolved(e.address?.hostName ?: e.hostString, e.port), timeout)
+            }
+        }
+        override fun createSocket(h: String?, p: Int): Socket = throw UnsupportedOperationException()
+        override fun createSocket(h: String?, p: Int, la: InetAddress?, lp: Int): Socket = throw UnsupportedOperationException()
+        override fun createSocket(h: InetAddress?, p: Int): Socket = throw UnsupportedOperationException()
+        override fun createSocket(h: InetAddress?, p: Int, la: InetAddress?, lp: Int): Socket = throw UnsupportedOperationException()
+        companion object {
+            /** KeyLine's SOCKS host is a literal (127.0.0.1 / localhost); never looked up. */
+            fun ipBytes(h: String): ByteArray = if (h == "localhost") byteArrayOf(127, 0, 0, 1)
+                else h.split('.').takeIf { it.size == 4 }?.map { it.toInt().toByte() }?.toByteArray() ?: throw IllegalArgumentException("SOCKS host must be an IPv4 literal")
+        }
+    }
+
+    companion object {
+        const val CSI_NS = "urn:xmpp:csi:0"
+        const val JINGLE_NS = "urn:xmpp:jingle:1"
+        const val JMI_NS = "urn:xmpp:jingle-message:0"
+        private val DELAY_QNAME = javax.xml.namespace.QName("urn:xmpp:delay", "delay")
+        @Volatile private var ready = false
+        @Synchronized fun setup(ctx: android.content.Context?) {
+            if (ready) return
+            SmackConfiguration.getVersion()   // runs Smack's startup
+            if (ctx != null) runCatching { org.jivesoftware.smack.android.AndroidSmackInitializer.initialize(ctx) }
+            ProviderManager.addIQProvider("command", JmpXml.NS_COMMANDS, RawIq.Provider)
+            ProviderManager.addIQProvider("query", JmpXml.NS_DISCO_ITEMS, RawIq.Provider)
+            ProviderManager.addIQProvider("jingle", JINGLE_NS, RawIq.Provider)
+            ProviderManager.addIQProvider("services", pc.android.phonelink.jmp.call.ExtDisco.NS, RawIq.Provider)
+            ready = true
+        }
+    }
+}
+
+/** An IQ whose child is carried as raw XML; [JmpXml] parses it. */
+class RawIq private constructor(name: String, ns: String, private val attrs: String, private val inner: String?, val raw: String) : IQ(name, ns) {
+    override fun getIQChildElementBuilder(xml: IQChildElementXmlStringBuilder): IQChildElementXmlStringBuilder {
+        xml.append(attrs)
+        if (inner == null) xml.setEmptyElement() else { xml.rightAngleBracket(); xml.append(inner) }
+        return xml
+    }
+    object Provider : IqProvider<RawIq>() {
+        override fun parse(parser: XmlPullParser, initialDepth: Int, iqData: IqData, xmlEnvironment: XmlEnvironment?, jxmppContext: JxmppContext?): RawIq {
+            val name = parser.name; val ns = parser.namespace
+            val raw = PacketParserUtils.parseElement(parser, true).toString()
+            return RawIq(name, ns, "", null, raw)
+        }
+    }
+    companion object {
+        private val START = Regex("^\\s*<([A-Za-z][\\w.-]*)\\s+xmlns='([^']+)'([^>]*?)(/?)>", RegexOption.DOT_MATCHES_ALL)
+        /** Splits our own request XML (from [JmpXml]) into the IQ child's name, namespace, other attributes and content. */
+        fun request(childXml: String): RawIq {
+            val m = START.find(childXml) ?: throw IllegalArgumentException("bad IQ child")
+            val (name, ns, attrs, slash) = m.destructured
+            val inner = if (slash == "/") null else childXml.substring(m.range.last + 1).trimEnd().removeSuffix("</$name>")
+            return RawIq(name, ns, attrs, inner, childXml)
+        }
+    }
+}

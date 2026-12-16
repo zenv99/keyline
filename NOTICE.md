@@ -26,6 +26,24 @@ same-length display strings replaced by `tools/patch-libsimplex.py`. The source 
 upstream SimpleX Chat v7.1.6 core (included under `src/simplex-chat/src/`, `src/simplex-chat/packages/`
 and `src/simplex-chat/simplex-chat.cabal`) plus those string changes. See `BUILDING.md`.
 
+## Third-party code in Phone Link (built-in JMP)
+
+Only in builds with Phone Link (`-Pkeyline.phonelink=true`), under `pc-android/src/phonelink/`:
+
+- **Conversations / Cheogram Android** (GNU GPL v3 or later). The Jingle RTP code in
+  `pc-android/src/phonelink/kotlin/pc/android/phonelink/jmp/call/` (`JingleRtp.kt`, `JmpCall.kt`) is a Kotlin port of
+  Conversations' `eu.siacs.conversations.xmpp.jingle` classes (`SessionDescription`, `RtpContentMap`, `RtpDescription`,
+  `IceUdpTransportInfo`, `Group`, `JingleRtpConnection`, `JingleConnectionManager`) as shipped in Cheogram Android
+  (https://git.singpolyma.net/cheogram-android, commit `fb099f9bba8b75f46bff2b1f8330e3de0bffbbc10`; Conversations upstream
+  https://codeberg.org/iNPUTmice/Conversations). Copyright Daniel Gultsch and the Conversations contributors; Cheogram changes
+  copyright Soprani.ca, Stephen Paul Weber and the Cheogram contributors. Each ported file carries the GPL v3 notice. GPL v3 and
+  AGPL v3 section 13 allow combining the two; the combined work is distributed under the AGPL v3 with that code's GPL v3 terms kept.
+- **Smack 4.5** (Ignite Realtime, Apache License 2.0): XMPP stream for JMP texts, forms and call signalling (`smack-tcp`,
+  `smack-android`, with jxmpp and MiniDNS, Apache License 2.0).
+- **Material Icons** (Google, Apache License 2.0): path data for the call-screen icons in `JmpCallScreen.kt`.
+
+WebRTC for JMP calls is the system WebView's (the same engine KeyLine's own calls use); no WebRTC library is added.
+
 ## Not included
 
 Not part of the shipped APK and not in this tree: signing keys and signing configuration, local machine

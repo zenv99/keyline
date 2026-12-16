@@ -1,0 +1,378 @@
+package pc.android.phonelink
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import pc.android.home.KeylineColors
+import pc.android.net.AffiliateLinks
+import pc.android.phonelink.jmp.*
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Built-in JMP screens (phase 1): sign-in card, Texts list, thread, JMP account menu and the generic XEP-0050/0004
+ * form screen. Existing KeyLine theme and helpers only. Every JMP screen names JMP as the provider ("By JMP" + the 14.1
+ * provider notice). JMP's forms are shown as JMP sends them; the user submits each one. Payment links open JMP's page.
+ */
+
+@Composable
+internal fun rememberJmpBrowser(): LinkOpener { val ctx = LocalContext.current; return LinkOpener { AffiliateLinks.openInSystemBrowser(ctx, it) } }
+
+private val SentBubble = Color(0xFF0F3B28)   // KeylineScheme.primaryContainer (sent messages)
+
+/** "By JMP" header row under the screen title. */
+@Composable
+internal fun ByJmp() = Text(PhoneLinkCopy.JMP_BY, color = KeylineColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.clip(CircleShape).background(KeylineColors.SurfaceHigh).padding(horizontal = 10.dp, vertical = 3.dp).testTag("kl-jmp-by"))
+
+/** 14.1 notices; collapsible "Details" keeps the setup screen short. */
+@Composable
+fun JmpLegalDetails(opener: LinkOpener, startOpen: Boolean = false) {
+    var open by rememberSaveable { mutableStateOf(startOpen) }
+    PlCard("kl-jmp-details", KeylineColors.Outline.copy(alpha = 0.6f)) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.testTag("kl-jmp-details-toggle"), verticalAlignment = Alignment.CenterVertically) {
+            Text(PhoneLinkCopy.DETAILS, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(if (open) "−" else "+", color = KeylineColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+        if (open) {
+            Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Text, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-provider"))
+            ConsentLine(opener)
+            Text(PhoneLinkCopy.JMP_NOT_E2E, color = KeylineColors.Text, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-not-e2e"))
+            Text(PhoneLinkCopy.UNLOCK_SOFTWARE_ONLY, color = KeylineColors.Text, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-unlock-only"))
+        }
+    }
+}
+
+/** "By continuing, you sign up with JMP ..." with links to jmp.chat and jmp.chat/privacy. */
+@Composable
+internal fun ConsentLine(opener: LinkOpener) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(PhoneLinkCopy.JMP_CONSENT, color = KeylineColors.Text, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-consent"))
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(PhoneLinkCopy.JMP_TERMS_LINK, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable { opener.open(PhoneLinkCopy.JMP_URL) }.testTag("kl-jmp-terms"))
+        Text(PhoneLinkCopy.JMP_PRIVACY_LINK, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable { opener.open(PhoneLinkCopy.JMP_PRIVACY_URL) }.testTag("kl-jmp-privacy"))
+    }
+}
+
+@Composable
+private fun field(value: String, onChange: (String) -> Unit, label: String, tag: String, secret: Boolean = false, error: String? = null,
+                  singleLine: Boolean = true, keyboard: KeyboardType = KeyboardType.Text) = OutlinedTextField(
+    value = value, onValueChange = onChange, label = { Text(label) }, singleLine = singleLine, maxLines = if (singleLine) 1 else 6,
+    isError = error != null, supportingText = error?.let { e -> { Text(e, modifier = Modifier.testTag("$tag-error")) } },
+    visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+    keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard),
+    modifier = Modifier.fillMaxWidth().testTag(tag), shape = RoundedCornerShape(16.dp),
+    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
+        focusedTextColor = KeylineColors.Text, unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent,
+        focusedLabelColor = KeylineColors.Accent, unfocusedLabelColor = KeylineColors.Muted),
+)
+
+fun jmpStatusText(s: JmpClient.Status): String? = when (s) {
+    JmpClient.Status.ONLINE -> PhoneLinkCopy.ST_ONLINE
+    JmpClient.Status.CONNECTING -> PhoneLinkCopy.ST_CONNECTING
+    JmpClient.Status.OFFLINE -> PhoneLinkCopy.ST_OFFLINE
+    JmpClient.Status.BAD_LOGIN -> PhoneLinkCopy.ST_BAD_LOGIN
+    JmpClient.Status.LOCKED -> PhoneLinkCopy.ST_LOCKED
+    JmpClient.Status.SIGNED_OUT -> null
+}
+
+@Composable
+private fun StatusLine(s: JmpClient.Status) {
+    val t = jmpStatusText(s) ?: return
+    val c = when (s) { JmpClient.Status.ONLINE -> KeylineColors.Accent; JmpClient.Status.BAD_LOGIN, JmpClient.Status.LOCKED -> KeylineColors.Red; else -> KeylineColors.Amber }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("kl-jmp-status")) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(6.dp))
+        Text(t, color = c, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Step 3: sign in (Jabber ID + password, Keystore-encrypted on the phone), then Texts / JMP account / Sign out. */
+@Composable
+fun JmpConnectCard(
+    status: JmpClient.Status, signedInAs: String?, onSignIn: (String, String) -> Unit,
+    onTexts: () -> Unit, onMenu: () -> Unit, onSignOut: () -> Unit,
+) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (signedInAs == null || status == JmpClient.Status.SIGNED_OUT || status == JmpClient.Status.BAD_LOGIN) {
+        var jid by rememberSaveable { mutableStateOf(signedInAs ?: "") }
+        var pw by remember { mutableStateOf("") }
+        var err by remember { mutableStateOf<String?>(null) }
+        if (status == JmpClient.Status.BAD_LOGIN) StatusLine(status)
+        field(jid, { jid = it; err = null }, PhoneLinkCopy.SIGNIN_JID, "kl-jmp-jid", error = err, keyboard = KeyboardType.Email)
+        field(pw, { pw = it }, PhoneLinkCopy.SIGNIN_PW, "kl-jmp-pw", secret = true)
+        Small(PhoneLinkCopy.SIGNIN_NOTE, "kl-jmp-signin-note")
+        Primary(PhoneLinkCopy.SIGNIN, "kl-jmp-signin", enabled = jid.isNotBlank() && pw.isNotEmpty()) {
+            if (!JmpAccount.isValidJid(jid)) err = PhoneLinkCopy.SIGNIN_BAD_JID else { onSignIn(jid.trim(), pw); pw = "" }
+        }
+    } else {
+        Text(signedInAs, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-signed-in"))
+        StatusLine(status)
+        Primary(PhoneLinkCopy.TEXTS, "kl-jmp-texts", onClick = onTexts)
+        Secondary(PhoneLinkCopy.JMP_MENU, "kl-jmp-menu", onMenu)
+        TextButton(onSignOut, Modifier.testTag("kl-jmp-signout")) { Text(PhoneLinkCopy.SIGN_OUT, color = KeylineColors.Muted) }
+    }
+}
+
+private fun timeOf(ms: Long): String = SimpleDateFormat(if (System.currentTimeMillis() - ms < 86_400_000L) "HH:mm" else "MMM d", Locale.US).format(Date(ms))
+private fun threadTitle(t: String) = if (t == JmpAddress.SERVICE_THREAD) "JMP" else JmpAddress.pretty(t)
+
+@Composable
+private fun JmpTop(title: String, tag: String, onBack: () -> Unit, status: JmpClient.Status? = null) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Header(title, tag, onBack)
+    Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ByJmp(); if (status != null && status != JmpClient.Status.ONLINE) StatusLine(status)
+    }
+}
+
+/** Texts: threads newest first, plus a new-text box. */
+@Composable
+fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (String) -> Unit, onBack: () -> Unit, onCall: ((String) -> Unit)? = null) {
+    val threads = remember(texts) { texts.groupBy { it.thread }.map { (k, v) -> k to v.maxBy { it.atMs } }.sortedByDescending { it.second.atMs } }
+    var number by rememberSaveable { mutableStateOf("") }
+    var err by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).padding(16.dp).testTag("kl-jmp-texts-screen"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        JmpTop(PhoneLinkCopy.TEXTS, "kl-jmp-texts", onBack, status)
+        Text(PhoneLinkCopy.JMP_NOT_E2E, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-texts-notice"))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) { field(number, { number = it; err = null }, PhoneLinkCopy.NEW_TEXT_HINT, "kl-jmp-new-number", error = err, keyboard = KeyboardType.Phone) }
+            Button({ val n = JmpAddress.normalize(number); if (n == null) err = PhoneLinkCopy.BAD_NUMBER else { number = ""; onOpen(n) } },
+                modifier = Modifier.height(52.dp).testTag("kl-jmp-new"), shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk)) { Text(PhoneLinkCopy.NEW_TEXT, fontWeight = FontWeight.Bold) }
+            if (onCall != null) Box(Modifier.size(52.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
+                .clickable { val n = JmpAddress.normalize(number); if (n == null) err = PhoneLinkCopy.BAD_NUMBER else { number = ""; onCall(n) } }.testTag("kl-jmp-new-call"),
+                contentAlignment = Alignment.Center) { Icon(CallIcons.Call, PhoneLinkCopy.CALL, tint = KeylineColors.Accent, modifier = Modifier.size(24.dp)) }
+        }
+        if (threads.isEmpty()) Small(PhoneLinkCopy.NO_TEXTS, "kl-jmp-no-texts")
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            items(threads, key = { it.first }) { (t, last) ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(t) }.padding(vertical = 10.dp, horizontal = 4.dp).testTag("kl-jmp-thread-$t"),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh), contentAlignment = Alignment.Center) {
+                        Text(if (t == JmpAddress.SERVICE_THREAD) "J" else t.takeLast(2), color = KeylineColors.Accent, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(threadTitle(t), color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text((if (last.out) "You: " else "") + last.body, color = KeylineColors.Muted, fontSize = 14.sp, maxLines = 1)
+                    }
+                    Text(timeOf(last.atMs), color = KeylineColors.Dim, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+/** One thread, chat-bubble layout like KeyLine chats: sent on the right (mint-dark), received on the left (raised surface). */
+@Composable
+fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Status, onSend: (String) -> Unit, onRetry: (String) -> Unit, onBack: () -> Unit, onCall: (() -> Unit)? = null) {
+    val list = remember(texts, thread) { texts.filter { it.thread == thread }.sortedBy { it.atMs } }
+    var msg by rememberSaveable { mutableStateOf("") }
+    val state = rememberLazyListState()
+    LaunchedEffect(list.size) { if (list.isNotEmpty()) state.scrollToItem(list.size - 1) }
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).padding(horizontal = 12.dp, vertical = 16.dp).testTag("kl-jmp-thread-screen"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.fillMaxWidth()) {
+            JmpTop(threadTitle(thread), "kl-jmp-thread", onBack, status)
+            if (onCall != null && thread != JmpAddress.SERVICE_THREAD) Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
+                .clickable(onClick = onCall).testTag("kl-jmp-call"), contentAlignment = Alignment.Center) {
+                Icon(CallIcons.Call, PhoneLinkCopy.CALL, tint = KeylineColors.Accent, modifier = Modifier.size(24.dp))
+            }
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(list, key = { (if (it.out) "o" else "i") + it.id }) { t ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (t.out) Arrangement.End else Arrangement.Start) {
+                    Column(Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(18.dp)).background(if (t.out) SentBubble else KeylineColors.SurfaceHigh)
+                        .then(if (t.state == JmpText.State.FAILED) Modifier.clickable { onRetry(t.id) } else Modifier)
+                        .padding(horizontal = 12.dp, vertical = 8.dp).testTag("kl-jmp-msg-${t.id}")) {
+                        Text(t.body, color = KeylineColors.Text, fontSize = 15.sp)
+                        Text(when (t.state) { JmpText.State.SENDING -> PhoneLinkCopy.TEXT_SENDING; JmpText.State.FAILED -> PhoneLinkCopy.TEXT_FAILED; else -> timeOf(t.atMs) },
+                            color = if (t.state == JmpText.State.FAILED) KeylineColors.Red else KeylineColors.Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.End))
+                    }
+                }
+            }
+        }
+        if (thread != JmpAddress.SERVICE_THREAD) Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { field(msg, { msg = it }, PhoneLinkCopy.MSG_HINT, "kl-jmp-msg-input", singleLine = false) }
+            IconButton({ if (msg.isNotBlank()) { onSend(msg); msg = "" } }, Modifier.testTag("kl-jmp-send"), enabled = msg.isNotBlank()) {
+                Icon(Icons.Default.Send, PhoneLinkCopy.SEND, tint = if (msg.isNotBlank()) KeylineColors.Accent else KeylineColors.Dim)
+            }
+        }
+    }
+}
+
+/** JMP account: quick actions plus the gateway's full command list. */
+@Composable
+fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<Pair<String, String>>, onBack: () -> Unit, opener: LinkOpener = rememberJmpBrowser()) {
+    var all by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { loadList() }.onSuccess { all = it }.onFailure { failed = true } }
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-menu-screen"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        JmpTop(PhoneLinkCopy.JMP_MENU, "kl-jmp-menu", onBack)
+        Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-provider"))
+        Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-run-register") { onRun(JmpNodes.REGISTER, PhoneLinkCopy.GET_NUMBER) }
+        Secondary(PhoneLinkCopy.PORT_IN, "kl-jmp-run-lnp") { onRun(JmpNodes.PORT_IN, PhoneLinkCopy.PORT_IN) }
+        Secondary(PhoneLinkCopy.CALL_SETTINGS, "kl-jmp-run-calls") { onRun(JmpNodes.CALL_SETTINGS, PhoneLinkCopy.CALL_SETTINGS) }
+        Text(PhoneLinkCopy.ALL_COMMANDS, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        when {
+            failed -> Small(PhoneLinkCopy.FORM_ERROR, "kl-jmp-list-error")
+            all == null -> Small(PhoneLinkCopy.FORM_LOADING)
+            else -> all!!.forEach { (node, name) ->
+                Text(name, color = KeylineColors.Accent, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable { onRun(node, name) }.padding(vertical = 8.dp).testTag("kl-jmp-cmd-${node}"))
+            }
+        }
+        Small(PhoneLinkCopy.PAY_ON_JMP)
+    }
+}
+
+/**
+ * Generic XEP-0050 command screen with XEP-0004 forms, shown as JMP sends them. The user taps each step; nothing is
+ * submitted automatically. Out-of-band links (card payment) open JMP's page in the browser.
+ */
+@Composable
+fun JmpCommandScreen(
+    title: String, node: String,
+    run: suspend (prev: CommandStep?, action: CmdAction?, values: Map<String, List<String>>) -> CommandStep,
+    onBack: () -> Unit, opener: LinkOpener = rememberJmpBrowser(),
+) {
+    var step by remember(node) { mutableStateOf<CommandStep?>(null) }
+    val values = remember(node) { mutableStateMapOf<String, List<String>>() }
+    var busy by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var missing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun go(action: CmdAction?) {
+        val prev = step
+        if (prev != null && action != CmdAction.PREV && action != CmdAction.CANCEL && prev.form != null && prev.form.missing(values).isNotEmpty()) { missing = true; return }
+        busy = true; error = null; missing = false
+        scope.launch {
+            runCatching { run(prev, action, values.toMap()) }
+                .onSuccess { s -> step = s; values.clear(); s.form?.initialValues()?.let { values.putAll(it) } }
+                .onFailure { error = PhoneLinkCopy.FORM_ERROR }
+            busy = false
+        }
+    }
+    LaunchedEffect(node) { go(null) }
+    val close = { val s = step; if (s != null && !s.done) scope.launch { runCatching { run(s, CmdAction.CANCEL, emptyMap()) } }; onBack() }
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-cmd-screen"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        JmpTop(step?.form?.title?.takeIf { it.isNotBlank() } ?: title, "kl-jmp-cmd", { close() })
+        Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-provider"))
+        val s = step
+        if (s == null && busy) Small(PhoneLinkCopy.FORM_LOADING, "kl-jmp-loading")
+        if (s != null) {
+            s.notes.forEach { n -> PlCard("kl-jmp-note", if (n.type == "info") KeylineColors.Outline.copy(alpha = 0.6f) else KeylineColors.Amber.copy(alpha = 0.7f)) {
+                Text(n.text, color = if (n.type == "error") KeylineColors.Red else KeylineColors.Text, fontSize = 14.sp) } }
+            s.form?.let { f ->
+                f.instructions.forEach { Body(it, "kl-jmp-instructions") }
+                f.fields.forEach { fld -> FormFieldView(fld, values, missing) }
+                if (f.reported.isNotEmpty() || f.items.isNotEmpty()) FormItems(f)
+            }
+            s.links.forEach { l ->
+                PlCard("kl-jmp-link", KeylineColors.Accent.copy(alpha = 0.6f)) {
+                    l.desc?.let { Text(it, color = KeylineColors.Text, fontSize = 14.sp) }
+                    Secondary(PhoneLinkCopy.FORM_OPEN_LINK, "kl-jmp-open-link") { opener.open(l.url) }
+                    Small(PhoneLinkCopy.PAY_ON_JMP)
+                }
+            }
+            if (missing) Text(PhoneLinkCopy.FORM_REQUIRED, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-missing"))
+            if (!s.done) {
+                if (node == JmpNodes.REGISTER || node == JmpNodes.PORT_IN) ConsentLine(opener)
+                s.primary?.let { a -> Primary(if (a == CmdAction.COMPLETE) PhoneLinkCopy.FORM_DONE else PhoneLinkCopy.FORM_NEXT, "kl-jmp-primary", enabled = !busy) { go(a) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (CmdAction.PREV in s.actions) TextButton({ go(CmdAction.PREV) }, Modifier.testTag("kl-jmp-prev"), enabled = !busy) { Text(PhoneLinkCopy.FORM_BACK, color = KeylineColors.Text) }
+                    TextButton({ close() }, Modifier.testTag("kl-jmp-cancel")) { Text(PhoneLinkCopy.FORM_CANCEL, color = KeylineColors.Muted) }
+                }
+            } else Primary(PhoneLinkCopy.FORM_CLOSE, "kl-jmp-close", onClick = onBack)
+        }
+        error?.let { e ->
+            Text(e, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-error"))
+            Secondary(PhoneLinkCopy.FORM_RETRY, "kl-jmp-retry") { go(if (step == null) null else step?.primary) }
+        }
+    }
+}
+
+@Composable
+private fun FormFieldView(f: FormField, values: MutableMap<String, List<String>>, showMissing: Boolean) {
+    val name = f.name
+    val label = f.title + if (f.required) " *" else ""
+    val tag = "kl-jmp-f-${name ?: "fixed"}"
+    val cur = name?.let { values[it] } ?: f.values
+    val err = if (showMissing && f.required && cur.none { it.isNotBlank() } && f.type !in setOf(FieldType.FIXED, FieldType.HIDDEN, FieldType.BOOLEAN)) PhoneLinkCopy.FORM_REQUIRED else null
+    when (f.type) {
+        FieldType.HIDDEN -> {}
+        FieldType.FIXED -> f.values.forEach { Body(it, tag) }
+        FieldType.TEXT_SINGLE, FieldType.JID_SINGLE, FieldType.TEXT_PRIVATE -> Column {
+            field(cur.firstOrNull() ?: "", { v -> name?.let { values[it] = listOf(v) } }, label, tag, secret = f.type == FieldType.TEXT_PRIVATE, error = err)
+            f.desc?.let { Small(it) }
+        }
+        FieldType.TEXT_MULTI, FieldType.JID_MULTI -> Column {
+            field(cur.joinToString("\n"), { v -> name?.let { values[it] = v.split('\n') } }, label, tag, error = err, singleLine = false)
+            f.desc?.let { Small(it) }
+        }
+        FieldType.BOOLEAN -> Row(Modifier.fillMaxWidth().testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text(f.title, color = KeylineColors.Text, fontSize = 15.sp); f.desc?.let { Small(it) } }
+            Switch(checked = DataForm.boolValue(cur.firstOrNull()) == "true", onCheckedChange = { c -> name?.let { values[it] = listOf(c.toString()) } },
+                colors = SwitchDefaults.colors(checkedTrackColor = KeylineColors.Accent, checkedThumbColor = KeylineColors.AccentInk))
+        }
+        FieldType.LIST_SINGLE -> Column(Modifier.testTag(tag)) {
+            Text(label, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            f.desc?.let { Small(it) }
+            f.options.forEach { o ->
+                Row(Modifier.fillMaxWidth().clickable { name?.let { values[it] = listOf(o.value) } }.testTag("${tag}-${o.value}"), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = cur.firstOrNull() == o.value, onClick = { name?.let { values[it] = listOf(o.value) } }, colors = RadioButtonDefaults.colors(selectedColor = KeylineColors.Accent))
+                    Text(o.label, color = KeylineColors.Text, fontSize = 15.sp)
+                }
+            }
+            err?.let { Text(it, color = KeylineColors.Red, fontSize = 12.sp) }
+        }
+        FieldType.LIST_MULTI -> Column(Modifier.testTag(tag)) {
+            Text(label, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            f.desc?.let { Small(it) }
+            f.options.forEach { o ->
+                val on = o.value in cur
+                Row(Modifier.fillMaxWidth().testTag("${tag}-${o.value}"), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = on, onCheckedChange = { c -> name?.let { values[it] = if (c) cur + o.value else cur - o.value } }, colors = CheckboxDefaults.colors(checkedColor = KeylineColors.Accent))
+                    Text(o.label, color = KeylineColors.Text, fontSize = 15.sp)
+                }
+            }
+        }
+    }
+}
+
+/** Read-only result table (reported + items). */
+@Composable
+private fun FormItems(f: DataForm) = PlCard("kl-jmp-items") {
+    val cols = f.reported.ifEmpty { f.items.firstOrNull() ?: emptyList() }
+    f.items.forEachIndexed { i, item ->
+        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(KeylineColors.Outline))
+        cols.forEach { c ->
+            val v = item.firstOrNull { it.name == c.name }?.values?.joinToString(", ") ?: ""
+            Row { Text(c.title, color = KeylineColors.Muted, fontSize = 13.sp, modifier = Modifier.weight(0.4f)); Text(v, color = KeylineColors.Text, fontSize = 13.sp, modifier = Modifier.weight(0.6f)) }
+        }
+    }
+}

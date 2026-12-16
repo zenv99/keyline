@@ -8,6 +8,9 @@ package chat.simplex.common
  * (10 s after events, 60 s after network changes, early release when offline); on phones with strict deep sleep that left
  * messages waiting until the app was opened. Kept from 2.0: one network lock at a time (no stacking) and the flap backoff.
  */
+/** KeyLine 2.2.15: called on each SMP receive (radio is up), so Phone Link's JMP keepalive can ride the same wake. */
+object KeylineRadioWake { @Volatile var hook: (() -> Unit)? = null }
+
 object KeylineWakePolicy {
   const val RECEIVE_LOCK_TIMEOUT_MS = 60_000L
   const val RECEIVE_HOLD_CALL_MS = 30_000L

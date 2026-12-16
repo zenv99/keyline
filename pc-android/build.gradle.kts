@@ -23,6 +23,18 @@ android {
     // Plus voucher UI (src/plus): kept in the tree, compiled into tests only. Re-enable in the
     // customer APK with -Pkeyline.plus=true and KeylineFeatures.PLUS_ENABLED = true.
     sourceSets["test"].java.srcDirs("src/test/kotlin", "src/plus/kotlin", "src/legacyTelecom/kotlin", "../pc-identity/src/legacy-telecom/kotlin")
+    // Phone Link + JMP (src/phonelink), ported from v2.2.6-phonelink-test1 (f5021e3). Compiled into tests only until a
+    // release is approved. Add it to the APK with -Pkeyline.phonelink=true.
+    val plDemo = project.findProperty("keyline.phonelinkDemo") == "true"
+    if (plDemo && (project.findProperty("keyline.phonelink") != "true" || project.findProperty("keyline.versionCode") == null))
+        throw GradleException("keyline.phonelinkDemo is for test builds only: also pass -Pkeyline.phonelink=true and -Pkeyline.versionCode")
+    if (project.findProperty("keyline.phonelink") == "true") {
+        sourceSets["main"].java.srcDirs("src/phonelink/kotlin")
+        sourceSets["main"].assets.srcDirs("src/phonelink/assets")   // JMP call page (kl-jmp/), WebView WebRTC
+        if (plDemo) sourceSets["main"].java.srcDirs("src/phonelink/demo/kotlin", "src/phonelink/entry-demo/kotlin")
+        else sourceSets["main"].java.srcDirs("src/phonelink/entry-on/kotlin")
+        if (!plDemo) sourceSets["test"].java.srcDirs("src/phonelink/demo/kotlin")   // demo tests still compile with Phone Link on
+    } else { sourceSets["main"].java.srcDirs("src/phonelink/entry-off/kotlin"); sourceSets["test"].java.srcDirs("src/phonelink/kotlin", "src/phonelink/demo/kotlin") }
     if (project.findProperty("keyline.plus") == "true") {
         sourceSets["main"].java.srcDirs("src/plus/kotlin")
     }
@@ -56,6 +68,17 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.3.2")
     implementation("androidx.compose.material:material-icons-core:1.7.8")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Built-in JMP (Phone Link): Smack 4.5.0 (Ignite Realtime, Apache-2.0), TCP + XEP-0198 only. Platform TLS, no crypto of ours.
+    // In the APK only with -Pkeyline.phonelink=true; always on the test classpath because src/phonelink compiles into tests.
+    // Android: drop xpp3 (the platform has XmlPullParser). Tests on the JVM keep it.
+    val smack = "4.5.0"
+    if (project.findProperty("keyline.phonelink") == "true") {
+        listOf("smack-android", "smack-tcp").forEach { a ->
+            implementation("org.igniterealtime.smack:$a:$smack") { exclude(group = "xpp3"); exclude(group = "org.codelibs", module = "xpp3") }
+        }
+    }
+    testImplementation("org.igniterealtime.smack:smack-android:$smack")
+    testImplementation("org.igniterealtime.smack:smack-tcp:$smack")
     debugImplementation("androidx.compose.ui:ui-tooling:1.8.2")
 
     testImplementation("junit:junit:4.13.2")

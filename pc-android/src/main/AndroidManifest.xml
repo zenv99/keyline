@@ -21,5 +21,18 @@
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:windowSoftInputMode="adjustResize">
     </activity>
+    <!-- Phone Link: JMP call screen (shows over the lock screen for incoming calls). A stub that closes at once unless
+         the build has -Pkeyline.phonelink=true. -->
+    <activity
+        android:name="pc.android.phonelinkentry.PhoneLinkCallActivity"
+        android:exported="false"
+        android:label="JMP call"
+        android:launchMode="singleTask"
+        android:taskAffinity=""
+        android:excludeFromRecents="true"
+        android:showWhenLocked="true"
+        android:turnScreenOn="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+    </activity>
   </application>
 </manifest>

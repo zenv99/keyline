@@ -1,0 +1,160 @@
+package pc.android.phonelinkentry
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
+import pc.android.home.KeylineTheme
+import pc.android.phonelink.JmpCallScreen
+import pc.android.phonelink.PhoneLinkCopy
+import pc.android.phonelink.jmp.JmpClient
+import pc.android.phonelink.jmp.JmpRuntime
+import pc.android.phonelink.jmp.call.JmpCall
+import pc.android.phonelink.jmp.call.WebViewCallEngine
+import pc.android.ui.PcTheme
+
+/**
+ * JMP call screen (outgoing, incoming over the lock screen, in call). Media runs in [WebViewCallEngine] (the system
+ * WebView's WebRTC, as KeyLine calls). Needs only permissions KeyLine already has: RECORD_AUDIO (asked at first call) and
+ * MODIFY_AUDIO_SETTINGS (speaker).
+ */
+class PhoneLinkCallActivity : ComponentActivity() {
+    private var engine: WebViewCallEngine? = null
+    private lateinit var audio: AudioManager
+    private var ownsMode = false
+    private var ringtone: Ringtone? = null
+    private var afterMic: (() -> Unit)? = null
+    private var localError by mutableStateOf<JmpCall?>(null)
+    private val calls get() = JmpRuntime.get(this).calls
+    private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val run = afterMic; afterMic = null
+        if (ok) run?.invoke() else {
+            val c = calls.call.value
+            if (c?.state == JmpCall.State.INCOMING) calls.decline()
+            localError = JmpCall("mic", c?.number ?: intent.getStringExtra(EXTRA_NUMBER) ?: "", true, JmpCall.State.FAILED, error = PhoneLinkCopy.CALL_MIC_OFF)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        audio = getSystemService(AudioManager::class.java)
+        val e = WebViewCallEngine(this); engine = e
+        calls.attach(e)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { if (calls.call.value?.live == true) moveTaskToBack(true) else finish() }
+        })
+        handle(intent)
+        setContent {
+            PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
+                val live by calls.call.collectAsState()
+                val c = localError ?: live
+                LaunchedEffect(c?.sid, c?.state, c?.speaker) {
+                    route(c)
+                    if (c == null) { if (localError == null) { delay(300); if (calls.call.value == null) finish() } }
+                    else if (c.state == JmpCall.State.ENDED) { delay(2500); calls.dismiss(); finish() }
+                }
+                Box(Modifier.fillMaxSize()) {
+                    AndroidView(factory = { e.view }, modifier = Modifier.size(1.dp))
+                    if (c != null) JmpCallScreen(c,
+                        onAccept = { withMic { calls.accept() } },
+                        onDecline = { calls.decline() },
+                        onHangUp = { calls.hangUp() },
+                        onMute = { calls.setMuted(it) },
+                        onSpeaker = { calls.setSpeaker(it) },
+                        onDigit = { calls.dtmf(it) },
+                        onClose = { localError = null; calls.dismiss(); finish() })
+                }
+            } } }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handle(intent) }
+
+    private fun handle(i: Intent?) {
+        when (i?.action) {
+            ACTION_DIAL -> {
+                val n = i.getStringExtra(EXTRA_NUMBER) ?: return
+                i.action = null
+                val client = JmpRuntime.get(this)
+                if (client.status.value != JmpClient.Status.ONLINE) { localError = JmpCall("offline", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.CALL_OFFLINE); return }
+                withMic { if (calls.dial(n) == null && calls.call.value?.live != true) localError = JmpCall("bad", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.BAD_NUMBER) }
+            }
+            ACTION_ANSWER -> { i.action = null; withMic { calls.accept() } }
+            ACTION_DECLINE -> { i.action = null; calls.decline(); finish() }
+        }
+    }
+
+    private fun withMic(f: () -> Unit) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) f()
+        else { afterMic = f; mic.launch(Manifest.permission.RECORD_AUDIO) }
+    }
+
+    /** Ring while incoming (the notification rings when KeyLine is in the background); call audio mode and speaker while in a call. */
+    private fun route(c: JmpCall?) {
+        val ringing = c?.state == JmpCall.State.INCOMING
+        if (ringing && ringtone == null) runCatching {
+            ringtone = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))?.also { if (Build.VERSION.SDK_INT >= 28) it.isLooping = true; it.play() }
+        } else if (!ringing) { runCatching { ringtone?.stop() }; ringtone = null }
+        val inCall = c != null && c.live && !ringing && c.sid == calls.call.value?.sid
+        if (inCall && !ownsMode) { audio.mode = AudioManager.MODE_IN_COMMUNICATION; ownsMode = true }
+        speaker(inCall && c?.speaker == true)
+        if (!inCall && ownsMode) { audio.mode = AudioManager.MODE_NORMAL; ownsMode = false }
+    }
+
+    private fun speaker(on: Boolean) = runCatching {
+        if (Build.VERSION.SDK_INT >= 31) {
+            if (on) audio.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let { audio.setCommunicationDevice(it) }
+            else audio.clearCommunicationDevice()
+        } else legacySpeaker(on)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun legacySpeaker(on: Boolean) { audio.isSpeakerphoneOn = on }
+
+    override fun onDestroy() {
+        runCatching { ringtone?.stop() }; ringtone = null
+        engine?.let { e -> calls.detach(e); if (isFinishing && calls.call.value?.live == true) calls.hangUp(); e.destroy() }
+        engine = null
+        if (ownsMode) { speaker(false); audio.mode = AudioManager.MODE_NORMAL; ownsMode = false }
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_DIAL = "pc.android.phonelink.jmp.DIAL"
+        const val ACTION_ANSWER = "pc.android.phonelink.jmp.ANSWER"
+        const val ACTION_DECLINE = "pc.android.phonelink.jmp.DECLINE"
+        const val ACTION_SHOW = "pc.android.phonelink.jmp.SHOW"
+        const val EXTRA_NUMBER = "number"
+        fun dialIntent(ctx: Context, number: String) = Intent(ctx, PhoneLinkCallActivity::class.java).setAction(ACTION_DIAL).putExtra(EXTRA_NUMBER, number)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+}

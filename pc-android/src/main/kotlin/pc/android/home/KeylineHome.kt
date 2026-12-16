@@ -1,6 +1,7 @@
 package pc.android.home
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -111,13 +112,56 @@ fun KeylineHomeScreen(
     gear: (@Composable (openMesh: () -> Unit) -> Unit)? = null,
     initialMoreSection: MoreSection = MoreSection.CONTACTS,
 ) {
+    // Left side menu (owner, Dec 16, 2026): only when Phone Link is in the build. Otherwise the home screen is unchanged.
+    if (pc.android.phonelinkentry.PhoneLinkEntry.AVAILABLE) {
+        val drawerState = rememberDrawerState(DrawerValue.Closed)
+        val scope = rememberCoroutineScope()
+        var myNumberOpen by rememberSaveable { mutableStateOf(false) }
+        BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                KeylineSideMenu(pc.android.phonelinkentry.PhoneLinkEntry.DRAWER_LABEL) {
+                    scope.launch { drawerState.close() }
+                    myNumberOpen = true
+                }
+            },
+        ) {
+            KeylineHomeScaffold(me, tab, onTab, query, onQuery, onProfile, onNewAction, unreadChats, missedCalls, chats, calls, numbers, contacts, settings,
+                fabExpandedInitially, settingsOpenInitially, onAddNumber, initialCommMode, carrierNumberActive, onCommModeChange, transport, showGetANumber,
+                privacyChip, mesh, gear, initialMoreSection, onMenu = { scope.launch { drawerState.open() } })
+        }
+        if (myNumberOpen) pc.android.phonelinkentry.PhoneLinkEntry.Host(onBack = { myNumberOpen = false })
+    } else {
+        KeylineHomeScaffold(me, tab, onTab, query, onQuery, onProfile, onNewAction, unreadChats, missedCalls, chats, calls, numbers, contacts, settings,
+            fabExpandedInitially, settingsOpenInitially, onAddNumber, initialCommMode, carrierNumberActive, onCommModeChange, transport, showGetANumber,
+            privacyChip, mesh, gear, initialMoreSection, onMenu = null)
+    }
+}
+
+@Composable
+private fun KeylineHomeScaffold(
+    me: MeUi, tab: HomeTab, onTab: (HomeTab) -> Unit, query: String, onQuery: (String) -> Unit,
+    onProfile: () -> Unit, onNewAction: (NewAction) -> Unit, unreadChats: Int, missedCalls: Int,
+    chats: @Composable (query: String) -> Unit, calls: @Composable (query: String) -> Unit,
+    numbers: @Composable () -> Unit, contacts: @Composable (query: String) -> Unit, settings: @Composable () -> Unit,
+    fabExpandedInitially: Boolean, settingsOpenInitially: Boolean, onAddNumber: () -> Unit,
+    initialCommMode: CommMode, carrierNumberActive: Boolean, onCommModeChange: (CommMode) -> Unit,
+    transport: ConnectionTransport,
+    showGetANumber: Boolean,
+    privacyChip: (@Composable () -> Unit)?,
+    mesh: @Composable () -> Unit,
+    gear: (@Composable (openMesh: () -> Unit) -> Unit)?,
+    initialMoreSection: MoreSection,
+    onMenu: (() -> Unit)?,
+) {
     var fabOpen by remember { mutableStateOf(fabExpandedInitially) }
     var moreSection by rememberSaveable { mutableStateOf(initialMoreSection) }
     var commMode by rememberSaveable { mutableStateOf(initialCommMode) }
     val goTab: (HomeTab) -> Unit = { fabOpen = false; onTab(it) }
     Scaffold(
         containerColor = KeylineColors.Obsidian,
-        topBar = { KeylineTopBar(me, tab, onProfile = onProfile, privacyChip = privacyChip, onScanQr = { fabOpen = false; onNewAction(NewAction.SCAN_QR) }) },
+        topBar = { KeylineTopBar(me, tab, onProfile = onProfile, privacyChip = privacyChip, onScanQr = { fabOpen = false; onNewAction(NewAction.SCAN_QR) }, onMenu = onMenu) },
         bottomBar = { KeylineBottomBar(tab, goTab, unreadChats, missedCalls, showNumbers = showGetANumber) },
         floatingActionButton = {
             when (tab) {
@@ -150,11 +194,20 @@ const val PUBLIC_GROUP_FAB_LABEL = "Not end-to-end encrypted"
 const val HOME_TITLE = "KeyLine"
 
 @Composable
-fun KeylineTopBar(me: MeUi, tab: HomeTab, onProfile: () -> Unit, privacyChip: (@Composable () -> Unit)? = null, onScanQr: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().background(KeylineColors.Obsidian).statusBarsPadding().padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 6.dp).testTag("kl-topbar"),
+fun KeylineTopBar(me: MeUi, tab: HomeTab, onProfile: () -> Unit, privacyChip: (@Composable () -> Unit)? = null, onScanQr: (() -> Unit)? = null, onMenu: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().background(KeylineColors.Obsidian).statusBarsPadding().padding(start = if (onMenu != null) 4.dp else 16.dp, end = 10.dp, top = 8.dp, bottom = 6.dp).testTag("kl-topbar"),
         verticalAlignment = Alignment.CenterVertically) {
+        // Left side menu button (only with Phone Link in the build).
+        if (onMenu != null) {
+            IconButton(onMenu, Modifier.size(40.dp).testTag("kl-menu-button")) { Icon(Icons.Default.Menu, "Menu", tint = KeylineColors.Text) }
+            Spacer(Modifier.width(4.dp))
+        }
         Image(painterResource(R.drawable.keyline_logo), "KeyLine", Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
         Spacer(Modifier.width(10.dp))
+        if (onMenu != null) {
+            // With the menu button the title has less room: keep it on one line and shrink it only as far as needed (never above 24sp).
+            TopBarTitleFit(if (tab == HomeTab.CHATS) HOME_TITLE else tab.label, Modifier.weight(1f))
+        } else
         Text(if (tab == HomeTab.CHATS) HOME_TITLE else tab.label, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text, modifier = Modifier.weight(1f).testTag("kl-home-title"))
         // 2.2.12: camera on the Chats top bar opens the QR scanner (like WhatsApp)
         if (tab == HomeTab.CHATS && onScanQr != null) IconButton(onScanQr, Modifier.size(42.dp).testTag("kl-top-scan")) { Icon(KeylineIcons.Camera, "Scan QR code", tint = KeylineColors.Text) }
@@ -593,3 +646,24 @@ private fun AddContactChip(icon: ImageVector, label: String, tag: String, onClic
 
 /** System back on the Keyline home: Calls, Numbers and Contacts go back to Chats; Chats is the root and lets the app close. */
 fun homeBackTarget(tab: HomeTab): HomeTab? = if (tab == HomeTab.CHATS) null else HomeTab.CHATS
+
+/** Top bar title beside the menu button: one line, scaled down only when it would not fit (large font, narrow phone). */
+@Composable
+private fun TopBarTitleFit(text: String, modifier: Modifier) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val base = LocalTextStyle.current.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text)
+    androidx.compose.ui.layout.Layout(
+        modifier = modifier.testTag("kl-home-title"),
+        content = { Text(text, style = base, maxLines = 1, softWrap = false) },
+    ) { measurables, constraints ->
+        val full = measurer.measure(text, base, maxLines = 1, softWrap = false).size.width
+        val avail = if (constraints.hasBoundedWidth) constraints.maxWidth else full
+        // Lay the text out at full width, then draw it scaled down to fit.
+        val scale = if (full > avail && full > 0) avail.toFloat() / full else 1f
+        val p = measurables[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = maxOf(full, avail)))
+        val w = if (constraints.hasBoundedWidth) constraints.maxWidth else p.width
+        layout(w, p.height) {
+            p.placeWithLayer(0, 0) { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
+        }
+    }
+}

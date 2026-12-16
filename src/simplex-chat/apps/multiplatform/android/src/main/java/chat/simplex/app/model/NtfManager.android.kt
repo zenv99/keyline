@@ -42,6 +42,7 @@ object NtfManager {
   const val RejectCallAction: String = "chat.simplex.app.REJECT_CALL"
   const val EndCallAction: String = "chat.simplex.app.END_CALL"
   const val CallNotificationId: Int = -1
+  const val JmpCallNotificationId: Int = 0x4A4D43 // KeyLine 2.2.15: JMP incoming call
   private const val UserIdKey: String = "userId"
   private const val ChatIdKey: String = "chatId"
   private val appPreferences: AppPreferences = ChatController.appPrefs
@@ -329,6 +330,72 @@ object NtfManager {
         notify("MESSAGE".hashCode(), builder.build())
         notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
       }
+    }
+  }
+
+  /** Built-in JMP text (Phone Link): same channel, preview setting and lock-screen stand-in as KeyLine messages. */
+  fun displayJmpText(thread: String, body: String) {
+    ensureMessageChannel()
+    val previewMode = appPreferences.notificationPreviewMode.get()
+    val title = if (previewMode == NotificationPreviewMode.HIDDEN.name) "New message" else thread
+    val content = if (previewMode == NotificationPreviewMode.MESSAGE.name) body else "New text"
+    val builder = NotificationCompat.Builder(context, MessageChannel)
+      .setContentTitle(title)
+      .setContentText(content)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setGroup(MessageGroup)
+      .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+      .setSmallIcon(R.drawable.ntf_icon)
+      .setColor(0x88FFFF)
+      .setAutoCancel(true)
+      .setContentIntent(chatPendingIntent(ShowChatsAction, null, null))
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setPublicVersion(pcPublicVersion(MessageChannel, "New text"))
+    with(NotificationManagerCompat.from(context)) {
+      if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+        notify(("jmp:" + thread).hashCode(), builder.build())
+        notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
+      }
+    }
+  }
+
+  /**
+   * KeyLine 2.2.15 Phone Link: incoming JMP call. Same call channel, CallStyle (Answer / Decline) and full-screen intent as
+   * KeyLine calls; opens the JMP call screen. [number] null clears it. In the foreground the call screen opens directly.
+   */
+  fun notifyJmpCall(number: String?) {
+    if (number == null) { manager.cancel(JmpCallNotificationId); return }
+    val cls = pc.android.phonelinkentry.PhoneLinkEntry.CALL_ACTIVITY
+    fun screen(action: String) = Intent().setClassName(context, cls).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun pending(action: String, req: Int) = PendingIntent.getActivity(context, req, screen(action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    if (isAppOnForeground) { runCatching { context.startActivity(screen("pc.android.phonelink.jmp.SHOW")) }; return }
+    val full = pending("pc.android.phonelink.jmp.SHOW", 0x4A4D01)
+    val answer = pending("pc.android.phonelink.jmp.ANSWER", 0x4A4D02)
+    val decline = pending("pc.android.phonelink.jmp.DECLINE", 0x4A4D03)
+    val hidden = appPreferences.notificationPreviewMode.get() == NotificationPreviewMode.HIDDEN.name
+    val d = number.filter { it.isDigit() }
+    val pretty = if (d.length == 11 && d.startsWith("1")) "+1 (" + d.substring(1, 4) + ") " + d.substring(4, 7) + "-" + d.substring(7) else number
+    val title = if (hidden) "Incoming call" else pretty
+    val body = "Phone call via JMP"
+    val caller = CallNotificationStyle.person(title, BitmapFactory.decodeResource(context.resources, R.drawable.icon))
+    val n = NotificationCompat.Builder(context, CallChannel)
+      .setFullScreenIntent(full, true)
+      .setContentIntent(full)
+      .setStyle(CallNotificationStyle.incoming(caller, decline, answer, false))
+      .addPerson(caller)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setCategory(NotificationCompat.CATEGORY_CALL)
+      .setSmallIcon(R.drawable.ntf_icon)
+      .setColor(0x88FFFF)
+      .setOngoing(true)
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setPublicVersion(pcPublicVersion(CallChannel, "Incoming call"))
+      .build()
+    n.flags = n.flags or NotificationCompat.FLAG_INSISTENT
+    if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+      NotificationManagerCompat.from(context).notify(JmpCallNotificationId, n)
     }
   }
 
