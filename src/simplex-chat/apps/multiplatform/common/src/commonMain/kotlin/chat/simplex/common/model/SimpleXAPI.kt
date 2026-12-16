@@ -947,6 +947,7 @@ object ChatController {
           releaseHoldMs = chat.simplex.common.KeylineWakePolicy.receiveHoldMs(isCallSignal(msg))
           if (msg != null) {
             runCatching { chat.simplex.common.KeylineRadioWake.hook?.invoke() } // KeyLine 2.2.15: JMP keepalive rides SMP wakes
+            chat.simplex.common.KeylineIdleWakePolicy.noteEvent() // KeyLine 2.2.16: relays are talking, no idle reconnect needed
             val finishedWithoutTimeout = withTimeoutOrNull(60_000L) {
               processReceivedMsg(msg)
               messagesChannel.trySend(msg)

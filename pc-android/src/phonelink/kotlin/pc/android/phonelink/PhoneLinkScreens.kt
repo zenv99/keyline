@@ -244,6 +244,7 @@ fun JmpActivateScreen(
             when {
                 jmp == null -> Text(PhoneLinkCopy.NEW_COMING_SOON, color = KeylineColors.Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-step3-soon"))
                 active == null -> Small(PhoneLinkCopy.ST_LOCKED, "kl-jmp-locked")
+                jmp.onboard != null -> JmpOnboardCard(jmp, jmp.onboard)
                 else -> JmpConnectCard(jmp.status, jmp.signedInAs, jmp.onSignIn, jmp.onTexts, jmp.onMenu, jmp.onSignOut)
             }
         }
@@ -363,4 +364,6 @@ internal fun CostTable() = PlCard("kl-pl-costs", KeylineColors.Accent.copy(alpha
 class JmpStepUi(
     val status: pc.android.phonelink.jmp.JmpClient.Status, val signedInAs: String?,
     val onSignIn: (String, String) -> Unit, val onTexts: () -> Unit, val onMenu: () -> Unit, val onSignOut: () -> Unit,
+    /** 2.2.16 in-app sign-up. null = sign-in only (2.2.15 behaviour). */
+    val onboard: JmpOnboardUi? = null,
 )

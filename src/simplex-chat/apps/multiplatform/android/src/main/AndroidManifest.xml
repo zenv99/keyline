@@ -279,6 +279,12 @@
         android:enabled="true"
         android:exported="false" />
 
+    <!-- KeyLine 2.2.16: idle wake for Instant mode (inexact alarm, no extra permission) -->
+    <receiver
+        android:name=".KeylineIdleWake$Receiver"
+        android:enabled="true"
+        android:exported="false" />
+
     <!-- SimplexService restart on app update -->
     <receiver
         android:name=".SimplexService$AppUpdateReceiver"

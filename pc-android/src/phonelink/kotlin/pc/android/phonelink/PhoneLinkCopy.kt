@@ -217,6 +217,30 @@ object PhoneLinkCopy {
     const val FORM_REQUIRED = "Fill in the required fields."
     const val FORM_ERROR = "JMP didn't answer. Try again."
     const val FORM_RETRY = "Try again"
+
+    // 2.2.16 in-app sign-up (KeyLine makes the Jabber account; JMP's own forms do the rest).
+    const val ONB_SUB = "KeyLine makes your Jabber account. You pick a number and pay JMP."
+    const val ONB_WORKING = "Making your account…"
+    const val ONB_SERVER = "Account on jabber.fr (JabberFR). Saved encrypted on this phone."
+    const val ONB_BRING = "Bring my number"
+    const val ONB_BRING_NOTE = "You get a temporary number first. Then JMP's port form opens."
+    const val ONB_HAVE_JABBER = "I have a Jabber account"
+    const val ONB_TAKEN = "That name was taken. Tap again."
+    const val ONB_REFUSED = "jabber.fr didn't allow it. Try later, or sign in with a Jabber account."
+    const val ONB_NEEDS_WEB = "jabber.fr wants a web sign-up. Sign in with a Jabber account instead."
+    const val ONB_RATE_LIMIT = "jabber.fr is busy. Try again later."
+    const val ONB_OFFLINE = "No connection. Try again."
+    const val ONB_UNKNOWN = "No answer from jabber.fr. Try again."
+    val ONB_STRINGS: List<String> get() = listOf(ONB_SUB, ONB_WORKING, ONB_SERVER, ONB_BRING, ONB_BRING_NOTE, ONB_HAVE_JABBER,
+        ONB_TAKEN, ONB_REFUSED, ONB_NEEDS_WEB, ONB_RATE_LIMIT, ONB_OFFLINE, ONB_UNKNOWN)
+    fun onboardError(r: pc.android.phonelink.jmp.JmpSignupReason): String = when (r) {
+        pc.android.phonelink.jmp.JmpSignupReason.TAKEN -> ONB_TAKEN
+        pc.android.phonelink.jmp.JmpSignupReason.REFUSED -> ONB_REFUSED
+        pc.android.phonelink.jmp.JmpSignupReason.NEEDS_WEB -> ONB_NEEDS_WEB
+        pc.android.phonelink.jmp.JmpSignupReason.RATE_LIMIT -> ONB_RATE_LIMIT
+        pc.android.phonelink.jmp.JmpSignupReason.OFFLINE -> ONB_OFFLINE
+        pc.android.phonelink.jmp.JmpSignupReason.UNKNOWN -> ONB_UNKNOWN
+    }
     const val FORM_LOADING = "Loading"
     const val PAY_ON_JMP = "Payment is on JMP's page, paid to JMP."
     const val MOVE_START = "Start the move"
@@ -244,7 +268,7 @@ object PhoneLinkCopy {
     val CALL_STRINGS: List<String> = listOf(CALL, CALL_TITLE, CALL_CALLING, CALL_RINGING, CALL_INCOMING, CALL_CONNECTING, CALL_ENDED, CALL_FAILED,
         CALL_ANSWER, CALL_DECLINE, CALL_HANG_UP, CALL_MUTE, CALL_SPEAKER, CALL_KEYPAD, CALL_CLOSE, CALL_MIC_OFF, CALL_OFFLINE)
 
-    val NEW_STRINGS: List<String> = CALL_STRINGS + listOf(
+    val NEW_STRINGS: List<String> get() = CALL_STRINGS + ONB_STRINGS + listOf(
         MONTHLY_TITLE, PLAN_1M, SAVE_YEARLY, NEW_RENEW, ROW_PHONE_LINK_PRICE_MONTH, COSTS_TITLE,
         CODE_LABEL, CODE_UNLOCK, CODE_BAD, CODE_EXPIRED, PAY_NOTE, NO_911_NOTICE, NEW_HAVE_KEY, NEW_KEY_LABEL, NEW_UNLOCK, NEW_KEY_BAD, NEW_KEY_ENDED, NEW_TEST_MODE, NEW_COMING_SOON, NEW_MOVE_BUTTON, NEW_AD_FREE,
         MOVE_INTRO, MOVE_WHERE, MOVE_KEEP, MOVE_AFTER, MOVE_TEXTNOW, MOVE_GOOGLE_VOICE, MOVE_CARRIER, MOVE_OTHER, MOVE_SIGN_UP, MOVE_LNP, MOVE_TIME,

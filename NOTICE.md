@@ -8,7 +8,7 @@ KeyLine is a modified version of the SimpleX Chat app and its core (src/simplex-
 
 - Upstream project: https://github.com/simplex-chat/simplex-chat
 - Upstream base version: SimpleX Chat **v7.1.4** (tag [`v7.1.4`](https://github.com/simplex-chat/simplex-chat/tree/v7.1.4), commit `62ea5dc4afb73a0256ba0088f0ae85be750afc99`)
-- Chat core: SimpleX Chat **v7.1.6** (tag [`v7.1.6`](https://github.com/simplex-chat/simplex-chat/tree/v7.1.6), commit `f01bfa84e2963e5218639406bbeddded5682a521`; simplexmq 7.1.1.1). The app code is still based on v7.1.4.
+- Chat core: SimpleX Chat **v7.1.6** (tag [`v7.1.6`](https://github.com/simplex-chat/simplex-chat/tree/v7.1.6), commit `f01bfa84e2963e5218639406bbeddded5682a521`; simplexmq 7.1.1.1). The official v7.1.7 Android release (tag [`v7.1.7`](https://github.com/simplex-chat/simplex-chat/tree/v7.1.7), commit `8a2524bc8fd621ac9ee3912b566a596ecadb1470`) ships the same `libsimplex.so` (core 7.1.6.0, byte-identical), so KeyLine's library is unchanged; KeyLine takes v7.1.7's StrongBox key fallback (`Cryptor.android.kt`) and its `cabal.project` zstd stanza. The app code is still based on v7.1.4.
 - Upstream copyright: Copyright (c) SimpleX Chat Ltd and contributors
 - Upstream license: GNU Affero General Public License v3.0 (see `src/simplex-chat/LICENSE`)
 

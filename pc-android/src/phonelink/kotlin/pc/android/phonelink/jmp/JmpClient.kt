@@ -76,9 +76,17 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         val p = l.split('|'); if (p.size != 7 || p[0] != "T1") return@mapNotNull null
         runCatching { JmpText(un64(p[1]), un64(p[2]), p[3] == "o", un64(p[4]), p[5].toLong(), JmpText.State.valueOf(p[6])) }.getOrNull()
     }?.toList() ?: emptyList()
+    /** A sign-in KeyLine just made (in-app sign-up) whose registration answer hasn't come back yet. Same encryption. */
+    fun savePending(a: JmpAccount) = write(PENDING, ("JA1|" + b64(a.jid) + "|" + b64(a.password)).toByteArray(Charsets.US_ASCII))
+    fun pending(): JmpAccount? {
+        val p = read(PENDING)?.toString(Charsets.US_ASCII)?.split('|') ?: return null
+        if (p.size != 3 || p[0] != "JA1") return null
+        return runCatching { JmpAccount(un64(p[1]), un64(p[2])) }.getOrNull()
+    }
+    fun clearPending() { File(dir, PENDING).delete() }
     /** Sign out: removes the sign-in and the texts from this phone. */
-    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete() }
-    companion object { const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1" }
+    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete(); File(dir, PENDING).delete() }
+    companion object { const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1"; const val PENDING = "jmp-pending.v1" }
 }
 
 fun interface JmpNotifier { fun onText(thread: String, body: String) }
@@ -270,6 +278,12 @@ class JmpClient(
                       else JmpXml.commandRequest(node, prev.sessionId, action, prev.form, values)
             JmpXml.parseCommand(transport.iq(to, "set", req)).also { lastTrafficMs = clock() }
         }
+
+    /** Adds JMP's gateway (cheogram.com) to the user's contact list, as JMP's FAQ asks. Best effort. */
+    suspend fun addGatewayContact(): Boolean = withContext(io) {
+        val me = vault.account()?.bareJid ?: return@withContext false
+        runCatching { transport.iq(me, "set", "<query xmlns='jabber:iq:roster'><item jid='" + JmpAddress.GATEWAY + "'/></query>", 15_000); true }.getOrDefault(false)
+    }
 
     suspend fun commandList(to: String = JmpAddress.GATEWAY): List<Pair<String, String>> = withContext(io) {
         if (!licensed()) throw IllegalStateException("locked")

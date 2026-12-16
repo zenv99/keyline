@@ -2,7 +2,7 @@
 
 Paths are relative to `src/simplex-chat/`. Upstream base: SimpleX Chat tag `v7.1.4` (commit `62ea5dc4afb73a0256ba0088f0ae85be750afc99`). KeyLine changes are dated 23 to 27 November 2026.
 
-Chat core: `cabal.project`, `simplex-chat.cabal`, `scripts/nix/sha256map.nix` and `src/Simplex/Chat/Remote.hs` are taken unchanged from upstream tag `v7.1.6` (commit `f01bfa84e2963e5218639406bbeddded5682a521`, simplexmq 7.1.1.1), matching the v7.1.6 `libsimplex.so`. `Remote.hs` is identical in v7.1.5 and v7.1.6.
+Chat core: `cabal.project`, `simplex-chat.cabal`, `scripts/nix/sha256map.nix` and `src/Simplex/Chat/Remote.hs` are taken unchanged from upstream tag `v7.1.6` (commit `f01bfa84e2963e5218639406bbeddded5682a521`, simplexmq 7.1.1.1), matching the v7.1.6 `libsimplex.so`. `Remote.hs` is identical in v7.1.5 and v7.1.6. From upstream tag `v7.1.7` (commit `8a2524bc8fd621ac9ee3912b566a596ecadb1470`): the `cabal.project` zstd stanza and the StrongBox fallback in `apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/platform/Cryptor.android.kt` (catch `ProviderException`). v7.1.7's name-screen change (`SetSimplexNameView.kt`, `names_registered_at`) is not taken.
 
 A = added by KeyLine, M = modified by KeyLine. Upstream files that KeyLine deleted, and upstream directories not needed for the Android build (iOS, website, docs, tests and similar), are not included in this source tree.
 

@@ -31,6 +31,7 @@ import java.io.File
  */
 object JmpRuntime {
     @Volatile private var client: JmpClient? = null
+    @Volatile private var signup: JmpSignup? = null
     @Volatile private var netCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var alarmReceiver: BroadcastReceiver? = null
     @Volatile private var lastRadioWakeMs = 0L
@@ -45,6 +46,16 @@ object JmpRuntime {
             val vault = JmpVault(File(app.noBackupFilesDir, "jmp"), KeystoreSeedWrapper(app, alias = "pc-jmp-wrap-v1"))
             JmpClient(SmackJmpTransport(app), vault, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO, licensed = { license.isActive })
                 .also { client = it }
+        }
+    }
+
+    /** In-app sign-up: makes one Jabber account on a user tap, saves it in the same Keystore-encrypted vault and signs in. */
+    fun signup(ctx: Context): JmpSignup = signup ?: synchronized(this) {
+        signup ?: run {
+            val app = ctx.applicationContext
+            val c = get(app)
+            val vault = JmpVault(File(app.noBackupFilesDir, "jmp"), KeystoreSeedWrapper(app, alias = "pc-jmp-wrap-v1"))
+            JmpSignup(SmackJmpRegistrar(app), vault, signIn = { c.signIn(it) }, net = { c.net }).also { signup = it }
         }
     }
 

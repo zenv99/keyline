@@ -145,6 +145,7 @@ class SimplexService: Service() {
           return@withLongRunningApi
         }
         saveServiceState(self, ServiceState.STARTED)
+        KeylineIdleWake.arm(self) // KeyLine 2.2.16: wake while idle to check the relay links (Instant mode)
         // Built-in JMP (Phone Link, flag builds only; a no-op otherwise): same service, same Tor proxy, keepalive aligned with SMP.
         runCatching {
           val ap = chatController.appPrefs
@@ -245,6 +246,7 @@ class SimplexService: Service() {
     override fun onReceive(context: Context, intent: Intent) {
       Log.d(TAG, "StartReceiver: onReceive called")
       scheduleStart(context)
+      KeylineIdleWake.armIfInstant(context) // KeyLine 2.2.16: alarms are cleared on reboot
     }
     companion object {
       fun toggleReceiver(enable: Boolean) {
@@ -274,6 +276,7 @@ class SimplexService: Service() {
       if (SimplexApp.context.allowToStartServiceAfterAppExit()) {
         Log.d(TAG, "AppUpdateReceiver: onReceive called")
         scheduleStart(context)
+        KeylineIdleWake.armIfInstant(context)
       }
     }
 

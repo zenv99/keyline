@@ -411,8 +411,9 @@ private fun keylineBatteryIntent() = Intent(Settings.ACTION_REQUEST_IGNORE_BATTE
 
 // ---------------- keep KeyLine running (2.2.12) ----------------
 
-/** Set once the checklist has shown by itself on the chat list; it never shows by itself again. */
-private const val KEEP_RUNNING_SHOWN_KEY = "keep_running_shown_2212"
+/** Set once the checklist has shown by itself on the chat list; it never shows by itself again.
+ *  2.2.16: new key, so phones that already saw it (2.2.12+) see it once more after the idle-alert fix. */
+private const val KEEP_RUNNING_SHOWN_KEY = "keep_running_shown_2216"
 
 internal val keylinePhoneMaker: PhoneMaker by lazy { phoneMakerOf(Build.MANUFACTURER, Build.BRAND) }
 

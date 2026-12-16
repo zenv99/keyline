@@ -249,6 +249,8 @@ class SimplexApp: Application(), LifecycleEventObserver {
         }
         SimplexService.StartReceiver.toggleReceiver(mode == NotificationsMode.SERVICE)
         SimplexService.AppUpdateReceiver.toggleReceiver(mode == NotificationsMode.SERVICE)
+        // KeyLine 2.2.16: the idle wake runs only in Instant mode
+        if (mode == NotificationsMode.SERVICE) KeylineIdleWake.arm(SimplexApp.context) else KeylineIdleWake.cancel(SimplexApp.context)
         CoroutineScope(Dispatchers.Default).launch {
           if (mode == NotificationsMode.SERVICE) {
             SimplexService.start()
@@ -282,6 +284,7 @@ class SimplexApp: Application(), LifecycleEventObserver {
       }
 
       override fun androidChatStopped() {
+        KeylineIdleWake.cancel(SimplexApp.context)
         getWorkManagerInstance().cancelUniqueWork(SimplexService.SERVICE_START_WORKER_WORK_NAME_PERIODIC)
         SimplexService.safeStopService()
         MessagesFetcherWorker.cancelAll()

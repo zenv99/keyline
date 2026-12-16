@@ -140,6 +140,48 @@ fun JmpConnectCard(
     }
 }
 
+/** 2.2.16 in-app sign-up wiring. [state] from JmpSignup; [onGet]/[onBring] are one user tap each. */
+class JmpOnboardUi(
+    val state: pc.android.phonelink.jmp.JmpSignupState,
+    val onGet: () -> Unit, val onBring: () -> Unit,
+)
+
+/**
+ * Step 3 with the in-app sign-up. Not signed in: "Get a number" makes one Jabber account (one tap = at most one account)
+ * and then opens JMP's own register form; "Bring my number" does the same, then JMP's port form. Signed in: the 2.2.15
+ * card plus "Bring my number". "I have a Jabber account" keeps the manual sign-in.
+ */
+@Composable
+fun JmpOnboardCard(jmp: JmpStepUi, ui: JmpOnboardUi) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val signedIn = jmp.signedInAs != null && jmp.status != JmpClient.Status.SIGNED_OUT && jmp.status != JmpClient.Status.BAD_LOGIN
+    val working = ui.state.phase == pc.android.phonelink.jmp.JmpSignupState.Phase.WORKING
+    if (signedIn) {
+        JmpConnectCard(jmp.status, jmp.signedInAs, jmp.onSignIn, jmp.onTexts, jmp.onMenu, jmp.onSignOut)
+        Secondary(PhoneLinkCopy.ONB_BRING, "kl-jmp-onb-bring", ui.onBring)
+        return@Column
+    }
+    var manual by rememberSaveable { mutableStateOf(jmp.status == JmpClient.Status.BAD_LOGIN) }
+    PlCard("kl-jmp-onb", KeylineColors.Accent.copy(alpha = 0.6f)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(PhoneLinkCopy.GET_NUMBER, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            ByJmp()
+        }
+        Small(PhoneLinkCopy.ONB_SUB, "kl-jmp-onb-sub")
+        if (working) Text(PhoneLinkCopy.ONB_WORKING, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-onb-working"))
+        ui.state.reason?.takeIf { ui.state.phase == pc.android.phonelink.jmp.JmpSignupState.Phase.FAILED }?.let {
+            Text(PhoneLinkCopy.onboardError(it), color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-onb-error"))
+        }
+        Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-onb-get", enabled = !working, onClick = ui.onGet)
+        Secondary(PhoneLinkCopy.ONB_BRING, "kl-jmp-onb-bring") { if (!working) ui.onBring() }
+        Small(PhoneLinkCopy.ONB_BRING_NOTE, "kl-jmp-onb-bring-note")
+        Small(PhoneLinkCopy.ONB_SERVER, "kl-jmp-onb-server")
+        Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-onb-provider"))
+        Text(PhoneLinkCopy.JMP_NOT_E2E, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-onb-not-e2e"))
+    }
+    TextButton({ manual = !manual }, Modifier.testTag("kl-jmp-onb-have")) { Text(PhoneLinkCopy.ONB_HAVE_JABBER, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold) }
+    if (manual) JmpConnectCard(jmp.status, jmp.signedInAs, jmp.onSignIn, jmp.onTexts, jmp.onMenu, jmp.onSignOut)
+}
+
 private fun timeOf(ms: Long): String = SimpleDateFormat(if (System.currentTimeMillis() - ms < 86_400_000L) "HH:mm" else "MMM d", Locale.US).format(Date(ms))
 private fun threadTitle(t: String) = if (t == JmpAddress.SERVICE_THREAD) "JMP" else JmpAddress.pretty(t)
 
@@ -259,6 +301,8 @@ fun JmpCommandScreen(
     title: String, node: String,
     run: suspend (prev: CommandStep?, action: CmdAction?, values: Map<String, List<String>>) -> CommandStep,
     onBack: () -> Unit, opener: LinkOpener = rememberJmpBrowser(),
+    /** Called once when JMP's command finishes (2.2.16: "Bring my number" opens the port form after the number). */
+    onFinished: ((CommandStep) -> Unit)? = null,
 ) {
     var step by remember(node) { mutableStateOf<CommandStep?>(null) }
     val values = remember(node) { mutableStateMapOf<String, List<String>>() }
@@ -272,7 +316,7 @@ fun JmpCommandScreen(
         busy = true; error = null; missing = false
         scope.launch {
             runCatching { run(prev, action, values.toMap()) }
-                .onSuccess { s -> step = s; values.clear(); s.form?.initialValues()?.let { values.putAll(it) } }
+                .onSuccess { s -> step = s; values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; if (s.done && action != CmdAction.CANCEL) onFinished?.invoke(s) }
                 .onFailure { error = PhoneLinkCopy.FORM_ERROR }
             busy = false
         }

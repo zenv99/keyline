@@ -194,6 +194,7 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
             ProviderManager.addIQProvider("query", JmpXml.NS_DISCO_ITEMS, RawIq.Provider)
             ProviderManager.addIQProvider("jingle", JINGLE_NS, RawIq.Provider)
             ProviderManager.addIQProvider("services", pc.android.phonelink.jmp.call.ExtDisco.NS, RawIq.Provider)
+            ProviderManager.addIQProvider("query", JmpIbr.NS, RawIq.Provider)   // in-app sign-up (XEP-0077)
             ready = true
         }
     }
