@@ -38,12 +38,18 @@ abstract class NtfManager {
 
   fun notifyMessageReceived(rhId: Long?, user: UserLike, cInfo: ChatInfo, cItem: ChatItem) {
     // Keyline: the upstream team contact is never shown, so it never notifies either.
-    if (cInfo is ChatInfo.Direct && isUpstreamTeamContact(cInfo.contact)) return
+    if (cInfo is ChatInfo.Direct && isUpstreamTeamContact(cInfo.contact)) { chat.simplex.common.KeylineDeliveryLog.log("ntf", "skip team contact"); return }
+    val ref = chat.simplex.common.KeylineDeliveryLog.chatRef(cInfo.id)
+    val allowed = allowedToShowNotification()
+    if (!cItem.showNotification || !cInfo.ntfsEnabled(cItem) || !(allowed || chatModel.chatId.value != cInfo.id || chatModel.remoteHostId() != rhId)) {
+      // KeyLine 2.2.17: log why no alert (no content)
+      chat.simplex.common.KeylineDeliveryLog.log("ntf", "skip $ref show=${cItem.showNotification} on=${cInfo.ntfsEnabled(cItem)} allowed=$allowed open=${chatModel.chatId.value == cInfo.id}")
+    }
     if (
       cItem.showNotification &&
       cInfo.ntfsEnabled(cItem) &&
       (
-          allowedToShowNotification() ||
+          allowed ||
               chatModel.chatId.value != cInfo.id ||
               chatModel.remoteHostId() != rhId)
     ) {

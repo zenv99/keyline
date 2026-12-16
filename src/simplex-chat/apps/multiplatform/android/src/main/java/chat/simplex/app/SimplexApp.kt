@@ -57,6 +57,8 @@ class SimplexApp: Application(), LifecycleEventObserver {
 
   override fun onCreate() {
     super.onCreate()
+    chat.simplex.common.KeylineDeliveryLog.init(filesDir) // KeyLine 2.2.17: always-on delivery log
+    chat.simplex.common.KeylineDeliveryLog.log("app", "process start")
     // Keyline 2.0 jank audit: debug builds log main-thread disk/network work (log only, never in release builds).
     if (BuildConfig.DEBUG) android.os.StrictMode.setThreadPolicy(
       android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build())
@@ -114,6 +116,7 @@ class SimplexApp: Application(), LifecycleEventObserver {
     // KeyLine 2.2.12: set here, in event order, from the real lifecycle state. The background blocks below used to set it
     // too and could run after the app had already left the screen, leaving it "on screen" and holding back notifications.
     isAppOnForeground = source.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_STOP) chat.simplex.common.KeylineDeliveryLog.log("app", "$event fg=$isAppOnForeground")
     if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_STOP) {
       chat.simplex.common.views.keyline.KeylineTor.appForegroundTick?.invoke() // Keyline 1.1.0: Tor hold follows foreground
       runCatching { pc.android.phonelinkentry.PhoneLinkEntry.onForeground(isAppOnForeground) } // built-in JMP: XEP-0352 active/inactive

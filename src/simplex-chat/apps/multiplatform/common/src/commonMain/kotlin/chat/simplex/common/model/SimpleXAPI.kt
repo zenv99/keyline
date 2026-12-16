@@ -948,6 +948,7 @@ object ChatController {
           if (msg != null) {
             runCatching { chat.simplex.common.KeylineRadioWake.hook?.invoke() } // KeyLine 2.2.15: JMP keepalive rides SMP wakes
             chat.simplex.common.KeylineIdleWakePolicy.noteEvent() // KeyLine 2.2.16: relays are talking, no idle reconnect needed
+            chat.simplex.common.KeylineDeliveryLog.log("evt", msg.responseType) // KeyLine 2.2.17: event names only
             val finishedWithoutTimeout = withTimeoutOrNull(60_000L) {
               processReceivedMsg(msg)
               messagesChannel.trySend(msg)
@@ -3339,6 +3340,10 @@ object ChatController {
           if (chat.simplex.common.views.chat.KeylineSeen.isSignal(cItem)) { // KeyLine 2.2.10: hidden seen signal
             chat.simplex.common.views.chat.KeylineSeen.onSignalItem(rhId, cInfo, cItem)
             return@forEach
+          }
+          if (!cItem.chatDir.sent) { // KeyLine 2.2.17: delivery log (no content)
+            chat.simplex.common.KeylineDeliveryLog.lastMessageAt = System.currentTimeMillis()
+            chat.simplex.common.KeylineDeliveryLog.log("msg", "received ${chat.simplex.common.KeylineDeliveryLog.chatRef(cInfo.id)} active=${active(r.user)}")
           }
           if (active(r.user)) {
             withContext(Dispatchers.Main) {

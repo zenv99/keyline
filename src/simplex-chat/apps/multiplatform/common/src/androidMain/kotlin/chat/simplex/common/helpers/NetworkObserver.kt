@@ -83,6 +83,7 @@ class NetworkObserver {
     releaseNetworkLock = release
     val backoff = flapBackoff.delayFor(android.os.SystemClock.elapsedRealtime())
     Log.d(TAG, "Network changed: $info (apply in ${backoff} ms)")
+    chat.simplex.common.KeylineDeliveryLog.log("net", "${info.networkType} online=${info.online} proxy=$viaProxy")
     noNetworkJob.cancel()
     if (info.online) {
       // a lone change applies at once; only flapping networks wait (only the latest state is applied)

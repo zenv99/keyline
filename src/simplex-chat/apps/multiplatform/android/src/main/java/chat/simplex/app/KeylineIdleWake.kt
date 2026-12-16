@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import chat.simplex.common.KeylineDeliveryLog
 import chat.simplex.common.KeylineIdleWakePolicy
 import chat.simplex.common.model.ChatController
 import chat.simplex.common.model.NotificationsMode
@@ -57,16 +58,28 @@ object KeylineIdleWake {
     override fun onReceive(context: Context, intent: Intent) {
       val prefs = ChatController.appPrefs
       val instant = runCatching { prefs.notificationsMode.get() == NotificationsMode.SERVICE && !prefs.chatStopped.get() }.getOrDefault(false)
-      if (!instant) { cancel(context); return }
+      if (!instant) { KeylineDeliveryLog.log("wake", "not Instant, stopping idle wake"); cancel(context); return }
       arm(context) // next wake first, so nothing below can end the chain
       val viaProxy = runCatching { prefs.networkUseSocksProxy.get() }.getOrDefault(false)
       getWakeLock(timeout = KeylineIdleWakePolicy.lockMs(viaProxy)) // released by its timeout, after the reconnect settles
       val done = goAsync()
       CoroutineScope(Dispatchers.IO).launch {
         try {
-          if (!SimplexService.isServiceStarted && !SimplexService.isServiceStarting) runCatching { SimplexService.start() }
           val now = System.currentTimeMillis()
-          if (KeylineIdleWakePolicy.shouldReconnect(isAppOnForeground, chatModel.chatRunning.value == true, chatModel.networkInfo.value.online, now)) {
+          KeylineDeliveryLog.lastIdleWakeAt = now
+          if (!SimplexService.isServiceStarted && !SimplexService.isServiceStarting) {
+            KeylineDeliveryLog.log("wake", "service was stopped, starting")
+            runCatching { SimplexService.start() }
+          }
+          // KeyLine 2.2.17: also ask the core whether the relay subscriptions are live (pending or no session = dead link)
+          val running = chatModel.chatRunning.value == true
+          val subs = if (running) runCatching { ChatController.getAgentSubsTotal(null) }.getOrNull() else null
+          val unhealthy = subs != null && (!subs.second || subs.first.ssPending > 0 || subs.first.ssActive == 0)
+          val online = chatModel.networkInfo.value.online
+          val reconnect = KeylineIdleWakePolicy.shouldReconnect(isAppOnForeground, running, online, now) ||
+            KeylineIdleWakePolicy.reconnectUnhealthy(unhealthy, isAppOnForeground, running, online, now)
+          KeylineDeliveryLog.log("wake", "idle wake running=$running online=$online subs=${subs?.first?.ssActive}/${subs?.first?.ssPending} session=${subs?.second} reconnect=$reconnect")
+          if (reconnect) {
             KeylineIdleWakePolicy.noteReconnect(now)
             Log.d(TAG, "idle wake: reconnecting relays")
             runCatching { ChatController.reconnectAllServers(null) }

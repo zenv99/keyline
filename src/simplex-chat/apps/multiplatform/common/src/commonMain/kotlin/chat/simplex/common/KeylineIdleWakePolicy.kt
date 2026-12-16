@@ -31,4 +31,9 @@ object KeylineIdleWakePolicy {
   fun shouldReconnect(foreground: Boolean, chatRunning: Boolean, online: Boolean, now: Long,
                       lastEvent: Long = lastEventAt, lastReconnect: Long = lastReconnectAt): Boolean =
     !foreground && chatRunning && online && now - lastEvent >= QUIET_MS && now - lastReconnect >= MIN_GAP_MS
+
+  /** 2.2.17: the core reports dead or pending relay subscriptions: reconnect even if events arrived lately. */
+  fun reconnectUnhealthy(unhealthy: Boolean, foreground: Boolean, chatRunning: Boolean, online: Boolean, now: Long,
+                         lastReconnect: Long = lastReconnectAt): Boolean =
+    unhealthy && !foreground && chatRunning && online && now - lastReconnect >= MIN_GAP_MS
 }

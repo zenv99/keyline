@@ -250,5 +250,6 @@ object KeylineTor {
     p.edit().putInt(K_MANAGED_PORT, port).apply()
     if (chatModel.chatRunning.value == true) runCatching { ChatController.apiSetNetworkConfig(ChatController.getNetCfg(), showAlertOnError = false) }
     Log.d(TAG, "keyline tor: messaging proxy -> embedded Tor SOCKS")
+    chat.simplex.common.KeylineDeliveryLog.log("tor", "messaging proxy port changed")
   }
 }

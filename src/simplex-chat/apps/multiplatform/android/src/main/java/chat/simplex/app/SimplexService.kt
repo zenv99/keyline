@@ -46,6 +46,7 @@ class SimplexService: Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     Log.d(TAG, "onStartCommand startId: $startId")
+    chat.simplex.common.KeylineDeliveryLog.log("svc", "start command action=${intent?.action} flags=$flags")
     isServiceStarting = false
     if (intent != null) {
       val action = intent.action
@@ -64,6 +65,8 @@ class SimplexService: Service() {
   override fun onCreate() {
     super.onCreate()
     Log.d(TAG, "Simplex service created")
+    chat.simplex.common.KeylineDeliveryLog.serviceRunning = true
+    chat.simplex.common.KeylineDeliveryLog.log("svc", "created")
     createNotificationIfNeeded()
     ServiceCompat.startForeground(this, SIMPLEX_SERVICE_ID, createNotificationIfNeeded(), foregroundServiceType())
     /**
@@ -86,6 +89,8 @@ class SimplexService: Service() {
 
   override fun onDestroy() {
     Log.d(TAG, "Simplex service destroyed")
+    chat.simplex.common.KeylineDeliveryLog.serviceRunning = false
+    chat.simplex.common.KeylineDeliveryLog.log("svc", "destroyed")
     try {
       wakeLock?.let {
         while (it.isHeld) it.release() // release all, in case acquired more than once
@@ -139,12 +144,14 @@ class SimplexService: Service() {
         val chatDbStatus = chatController.chatModel.chatDbStatus.value
         if (chatDbStatus != DBMigrationResult.OK) {
           Log.w(chat.simplex.app.TAG, "SimplexService: problem with the database: $chatDbStatus")
+          chat.simplex.common.KeylineDeliveryLog.log("svc", "database not open: ${chatDbStatus?.javaClass?.simpleName}")
           showPassphraseNotification(chatDbStatus)
           androidAppContext.getWorkManagerInstance().cancelUniqueWork(SimplexService.SERVICE_START_WORKER_WORK_NAME_PERIODIC)
           safeStopService()
           return@withLongRunningApi
         }
         saveServiceState(self, ServiceState.STARTED)
+        chat.simplex.common.KeylineDeliveryLog.log("svc", "started, chat running=${chatController.chatModel.chatRunning.value}")
         KeylineIdleWake.arm(self) // KeyLine 2.2.16: wake while idle to check the relay links (Instant mode)
         // Built-in JMP (Phone Link, flag builds only; a no-op otherwise): same service, same Tor proxy, keepalive aligned with SMP.
         runCatching {
@@ -220,6 +227,7 @@ class SimplexService: Service() {
 
   // re-schedules the task when "Clear recent apps" is pressed
   override fun onTaskRemoved(rootIntent: Intent) {
+    chat.simplex.common.KeylineDeliveryLog.log("svc", "task removed (swipe), restart=${SimplexApp.context.allowToStartServiceAfterAppExit()}")
     // Just to make sure that after restart of the app the user will need to re-authenticate
     AppLock.clearAuthState()
 
@@ -361,6 +369,7 @@ class SimplexService: Service() {
     private suspend fun serviceAction(action: Action) {
       if (!NtfManager.areNotificationsEnabledInSystem()) {
         Log.d(TAG, "SimplexService serviceAction: ${action.name}. Notifications are not enabled in OS yet, not starting service")
+        chat.simplex.common.KeylineDeliveryLog.log("svc", "not started: notifications off in Android")
         return
       }
       Log.d(TAG, "SimplexService serviceAction: ${action.name}")
@@ -452,7 +461,13 @@ class SimplexService: Service() {
         // Keyline 1.1.0: ask once. Upstream re-showed this alert on every app open while battery stayed optimized (the
         // ColorOS "keeps sending me to battery settings" loop, upstream issue #6818). After the first ask, Keyline shows the
         // state as a row instead: Settings > Notifications (Advanced) and the privacy status sheet, each with a one-tap fix.
-        Log.d(TAG, "battery not unrestricted; already asked once, status row only")
+        // KeyLine 2.2.17: ask again once per release while still not Unrestricted (system prompt; never on every open).
+        val kp = androidAppContext.getSharedPreferences("keyline-delivery", Context.MODE_PRIVATE)
+        if (kp.getInt("battery_ask_vc", 0) < BuildConfig.VERSION_CODE) {
+          kp.edit().putInt("battery_ask_vc", BuildConfig.VERSION_CODE).apply()
+          chat.simplex.common.KeylineDeliveryLog.log("svc", "battery ask (new release)")
+          askAboutIgnoringBatteryOptimization()
+        } else Log.d(TAG, "battery not unrestricted; already asked for this release, status row only")
       } else if (!appPrefs.backgroundServiceNoticeShown.get()) {
         // the branch for the new users who have never seen service notice
         if (!mode.requiresIgnoringBattery || isBackgroundAllowed()) {

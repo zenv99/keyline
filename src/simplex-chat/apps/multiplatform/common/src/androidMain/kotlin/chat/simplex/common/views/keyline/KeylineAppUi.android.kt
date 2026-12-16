@@ -412,8 +412,8 @@ private fun keylineBatteryIntent() = Intent(Settings.ACTION_REQUEST_IGNORE_BATTE
 // ---------------- keep KeyLine running (2.2.12) ----------------
 
 /** Set once the checklist has shown by itself on the chat list; it never shows by itself again.
- *  2.2.16: new key, so phones that already saw it (2.2.12+) see it once more after the idle-alert fix. */
-private const val KEEP_RUNNING_SHOWN_KEY = "keep_running_shown_2216"
+ *  2.2.16/2.2.17: new key each time, so phones that already saw it see it once more after a delivery fix. */
+private const val KEEP_RUNNING_SHOWN_KEY = "keep_running_shown_2217"
 
 internal val keylinePhoneMaker: PhoneMaker by lazy { phoneMakerOf(Build.MANUFACTURER, Build.BRAND) }
 
@@ -467,7 +467,8 @@ private fun openKeylineNotificationsScreen() = ModalManager.fullscreen.showCusto
       onAllowNotifications = ::openNotificationSettings,
       onUnrestrictBattery = { openKeylineSystemSettings(keylineBatteryIntent()) },
       onAllowFullScreen = ::openFullScreenIntentSettings,
-      keepRunning = if (keylinePhoneMaker != PhoneMaker.OTHER) ({ KeylineKeepRunning(status.batteryUnrestricted, null) }) else null)
+      keepRunning = if (keylinePhoneMaker != PhoneMaker.OTHER) ({ KeylineKeepRunning(status.batteryUnrestricted, null) }) else null,
+      onDeliveryCheck = { openKeylineDeliveryCheck() })
   }
 }
 

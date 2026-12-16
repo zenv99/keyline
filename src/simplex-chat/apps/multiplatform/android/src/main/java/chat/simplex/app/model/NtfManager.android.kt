@@ -151,8 +151,9 @@ object NtfManager {
   }
 
   fun displayNotification(user: UserLike, chatId: String, displayName: String, msgText: String, image: String? = null, actions: List<NotificationAction> = emptyList()) {
-    if (!user.showNotifications) return
-    if (chat.simplex.common.PcBranding.KEYLINE && KeylineBlocked.isBlocked(chatId)) return
+    val ref = chat.simplex.common.KeylineDeliveryLog.chatRef(chatId)
+    if (!user.showNotifications) { chat.simplex.common.KeylineDeliveryLog.log("ntf", "skip $ref profile alerts off"); return }
+    if (chat.simplex.common.PcBranding.KEYLINE && KeylineBlocked.isBlocked(chatId)) { chat.simplex.common.KeylineDeliveryLog.log("ntf", "skip $ref blocked"); return }
     ensureMessageChannel()
     Log.d(TAG, "notifyMessageReceived $chatId")
     val now = Clock.System.now().toEpochMilliseconds()
@@ -211,10 +212,32 @@ object NtfManager {
     with(NotificationManagerCompat.from(context)) {
       // using cInfo.id only shows one notification per chat and updates it when the message arrives
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        notify(chatId.hashCode(), builder.build())
-        notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
-      }
+        keylinePost("message $ref") {
+          notify(chatId.hashCode(), builder.build())
+          notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
+        }
+      } else keylineNoPermission("message $ref")
     }
+  }
+
+  /** KeyLine 2.2.17: post, record the result in the delivery log (a failure was swallowed by the receive loop before). */
+  private inline fun keylinePost(what: String, post: () -> Unit) {
+    val ch = runCatching { manager.getNotificationChannel(MessageChannel)?.importance }.getOrNull()
+    try {
+      post()
+      chat.simplex.common.KeylineDeliveryLog.lastAlertAt = System.currentTimeMillis()
+      chat.simplex.common.KeylineDeliveryLog.lastAlertError = if (ch == null) "no channel" else if (ch == NotificationManager.IMPORTANCE_NONE) "channel off" else null
+      chat.simplex.common.KeylineDeliveryLog.log("ntf", "posted $what channel=$ch active=${activeMessageCount()}")
+    } catch (e: Throwable) {
+      chat.simplex.common.KeylineDeliveryLog.lastAlertError = e.javaClass.simpleName
+      chat.simplex.common.KeylineDeliveryLog.log("ntf", "post failed $what: ${e.javaClass.simpleName}")
+      Log.e(TAG, "notify failed: ${e.stackTraceToString()}")
+    }
+  }
+
+  private fun keylineNoPermission(what: String) {
+    chat.simplex.common.KeylineDeliveryLog.lastAlertError = "no permission"
+    chat.simplex.common.KeylineDeliveryLog.log("ntf", "skip $what: no notification permission")
   }
 
   /** Keyline 2.0: Android 14+ grants full-screen intents only to calling/alarm apps or by the user (true below 14). */
@@ -327,9 +350,11 @@ object NtfManager {
 
     with(NotificationManagerCompat.from(context)) {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        notify("MESSAGE".hashCode(), builder.build())
-        notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
-      }
+        keylinePost("text alert") {
+          notify("MESSAGE".hashCode(), builder.build())
+          notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
+        }
+      } else keylineNoPermission("text alert")
     }
   }
 
@@ -353,9 +378,11 @@ object NtfManager {
       .setPublicVersion(pcPublicVersion(MessageChannel, "New text"))
     with(NotificationManagerCompat.from(context)) {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        notify(("jmp:" + thread).hashCode(), builder.build())
-        notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
-      }
+        keylinePost("jmp text") {
+          notify(("jmp:" + thread).hashCode(), builder.build())
+          notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
+        }
+      } else keylineNoPermission("jmp text")
     }
   }
 

@@ -674,7 +674,9 @@ fun NotificationModeScreen(current: NotifChoice, onPick: (NotifChoice) -> Unit, 
                            status: NotifDeliveryStatus? = null, onAllowNotifications: () -> Unit = {}, onUnrestrictBattery: () -> Unit = {},
                            onAllowFullScreen: () -> Unit = {},
                            /** 2.2.12: "Keep KeyLine running" checklist (null = none). */
-                           keepRunning: (@Composable () -> Unit)? = null) {
+                           keepRunning: (@Composable () -> Unit)? = null,
+                           /** 2.2.17: Delivery check (null = none). */
+                           onDeliveryCheck: (() -> Unit)? = null) {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-notif-screen"),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsBackTitle("Notifications (Advanced)", onBack)
@@ -688,6 +690,7 @@ fun NotificationModeScreen(current: NotifChoice, onPick: (NotifChoice) -> Unit, 
                 Text(NOTIF_ALL_OK_LINE, color = KeylineColors.Accent, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp).testTag("kl-notif-ok"))
             keepRunning?.invoke()
         }
+        if (onDeliveryCheck != null) NotifStatusRow(DELIVERY_ROW_LINE, DELIVERY_CHECK_TITLE, "kl-notif-delivery", onDeliveryCheck)
         NotifChoice.entries.forEach { NotifOption(it, it == current) { onPick(it) } }
         Text("Why not Google push? Push services learn when you get messages and from which servers. KeyLine never sends message content through push. " +
             "The battery saver checks the relays itself, so nothing goes through Google and it works the same on GrapheneOS.",
