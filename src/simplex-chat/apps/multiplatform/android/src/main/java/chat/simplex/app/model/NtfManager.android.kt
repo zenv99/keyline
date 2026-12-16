@@ -19,6 +19,7 @@ import chat.simplex.app.views.call.getKeyguardManager
 import chat.simplex.common.views.helpers.*
 import chat.simplex.common.views.chat.KeylineBlocked
 import chat.simplex.common.views.chat.KeylineNtfSummary
+import chat.simplex.common.views.chat.KeylineNtfCount
 import chat.simplex.common.model.*
 import chat.simplex.common.platform.*
 import chat.simplex.common.views.call.CallMediaType
@@ -56,6 +57,8 @@ object NtfManager {
   // (UserId, ChatId) -> Time
   private var prevNtfTime = mutableMapOf<Pair<Long, ChatId>, Long>()
   private val msgNtfTimeoutMs = 30000L
+  // 2.2.14: messages still unread in each chat's notification, so a second message changes the text ("2 new messages")
+  private val ntfCount = KeylineNtfCount()
 
   init {
     if (areNotificationsEnabledInSystem()) createNtfChannelsMaybeShowAlert()
@@ -119,6 +122,7 @@ object NtfManager {
   fun cancelNotificationsForChat(chatId: String) {
     val key = prevNtfTime.keys.firstOrNull { it.second == chatId }
     prevNtfTime.remove(key)
+    ntfCount.reset(chatId)
     manager.cancel(chatId.hashCode())
     pruneSummary(setOf(chatId.hashCode()))
   }
@@ -127,6 +131,7 @@ object NtfManager {
     val cancelled = mutableSetOf<Int>()
     prevNtfTime.keys.filter { it.first == userId }.forEach {
       prevNtfTime.remove(it)
+      ntfCount.resetUser(userId)
       manager.cancel(it.second.hashCode())
       cancelled.add(it.second.hashCode())
     }
@@ -139,7 +144,7 @@ object NtfManager {
     val cancelled = mutableSetOf<Int>()
     readChatIds.forEach { id ->
       val h = id.hashCode()
-      if (h != 0 && active.contains(h)) { manager.cancel(h); cancelled.add(h); prevNtfTime.keys.firstOrNull { it.second == id }?.let { prevNtfTime.remove(it) } }
+      if (h != 0 && active.contains(h)) { manager.cancel(h); cancelled.add(h); prevNtfTime.keys.firstOrNull { it.second == id }?.let { prevNtfTime.remove(it) }; ntfCount.reset(id) }
     }
     pruneSummary(cancelled)
   }
@@ -152,6 +157,9 @@ object NtfManager {
     val now = Clock.System.now().toEpochMilliseconds()
     val recentNotification = (now - prevNtfTime.getOrDefault(user.userId to chatId, 0) < msgNtfTimeoutMs)
     prevNtfTime[user.userId to chatId] = now
+    val shown = runCatching { manager.activeNotifications.any { it.id == chatId.hashCode() } }.getOrDefault(false)
+    val count = ntfCount.next(user.userId, chatId, shown, now)
+    val newText = KeylineNtfCount.text(count)
     val previewMode = appPreferences.notificationPreviewMode.get()
     val title = when {
       previewMode == NotificationPreviewMode.HIDDEN.name && chat.simplex.common.PcBranding.KEYLINE -> "New message"
@@ -159,7 +167,7 @@ object NtfManager {
       else -> displayName
     }
     val content = if (previewMode != NotificationPreviewMode.MESSAGE.name) (
-      if (chat.simplex.common.PcBranding.KEYLINE) "New message" else generalGetString(MR.strings.notification_preview_new_message)
+      if (chat.simplex.common.PcBranding.KEYLINE) newText else generalGetString(MR.strings.notification_preview_new_message)
     ) else msgText
     val largeIcon = when {
       actions.isEmpty() -> null
@@ -179,10 +187,13 @@ object NtfManager {
       .setVibrate(if (actions.isEmpty()) null else longArrayOf(0, 250, 250, 250))
       .setContentIntent(chatPendingIntent(OpenChatAction, user.userId, chatId))
       .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
-      .setSilent(if (actions.isEmpty()) recentNotification else false)
+      .setNumber(count)
+      // 2.2.14: KeyLine alerts for every message (upstream kept a chat silent for 30 s after its last message, and with
+      // hidden previews the replaced notification looked the same, so later messages seemed not to arrive)
+      .setSilent(if (actions.isEmpty() && !chat.simplex.common.PcBranding.KEYLINE) recentNotification else false)
       // pc hardening (M6): on a locked screen show only a generic public version, never the name or text
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-      .setPublicVersion(pcPublicVersion(MessageChannel, if (chat.simplex.common.PcBranding.KEYLINE) "New message" else generalGetString(MR.strings.notification_preview_new_message)))
+      .setPublicVersion(pcPublicVersion(MessageChannel, if (chat.simplex.common.PcBranding.KEYLINE) newText else generalGetString(MR.strings.notification_preview_new_message)))
 
     for (action in actions) {
       val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -326,6 +337,7 @@ object NtfManager {
   }
 
   fun cancelAllNotifications() {
+    ntfCount.resetAll()
     manager.cancelAll()
   }
 

@@ -25,7 +25,8 @@ class Keyline2212BadgeBackTest {
     assertEquals(0, Regex("Builder\\(context, \"chat\\.simplex").findAll(s).count())
     assertTrue(s.contains("pcPublicVersion(MessageChannel,"))
     assertEquals(1, Regex("fun messageSummary\\(count: Int\\)").findAll(s).count())
-    assertEquals(1, Regex("\\.setNumber\\(count\\)").findAll(s).count())
+    // the summary and (2.2.14) each message notification carry the count
+    assertEquals(2, Regex("\\.setNumber\\(count\\)").findAll(s).count())
     assertEquals(2, Regex("notify\\(0, messageSummary\\(activeMessageCount\\(\\)\\.coerceAtLeast\\(1\\)\\)\\)").findAll(s).count())
     // the channel is restored if it is missing when a message arrives
     assertTrue(s.contains("ensureMessageChannel()"))
