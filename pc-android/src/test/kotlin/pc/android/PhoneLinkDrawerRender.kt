@@ -67,15 +67,15 @@ abstract class DrawerRenderBase {
 
     fun homeAndDrawer(fontScale: Float) {
         content(fontScale) { KeylineSamples.Home(privacyChip = { androidx.compose.material3.Text("Alert") }) }
+        // 2.2.18: My Number moved from the top-left menu to the bottom bar, left of Calls. No top menu button.
+        rule.onNodeWithTag("kl-menu-button").assertDoesNotExist()
         if (PhoneLinkEntry.AVAILABLE) {
-            rule.onNodeWithTag("kl-menu-button").assertExists()
-            checkTopBarFits()
+            val my = rule.onNodeWithTag("kl-tab-my-number").fetchSemanticsNode().boundsInRoot
+            val calls = rule.onNodeWithTag("kl-tab-calls").fetchSemanticsNode().boundsInRoot
+            assertTrue("My Number left of Calls: $my vs $calls", my.right <= calls.left + 0.5f)
             capture("drawer-$size-${fs(fontScale)}-home")
-            rule.onNodeWithTag("kl-menu-button").performClick(); rule.waitForIdle()
-            rule.onNodeWithTag("kl-side-menu-my-number").assertExists()
-            checkLabel()
-            capture("drawer-$size-${fs(fontScale)}-open")
         } else {
+            rule.onNodeWithTag("kl-tab-my-number").assertDoesNotExist()
             rule.onNodeWithTag("kl-menu-button").assertDoesNotExist()
             capture("drawer-$size-${fs(fontScale)}-home-flag-off")
         }

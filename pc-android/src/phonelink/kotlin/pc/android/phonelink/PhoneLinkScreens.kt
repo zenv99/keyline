@@ -1,5 +1,6 @@
 package pc.android.phonelink
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -123,6 +124,10 @@ fun PhoneLinkCheckoutScreen(
         else Text(PhoneLinkCopy.NEW_COMING_SOON, color = KeylineColors.Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-pay-soon"))
     }
     var code by rememberSaveable { mutableStateOf("") }
+    // 2.2.18 (owner, Dec 17, 2026: "you can say it once"): JMP is named once on this page; everything else sits under Details.
+    var details by rememberSaveable { mutableStateOf(false) }
+    if (details) { BackHandler { details = false }; PhoneLinkDetailsScreen(onBack = { details = false }, opener = opener); return }
+    val jmpOnce: @Composable () -> Unit = { JmpOnceLine { details = true } }
     var codeError by rememberSaveable { mutableStateOf<String?>(null) }
     val expired = result is PhoneLinkLicense.Result.Expired
     val codeBox: @Composable () -> Unit = {
@@ -154,24 +159,17 @@ fun PhoneLinkCheckoutScreen(
     ) {
         Header(PhoneLinkCopy.CHECKOUT_TITLE, "kl-pl-checkout", onBack)
         No911Notice()
-        Text(PhoneLinkCopy.TAGLINE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-tagline"))
         val valid = result as? PhoneLinkLicense.Result.Valid
         if (valid != null) {
-            Small(PhoneLinkCopy.CHECKOUT_SUB, "kl-pl-checkout-sub")
-            Small(PhoneLinkCopy.UNLOCK_SOFTWARE_ONLY, "kl-pl-unlock-only")
             PlCard("kl-pl-receipt", KeylineColors.Accent) {
                 Body(PhoneLinkCopy.unlockedUntil(valid.license.endDate), "kl-pl-receipt-text")
                 Small(PhoneLinkCopy.NEW_RENEW, "kl-pl-renew")
             }
             payButton(valid.license.plan)
             codeBox()
-            Small(PhoneLinkCopy.FOOTER, "kl-pl-footer")
+            jmpOnce()
             return@Column
         }
-        // Owner 6:42 PM: "What it costs" high on the screen, above the buttons, visible without scrolling. Lowest price first.
-        CostTable()
-        Small(PhoneLinkCopy.ROW_JMP, "kl-pl-jmp-paid-direct")
-        Small(PhoneLinkCopy.CODES_MAY_FAIL, "kl-pl-codes-may-fail")
         // Owner 6:35 PM: $2.00/mo (Owner 6:45 PM) is the headline price, first and selected; $17.99/yr is a tap-to-choose option ("Save 25%").
         PlanOption(PhoneLinkLicense.Plan.MONTHLY, plan, PhoneLinkCopy.MONTHLY_TITLE, PhoneLinkCopy.PLAN_1M, null, "kl-pl-plan-1m") { planName = it.name }
         PlanOption(PhoneLinkLicense.Plan.ONE_YEAR, plan, PhoneLinkCopy.SOFTWARE_TITLE, PhoneLinkCopy.PLAN_1Y, PhoneLinkCopy.SAVE_YEARLY, "kl-pl-plan-1y") { planName = it.name }
@@ -182,22 +180,42 @@ fun PhoneLinkCheckoutScreen(
         payButton(plan)
         codeBox()
         Small(PhoneLinkCopy.PAY_NOTE, "kl-pl-pay-note")
-        Secondary(PhoneLinkCopy.GET_NUMBER_JMP, "kl-pl-get-number-jmp") { opener.open(PhoneLinkCopy.JMP_URL) }
-        Small(PhoneLinkCopy.CHECKOUT_SUB, "kl-pl-checkout-sub")
-        Small(PhoneLinkCopy.UNLOCK_SOFTWARE_ONLY, "kl-pl-unlock-only")
-        PlCard("kl-pl-features") {
-            PhoneLinkCopy.FEATURES.forEachIndexed { i, f -> Bullet(f, "kl-pl-feature-$i") }
-        }
-        Small(PhoneLinkCopy.TERMS_LINE, "kl-pl-terms")
-        PlCard("kl-pl-disclosure", KeylineColors.Amber.copy(alpha = 0.7f)) {
-            Text(PhoneLinkCopy.THANKS, color = KeylineColors.Amber, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-thanks"))
-            listOf(PhoneLinkCopy.NO_PHONE_SERVICE, PhoneLinkCopy.NOT_AFFILIATED, PhoneLinkCopy.PERSONAL_USE)
-                .forEach { Text(it, color = KeylineColors.Text, fontSize = 13.sp) }
-        }
+        jmpOnce()
         if (promoSource != null && promoSession != null)
             pc.android.phonelink.promo.PromoSlot(pc.android.phonelink.promo.PromoScreen.PHONE_LINK_UPGRADE, promoSource, promoSession, onOpen = { opener.open(it) })
-        Small(PhoneLinkCopy.FOOTER, "kl-pl-footer")
     }
+}
+
+/** 2.2.18: the one JMP line on the upgrade page, with "Details +". */
+@Composable
+internal fun JmpOnceLine(onDetails: () -> Unit) = Column(Modifier.fillMaxWidth().testTag("kl-pl-jmp-once"), horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(PhoneLinkCopy.JMP_ONE_LINE, color = KeylineColors.Muted, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.testTag("kl-pl-jmp-once-text"))
+    TextButton(onDetails, Modifier.testTag("kl-pl-details-link")) { Text(PhoneLinkCopy.DETAILS_LINK, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+/**
+ * 2.2.18 Details page behind "Details +" on the upgrade page: costs and the full notices, unchanged
+ * (JMP provider, sign-up consent with JMP's terms and privacy links, not end-to-end encrypted / no 911, software only).
+ */
+@Composable
+fun PhoneLinkDetailsScreen(onBack: () -> Unit, opener: LinkOpener = rememberBrowser()) = Column(
+    Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-pl-details"),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    Header(PhoneLinkCopy.DETAILS, "kl-pl-details", onBack)
+    ByJmp()
+    CostTable()
+    Small(PhoneLinkCopy.CODES_MAY_FAIL, "kl-pl-codes-may-fail")
+    PlCard("kl-pl-d-provider") { Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.testTag("kl-jmp-provider")) }
+    PlCard("kl-pl-d-consent") { ConsentLine(opener) }
+    PlCard("kl-pl-d-not-e2e", KeylineColors.Amber.copy(alpha = 0.7f)) { Text(PhoneLinkCopy.JMP_NOT_E2E, color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.testTag("kl-jmp-not-e2e")) }
+    PlCard("kl-pl-d-unlock-only") { Text(PhoneLinkCopy.UNLOCK_SOFTWARE_ONLY, color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.testTag("kl-pl-unlock-only")) }
+    PlCard("kl-pl-disclosure") {
+        Text(PhoneLinkCopy.NOT_AFFILIATED, color = KeylineColors.Text, fontSize = 13.sp, modifier = Modifier.testTag("kl-pl-not-affiliated"))
+        Text(PhoneLinkCopy.PERSONAL_USE, color = KeylineColors.Text, fontSize = 13.sp)
+    }
+    Secondary(PhoneLinkCopy.GET_NUMBER_JMP, "kl-pl-get-number-jmp") { opener.open(PhoneLinkCopy.JMP_URL) }
+    Small(PhoneLinkCopy.TERMS_LINE, "kl-pl-terms")
 }
 
 @Composable

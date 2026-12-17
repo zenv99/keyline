@@ -13,6 +13,9 @@ object PhoneLinkEntry {
     const val AVAILABLE = false
     /** Left side menu row (owner, Dec 16, 2026 11:44 AM: "Add a new left side menu with My Number"). Deliberate line break: "My" over "Number". */
     const val DRAWER_LABEL = ""
+    /** My Number bottom-bar tab: not in this build. */
+    const val TAB_LABEL = ""
+    @Composable fun unreadTexts(): Int = 0
     const val ROW_TITLE = ""
     const val ROW_SUB = ""
     @Composable fun Host(onBack: () -> Unit) {}

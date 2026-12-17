@@ -74,6 +74,7 @@ abstract class JmpBuiltInRenderBase(private val w: String) {
     @Test fun b2_port_in_bottom() { cmd(JmpFixtures.LNP, title = "Port in a number", node = JmpNodes.PORT_IN); rule.onNodeWithTag("kl-jmp-primary").performScrollTo(); capture("11-port-in-bottom") }
     @Test fun b3_move_start() { show { MoveNumberScreen(onBack = {}, opener = noop, onStartMove = {}, canStartMove = true) }; rule.onNodeWithTag("kl-pl-move-start").performScrollTo(); capture("12-move-start") }
     @Test fun b4_unlock_note() { show { PhoneLinkCheckoutScreen(null, { _: String -> PhoneLinkLicense.Result.Invalid("x") }, {}, release = false, opener = noop) }
+        rule.onNodeWithTag("kl-pl-details-link").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithTag("kl-pl-unlock-only").performScrollTo(); capture("13-unlock-software-only") }
 }
 

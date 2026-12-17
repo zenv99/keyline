@@ -84,12 +84,30 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         return runCatching { JmpAccount(un64(p[1]), un64(p[2])) }.getOrNull()
     }
     fun clearPending() { File(dir, PENDING).delete() }
+    /** 2.2.18: when each thread was last read (for the My Number tab badge). Same encryption. null = never saved. */
+    fun saveReadMarks(marks: Map<String, Long>) = write(READ, marks.entries.joinToString("\n") { (k, v) -> "R1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII))
+    fun readMarks(): Map<String, Long>? = read(READ)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
+        val p = l.split('|'); if (p.size != 3 || p[0] != "R1") return@mapNotNull null
+        runCatching { un64(p[1]) to p[2].toLong() }.getOrNull()
+    }?.toMap()
     /** Sign out: removes the sign-in and the texts from this phone. */
-    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete(); File(dir, PENDING).delete() }
-    companion object { const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1"; const val PENDING = "jmp-pending.v1" }
+    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete(); File(dir, PENDING).delete(); File(dir, READ).delete() }
+    companion object { const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1"; const val PENDING = "jmp-pending.v1"; const val READ = "jmp-read.v1" }
 }
 
 fun interface JmpNotifier { fun onText(thread: String, body: String) }
+
+/**
+ * 2.2.18 unread count for the My Number tab badge. A received text is unread until its thread is opened.
+ * [ALL] is a baseline: texts older than it count as read (set on first run so an update shows no old texts as new).
+ */
+object JmpUnread {
+    const val ALL = "*"
+    fun count(texts: List<JmpText>, marks: Map<String, Long>): Int {
+        val base = marks[ALL] ?: 0L
+        return texts.count { t -> !t.out && t.state == JmpText.State.RECEIVED && t.atMs > maxOf(base, marks[t.thread] ?: 0L) }
+    }
+}
 
 /**
  * The JMP connection inside KeyLine's background service. One per process. Only runs while Phone Link is unlocked
@@ -113,8 +131,18 @@ class JmpClient(
     private val _texts = MutableStateFlow(vault.texts())
     val texts: StateFlow<List<JmpText>> = _texts
     @Volatile var notifier: JmpNotifier? = null
-    /** Thread on screen: no notification for it. */
+    /** Thread on screen: no notification for it, and its texts count as read (My Number badge). */
     @Volatile var openThread: String? = null
+        set(v) { field = v; if (v != null) markRead(v) }
+    private val _readMarks = MutableStateFlow(vault.readMarks() ?: mapOf(JmpUnread.ALL to clock()).also { m -> runCatching { vault.saveReadMarks(m) } })
+    val readMarks: StateFlow<Map<String, Long>> = _readMarks
+    /** Received texts not read yet (all threads). */
+    val unreadCount: Int get() = JmpUnread.count(_texts.value, _readMarks.value)
+    /** Marks [thread] read up to now. */
+    fun markRead(thread: String) {
+        val m = _readMarks.value + (thread to clock()); _readMarks.value = m
+        runCatching { vault.saveReadMarks(m) }
+    }
     @Volatile var net: JmpNet = JmpNet()
     @Volatile private var wanted = false
     @Volatile private var lastTrafficMs = 0L
@@ -171,7 +199,7 @@ class JmpClient(
         stop(); vault.saveAccount(JmpAccount(account.jid.trim(), account.password)); attempts = 0; start()
     }
 
-    fun signOut() { stop(); vault.clear(); _texts.value = emptyList(); _status.value = Status.SIGNED_OUT }
+    fun signOut() { stop(); vault.clear(); _texts.value = emptyList(); _readMarks.value = mapOf(JmpUnread.ALL to clock()); _status.value = Status.SIGNED_OUT }
 
     /** Phone network came back: try now instead of waiting out the backoff. */
     fun onNetworkAvailable() { synchronized(lock) { if (wanted && !transport.connected) { loop?.cancel(); attempts = 0; connectLoop() } } }
@@ -225,7 +253,7 @@ class JmpClient(
         if (body.isBlank()) return
         lastTrafficMs = clock()
         add(JmpText(stanzaId ?: newId(), thread, false, body, clock(), JmpText.State.RECEIVED))
-        if (openThread != thread) notifier?.onText(thread, body)
+        if (openThread != thread) notifier?.onText(thread, body) else markRead(thread)
     }
 
     override fun onJmi(fromJid: String, childXml: String) { lastTrafficMs = clock(); calls.onJmi(fromJid, childXml) }

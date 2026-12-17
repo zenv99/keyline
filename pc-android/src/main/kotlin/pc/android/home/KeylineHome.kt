@@ -111,33 +111,34 @@ fun KeylineHomeScreen(
     /** KeyLine 2.1: the Gear section of the More tab (offline screen; see KeylineGear.kt). Its argument switches to Mesh network. */
     gear: (@Composable (openMesh: () -> Unit) -> Unit)? = null,
     initialMoreSection: MoreSection = MoreSection.CONTACTS,
+    /** 2.2.18: My Number tab on the bottom bar, left of Calls. Only when Phone Link is in the build. */
+    showMyNumber: Boolean = pc.android.phonelinkentry.PhoneLinkEntry.AVAILABLE,
+    /** Unread My Number texts for its badge; null = read them from Phone Link (renders and tests pass a number). */
+    myNumberUnread: Int? = null,
 ) {
-    // Left side menu (owner, Dec 16, 2026): only when Phone Link is in the build. Otherwise the home screen is unchanged.
-    if (pc.android.phonelinkentry.PhoneLinkEntry.AVAILABLE) {
-        val drawerState = rememberDrawerState(DrawerValue.Closed)
-        val scope = rememberCoroutineScope()
-        var myNumberOpen by rememberSaveable { mutableStateOf(false) }
-        BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
-        ModalNavigationDrawer(
-            drawerState = drawerState,
-            drawerContent = {
-                KeylineSideMenu(pc.android.phonelinkentry.PhoneLinkEntry.DRAWER_LABEL) {
-                    scope.launch { drawerState.close() }
-                    myNumberOpen = true
-                }
-            },
-        ) {
-            KeylineHomeScaffold(me, tab, onTab, query, onQuery, onProfile, onNewAction, unreadChats, missedCalls, chats, calls, numbers, contacts, settings,
-                fabExpandedInitially, settingsOpenInitially, onAddNumber, initialCommMode, carrierNumberActive, onCommModeChange, transport, showGetANumber,
-                privacyChip, mesh, gear, initialMoreSection, onMenu = { scope.launch { drawerState.open() } })
-        }
-        if (myNumberOpen) pc.android.phonelinkentry.PhoneLinkEntry.Host(onBack = { myNumberOpen = false })
-    } else {
+    // 2.2.18 (owner, Dec 17, 2026: "i want my number, on the bottom left menu/tab on the home screen. not hiddin in the 3 dots up top."):
+    // My Number moved from the top-left menu to the bottom bar, left of Calls. The top menu is gone.
+    var myNumberOpen by rememberSaveable { mutableStateOf(false) }
+    val myNumber = if (showMyNumber) MyNumberTab(myNumberUnread ?: pc.android.phonelinkentry.PhoneLinkEntry.unreadTexts()) { myNumberOpen = true } else null
+    Box(Modifier.fillMaxSize()) {
         KeylineHomeScaffold(me, tab, onTab, query, onQuery, onProfile, onNewAction, unreadChats, missedCalls, chats, calls, numbers, contacts, settings,
             fabExpandedInitially, settingsOpenInitially, onAddNumber, initialCommMode, carrierNumberActive, onCommModeChange, transport, showGetANumber,
-            privacyChip, mesh, gear, initialMoreSection, onMenu = null)
+            privacyChip, mesh, gear, initialMoreSection, onMenu = null, myNumber = myNumber)
+        if (showMyNumber && myNumberOpen) pc.android.phonelinkentry.PhoneLinkEntry.Host(onBack = { myNumberOpen = false })
     }
 }
+
+/** 2.2.18 My Number bottom-bar tab: its unread count and what a tap does. */
+class MyNumberTab(val unread: Int, val onOpen: () -> Unit)
+
+const val MY_NUMBER_TAB_LABEL = "My Number"
+
+/** Badge text for a bottom-bar icon: none at 0, the count up to 99, then "99+". */
+fun badgeText(count: Int): String? = when { count <= 0 -> null; count > 99 -> "99+"; else -> count.toString() }
+
+/** Bottom-bar labels, left to right. My Number (when shown) is first: bottom-left, directly left of Calls. */
+fun bottomBarLabels(showNumbers: Boolean, showMyNumber: Boolean): List<String> =
+    (if (showMyNumber) listOf(MY_NUMBER_TAB_LABEL) else emptyList()) + HomeTab.entries.filter { it != HomeTab.NUMBERS || showNumbers }.map { it.label }
 
 @Composable
 private fun KeylineHomeScaffold(
@@ -154,6 +155,7 @@ private fun KeylineHomeScaffold(
     gear: (@Composable (openMesh: () -> Unit) -> Unit)?,
     initialMoreSection: MoreSection,
     onMenu: (() -> Unit)?,
+    myNumber: MyNumberTab? = null,
 ) {
     var fabOpen by remember { mutableStateOf(fabExpandedInitially) }
     var moreSection by rememberSaveable { mutableStateOf(initialMoreSection) }
@@ -162,7 +164,7 @@ private fun KeylineHomeScaffold(
     Scaffold(
         containerColor = KeylineColors.Obsidian,
         topBar = { KeylineTopBar(me, tab, onProfile = onProfile, privacyChip = privacyChip, onScanQr = { fabOpen = false; onNewAction(NewAction.SCAN_QR) }, onMenu = onMenu) },
-        bottomBar = { KeylineBottomBar(tab, goTab, unreadChats, missedCalls, showNumbers = showGetANumber) },
+        bottomBar = { KeylineBottomBar(tab, goTab, unreadChats, missedCalls, showNumbers = showGetANumber, myNumber = myNumber?.let { m -> MyNumberTab(m.unread) { fabOpen = false; m.onOpen() } }) },
         floatingActionButton = {
             when (tab) {
                 HomeTab.CHATS -> NewActionFab(fabOpen, { fabOpen = it }, showGetANumber = showGetANumber) { fabOpen = false; onNewAction(it) }
@@ -236,18 +238,35 @@ fun KeylineSearchBar(query: String, onQuery: (String) -> Unit) {
 }
 
 @Composable
-fun KeylineBottomBar(tab: HomeTab, onTab: (HomeTab) -> Unit, unreadChats: Int, missedCalls: Int, showNumbers: Boolean = pc.android.KeylineFeatures.GET_A_NUMBER) {
+fun KeylineBottomBar(tab: HomeTab, onTab: (HomeTab) -> Unit, unreadChats: Int, missedCalls: Int, showNumbers: Boolean = pc.android.KeylineFeatures.GET_A_NUMBER,
+                     myNumber: MyNumberTab? = null) {
+    val itemColors = NavigationBarItemDefaults.colors(selectedIconColor = KeylineColors.AccentInk, indicatorColor = KeylineColors.Accent,
+        selectedTextColor = KeylineColors.Text, unselectedIconColor = KeylineColors.Muted, unselectedTextColor = KeylineColors.Muted)
     NavigationBar(containerColor = KeylineColors.Surface, tonalElevation = 0.dp, modifier = Modifier.testTag("kl-bottom-nav")) {
+        // 2.2.18: My Number first (bottom-left), directly left of Calls. It opens the My Number screens on top of home.
+        if (myNumber != null) NavigationBarItem(selected = false, onClick = myNumber.onOpen, modifier = Modifier.testTag("kl-tab-my-number"),
+            icon = { TabBadge(myNumber.unread, "kl-badge-my-number") { Icon(KeylineIcons.Dialpad, null) } },
+            label = { Text(MY_NUMBER_TAB_LABEL, maxLines = 1, softWrap = false) },
+            colors = itemColors)
         HomeTab.entries.filter { it != HomeTab.NUMBERS || showNumbers }.forEach { t ->
             val icon: ImageVector = when (t) { HomeTab.CHATS -> KeylineIcons.Chat; HomeTab.CALLS -> Icons.Default.Call; HomeTab.NUMBERS -> KeylineIcons.Dialpad; HomeTab.CONTACTS -> MoreIcons.More }
             val badge = when (t) { HomeTab.CHATS -> unreadChats; HomeTab.CALLS -> missedCalls; else -> 0 }
             NavigationBarItem(selected = t == tab, onClick = { onTab(t) }, modifier = Modifier.testTag("kl-tab-${t.name.lowercase()}"),
-                icon = { BadgedBox(badge = { if (badge > 0) Badge(containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk) { Text(if (badge > 99) "99+" else "$badge") } }) { Icon(icon, null) } },
+                icon = { TabBadge(badge, "kl-badge-${t.name.lowercase()}", selected = t == tab) { Icon(icon, null) } },
                 label = { Text(t.label, fontWeight = if (t == tab) FontWeight.SemiBold else FontWeight.Normal) },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = KeylineColors.AccentInk, indicatorColor = KeylineColors.Accent,
                     selectedTextColor = KeylineColors.Text, unselectedIconColor = KeylineColors.Muted, unselectedTextColor = KeylineColors.Muted))
         }
     }
+}
+
+/** 2.2.18 unread badge above a bottom-bar icon (Material3 BadgedBox, existing accent colours). Nothing at 0; "99+" above 99. */
+@Composable
+fun TabBadge(count: Int, tag: String, selected: Boolean = false, icon: @Composable () -> Unit) {
+    val text = badgeText(count)
+    // On the selected (accent) tab the colours swap so the badge stays visible.
+    BadgedBox(badge = { if (text != null) Badge(containerColor = if (selected) KeylineColors.AccentInk else KeylineColors.Accent,
+        contentColor = if (selected) KeylineColors.Accent else KeylineColors.AccentInk, modifier = Modifier.testTag(tag)) { Text(text) } }) { icon() }
 }
 
 @Composable

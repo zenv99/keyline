@@ -116,8 +116,14 @@ class PhoneLinkPaymentTest {
             assertFalse("${f.path} talks to a server", net.containsMatchIn(f.readText()))
         } }
         val archon = Regex("""keyline\.tech|archon|workers\.dev|unlock\.|OkHttp|HttpURLConnection|java\.net\.URL\b""", RegexOption.IGNORE_CASE)
-        roots.forEach { r -> r.walkTopDown().filter { it.isFile && it.path.contains("/phonelink/jmp/") }.forEach { f ->
+        // 2.2.18 number search (owner OK, Dec 17, 2026): JmpPick.kt may read JMP's own public list over HTTPS, and nothing else.
+        roots.forEach { r -> r.walkTopDown().filter { it.isFile && it.path.contains("/phonelink/jmp/") && it.name != "JmpPick.kt" }.forEach { f ->
             assertFalse("${f.path} reaches an Archon server or HTTP", archon.containsMatchIn(f.readText()))
+        } }
+        roots.forEach { r -> r.walkTopDown().filter { it.isFile && it.name == "JmpPick.kt" }.forEach { f ->
+            val t = f.readText()
+            assertFalse("${f.path} reaches an Archon server", Regex("""keyline\.tech|archon|workers\.dev|unlock\.""", RegexOption.IGNORE_CASE).containsMatchIn(t))
+            Regex("""https?://[^"\s)]+""").findAll(t).forEach { m -> assertTrue("only jmp.chat: ${m.value}", m.value.startsWith("https://jmp.chat/")) }
         } }
     }
 }
@@ -271,8 +277,7 @@ class PhoneLinkScreensTest {
         rule.onNodeWithTag("kl-pl-test-mode").assertDoesNotExist()
         rule.onNodeWithTag("kl-pl-have-key").assertDoesNotExist()                 // no key to enter
         rule.onNodeWithTag("kl-pl-no-911").assertExists()
-        rule.onNodeWithText(PhoneLinkCopy.THANKS).assertExists()
-        rule.onNodeWithText(PhoneLinkCopy.NOT_AFFILIATED).assertExists()
+        rule.onNodeWithTag("kl-pl-jmp-once").assertExists()   // 2.2.18: thanks and notices moved under Details
         rule.onNodeWithTag("kl-pl-i-paid").assertDoesNotExist()                    // honor unlock removed
         rule.onNodeWithTag("kl-pl-code").performScrollTo().performTextInput("ABCD-EFGH")
         rule.onNodeWithTag("kl-pl-unlock").performScrollTo().assertTextEquals(PhoneLinkCopy.CODE_UNLOCK).performClick()
@@ -287,28 +292,19 @@ class PhoneLinkScreensTest {
     }
 
     @Test fun checkout_shows_itemized_section_buttons_in_order_and_hides_us_path_and_rollover() {
+        // 2.2.18 (owner, Dec 17, 2026: "you can say it once"): the upgrade page names JMP once; costs and notices are under Details.
         rule.setContent { KeylineTheme { PhoneLinkCheckoutScreen(null, { _: String -> PhoneLinkLicense.Result.Invalid("x") }, {}, release = false, opener = opener) } }
-        listOf("kl-pl-tagline", "kl-pl-costs", "kl-pl-jmp-paid-direct", "kl-pl-codes-may-fail", "kl-pl-footer").forEach { rule.onNodeWithTag(it).assertExists() }
-        (0 until 4).forEach { rule.onNodeWithTag("kl-pl-feature-$it").assertExists() }
         rule.onNodeWithTag("kl-pl-jmp-rollover").assertDoesNotExist()
         rule.onAllNodesWithText(PhoneLinkCopy.ROLLOVER).assertCountEquals(0)
         rule.onNodeWithTag("kl-pl-us-one-price").assertDoesNotExist()
         rule.onAllNodesWithText(UsOnePricePath.PRICE_PLACEHOLDER, substring = true).assertCountEquals(0)
         rule.onNodeWithTag("kl-pl-first-year").assertDoesNotExist()
         fun b(t: String) = rule.onNodeWithTag(t).fetchSemanticsNode().boundsInRoot
-        // Owner 6:42 PM: "What it costs" rows, exact figures, cheapest first, above the plan choice and the buttons.
-        val expected = listOf("Phone Link" to "$2.00/mo (or $17.99/yr, save 25%)", "JMP number" to "$4.99/mo, paid to JMP", "Total with JMP" to "$6.99/mo",
-            "Minutes included" to "120/mo US/Canada", "Extra minutes" to "$0.0087/min", "Top-ups" to "$1 = 114 min, $5 = 574 min",
-            "Texts and picture messages" to "Unlimited, including international", "911" to "Not available")
-        assertEquals(expected, PhoneLinkCopy.COST_ROWS)
-        rule.onNodeWithTag("kl-pl-costs-title").assertTextEquals("What it costs")
-        listOf("$1.99", "$9.99").forEach { rule.onAllNodesWithText(it, substring = true, useUnmergedTree = true).assertCountEquals(0) }
-        rule.onNodeWithTag("kl-pl-cost-2").assert(hasAnyDescendant(hasText("$6.99/mo")))
-        expected.forEachIndexed { i, (l, v) -> rule.onNodeWithTag("kl-pl-cost-$i").assert(hasAnyDescendant(hasText(l)) and hasAnyDescendant(hasText(v))) }
         fun y(t: String) = rule.onNodeWithTag(t).fetchSemanticsNode().positionInRoot.y
-        (0 until expected.size - 1).forEach { assertTrue(y("kl-pl-cost-$it") < y("kl-pl-cost-${it + 1}")) }
-        assertTrue(y("kl-pl-cost-7") < y("kl-pl-plan-1m"))
-        PhoneLinkCopy.COST_ROWS.forEach { (l, v) -> assertFalse(Regex("\\babout\\b", RegexOption.IGNORE_CASE).containsMatchIn(l + v)) }
+        // JMP once on the main page.
+        rule.onAllNodesWithText("JMP", substring = true).assertCountEquals(1)
+        rule.onNodeWithTag("kl-pl-jmp-once-text").assertTextEquals(PhoneLinkCopy.JMP_ONE_LINE)
+        listOf("kl-pl-costs", "kl-pl-footer", "kl-pl-tagline", "kl-pl-get-number-jmp").forEach { rule.onNodeWithTag(it).assertDoesNotExist() }
         // Monthly first and selected by default; yearly is a choice with "Save 25%".
         assertTrue(b("kl-pl-plan-1m").bottom <= b("kl-pl-plan-1y").top)
         rule.onNodeWithTag("kl-pl-plan-1m-radio").assertIsSelected(); rule.onNodeWithTag("kl-pl-plan-1y-radio").assertIsNotSelected()
@@ -316,13 +312,26 @@ class PhoneLinkScreensTest {
         rule.onNodeWithTag("kl-pl-plan-1y-row").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-plan-1y-radio").assertIsSelected()
         rule.onNodeWithTag("kl-pl-plan-1m-row").performScrollTo().performClick()
-        assertTrue(y("kl-pl-cost-7") < y("kl-pl-pay"))
-        val pay = rule.onNodeWithTag("kl-pl-pay").fetchSemanticsNode().boundsInRoot
-        val jmp = rule.onNodeWithTag("kl-pl-get-number-jmp").fetchSemanticsNode().boundsInRoot
-        assertTrue("Get Phone Link comes first", pay.bottom <= jmp.top)
+        assertTrue(y("kl-pl-plan-1y") < y("kl-pl-pay"))
+        assertTrue("Get Phone Link above the JMP line", y("kl-pl-pay") < y("kl-pl-jmp-once"))
+        // Details: "What it costs" rows, exact figures, cheapest first, and the full notices.
+        rule.onNodeWithTag("kl-pl-details-link").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-pl-details").assertExists()
+        val expected = listOf("Phone Link" to "$2.00/mo (or $17.99/yr, save 25%)", "JMP number" to "$4.99/mo, paid to JMP", "Total with JMP" to "$6.99/mo",
+            "Minutes included" to "120/mo US/Canada", "Extra minutes" to "$0.0087/min", "Top-ups" to "$1 = 114 min, $5 = 574 min",
+            "Texts and picture messages" to "Unlimited, including international", "911" to "Not available")
+        assertEquals(expected, PhoneLinkCopy.COST_ROWS)
+        rule.onNodeWithTag("kl-pl-costs-title").assertTextEquals("What it costs")
+        listOf("$1.99", "$9.99").forEach { rule.onAllNodesWithText(it, substring = true, useUnmergedTree = true).assertCountEquals(0) }
+        expected.forEachIndexed { i, (l, v) -> rule.onNodeWithTag("kl-pl-cost-$i").assert(hasAnyDescendant(hasText(l)) and hasAnyDescendant(hasText(v))) }
+        (0 until expected.size - 1).forEach { assertTrue(y("kl-pl-cost-$it") < y("kl-pl-cost-${it + 1}")) }
+        PhoneLinkCopy.COST_ROWS.forEach { (l, v) -> assertFalse(Regex("\\babout\\b", RegexOption.IGNORE_CASE).containsMatchIn(l + v)) }
+        listOf(PhoneLinkCopy.JMP_PROVIDER, PhoneLinkCopy.JMP_CONSENT, PhoneLinkCopy.JMP_NOT_E2E, PhoneLinkCopy.UNLOCK_SOFTWARE_ONLY, PhoneLinkCopy.NOT_AFFILIATED)
+            .forEach { rule.onNodeWithText(it).performScrollTo().assertExists() }
+        rule.onNodeWithTag("kl-pl-codes-may-fail").assertExists()
         rule.onNodeWithTag("kl-pl-get-number-jmp").performScrollTo().assertTextEquals(PhoneLinkCopy.GET_NUMBER_JMP).performClick()
         assertEquals(listOf("https://jmp.chat/"), opened)
-        rule.onNodeWithTag("kl-pl-footer").performScrollTo().assertTextEquals(PhoneLinkCopy.FOOTER)
+        rule.onNodeWithTag("kl-pl-terms").performScrollTo().assertTextEquals(PhoneLinkCopy.TERMS_LINE)
     }
 
     @Test fun release_screen_shows_no_test_note_and_never_opens_the_test_link() {
@@ -387,7 +396,9 @@ class PhoneLinkScreensTest {
 class PhoneLinkCostTableVisibleTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     @Test fun cost_table_is_visible_without_scrolling_at_phone_size() {
+        // 2.2.18: the cost table opens first on the Details page, from "Details +" on the upgrade page.
         rule.setContent { KeylineTheme { PhoneLinkCheckoutScreen(null, { _: String -> PhoneLinkLicense.Result.Invalid("x") }, {}, release = false, opener = LinkOpener { }) } }
+        rule.onNodeWithTag("kl-pl-details-link").performScrollTo().performClick(); rule.waitForIdle()
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val t = rule.onNodeWithTag("kl-pl-costs").fetchSemanticsNode().boundsInRoot
         assertTrue("table bottom ${t.bottom} within screen ${root.bottom}", t.top >= 0f && t.bottom <= root.bottom)

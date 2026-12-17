@@ -186,7 +186,7 @@ private fun timeOf(ms: Long): String = SimpleDateFormat(if (System.currentTimeMi
 private fun threadTitle(t: String) = if (t == JmpAddress.SERVICE_THREAD) "JMP" else JmpAddress.pretty(t)
 
 @Composable
-private fun JmpTop(title: String, tag: String, onBack: () -> Unit, status: JmpClient.Status? = null) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+internal fun JmpTop(title: String, tag: String, onBack: () -> Unit, status: JmpClient.Status? = null) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Header(title, tag, onBack)
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ByJmp(); if (status != null && status != JmpClient.Status.ONLINE) StatusLine(status)
@@ -195,7 +195,10 @@ private fun JmpTop(title: String, tag: String, onBack: () -> Unit, status: JmpCl
 
 /** Texts: threads newest first, plus a new-text box. */
 @Composable
-fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (String) -> Unit, onBack: () -> Unit, onCall: ((String) -> Unit)? = null) {
+fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (String) -> Unit, onBack: () -> Unit, onCall: ((String) -> Unit)? = null,
+                   /** 2.2.18: "Choose contact" under the number box (fills it in). null = hidden. */
+                   chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)? = null) {
+    val names = LocalContactNames.current
     val threads = remember(texts) { texts.groupBy { it.thread }.map { (k, v) -> k to v.maxBy { it.atMs } }.sortedByDescending { it.second.atMs } }
     var number by rememberSaveable { mutableStateOf("") }
     var err by remember { mutableStateOf<String?>(null) }
@@ -211,6 +214,7 @@ fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (Stri
                 .clickable { val n = JmpAddress.normalize(number); if (n == null) err = PhoneLinkCopy.BAD_NUMBER else { number = ""; onCall(n) } }.testTag("kl-jmp-new-call"),
                 contentAlignment = Alignment.Center) { Icon(CallIcons.Call, PhoneLinkCopy.CALL, tint = KeylineColors.Accent, modifier = Modifier.size(24.dp)) }
         }
+        chooseContact?.invoke { picked -> number = picked; err = null }
         if (threads.isEmpty()) Small(PhoneLinkCopy.NO_TEXTS, "kl-jmp-no-texts")
         LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(threads, key = { it.first }) { (t, last) ->
@@ -221,7 +225,7 @@ fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (Stri
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(threadTitle(t), color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(JmpContacts.title(t, names), color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text((if (last.out) "You: " else "") + last.body, color = KeylineColors.Muted, fontSize = 14.sp, maxLines = 1)
                     }
                     Text(timeOf(last.atMs), color = KeylineColors.Dim, fontSize = 12.sp)
@@ -240,7 +244,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     LaunchedEffect(list.size) { if (list.isNotEmpty()) state.scrollToItem(list.size - 1) }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).padding(horizontal = 12.dp, vertical = 16.dp).testTag("kl-jmp-thread-screen"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth()) {
-            JmpTop(threadTitle(thread), "kl-jmp-thread", onBack, status)
+            JmpTop(JmpContacts.title(thread, LocalContactNames.current), "kl-jmp-thread", onBack, status)
             if (onCall != null && thread != JmpAddress.SERVICE_THREAD) Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
                 .clickable(onClick = onCall).testTag("kl-jmp-call"), contentAlignment = Alignment.Center) {
                 Icon(CallIcons.Call, PhoneLinkCopy.CALL, tint = KeylineColors.Accent, modifier = Modifier.size(24.dp))
@@ -303,6 +307,8 @@ fun JmpCommandScreen(
     onBack: () -> Unit, opener: LinkOpener = rememberJmpBrowser(),
     /** Called once when JMP's command finishes (2.2.16: "Bring my number" opens the port form after the number). */
     onFinished: ((CommandStep) -> Unit)? = null,
+    /** 2.2.18: the number picked in KeyLine, put into JMP's register form if it has an empty number field. */
+    prefillTel: String? = null,
 ) {
     var step by remember(node) { mutableStateOf<CommandStep?>(null) }
     val values = remember(node) { mutableStateMapOf<String, List<String>>() }
@@ -316,7 +322,9 @@ fun JmpCommandScreen(
         busy = true; error = null; missing = false
         scope.launch {
             runCatching { run(prev, action, values.toMap()) }
-                .onSuccess { s -> step = s; values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; if (s.done && action != CmdAction.CANCEL) onFinished?.invoke(s) }
+                .onSuccess { s -> step = s; values.clear(); s.form?.initialValues()?.let { values.putAll(it) }
+                    if (node == JmpNodes.REGISTER) pc.android.phonelink.jmp.JmpPrefill.apply(s.form, prefillTel, values)
+                    if (s.done && action != CmdAction.CANCEL) onFinished?.invoke(s) }
                 .onFailure { error = PhoneLinkCopy.FORM_ERROR }
             busy = false
         }

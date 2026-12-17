@@ -35,6 +35,9 @@ object PhoneLinkEntry {
     const val AVAILABLE = true
     /** Left side menu row (owner, Dec 16, 2026 11:44 AM: "Add a new left side menu with My Number"). Deliberate line break: "My" over "Number". */
     const val DRAWER_LABEL = "My\nNumber"
+    /** My Number bottom-bar tab (2.2.18). The demo has no live texts, so no badge. */
+    const val TAB_LABEL = "My Number"
+    @Composable fun unreadTexts(): Int = 0
     const val ROW_TITLE = "Phone Link"
     const val ROW_SUB = "DEMO walkthrough: Get a number, Move my number, Phone Link"   // TEST build only
 

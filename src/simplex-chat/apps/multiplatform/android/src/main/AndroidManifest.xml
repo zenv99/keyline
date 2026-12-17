@@ -8,6 +8,8 @@
   <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
   <uses-permission android:name="android.permission.CAMERA" />
+  <!-- KeyLine 2.2.18 (owner OK, Dec 17, 2026): optional, asked only from My Number "Choose contact" / "Show names"; names shown on the phone only. -->
+  <uses-permission android:name="android.permission.READ_CONTACTS" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <!-- pc hardening (M6): removed VIDEO_CAPTURE (not a platform permission; CAMERA + RECORD_AUDIO cover video calls) -->
   <uses-permission android:name="android.permission.RECORD_AUDIO" />

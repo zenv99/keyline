@@ -82,7 +82,7 @@ class PhoneLinkCallActivity : ComponentActivity() {
                     if (c == null) { if (localError == null) { delay(300); if (calls.call.value == null) finish() } }
                     else if (c.state == JmpCall.State.ENDED) { delay(2500); calls.dismiss(); finish() }
                 }
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize()) { androidx.compose.runtime.CompositionLocalProvider(pc.android.phonelink.LocalContactNames provides pc.android.phonelink.rememberContactNames()) {
                     AndroidView(factory = { e.view }, modifier = Modifier.size(1.dp))
                     if (c != null) JmpCallScreen(c,
                         onAccept = { withMic { calls.accept() } },
@@ -92,7 +92,7 @@ class PhoneLinkCallActivity : ComponentActivity() {
                         onSpeaker = { calls.setSpeaker(it) },
                         onDigit = { calls.dtmf(it) },
                         onClose = { localError = null; calls.dismiss(); finish() })
-                }
+                } }
             } } }
         }
     }

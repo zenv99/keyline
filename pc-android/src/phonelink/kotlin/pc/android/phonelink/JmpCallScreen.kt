@@ -106,6 +106,9 @@ fun JmpCallScreen(
                 Text(call.number.takeLast(2), color = KeylineColors.Accent, fontSize = 40.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(18.dp))
+            JmpContacts.nameFor(call.number, LocalContactNames.current)?.let { n ->
+                Text(n, color = KeylineColors.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.testTag("kl-jmp-call-name"))
+            }
             Text(JmpAddress.pretty(call.number), color = KeylineColors.Text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 modifier = Modifier.testTag("kl-jmp-call-number"))
             Spacer(Modifier.height(6.dp))

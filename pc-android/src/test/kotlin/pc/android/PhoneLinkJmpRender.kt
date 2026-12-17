@@ -51,11 +51,11 @@ class PhoneLinkJmpRender {
     @Test fun r1_upgrade_plan() { show { PhoneLinkCheckoutScreen(null, { _: String -> PhoneLinkLicense.Result.Invalid("x") }, {}, release = false, opener = noop) }; capture("pl-01-upgrade-plan") }
     @Test fun r1b_checkout_itemized() {
         show { PhoneLinkCheckoutScreen(null, { _: String -> PhoneLinkLicense.Result.Invalid("x") }, {}, release = false, opener = noop) }
-        rule.onNodeWithTag("kl-pl-get-number-jmp").performScrollTo(); capture("pl-01b-checkout-itemized")
+        rule.onNodeWithTag("kl-pl-details-link").performScrollTo(); capture("pl-01b-checkout-itemized")
     }
     @Test fun r1c_checkout_bottom() {
         show { PhoneLinkCheckoutScreen(null, { _: String -> PhoneLinkLicense.Result.Invalid("x") }, {}, release = false, opener = noop) }
-        rule.onNodeWithTag("kl-pl-footer").performScrollTo(); capture("pl-01c-checkout-bottom")
+        rule.onNodeWithTag("kl-pl-details-link").performScrollTo(); capture("pl-01c-checkout-bottom")
     }
     @Test fun r1d_checkout_release_no_sales_yet() {
         show { PhoneLinkCheckoutScreen(null, { _: String -> PhoneLinkLicense.Result.Invalid("x") }, {}, release = true, opener = noop) }
@@ -72,7 +72,7 @@ class PhoneLinkJmpRender {
         show { PhoneLinkCheckoutScreen(null, { _: String -> PhoneLinkLicense.Result.Invalid("x") }, {}, release = false, opener = noop,
             promoSource = pc.android.phonelink.promo.HouseAdSource(null), promoSession = s) }
         rule.onNodeWithTag("kl-promo-dismiss", useUnmergedTree = true).performScrollTo().performClick(); rule.waitForIdle()
-        rule.onNodeWithTag("kl-pl-footer").performScrollTo(); capture("pl-09-upgrade-promo-dismissed")
+        rule.onNodeWithTag("kl-pl-details-link").performScrollTo(); capture("pl-09-upgrade-promo-dismissed")
     }
     @Test fun r1e_checkout_yearly_chosen() {
         show { PhoneLinkCheckoutScreen(null, { _: String -> PhoneLinkLicense.Result.Invalid("x") }, {}, release = false, opener = noop) }
