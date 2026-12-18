@@ -92,7 +92,7 @@ class PhoneLinkJmpRender {
     @Test fun r7b_move_other() { show { MoveNumberScreen({}, MoveFrom.OTHER, noop) }; capture("pl-07b-move-other") }
 
     // Unlock-code screen (Dec 16, 2026): locked, error, unlocked.
-    private val testSeed = java.nio.file.Files.readAllBytes(File("/var/tmp/kl-phonelink-keys/TEST-ONLY-phonelink-unlock.seed").toPath())   // TEST key only
+    private val testSeed = File("/var/tmp/kl-phonelink-keys/TEST-ONLY-phonelink-unlock.seed").let { f -> if (f.exists()) f.readBytes() else ByteArray(32) { (it + 1).toByte() } }   // TEST key only
     private val pub = pc.license.PremiumLicense.publicKeyOf(testSeed)   // TEST public key, passed explicitly (the app trusts the real key)
     private fun unlockScreen(state: PhoneLinkLicense.Result?, store: PhoneLinkStore) = show {
         PhoneLinkCheckoutScreen(state, { store.unlock(it) }, {}, release = false, opener = noop)

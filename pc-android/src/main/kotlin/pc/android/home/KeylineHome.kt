@@ -119,6 +119,11 @@ fun KeylineHomeScreen(
     // 2.2.18 (owner, Dec 17, 2026: "i want my number, on the bottom left menu/tab on the home screen. not hiddin in the 3 dots up top."):
     // My Number moved from the top-left menu to the bottom bar, left of Calls. The top menu is gone.
     var myNumberOpen by rememberSaveable { mutableStateOf(false) }
+    // Return-to-app unlock link (after paying KeyLine): open My Number, which finishes the unlock.
+    if (showMyNumber) {
+        val openReq by pc.android.phonelinkentry.PhoneLinkEntry.openRequest.collectAsState()
+        LaunchedEffect(openReq) { if (openReq) { myNumberOpen = true; pc.android.phonelinkentry.PhoneLinkEntry.openRequest.value = false } }
+    }
     val myNumber = if (showMyNumber) MyNumberTab(myNumberUnread ?: pc.android.phonelinkentry.PhoneLinkEntry.unreadTexts()) { myNumberOpen = true } else null
     Box(Modifier.fillMaxSize()) {
         KeylineHomeScaffold(me, tab, onTab, query, onQuery, onProfile, onNewAction, unreadChats, missedCalls, chats, calls, numbers, contacts, settings,

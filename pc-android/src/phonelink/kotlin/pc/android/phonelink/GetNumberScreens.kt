@@ -1,0 +1,517 @@
+package pc.android.phonelink
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import pc.android.home.KeylineColors
+import pc.android.net.AffiliateLinks
+import pc.android.phonelink.jmp.CmdAction
+import pc.android.phonelink.jmp.CmdStatus
+import pc.android.phonelink.jmp.CommandStep
+import pc.android.phonelink.jmp.FieldType
+import pc.android.phonelink.jmp.FormField
+import pc.android.phonelink.jmp.JmpCountry
+import pc.android.phonelink.jmp.JmpPrefill
+import pc.android.phonelink.jmp.JmpRegions
+import pc.android.phonelink.jmp.JmpTel
+import pc.android.phonelink.jmp.JmpTels
+
+/*
+ * "Get a number" screens (owner, Dec 17, 2026). Existing KeyLine theme and helpers only. One main button per screen.
+ * Every JMP screen shows "By JMP". Payments open on the payee's own page (Stripe for KeyLine, JMP for JMP) in a Custom
+ * Tab: the real address stays visible and KeyLine never sees card details. No Archon server touches JMP traffic.
+ */
+
+/** Custom Tab for a payment page: KeyLine toolbar colours, title and address shown, bottom sheet when the browser can. */
+object PayTab {
+    private const val REQUEST = 0x4B4C   // "KL"
+
+    fun intent(url: String, heightPx: Int?): Intent {
+        val colors = CustomTabColorSchemeParams.Builder()
+            .setToolbarColor(KeylineColors.Obsidian.toArgb()).setNavigationBarColor(KeylineColors.Obsidian.toArgb()).build()
+        val b = CustomTabsIntent.Builder()
+            .setDefaultColorSchemeParams(colors).setColorScheme(CustomTabsIntent.COLOR_SCHEME_DARK)
+            .setShowTitle(true).setUrlBarHidingEnabled(false).setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+        if (heightPx != null) b.setInitialActivityHeightPx(heightPx, CustomTabsIntent.ACTIVITY_HEIGHT_ADJUSTABLE)
+        return b.build().intent.apply { data = Uri.parse(url) }
+    }
+
+    /** Opens [url]. https only. Falls back to the system browser if no browser supports Custom Tabs. */
+    fun open(ctx: Context, url: String): Boolean {
+        if (!url.startsWith("https://")) return false
+        val act = ctx as? Activity
+        val h = (ctx.resources.displayMetrics.heightPixels * 0.88f).toInt()
+        // A bottom-sheet Custom Tab needs startActivityForResult (or a session); without an Activity it opens full height.
+        val ok = runCatching {
+            if (act != null) act.startActivityForResult(intent(url, h), REQUEST)
+            else ctx.startActivity(intent(url, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        }.getOrDefault(false)
+        return ok || AffiliateLinks.openInSystemBrowser(ctx, url)
+    }
+}
+
+@Composable
+fun rememberPayTab(): LinkOpener { val ctx = LocalContext.current; return LinkOpener { PayTab.open(ctx, it) } }
+
+/** Title, then the "Numbers by JMP" / "By JMP" tag. */
+@Composable
+private fun GnTop(title: String, tag: String, onBack: () -> Unit, by: String = PhoneLinkCopy.JMP_BY) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Header(title, tag, onBack)
+    Text(by, color = KeylineColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 12.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh).padding(horizontal = 10.dp, vertical = 3.dp).testTag("kl-jmp-by"))
+}
+
+@Composable
+private fun GnScreen(tag: String, content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag(tag),
+    verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
+)
+
+@Composable
+private fun RowItem(title: String, sub: String?, tag: String, subColor: androidx.compose.ui.graphics.Color = KeylineColors.Muted, big: Boolean = false, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KeylineColors.Surface)
+        .border(1.dp, KeylineColors.Outline.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+        .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = if (big) 16.dp else 13.dp).testTag(tag),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(title, color = KeylineColors.Text, fontSize = if (big) 18.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+    Spacer(Modifier.width(8.dp))
+    Text(sub ?: "", color = subColor, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    Icon(Icons.Default.KeyboardArrowRight, null, tint = KeylineColors.Accent)
+}
+
+/** Plain error with one "Try again" button (owner: say plainly what happened). */
+@Composable
+fun GnError(message: String, tag: String, onRetry: () -> Unit, retryLabel: String = PhoneLinkCopy.GN_TRY_AGAIN) =
+    PlCard(tag, KeylineColors.Amber.copy(alpha = 0.7f)) {
+        Text(message, color = KeylineColors.Text, fontSize = 15.sp, modifier = Modifier.testTag("$tag-text"))
+        Primary(retryLabel, "$tag-retry", onClick = onRetry)
+    }
+
+@Composable
+private fun Chip(text: String, on: Boolean, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Text(text,
+    color = if (on) KeylineColors.Accent else KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+    modifier = modifier.clip(CircleShape).background(KeylineColors.SurfaceHigh)
+        .border(1.dp, if (on) KeylineColors.Accent else KeylineColors.Outline, CircleShape)
+        .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp).testTag(tag))
+
+/**
+ * Step 1: Country, then State / Province, then Area code, then JMP's numbers (owner, Dec 17, 2026). Free, no paywall.
+ * Search by city, ZIP or area code stays on the first list. Position is reported through [onPlace] so it is saved.
+ */
+@Composable
+fun GnPickScreen(
+    search: suspend (String) -> List<JmpTel>,
+    country: String, region: String, areaCode: String,
+    onPlace: (country: String, region: String, areaCode: String) -> Unit,
+    onPick: (JmpTel) -> Unit,
+    onBring: () -> Unit,
+    onHaveCode: (() -> Unit)?,
+    onBack: () -> Unit,
+    opener: LinkOpener = rememberJmpBrowser(),
+    initialQuery: String = "",
+) {
+    val c: JmpCountry = JmpRegions.country(country) ?: JmpRegions.COUNTRIES.first()
+    val r = c.region(region)
+    val ac = areaCode.takeIf { r != null && it in r.areaCodes }
+    BackHandler(enabled = r != null) { if (ac != null) onPlace(c.iso, r!!.code, "") else onPlace(c.iso, "", "") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    // Numbers for the chosen area code, or for the search.
+    val q = ac ?: query.trim().takeIf { r == null && JmpTels.searchable(it) }
+    var results by remember(q) { mutableStateOf<List<JmpTel>?>(null) }
+    var failed by remember(q) { mutableStateOf(false) }
+    var tries by remember(q) { mutableStateOf(0) }
+    LaunchedEffect(q, tries) {
+        results = null; failed = false
+        if (q == null) return@LaunchedEffect
+        if (q != ac && !(q.length == 3 && q.all { it.isDigit() })) delay(600L)
+        runCatching { search(q) }.onSuccess { results = it }.onFailure { failed = true }
+    }
+    GnScreen("kl-gn-pick") {
+        GnTop(PhoneLinkCopy.GN_TITLE, "kl-gn-pick", onBack = { when { ac != null -> onPlace(c.iso, r!!.code, ""); r != null -> onPlace(c.iso, "", ""); else -> onBack() } },
+            by = PhoneLinkCopy.GN_NUMBERS_BY)
+        // Breadcrumb: Country > State > Area code. Each part goes back to that list.
+        Row(Modifier.fillMaxWidth().testTag("kl-gn-crumbs"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(c.flag + " " + c.name, color = if (r == null) KeylineColors.Text else KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { onPlace(c.iso, "", "") }.testTag("kl-gn-crumb-country"))
+            if (r != null) {
+                Text("›", color = KeylineColors.Muted, fontSize = 14.sp)
+                Text(r.name, color = if (ac == null) KeylineColors.Text else KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).clickable { onPlace(c.iso, r.code, "") }.testTag("kl-gn-crumb-region"))
+            }
+            if (ac != null) { Text("›", color = KeylineColors.Muted, fontSize = 14.sp); Text(ac, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-crumb-ac")) }
+        }
+        when {
+            r == null -> {
+                // Countries JMP really offers (JmpRegions.COUNTRIES). More can be added there later.
+                Small(PhoneLinkCopy.GN_COUNTRY)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    JmpRegions.COUNTRIES.forEach { k -> Chip(k.flag + " " + k.name, k.iso == c.iso, "kl-gn-country-${k.iso}") { onPlace(k.iso, "", "") } }
+                }
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it.take(40) }, label = { Text(PhoneLinkCopy.GN_SEARCH_HINT) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("kl-gn-search"), shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
+                        focusedLabelColor = KeylineColors.Accent, unfocusedLabelColor = KeylineColors.Muted, focusedTextColor = KeylineColors.Text,
+                        unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent),
+                )
+                // Keep "Bring my number" and "Have a code?" above the 51-state list so users reach them without scrolling.
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(onBring, Modifier.testTag("kl-gn-bring")) {
+                        Text(PhoneLinkCopy.ONB_BRING, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (onHaveCode != null) TextButton(onHaveCode, Modifier.testTag("kl-gn-have-code")) {
+                        Text(PhoneLinkCopy.GN_HAVE_CODE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (q != null) Numbers(results, failed, onPick, onRetry = { tries++ })
+                else {
+                    Small(c.regionLabel)
+                    c.regions.sortedBy { it.name }.forEach { g ->
+                        RowItem(g.name, g.code, "kl-gn-region-${g.code}") { onPlace(c.iso, g.code, "") }
+                    }
+                }
+            }
+            ac == null -> {
+                Small(PhoneLinkCopy.GN_AREA_CODE)
+                r.areaCodes.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { code -> Chip(code, false, "kl-gn-ac-$code", Modifier.weight(1f)) { onPlace(c.iso, r.code, code) } }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                TextButton(onBring, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-bring")) {
+                    Text(PhoneLinkCopy.ONB_BRING, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+                }
+                if (onHaveCode != null) TextButton(onHaveCode, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-have-code")) {
+                    Text(PhoneLinkCopy.GN_HAVE_CODE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            else -> {
+                Numbers(results, failed, onPick, onRetry = { tries++ })
+                TextButton(onBring, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-bring")) {
+                    Text(PhoneLinkCopy.ONB_BRING, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+                }
+                if (onHaveCode != null) TextButton(onHaveCode, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-have-code")) {
+                    Text(PhoneLinkCopy.GN_HAVE_CODE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        DirectFromJmp(opener)
+    }
+}
+
+@Composable
+private fun Numbers(results: List<JmpTel>?, failed: Boolean, onPick: (JmpTel) -> Unit, onRetry: () -> Unit) {
+    when {
+        failed -> GnError(PhoneLinkCopy.GN_ERR_OFFLINE, "kl-gn-pick-error", onRetry)
+        results == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp); Small(PhoneLinkCopy.PICK_SEARCHING, "kl-gn-searching") }
+        results.isEmpty() -> Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-none")
+        else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            results.take(40).forEach { t ->
+                RowItem(t.pretty, if (t.extra.isBlank()) t.place else t.place + "  " + t.extra, "kl-gn-tel-${t.e164}",
+                    subColor = if (t.extra.isBlank()) KeylineColors.Muted else KeylineColors.Amber, big = true) { onPick(t) }
+            }
+            Small(PhoneLinkCopy.PICK_FROM, "kl-gn-from")
+        }
+    }
+}
+
+/** Always visible: get a number straight from JMP, without the KeyLine unlock (owner rule: never the only way). */
+@Composable
+private fun ColumnScope.DirectFromJmp(opener: LinkOpener) {
+    TextButton({ opener.open(PhoneLinkCopy.JMP_URL) }, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-direct")) {
+        Text(PhoneLinkCopy.GN_DIRECT, color = KeylineColors.Muted, fontSize = 13.sp)
+    }
+}
+
+/** Step 2: the number and every cost together, the no-911 notice, then Continue. */
+@Composable
+fun GnCostsScreen(tel: JmpTel, unlocked: Boolean, onContinue: () -> Unit, onChange: () -> Unit, onBack: () -> Unit, opener: LinkOpener = rememberJmpBrowser()) =
+    GnScreen("kl-gn-costs") {
+        GnTop(PhoneLinkCopy.GN_COSTS_TITLE, "kl-gn-costs", onBack)
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(tel.pretty, color = KeylineColors.Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("kl-gn-costs-number"))
+            if (tel.place.isNotBlank()) Text(tel.place, color = KeylineColors.Muted, fontSize = 15.sp)
+        }
+        PlCard("kl-gn-costs-card", KeylineColors.Accent.copy(alpha = 0.6f)) {
+            CostLine(PhoneLinkCopy.GN_COST_KEYLINE, if (unlocked) PhoneLinkCopy.GN_UNLOCKED else GetNumberCosts.KEYLINE_MONTHLY + " or " + GetNumberCosts.KEYLINE_YEARLY, "kl-gn-cost-keyline")
+            CostLine(PhoneLinkCopy.GN_COST_JMP, GetNumberCosts.JMP_MONTHLY, "kl-gn-cost-jmp")
+            CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, GetNumberCosts.deposit(tel.extra), "kl-gn-cost-deposit")
+            Small(PhoneLinkCopy.GN_COST_DEPOSIT_NOTE, "kl-gn-cost-deposit-note")
+        }
+        No911Notice()
+        Small(PhoneLinkCopy.GN_FROM_JMP_NOTE, "kl-gn-jmp-note")
+        ConsentLine(opener)
+        Primary(PhoneLinkCopy.GN_CONTINUE, "kl-gn-costs-go", onClick = onContinue)
+        TextButton(onChange, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-costs-change")) {
+            Text(PhoneLinkCopy.CONFIRM_CHANGE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+        }
+        DirectFromJmp(opener)
+    }
+
+@Composable
+private fun CostLine(label: String, value: String, tag: String) = Row(Modifier.fillMaxWidth().testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+    Text(label, color = KeylineColors.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+    Text(value, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+}
+
+/**
+ * Step 3: pay KeyLine on Stripe's page (Custom Tab). The unlock page sends the user back with "Open KeyLine", which
+ * unlocks with no typing (PhoneLinkUnlockLink). Pasting the code stays as a backup.
+ */
+@Composable
+fun GnPayKeylineScreen(
+    tel: JmpTel, plan: PhoneLinkLicense.Plan, onPlan: (PhoneLinkLicense.Plan) -> Unit,
+    onPay: (PhoneLinkLicense.Plan) -> Unit, onCode: (String) -> PhoneLinkLicense.Result, onBack: () -> Unit,
+    linkError: Boolean = false, startOpened: Boolean = false, startCodeOpen: Boolean = false,
+) = GnScreen("kl-gn-pay-keyline") {
+    var opened by rememberSaveable { mutableStateOf(startOpened) }
+    var codeOpen by rememberSaveable { mutableStateOf(startCodeOpen || linkError) }
+    var code by rememberSaveable { mutableStateOf("") }
+    var codeError by rememberSaveable { mutableStateOf<String?>(null) }
+    Header(PhoneLinkCopy.GN_PAY_KEYLINE_TITLE, "kl-gn-pay-keyline", onBack)
+    Small(tel.pretty + (if (tel.place.isNotBlank()) " · " + tel.place else ""), "kl-gn-pay-keyline-number")
+    PlanOption(PhoneLinkLicense.Plan.MONTHLY, plan, PhoneLinkCopy.MONTHLY_TITLE, PhoneLinkCopy.PLAN_1M, null, "kl-gn-plan-1m", onPlan)
+    PlanOption(PhoneLinkLicense.Plan.ONE_YEAR, plan, PhoneLinkCopy.SOFTWARE_TITLE, PhoneLinkCopy.PLAN_1Y, PhoneLinkCopy.SAVE_YEARLY, "kl-gn-plan-1y", onPlan)
+    if (linkError) Text(PhoneLinkCopy.GN_ERR_CODE, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-gn-link-error"))
+    if (opened) Text(PhoneLinkCopy.GN_PAY_KEYLINE_WAIT, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-pay-keyline-wait"))
+    Primary(if (opened) PhoneLinkCopy.GN_PAY_KEYLINE_AGAIN else if (plan == PhoneLinkLicense.Plan.MONTHLY) PhoneLinkCopy.GN_PAY_KEYLINE_GO_1M else PhoneLinkCopy.GN_PAY_KEYLINE_GO_1Y,
+        "kl-gn-pay-keyline-go") { opened = true; onPay(plan) }
+    if (!codeOpen) TextButton({ codeOpen = true }, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-have-code")) {
+        Text(PhoneLinkCopy.GN_HAVE_CODE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+    } else {
+        OutlinedTextField(
+            value = code, onValueChange = { code = it; codeError = null }, label = { Text(PhoneLinkCopy.CODE_LABEL) }, singleLine = false, maxLines = 6,
+            isError = codeError != null, supportingText = codeError?.let { e -> { Text(e, modifier = Modifier.testTag("kl-gn-code-error")) } },
+            modifier = Modifier.fillMaxWidth().testTag("kl-gn-code"), shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
+                focusedLabelColor = KeylineColors.Accent, unfocusedLabelColor = KeylineColors.Muted, focusedTextColor = KeylineColors.Text,
+                unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent, errorSupportingTextColor = KeylineColors.Red),
+        )
+        Secondary(PhoneLinkCopy.CODE_UNLOCK, "kl-gn-code-unlock") {
+            if (code.isNotBlank()) codeError = when (onCode(code)) {
+                is PhoneLinkLicense.Result.Valid -> null
+                is PhoneLinkLicense.Result.Expired -> PhoneLinkCopy.CODE_EXPIRED
+                is PhoneLinkLicense.Result.Invalid -> PhoneLinkCopy.CODE_BAD
+            }
+        }
+    }
+    Small(PhoneLinkCopy.GN_SOFTWARE_ONLY, "kl-gn-pay-keyline-terms")
+    Small(PhoneLinkCopy.JMP_ONE_LINE, "kl-gn-pay-keyline-jmp")
+}
+
+/**
+ * Steps 4 and 5: JMP's own sign-up, asked one question at a time, then "Pay JMP" on JMP's page. Nothing is answered for
+ * the user except the number they picked. If JMP sends a field KeyLine doesn't know, that step shows JMP's plain form.
+ */
+@Composable
+fun GnJmpSignupScreen(
+    tel: JmpTel,
+    ready: Boolean,
+    preparing: Boolean,
+    prepareError: String?,
+    onRetryPrepare: () -> Unit,
+    run: suspend (prev: CommandStep?, action: CmdAction?, values: Map<String, List<String>>) -> CommandStep,
+    savedPayUrl: String,
+    payOpened: Boolean,
+    onPayUrl: (String) -> Unit,
+    onPayOpened: () -> Unit,
+    onDone: () -> Unit,
+    onPickAnother: () -> Unit,
+    onBack: () -> Unit,
+    opener: LinkOpener = rememberJmpBrowser(),
+    payOpener: LinkOpener = rememberPayTab(),
+    /** Tests: start on this step instead of asking JMP. */
+    previewStep: CommandStep? = null,
+) {
+    var step by remember { mutableStateOf(previewStep) }
+    val values = remember { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) } } }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var taken by remember { mutableStateOf(false) }
+    var notPaid by remember { mutableStateOf(false) }
+    var qi by remember { mutableStateOf(0) }
+    var started by remember { mutableStateOf(previewStep != null) }
+    val scope = rememberCoroutineScope()
+    fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values) }
+    fun go(action: CmdAction?) {
+        val prev = step
+        busy = true; error = null
+        val wasPay = JmpGuide.payLink(prev) != null
+        scope.launch {
+            runCatching {
+                var s = run(prev, action, values.toMap()); settle(s)
+                // JMP's register opens with its own search: run it once with the picked number (nothing is reserved or paid).
+                val next = s.primary
+                if (prev == null && !s.done && JmpPrefill.isSearchStep(s.form) && (next == CmdAction.NEXT || next == CmdAction.COMPLETE) && s.form?.missing(values)?.isEmpty() == true) {
+                    runCatching { run(s, next, values.toMap()) }.getOrNull()?.let { s = it; settle(it) }
+                }
+                taken = JmpPrefill.pickedMissing(s.form, tel.e164)
+                notPaid = wasPay && JmpGuide.payLink(s) != null
+                JmpGuide.payLink(s)?.let(onPayUrl)
+                step = s; qi = 0
+                if (s.status == CmdStatus.COMPLETED && s.notes.none { it.type == "error" }) onDone()
+            }.onFailure { error = PhoneLinkCopy.GN_ERR_OFFLINE }
+            busy = false
+        }
+    }
+    // After a restart on "Pay JMP" the saved page stays up; "I've paid" asks JMP again (JMP finishes if it has the payment).
+    LaunchedEffect(ready) { if (ready && !started && savedPayUrl.isBlank()) { started = true; go(null) } }
+    val s = step
+    val cancel = { if (s != null && !s.done && previewStep == null) scope.launch { runCatching { run(s, CmdAction.CANCEL, emptyMap()) } }; onBack() }
+    val questions = JmpGuide.questions(s?.form, values, tel.e164)
+    BackHandler(enabled = qi > 0) { qi-- }
+    val payUrl = JmpGuide.payLink(s) ?: savedPayUrl.takeIf { s == null && it.isNotBlank() }
+    GnScreen("kl-gn-jmp") {
+        GnTop(if (payUrl != null) PhoneLinkCopy.GN_PAY_JMP_TITLE else (questions.getOrNull(qi)?.let { JmpGuide.question(it) } ?: PhoneLinkCopy.GN_TITLE), "kl-gn-jmp", { cancel() })
+        Small(tel.pretty, "kl-gn-jmp-number")
+        val err = error
+        when {
+            prepareError != null -> GnError(prepareError, "kl-gn-prepare-error", onRetryPrepare)
+            taken -> GnError(PhoneLinkCopy.GN_ERR_TAKEN, "kl-gn-taken", onPickAnother, PhoneLinkCopy.CONFIRM_CHANGE)
+            err != null -> GnError(err, "kl-gn-jmp-error", onRetry = { go(if (s == null) null else s.primary) })
+            (s == null && payUrl == null) || busy || preparing -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp)
+                Text(PhoneLinkCopy.GN_JMP_WORKING, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-jmp-working"))
+            }
+            payUrl != null -> PayJmp(s, payUrl, GetNumberCosts.deposit(tel.extra), payOpened || notPaid, notPaid, onOpen = { payOpener.open(payUrl); onPayOpened() },
+                onPaid = { if (s != null) go(s.primary ?: CmdAction.NEXT) else { started = true; go(null) } }, opener = opener)
+            s != null && s.done -> GnError(s.notes.firstOrNull { it.type == "error" }?.text ?: PhoneLinkCopy.GN_ERR_SETUP, "kl-gn-jmp-failed",
+                onRetry = { step = null; go(null) })
+            s != null && !JmpGuide.guided(s.form, values, tel.e164) -> PlainForm(s, values, busy) { go(it) }
+            s != null && questions.isEmpty() -> {
+                // JMP's own text (e.g. Bitcoin address or mail-in steps), shown as JMP sent it.
+                s.notes.forEach { n -> Body(n.text, "kl-gn-jmp-note") }
+                s.form?.instructions?.forEach { Body(it, "kl-gn-jmp-instructions") }
+                s.form?.fields?.filter { it.type == FieldType.FIXED }?.forEach { fx -> (listOfNotNull(fx.label) + fx.values).forEach { Body(it, "kl-gn-jmp-fixed") } }
+                s.primary?.let { a -> Primary(PhoneLinkCopy.GN_CONTINUE, "kl-gn-jmp-next") { go(a) } }
+            }
+            s != null -> {
+                val f = questions[qi.coerceIn(0, questions.lastIndex)]
+                val deposit = s.form?.instructions?.firstNotNullOfOrNull { JmpGuide.depositIn(it) }
+                if (f.name == "activation_method" && deposit != null) PlCard("kl-gn-jmp-deposit", KeylineColors.Accent.copy(alpha = 0.6f)) {
+                    CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, deposit, "kl-gn-jmp-deposit-line"); Small(PhoneLinkCopy.GN_COST_DEPOSIT_NOTE) }
+                Question(f, values) {
+                    if (qi < questions.lastIndex) qi++ else s.primary?.let { a -> if (s.form?.missing(values)?.isEmpty() != false) go(a) }
+                }
+                Small("${qi + 1} / ${questions.size}", "kl-gn-jmp-count")
+            }
+        }
+        Small(PhoneLinkCopy.GN_FROM_JMP_NOTE, "kl-gn-jmp-note-legal")
+    }
+}
+
+/** One JMP question: big buttons for choices, a box for text, Yes / No for a switch. */
+@Composable
+private fun Question(f: FormField, values: MutableMap<String, List<String>>, onAnswered: () -> Unit) {
+    val name = f.name ?: return
+    f.desc?.let { Small(it) }
+    when (f.type) {
+        FieldType.LIST_SINGLE -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            f.options.forEach { o ->
+                val on = values[name]?.firstOrNull() == o.value
+                OutlinedButton({ values[name] = listOf(o.value); onAnswered() }, Modifier.fillMaxWidth().height(56.dp).testTag("kl-gn-q-$name-${o.value}"), shape = CircleShape,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (on) KeylineColors.Accent else KeylineColors.Outline),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = KeylineColors.Text)) { Text(o.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+        FieldType.BOOLEAN -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("true" to PhoneLinkCopy.GN_YES, "false" to PhoneLinkCopy.GN_NO).forEach { (v, l) ->
+                OutlinedButton({ values[name] = listOf(v); onAnswered() }, Modifier.weight(1f).height(56.dp).testTag("kl-gn-q-$name-$v"), shape = CircleShape,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = KeylineColors.Text)) { Text(l, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+        else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            var text by remember(name) { mutableStateOf(values[name]?.firstOrNull().orEmpty()) }
+            OutlinedTextField(text, { text = it; values[name] = listOf(it) }, label = { Text(f.title) }, singleLine = true,
+                visualTransformation = if (f.type == FieldType.TEXT_PRIVATE) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                modifier = Modifier.fillMaxWidth().testTag("kl-gn-q-$name"), shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
+                    focusedLabelColor = KeylineColors.Accent, unfocusedLabelColor = KeylineColors.Muted, focusedTextColor = KeylineColors.Text,
+                    unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent))
+            Primary(PhoneLinkCopy.GN_CONTINUE, "kl-gn-q-next", enabled = !f.required || text.isNotBlank(), onClick = onAnswered)
+            if (!f.required) TextButton({ values[name] = emptyList(); onAnswered() }, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-q-skip")) {
+                Text(PhoneLinkCopy.GN_SKIP, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** Step 5: JMP's own payment page in a Custom Tab, then "I've paid" (JMP checks the payment itself). */
+@Composable
+private fun ColumnScope.PayJmp(s: CommandStep?, url: String, fallbackDeposit: String, opened: Boolean, notPaid: Boolean, onOpen: () -> Unit, onPaid: () -> Unit, opener: LinkOpener) {
+    val deposit = (s?.notes.orEmpty().map { it.text } + s?.form?.instructions.orEmpty()).firstNotNullOfOrNull { JmpGuide.depositIn(it) } ?: fallbackDeposit
+    PlCard("kl-gn-payjmp-amount", KeylineColors.Accent.copy(alpha = 0.6f)) { CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, deposit, "kl-gn-payjmp-amount-line") }
+    Small(JmpGuide.hostOf(url), "kl-gn-payjmp-host")
+    if (notPaid) Text(PhoneLinkCopy.GN_ERR_NOT_PAID, color = KeylineColors.Amber, fontSize = 14.sp, modifier = Modifier.testTag("kl-gn-payjmp-notpaid"))
+    if (!opened) Primary(PhoneLinkCopy.GN_PAY_JMP_GO, "kl-gn-payjmp-go", onClick = onOpen)
+    else {
+        Primary(PhoneLinkCopy.GN_PAY_JMP_PAID, "kl-gn-payjmp-paid", onClick = onPaid)
+        TextButton(onOpen, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-payjmp-again")) {
+            Text(PhoneLinkCopy.GN_PAY_JMP_AGAIN, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    Small(PhoneLinkCopy.GN_PAY_JMP_NOTE, "kl-gn-payjmp-note")
+    ConsentLine(opener)
+}
+
+/** JMP's plain form, when JMP adds a field KeyLine doesn't know. */
+@Composable
+private fun PlainForm(s: CommandStep, values: MutableMap<String, List<String>>, busy: Boolean, go: (CmdAction) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var missing by remember(s) { mutableStateOf(false) }
+    s.notes.forEach { n -> Body(n.text, "kl-gn-plain-note") }
+    s.form?.let { f -> f.instructions.forEach { Body(it, "kl-gn-plain-instructions") }; f.fields.forEach { fld -> FormFieldView(fld, values, missing) } }
+    if (missing) Text(PhoneLinkCopy.FORM_REQUIRED, color = KeylineColors.Red, fontSize = 13.sp)
+    s.primary?.let { a -> Primary(PhoneLinkCopy.GN_CONTINUE, "kl-gn-plain-next", enabled = !busy) {
+        if (s.form?.missing(values)?.isNotEmpty() == true) missing = true else go(a) } }
+}
+
+/** Step 6: "Your number is ready", then Send a text / Call. */
+@Composable
+fun GnDoneScreen(number: String, onText: () -> Unit, onCall: () -> Unit, onClose: () -> Unit) = GnScreen("kl-gn-done") {
+    GnTop(PhoneLinkCopy.MY_NUMBER, "kl-gn-done", onClose)
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(72.dp).clip(CircleShape).background(KeylineColors.Accent.copy(alpha = 0.16f)).border(2.dp, KeylineColors.Accent, CircleShape),
+            contentAlignment = Alignment.Center) { Icon(Icons.Default.Check, null, tint = KeylineColors.Accent, modifier = Modifier.size(40.dp)) }
+        Text(number, color = KeylineColors.Accent, fontSize = 32.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.testTag("kl-gn-done-number"))
+        Text(PhoneLinkCopy.DONE_READY, color = KeylineColors.Text, fontSize = 18.sp, modifier = Modifier.testTag("kl-gn-done-ready"))
+    }
+    Spacer(Modifier.height(8.dp))
+    Primary(PhoneLinkCopy.GN_TEXT, "kl-gn-done-text", onClick = onText)
+    Secondary(PhoneLinkCopy.GN_CALL, "kl-gn-done-call", onClick = onCall)
+    Small(PhoneLinkCopy.GN_OUT_LIMIT, "kl-gn-done-limit")
+}

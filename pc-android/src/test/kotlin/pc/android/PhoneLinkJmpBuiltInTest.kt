@@ -29,9 +29,9 @@ class PhoneLinkJmpBuiltInTest {
     @Test fun legal_notices_exact_text() {
         assertEquals("Phone service is provided and billed separately by JMP (MBOA Technology Co-operative), under JMP's terms. KeyLine is only the app you use it from.", PhoneLinkCopy.JMP_PROVIDER)
         assertEquals("By continuing, you sign up with JMP under JMP's terms and privacy policy.", PhoneLinkCopy.JMP_CONSENT)
-        assertEquals("Calls and texts to regular phones are not end-to-end encrypted. No 911: JMP doesn't provide 911 or other emergency services. Use your phone's dialer for emergencies.", PhoneLinkCopy.JMP_NOT_E2E)
+        assertEquals("Calls and texts to regular phones are not end-to-end encrypted. KeyLine can't call 911 or other emergency numbers. For emergencies, call from your phone's Phone app.", PhoneLinkCopy.JMP_NOT_E2E)
         assertEquals("This unlock pays for KeyLine software only. Phone service is sold and billed separately by JMP.", PhoneLinkCopy.UNLOCK_SOFTWARE_ONLY)
-        assertEquals("No 911. Use your phone's dialer for emergencies.", PhoneLinkCopy.NO_911_NOTICE)
+        assertEquals("KeyLine can't call 911 or other emergency numbers. For emergencies, call from your phone's Phone app.", PhoneLinkCopy.NO_911_NOTICE)
     }
     @Test fun setup_signs_in_and_shows_details() {
         var got: Pair<String, String>? = null

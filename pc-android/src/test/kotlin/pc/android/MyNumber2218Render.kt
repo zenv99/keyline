@@ -91,7 +91,7 @@ abstract class MyNumber2218RenderBase(private val w: String) {
     }
     @Test fun r6_pick_empty() {
         show { JmpPickNumberScreen(search = { sample }, onPick = {}, onBring = {}, onBack = {}, opener = noop) }
-        rule.onNodeWithTag("kl-pick-chip-212").assertExists()
+        rule.onNodeWithTag("kl-pick-chip-571").assertExists()
         capture("6-pick-start")
     }
     @Test fun r8_texts_choose_contact() {

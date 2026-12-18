@@ -6,8 +6,9 @@ import java.net.Proxy
 import java.net.URL
 import java.net.URLEncoder
 
-/** One number from JMP's public list. [e164] like +15715125647, [pretty] like (571) 512-5647, [place] like "Fairfax, VA". */
-data class JmpTel(val e164: String, val pretty: String, val place: String)
+/** One number from JMP's public list. [e164] like +15715125647, [pretty] like (571) 512-5647, [place] like "Fairfax, VA".
+ *  [extra] is JMP's extra price for a premium number, like "+$50.00", or "" for a normal number. */
+data class JmpTel(val e164: String, val pretty: String, val place: String, val extra: String = "")
 
 /**
  * 2.2.18 in-app number search. Reads JMP's own public list (https://jmp.chat/tels?q=...) straight from the phone, through
@@ -16,15 +17,28 @@ data class JmpTel(val e164: String, val pretty: String, val place: String)
  */
 object JmpTels {
     const val SEARCH_URL = "https://jmp.chat/tels?q="
-    /** Suggested area codes shown as chips (no phone permission, no SIM or locale read). */
-    val SUGGESTED_AREA_CODES = listOf("212", "415", "305", "312", "206", "512")
-    private val ITEM = Regex("""<a href="/register\?tel=%2B(\d{11,15})"[^>]*>([^<]+)</a>\s*\(([^)]*)\)""")
+    /** Suggested area codes shown as chips (no phone permission, no SIM or locale read). 2.2.19: codes that had numbers on
+     *  JMP's list on Dec 17, 2026 (212, 305, 312 and 512 had none; 415 and 206 were all +$50 premium numbers). */
+    val SUGGESTED_AREA_CODES = listOf("571", "323", "510", "302", "218", "408")
+    private val ITEM = Regex("""<a href="/register\?tel=%2B(\d{11,15})"[^>]*>([^<]+)</a>\s*\(([^)]*)\)\s*(\+\$\s*[\d.,]+)?""")
 
-    fun url(q: String): String = SEARCH_URL + URLEncoder.encode(q.trim(), "UTF-8")
+    /**
+     * 2.2.19: JMP's search takes an area code, ZIP, state, city or a six or seven digit prefix. A full phone number
+     * (+1 415 523 2649, 4155232649, (415) 523-2649) finds nothing, so it is searched by its seven digit prefix.
+     */
+    fun normalizeQuery(q: String): String {
+        val t = q.trim()
+        if (!t.all { it.isDigit() || it in "+()-. " }) return t
+        val d = t.filter { it.isDigit() }
+        val n = if (d.length == 11 && d.startsWith("1")) d.drop(1) else d
+        return if (n.length >= 8) n.take(7) else t
+    }
+
+    fun url(q: String): String = SEARCH_URL + URLEncoder.encode(normalizeQuery(q), "UTF-8")
 
     /** Parses JMP's page. Unknown layout = empty list. */
     fun parse(html: String): List<JmpTel> = ITEM.findAll(html).map { m ->
-        JmpTel("+" + m.groupValues[1], m.groupValues[2].trim(), titleCase(m.groupValues[3].trim()))
+        JmpTel("+" + m.groupValues[1], m.groupValues[2].trim(), titleCase(m.groupValues[3].trim()), m.groupValues[4].replace(" ", ""))
     }.distinctBy { it.e164 }.toList()
 
     private fun titleCase(s: String): String {
@@ -68,11 +82,33 @@ object JmpPrefill {
             when (f.type) {
                 FieldType.LIST_SINGLE -> f.options.firstOrNull { last10(it.value) == want || last10(it.label) == want }?.let { values[name] = listOf(it.value) }
                 FieldType.TEXT_SINGLE -> {
-                    val key = (name + " " + f.title).lowercase()
-                    if (TEL_WORDS.any { w -> Regex("\\b" + w + "\\b").containsMatchIn(key) }) values[name] = listOf(e164)
+                    // 2.2.19: JMP's first register form is a search (field q). A full number finds nothing there, so search
+                    // its seven digit prefix; the picked number is then selected in the list JMP returns.
+                    if (isSearchField(f)) values[name] = listOf(searchPrefix(e164))
+                    else {
+                        val key = (name + " " + f.title).lowercase()
+                        if (TEL_WORDS.any { w -> Regex("\\b" + w + "\\b").containsMatchIn(key) }) values[name] = listOf(e164)
+                    }
                 }
                 else -> {}
             }
         }
+    }
+
+    private fun searchPrefix(e164: String) = last10(e164).take(7)
+    private fun isSearchField(f: FormField) = f.name == "q" || f.title.lowercase().contains("search")
+
+    /** 2.2.19: JMP's register starts with a search form (a q / Search text field and no number list yet). */
+    fun isSearchStep(form: DataForm?): Boolean = form != null &&
+        form.fields.any { it.type == FieldType.TEXT_SINGLE && isSearchField(it) } &&
+        form.fields.none { it.type == FieldType.LIST_SINGLE && it.options.isNotEmpty() }
+
+    /** 2.2.19: true when JMP's number list is shown and the picked number is not in it (taken since the search). */
+    fun pickedMissing(form: DataForm?, e164: String?): Boolean {
+        if (form == null || e164.isNullOrBlank() || last10(e164).length != 10) return false
+        val lists = form.fields.filter { it.type == FieldType.LIST_SINGLE && it.options.isNotEmpty() && (it.name == "tel" || it.title.lowercase().contains("number")) }
+        if (lists.isEmpty()) return false
+        val want = last10(e164)
+        return lists.none { l -> l.options.any { last10(it.value) == want || last10(it.label) == want } }
     }
 }

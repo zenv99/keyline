@@ -4,6 +4,10 @@ import androidx.compose.runtime.Composable
 
 /** Default build: Phone Link is not in the APK, so Settings shows no row (see entry-on for -Pkeyline.phonelink=true). */
 object PhoneLinkEntry {
+    /** Return-to-app unlock link: Phone Link is not in this build, so it is not handled here. */
+    fun handleLink(raw: String): Boolean = false
+    val pendingUnlock = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val openRequest = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** Built-in JMP hooks, called by SimplexService / SimplexApp. No-ops in this build. */
     fun onServiceStart(ctx: android.content.Context, socks: Pair<String, Int>?, smpKeepIdleSec: Int, notify: (String, String) -> Unit, ring: (String?) -> Unit = {}) {}
     fun onRadioWake() {}

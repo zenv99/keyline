@@ -26,6 +26,10 @@ import java.io.File
  * instead of a Pay button (PhoneLinkPayment gate), so this build cannot sell anything.
  */
 object PhoneLinkEntry {
+    /** Return-to-app unlock link: Phone Link is not in this build, so it is not handled here. */
+    fun handleLink(raw: String): Boolean = false
+    val pendingUnlock = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val openRequest = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** Built-in JMP hooks, called by SimplexService / SimplexApp. No-ops in this build. */
     fun onServiceStart(ctx: android.content.Context, socks: Pair<String, Int>?, smpKeepIdleSec: Int, notify: (String, String) -> Unit, ring: (String?) -> Unit = {}) {}
     fun onRadioWake() {}

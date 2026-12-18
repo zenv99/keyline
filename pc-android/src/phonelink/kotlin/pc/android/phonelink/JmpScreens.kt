@@ -369,7 +369,7 @@ fun JmpCommandScreen(
 }
 
 @Composable
-private fun FormFieldView(f: FormField, values: MutableMap<String, List<String>>, showMissing: Boolean) {
+internal fun FormFieldView(f: FormField, values: MutableMap<String, List<String>>, showMissing: Boolean) {
     val name = f.name
     val label = f.title + if (f.required) " *" else ""
     val tag = "kl-jmp-f-${name ?: "fixed"}"

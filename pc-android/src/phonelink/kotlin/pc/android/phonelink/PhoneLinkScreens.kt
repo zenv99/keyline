@@ -343,7 +343,7 @@ fun MoveFromChips(selected: MoveFrom, onPick: (MoveFrom) -> Unit) =
 
 /** One plan choice (radio row in the existing card style). The selected plan gets the accent border. */
 @Composable
-private fun PlanOption(p: PhoneLinkLicense.Plan, selected: PhoneLinkLicense.Plan, title: String, sub: String, badge: String?, tag: String, onPick: (PhoneLinkLicense.Plan) -> Unit) =
+internal fun PlanOption(p: PhoneLinkLicense.Plan, selected: PhoneLinkLicense.Plan, title: String, sub: String, badge: String?, tag: String, onPick: (PhoneLinkLicense.Plan) -> Unit) =
     PlCard(tag, if (p == selected) KeylineColors.Accent else KeylineColors.Outline.copy(alpha = 0.6f)) {
         Row(Modifier.fillMaxWidth().clickable { onPick(p) }.testTag("$tag-row"), verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected = p == selected, onClick = { onPick(p) }, modifier = Modifier.testTag("$tag-radio"),

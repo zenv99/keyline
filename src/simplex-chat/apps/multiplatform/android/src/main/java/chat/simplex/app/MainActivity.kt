@@ -179,7 +179,9 @@ fun processIntent(intent: Intent?) {
       // connect flow with the #payload intact (dataString is the exact string the sender handed over). A link that lost its
       // payload on the way gets a clear message instead of a silent no-op.
       val raw = intent.dataString ?: uri?.toString()
-      if (raw != null && chat.simplex.common.KeylineLinks.isKeylineConnLink(raw)) {
+      if (raw != null && pc.android.phonelinkentry.PhoneLinkEntry.handleLink(raw)) {
+        // KeyLine My Number unlock link (after paying KeyLine): My Number checks the code offline. Never logged.
+      } else if (raw != null && chat.simplex.common.KeylineLinks.isKeylineConnLink(raw)) {
         chatModel.appOpenUrl.value = null to chat.simplex.common.KeylineLinks.normalize(raw)
       } else if (raw != null && chat.simplex.common.KeylineLinks.isIncompleteConnLink(raw)) {
         AlertManager.shared.showAlertMsg(KEYLINE_LINK_INCOMPLETE_TITLE, KEYLINE_LINK_INCOMPLETE_BODY)
