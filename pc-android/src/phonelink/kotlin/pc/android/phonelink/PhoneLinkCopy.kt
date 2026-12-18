@@ -27,6 +27,13 @@ object PhoneLinkCopy {
     const val CODE_UNLOCK = "Unlock"
     const val CODE_BAD = "Code not valid."
     const val CODE_EXPIRED = "Code expired."
+    const val CODE_IS_PLUS = "That's a KeyLine Plus key. Enter it in KeyLine Plus, not My Number."
+
+    fun codeError(r: PhoneLinkLicense.Result): String? = when (r) {
+        is PhoneLinkLicense.Result.Valid -> null
+        is PhoneLinkLicense.Result.Expired -> CODE_EXPIRED
+        is PhoneLinkLicense.Result.Invalid -> if (r.reason == PhoneLinkLicense.REASON_PLUS_KEY) CODE_IS_PLUS else CODE_BAD
+    }
     const val PAY_NOTE = "After paying, enter your unlock code."
     // Short "No 911" notice, shown on every Phone Link screen.
     const val NO_911_NOTICE = "KeyLine can't call 911 or other emergency numbers. For emergencies, call from your phone's Phone app."
@@ -313,6 +320,9 @@ object PhoneLinkCopy {
     const val GN_ERR_NOT_PAID = "JMP hasn't seen your payment yet."
     const val GN_ERR_CODE = "That unlock link didn't work. Paste the code instead."
     const val GN_FROM_JMP_NOTE = "Phone service by JMP, billed separately. Not affiliated with JMP."
+    const val GN_SAVED_NUMBERS = "Saved"
+    const val GN_STAR_ADD = "Save number"
+    const val GN_STAR_REMOVE = "Remove saved number"
     const val MOVE_START = "Start the move"
     const val MOVE_SIGNIN_FIRST = "Sign in at step 3 first."
 

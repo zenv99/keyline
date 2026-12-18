@@ -60,8 +60,10 @@ object PhoneLinkLicense {
     const val REAL_PUBLIC_KEY_HEX = "9b5e8e99040faff833cfe14991cb44d2fe1754eb248a80624dd39a4ad3eb8a89"
     const val USING_TEST_KEY = false
     val PUBLIC_KEY: ByteArray get() = hex(if (USING_TEST_KEY) TEST_PUBLIC_KEY_HEX else REAL_PUBLIC_KEY_HEX)
+    const val REASON_PLUS_KEY = "keyline plus key"
 
     fun verify(code: String, nowSec: Long, publicKey: ByteArray = PUBLIC_KEY): Result {
+        if (code.filterNot { it.isWhitespace() }.startsWith("KL-PLUS-", ignoreCase = true)) return Result.Invalid(REASON_PLUS_KEY)
         val raw = base32Decode(code) ?: return Result.Invalid("damaged code")
         if (raw.size != PAYLOAD_LEN + SIG_LEN) return Result.Invalid("damaged code")
         val payload = raw.copyOfRange(0, PAYLOAD_LEN); val sig = raw.copyOfRange(PAYLOAD_LEN, raw.size)

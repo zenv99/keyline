@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,6 +43,8 @@ import pc.android.phonelink.jmp.CommandStep
 import pc.android.phonelink.jmp.FieldType
 import pc.android.phonelink.jmp.FormField
 import pc.android.phonelink.jmp.JmpCountry
+import pc.android.phonelink.jmp.JmpFavorite
+import pc.android.phonelink.jmp.JmpFavorites
 import pc.android.phonelink.jmp.JmpPrefill
 import pc.android.phonelink.jmp.JmpRegions
 import pc.android.phonelink.jmp.JmpTel
@@ -100,7 +103,15 @@ private fun GnScreen(tag: String, content: @Composable ColumnScope.() -> Unit) =
 )
 
 @Composable
-private fun RowItem(title: String, sub: String?, tag: String, subColor: androidx.compose.ui.graphics.Color = KeylineColors.Muted, big: Boolean = false, onClick: () -> Unit) = Row(
+private fun RowItem(
+    title: String, sub: String?, tag: String,
+    subColor: androidx.compose.ui.graphics.Color = KeylineColors.Muted,
+    big: Boolean = false,
+    starred: Boolean? = null,
+    starTag: String? = null,
+    onToggleStar: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) = Row(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KeylineColors.Surface)
         .border(1.dp, KeylineColors.Outline.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
         .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = if (big) 16.dp else 13.dp).testTag(tag),
@@ -109,6 +120,16 @@ private fun RowItem(title: String, sub: String?, tag: String, subColor: androidx
     Text(title, color = KeylineColors.Text, fontSize = if (big) 18.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     Spacer(Modifier.width(8.dp))
     Text(sub ?: "", color = subColor, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    if (starred != null && onToggleStar != null) {
+        IconButton(onClick = onToggleStar, modifier = Modifier.size(36.dp).testTag(starTag ?: "$tag-star")) {
+            Icon(
+                Icons.Default.Star,
+                contentDescription = if (starred) PhoneLinkCopy.GN_STAR_REMOVE else PhoneLinkCopy.GN_STAR_ADD,
+                tint = if (starred) KeylineColors.Accent else KeylineColors.Outline,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
     Icon(Icons.Default.KeyboardArrowRight, null, tint = KeylineColors.Accent)
 }
 
@@ -142,6 +163,8 @@ fun GnPickScreen(
     onBack: () -> Unit,
     opener: LinkOpener = rememberJmpBrowser(),
     initialQuery: String = "",
+    favorites: List<JmpFavorite> = emptyList(),
+    onToggleFavorite: ((JmpTel) -> Unit)? = null,
 ) {
     val c: JmpCountry = JmpRegions.country(country) ?: JmpRegions.COUNTRIES.first()
     val r = c.region(region)
@@ -175,6 +198,24 @@ fun GnPickScreen(
         }
         when {
             r == null -> {
+                if (favorites.isNotEmpty() && q == null) {
+                    Column(Modifier.fillMaxWidth().testTag("kl-gn-saved-section"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Small(PhoneLinkCopy.GN_SAVED_NUMBERS, "kl-gn-saved-title")
+                        favorites.forEach { f ->
+                            val t = f.tel
+                            RowItem(
+                                t.pretty,
+                                if (t.extra.isBlank()) t.place else t.place + "  " + t.extra,
+                                "kl-gn-saved-${t.e164}",
+                                subColor = if (t.extra.isBlank()) KeylineColors.Muted else KeylineColors.Amber,
+                                big = true,
+                                starred = true,
+                                starTag = "kl-gn-saved-star-${t.e164}",
+                                onToggleStar = onToggleFavorite?.let { cb -> { cb(t) } },
+                            ) { onPick(t) }
+                        }
+                    }
+                }
                 // Countries JMP really offers (JmpRegions.COUNTRIES). More can be added there later.
                 Small(PhoneLinkCopy.GN_COUNTRY)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,7 +237,7 @@ fun GnPickScreen(
                         Text(PhoneLinkCopy.GN_HAVE_CODE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                if (q != null) Numbers(results, failed, onPick, onRetry = { tries++ })
+                if (q != null) Numbers(results, failed, onPick, onRetry = { tries++ }, favorites = favorites, onToggleFavorite = onToggleFavorite)
                 else {
                     Small(c.regionLabel)
                     c.regions.sortedBy { it.name }.forEach { g ->
@@ -220,7 +261,7 @@ fun GnPickScreen(
                 }
             }
             else -> {
-                Numbers(results, failed, onPick, onRetry = { tries++ })
+                Numbers(results, failed, onPick, onRetry = { tries++ }, favorites = favorites, onToggleFavorite = onToggleFavorite)
                 TextButton(onBring, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-bring")) {
                     Text(PhoneLinkCopy.ONB_BRING, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
                 }
@@ -234,16 +275,29 @@ fun GnPickScreen(
 }
 
 @Composable
-private fun Numbers(results: List<JmpTel>?, failed: Boolean, onPick: (JmpTel) -> Unit, onRetry: () -> Unit) {
+private fun Numbers(
+    results: List<JmpTel>?, failed: Boolean, onPick: (JmpTel) -> Unit, onRetry: () -> Unit,
+    favorites: List<JmpFavorite> = emptyList(), onToggleFavorite: ((JmpTel) -> Unit)? = null,
+) {
     when {
         failed -> GnError(PhoneLinkCopy.GN_ERR_OFFLINE, "kl-gn-pick-error", onRetry)
         results == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp); Small(PhoneLinkCopy.PICK_SEARCHING, "kl-gn-searching") }
         results.isEmpty() -> Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-none")
         else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            results.take(40).forEach { t ->
-                RowItem(t.pretty, if (t.extra.isBlank()) t.place else t.place + "  " + t.extra, "kl-gn-tel-${t.e164}",
-                    subColor = if (t.extra.isBlank()) KeylineColors.Muted else KeylineColors.Amber, big = true) { onPick(t) }
+            val ordered = JmpFavorites.pinToTop(results, favorites).take(40)
+            ordered.forEach { t ->
+                val isFav = JmpFavorites.isFavorite(favorites, t.e164)
+                RowItem(
+                    t.pretty,
+                    if (t.extra.isBlank()) t.place else t.place + "  " + t.extra,
+                    "kl-gn-tel-${t.e164}",
+                    subColor = if (t.extra.isBlank()) KeylineColors.Muted else KeylineColors.Amber,
+                    big = true,
+                    starred = if (onToggleFavorite != null) isFav else null,
+                    starTag = "kl-gn-star-${t.e164}",
+                    onToggleStar = onToggleFavorite?.let { cb -> { cb(t) } },
+                ) { onPick(t) }
             }
             Small(PhoneLinkCopy.PICK_FROM, "kl-gn-from")
         }
@@ -323,11 +377,7 @@ fun GnPayKeylineScreen(
                 unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent, errorSupportingTextColor = KeylineColors.Red),
         )
         Secondary(PhoneLinkCopy.CODE_UNLOCK, "kl-gn-code-unlock") {
-            if (code.isNotBlank()) codeError = when (onCode(code)) {
-                is PhoneLinkLicense.Result.Valid -> null
-                is PhoneLinkLicense.Result.Expired -> PhoneLinkCopy.CODE_EXPIRED
-                is PhoneLinkLicense.Result.Invalid -> PhoneLinkCopy.CODE_BAD
-            }
+            if (code.isNotBlank()) codeError = PhoneLinkCopy.codeError(onCode(code))
         }
     }
     Small(PhoneLinkCopy.GN_SOFTWARE_ONLY, "kl-gn-pay-keyline-terms")
@@ -357,6 +407,7 @@ fun GnJmpSignupScreen(
     payOpener: LinkOpener = rememberPayTab(),
     /** Tests: start on this step instead of asking JMP. */
     previewStep: CommandStep? = null,
+    onRemoveFavorite: (() -> Unit)? = null,
 ) {
     var step by remember { mutableStateOf(previewStep) }
     val values = remember { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) } } }
@@ -402,7 +453,14 @@ fun GnJmpSignupScreen(
         val err = error
         when {
             prepareError != null -> GnError(prepareError, "kl-gn-prepare-error", onRetryPrepare)
-            taken -> GnError(PhoneLinkCopy.GN_ERR_TAKEN, "kl-gn-taken", onPickAnother, PhoneLinkCopy.CONFIRM_CHANGE)
+            taken -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GnError(PhoneLinkCopy.GN_ERR_TAKEN, "kl-gn-taken", onPickAnother, PhoneLinkCopy.CONFIRM_CHANGE)
+                if (onRemoveFavorite != null) {
+                    TextButton({ onRemoveFavorite(); onPickAnother() }, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-taken-unstar")) {
+                        Text(PhoneLinkCopy.GN_STAR_REMOVE, color = KeylineColors.Muted, fontSize = 13.sp)
+                    }
+                }
+            }
             err != null -> GnError(err, "kl-gn-jmp-error", onRetry = { go(if (s == null) null else s.primary) })
             (s == null && payUrl == null) || busy || preparing -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp)

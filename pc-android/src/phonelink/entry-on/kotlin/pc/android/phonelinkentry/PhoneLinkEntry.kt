@@ -75,6 +75,16 @@ object PhoneLinkEntry {
         val marks by jmp.readMarks.collectAsState()
         return pc.android.phonelink.jmp.JmpUnread.count(texts, marks)
     }
+    fun licenseStatus(ctx: android.content.Context): String {
+        val dir = File(ctx.noBackupFilesDir, "phonelink")
+        val st = PhoneLinkStore(dir, KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1"))
+        return when (val r = runCatching { st.current() }.getOrNull()) {
+            is PhoneLinkLicense.Result.Valid -> pc.android.home.AboutLicenseStatus.formatPhoneLink(r.license.endDate)
+            is PhoneLinkLicense.Result.Expired -> pc.android.home.AboutLicenseStatus.formatPhoneLink(null, r.license.endDate)
+            else -> pc.android.home.AboutLicenseStatus.formatPhoneLink(null)
+        }
+    }
+
     const val ROW_TITLE = "Phone Link"                                   // new for 14.1
     const val ROW_SUB = "Call and text regular phones with JMP"
 
@@ -109,6 +119,8 @@ object PhoneLinkEntry {
         val ctx = LocalContext.current.applicationContext
         val actCtx = LocalContext.current
         val store = remember { PhoneLinkStore(File(ctx.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1")) }
+        val favStore = remember { pc.android.phonelink.jmp.JmpFavoritesStore(File(ctx.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1")) }
+        var favorites by remember { mutableStateOf(runCatching { favStore.load() }.getOrDefault(emptyList())) }
         var license by remember { mutableStateOf(runCatching { store.current() }.getOrNull()) }
         val valid = license is PhoneLinkLicense.Result.Valid
         val jmp = remember { JmpRuntime.get(ctx) }
@@ -246,7 +258,9 @@ object PhoneLinkEntry {
                             account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN -> screen = 2
                             else -> { screen = 0; startFlow(2) } } },
                         onHaveCode = if (valid) null else ({ screen = 1 }),
-                        onBack = { if (valid) screen = 0 else onBack() })
+                        onBack = { if (valid) screen = 0 else onBack() },
+                        favorites = favorites,
+                        onToggleFavorite = { t -> favorites = runCatching { favStore.toggle(t) }.getOrDefault(favorites) })
                     GetNumberStep.COSTS -> GnCostsScreen(tel, valid,
                         onContinue = { saveGn(gn.copy(step = GetNumberResume.afterCosts(valid))) },
                         onChange = { saveGn(gn.copy(step = GetNumberStep.PICK)) },
@@ -270,7 +284,10 @@ object PhoneLinkEntry {
                         onDone = { saveGn(gn.copy(step = GetNumberStep.DONE, jmpPayUrl = "")) },
                         onPickAnother = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", jmpPayUrl = "", jmpPayOpened = false)) },
                         onBack = { saveGn(gn.copy(step = GetNumberStep.COSTS)) },
-                        payOpener = pc.android.phonelink.LinkOpener { PayTab.open(actCtx, it) })
+                        payOpener = pc.android.phonelink.LinkOpener { PayTab.open(actCtx, it) },
+                        onRemoveFavorite = if (pc.android.phonelink.jmp.JmpFavorites.isFavorite(favorites, tel.e164)) {
+                            { favorites = runCatching { favStore.remove(tel.e164) }.getOrDefault(favorites) }
+                        } else null)
                     GetNumberStep.DONE -> GnDoneScreen(gn.pretty,
                         onText = { clearGn(); screen = 3 },
                         onCall = { clearGn(); screen = 3 },

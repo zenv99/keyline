@@ -36,6 +36,26 @@ object PremiumLicense {
         /** Licensing master public key (keys-local/license-master.pub, rotated 25 Nov 2026). */
     const val MASTER_PUBLIC_KEY_HEX = "f6b0c7ca2861dd04584b18bae3d80fb09529bc3e0ddd6ceefc161531fd1d40f2"
 
+    /** Retired pre-Nov 25 2026 licensing master public keys (v2 and v1), used only to show a clear message. */
+    val RETIRED_PUBLIC_KEYS_HEX = listOf(
+        "eb9774cc5cc6d920d32232c7aa513f674913153d6222e03f34d499a27b71304b",
+        "80ddf71d1777d5569330e4c896086842c39145632dd049c10df1d4e69ad04a1a",
+    )
+
+    const val REASON_RETIRED_KEY = "retired key"
+    const val REASON_PHONELINK_CODE = "my number code"
+    private val PHONELINK_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+    /** True when [token] has the shape of a My Number / Phone Link unlock code (122 Crockford base32 chars). */
+    fun looksLikePhoneLinkCode(token: String): Boolean {
+        val clean = token.filterNot { it.isWhitespace() || it == '-' }.uppercase()
+        if (clean.length != 122) return false
+        return clean.all { c ->
+            val mapped = when (c) { 'O' -> '0'; 'I', 'L' -> '1'; else -> c }
+            mapped in PHONELINK_ALPHABET
+        }
+    }
+
     enum class Tier(val code: Byte, val label: String) {
         FREE(0, "Free"), PLUS(1, "Plus"), FOUNDER(2, "Founder");
         companion object { fun of(code: Byte) = entries.firstOrNull { it.code == code } }
@@ -66,16 +86,30 @@ object PremiumLicense {
     private fun hex(s: String) = ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
 
     /** Verifies a pasted key. Whitespace / line breaks (from chat apps) are ignored; anything else must match exactly. */
-    fun verify(token: String, nowSec: Long, masterPublicKey: ByteArray = hex(MASTER_PUBLIC_KEY_HEX)): Result {
-        val t = token.filterNot { it.isWhitespace() }
-        if (!t.startsWith(PREFIX)) return Result.Invalid("not a valid license token")
+    private fun verifySig(pub: ByteArray, payload: ByteArray, sig: ByteArray): Boolean = try {
+        Ed25519Signer().apply { init(false, Ed25519PublicKeyParameters(pub, 0)); update(DOMAIN, 0, DOMAIN.size); update(payload, 0, payload.size) }.verifySignature(sig)
+    } catch (_: Exception) { false }
+
+    fun verify(
+        token: String,
+        nowSec: Long,
+        masterPublicKey: ByteArray = hex(MASTER_PUBLIC_KEY_HEX),
+        retiredPublicKeys: List<ByteArray> = RETIRED_PUBLIC_KEYS_HEX.map(::hex),
+    ): Result {
+        val uncommented = token.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.joinToString("")
+        val t = uncommented.filterNot { it.isWhitespace() }
+        if (!t.startsWith(PREFIX)) {
+            return if (looksLikePhoneLinkCode(token)) Result.Invalid(REASON_PHONELINK_CODE) else Result.Invalid("not a valid license token")
+        }
         val raw = try { Base64.getUrlDecoder().decode(t.removePrefix(PREFIX)) } catch (e: IllegalArgumentException) { return Result.Invalid("damaged key") }
         if (raw.size < FIXED_LEN + SIG_LEN || raw.size > FIXED_LEN + MAX_ID + SIG_LEN) return Result.Invalid("damaged key")
         val plen = raw.size - SIG_LEN
         if (raw[FIXED_LEN - 1].toInt() and 0xff != plen - FIXED_LEN) return Result.Invalid("damaged key")
         val payload = raw.copyOfRange(0, plen); val sig = raw.copyOfRange(plen, raw.size)
-        val v = Ed25519Signer().apply { init(false, Ed25519PublicKeyParameters(masterPublicKey, 0)); update(DOMAIN, 0, DOMAIN.size); update(payload, 0, payload.size) }
-        if (!v.verifySignature(sig)) return Result.Invalid("signature check failed")
+        if (!verifySig(masterPublicKey, payload, sig)) {
+            if (retiredPublicKeys.any { verifySig(it, payload, sig) }) return Result.Invalid(REASON_RETIRED_KEY)
+            return Result.Invalid("signature check failed")
+        }
         val b = ByteBuffer.wrap(payload)
         if (b.get() != VERSION) return Result.Invalid("unsupported key version")
         val tier = Tier.of(b.get()) ?: return Result.Invalid("unknown tier")

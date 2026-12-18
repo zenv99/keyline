@@ -49,7 +49,11 @@ class PlusLicenseStore(private val dir: File, private val wrapper: SeedWrapper, 
         fun message(r: PremiumLicense.Result, now: Long): String = when (r) {
             is PremiumLicense.Result.Valid -> "Unlocked: " + r.license.status(now)
             is PremiumLicense.Result.Expired -> "This key has expired (${r.license.status(now).substringAfter("(").removeSuffix(")")})."
-            is PremiumLicense.Result.Invalid -> "That key isn't valid: ${r.reason}."
+            is PremiumLicense.Result.Invalid -> when (r.reason) {
+                PremiumLicense.REASON_RETIRED_KEY -> "This is an older retired key (before Nov 25). Use your newer key."
+                PremiumLicense.REASON_PHONELINK_CODE -> "That's a My Number code. Enter it in My Number, not KeyLine Plus."
+                else -> "That key isn't valid: ${r.reason}."
+            }
         }
     }
 }

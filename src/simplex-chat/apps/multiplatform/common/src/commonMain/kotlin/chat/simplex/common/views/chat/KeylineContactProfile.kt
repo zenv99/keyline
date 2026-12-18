@@ -88,7 +88,7 @@ fun KeylineWhatsAppContactRows(
   val docs = sets.docs
   val note = KeylineNotes.get(chat.id)
   val starCount = KeylineStarred.count(chat.id)
-  val muted = contact.chatSettings.enableNtfs == MsgFilter.None
+  var muted by remember(contact.contactId, contact.chatSettings.enableNtfs) { mutableStateOf(contact.chatSettings.enableNtfs == MsgFilter.None) }
   val favorite = contact.chatSettings.favorite
   val ringtone = KeylineRingtones.resolved(contact.contactId)
   val blurOn = appPrefs.privacyMediaBlurRadius.state.value > 0
@@ -136,16 +136,28 @@ fun KeylineWhatsAppContactRows(
   SectionDividerSpaced()
 
   SectionView {
-    SectionItemView({
-      val next = contact.chatSettings.enableNtfs.nextMode(false)
+    val setMuted: (Boolean) -> Unit = { wantMute ->
+      muted = wantMute
+      val next = if (wantMute) MsgFilter.None else MsgFilter.All
       toggleNotifications(chat.remoteHostId, (chatModel.getChat(chat.id) ?: chat).chatInfo, next, chatModel)
-    }) {
-      Icon(
-        painterResource(if (muted) MR.images.ic_notifications else MR.images.ic_notifications_off),
-        "Mute",
-        tint = MaterialTheme.colors.secondary
+    }
+    SectionItemViewSpaceBetween({ setMuted(!muted) }) {
+      Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+        Icon(
+          painterResource(if (muted) MR.images.ic_notifications_off else MR.images.ic_notifications),
+          "Mute notifications",
+          tint = if (muted) MaterialTheme.colors.primary else MaterialTheme.colors.secondary
+        )
+        Column(Modifier.padding(start = 8.dp)) {
+          Text("Mute notifications")
+          Text(if (muted) "Muted" else "On", color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2)
+        }
+      }
+      DefaultSwitch(
+        checked = muted,
+        onCheckedChange = setMuted,
+        modifier = Modifier.testTag("kl-profile-mute-switch"),
       )
-      Text(if (muted) "Unmute" else "Mute", Modifier.padding(start = 8.dp))
     }
     SectionItemView({
       ModalManager.end.showModalCloseable { c ->

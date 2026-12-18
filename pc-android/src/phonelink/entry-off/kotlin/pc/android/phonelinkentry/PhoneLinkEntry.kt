@@ -20,6 +20,7 @@ object PhoneLinkEntry {
     /** My Number bottom-bar tab: not in this build. */
     const val TAB_LABEL = ""
     @Composable fun unreadTexts(): Int = 0
+    fun licenseStatus(ctx: android.content.Context): String = pc.android.home.AboutLicenseStatus.formatPhoneLink(null)
     const val ROW_TITLE = ""
     const val ROW_SUB = ""
     @Composable fun Host(onBack: () -> Unit) {}

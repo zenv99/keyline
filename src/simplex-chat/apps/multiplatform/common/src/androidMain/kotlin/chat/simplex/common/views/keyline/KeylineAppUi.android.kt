@@ -931,7 +931,23 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         onAppearance = { settingsModal { AppearanceView(it) } },
         onChatData = { settingsModal { chat.simplex.common.views.database.DatabaseView() } }, // 2.1: top-level Settings row
         onAllSettings = { ModalManager.start.showModalCloseable { close -> SettingsView(chatModel, AppLock::setPerformLA, close) } },
-        onAbout = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { AboutKeylineScreen(chat.simplex.common.PcBranding.DISPLAY_NAME, close) } } },
+        onAbout = { ModalManager.fullscreen.showCustomModal { close ->
+          val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+          val plusStore = remember { pc.android.PlusLicenseStore(java.io.File(appCtx.noBackupFilesDir, "pc-plus"), pc.android.PrivateNumberActivity.plusWrapperFactory(appCtx)) }
+          var plusSt by remember { mutableStateOf(runCatching { plusStore.status() }.getOrNull()) }
+          val plSt = remember { runCatching { pc.android.phonelinkentry.PhoneLinkEntry.licenseStatus(appCtx) }.getOrDefault(AboutLicenseStatus.formatPhoneLink(null)) }
+          val licUi = AboutLicenseUi(
+            plusStatus = plusSt,
+            phoneLinkStatus = plSt,
+            onEnterPlusKey = { raw ->
+              val r = plusStore.unlock(raw)
+              val ok = r is pc.license.PremiumLicense.Result.Valid
+              if (ok) plusSt = runCatching { plusStore.status() }.getOrNull()
+              ok to pc.android.PlusLicenseStore.message(r, System.currentTimeMillis() / 1000L)
+            },
+          )
+          KeylineTheme { AboutKeylineScreen(chat.simplex.common.PcBranding.DISPLAY_NAME, close, licUi) }
+        } },
         onLegal = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { LegalCreditsScreen(close, onFullLicense = ::openAgplLicence, version = chat.simplex.common.PcBranding.DISPLAY_NAME, consentRecord = KeylineConsentStore.record(), formatDateTime = chat.simplex.common.KeylineTimeFormat::dateTimeShort) } } },
         onDonate = { ModalManager.fullscreen.showCustomModal { close -> KeylineTheme { SupportDonateScreen(onCopy = copy, onBack = close) } } },
         onTransfer = { ModalManager.fullscreen.showCustomModal { close -> MigrateToDeviceView(close) } },

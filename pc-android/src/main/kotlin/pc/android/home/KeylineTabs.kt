@@ -925,17 +925,104 @@ fun SupportDonateScreen(wallets: List<pc.support.Donations.Wallet> = pc.support.
 
 // ---------------- About (no upstream names) ----------------
 
+/** Short, plain status lines for About KeyLine (never includes raw unlock codes). */
+object AboutLicenseStatus {
+    fun formatPlus(status: String?): String =
+        if (status.isNullOrBlank()) "KeyLine Plus · Not unlocked" else "KeyLine Plus · $status"
+
+    fun formatPhoneLink(activeUntilDate: String?, expiredDate: String? = null): String = when {
+        !activeUntilDate.isNullOrBlank() -> "My Number · Active until $activeUntilDate"
+        !expiredDate.isNullOrBlank() -> "My Number · Expired $expiredDate"
+        else -> "My Number · Not unlocked"
+    }
+}
+
+data class AboutLicenseUi(
+    val plusStatus: String?,
+    val phoneLinkStatus: String,
+    val onEnterPlusKey: ((String) -> Pair<Boolean, String>)? = null,
+)
+
 @Composable
-fun AboutKeylineScreen(version: String, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().padding(16.dp).testTag("kl-about"),
+fun AboutKeylineScreen(version: String, onBack: () -> Unit, license: AboutLicenseUi? = null) {
+    var plusStatus by remember(license?.plusStatus) { mutableStateOf(license?.plusStatus) }
+    var entryOpen by remember { mutableStateOf(false) }
+    var keyText by remember { mutableStateOf("") }
+    var keyMsg by remember { mutableStateOf<String?>(null) }
+    var keyOk by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-about"),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsBackTitle("About KeyLine", onBack)
         Text(KeylineConsent.NOTICE, color = KeylineColors.Text, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().testTag("kl-about-notice")) // 2.0, plain text
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Image(painterResource(R.drawable.keyline_logo), "KeyLine logo", Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)))
         Text(version, color = KeylineColors.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Text("Private calls and chats. No phone number. No account.", color = KeylineColors.Muted, fontSize = 15.sp)
-        Text("Open-source credits and licences are in Settings → Legal.", color = KeylineColors.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+        if (license != null) {
+            Surface(
+                color = KeylineColors.Surface,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().border(1.dp, KeylineColors.Outline.copy(alpha = 0.6f), RoundedCornerShape(16.dp)).testTag("kl-about-licenses"),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        AboutLicenseStatus.formatPlus(plusStatus),
+                        color = if (!plusStatus.isNullOrBlank()) KeylineColors.Accent else KeylineColors.Muted,
+                        fontSize = 14.sp,
+                        fontWeight = if (!plusStatus.isNullOrBlank()) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.testTag("kl-about-plus-status"),
+                    )
+                    Text(
+                        license.phoneLinkStatus,
+                        color = if (license.phoneLinkStatus.contains("Active until")) KeylineColors.Accent else KeylineColors.Muted,
+                        fontSize = 14.sp,
+                        fontWeight = if (license.phoneLinkStatus.contains("Active until")) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.testTag("kl-about-phonelink-status"),
+                    )
+                    if (plusStatus.isNullOrBlank() && license.onEnterPlusKey != null) {
+                        if (!entryOpen) {
+                            TextButton({ entryOpen = true; keyMsg = null }, Modifier.testTag("kl-about-plus-toggle")) {
+                                Text("Enter founder key", color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = keyText,
+                                onValueChange = { keyText = it; keyMsg = null },
+                                label = { Text("Founder key") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("kl-about-plus-input"),
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                            Button(
+                                onClick = {
+                                    if (keyText.isNotBlank()) {
+                                        val (ok, msg) = license.onEnterPlusKey.invoke(keyText)
+                                        keyOk = ok
+                                        keyMsg = msg
+                                        if (ok) {
+                                            keyText = ""
+                                            entryOpen = false
+                                            plusStatus = msg.removePrefix("Unlocked: ").trim()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("kl-about-plus-unlock"),
+                                colors = ButtonDefaults.buttonColors(containerColor = KeylineColors.Accent, contentColor = KeylineColors.Obsidian),
+                            ) { Text("Unlock", fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                    if (!keyMsg.isNullOrBlank()) {
+                        Text(
+                            keyMsg!!,
+                            color = if (keyOk) KeylineColors.Accent else KeylineColors.Red,
+                            fontSize = 13.sp,
+                            modifier = Modifier.testTag("kl-about-plus-msg"),
+                        )
+                    }
+                }
+            }
+        }
+        Text("Open-source credits and licences are in Settings → Legal.", color = KeylineColors.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

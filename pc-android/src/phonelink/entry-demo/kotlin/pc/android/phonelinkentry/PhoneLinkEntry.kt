@@ -42,6 +42,7 @@ object PhoneLinkEntry {
     /** My Number bottom-bar tab (2.2.18). The demo has no live texts, so no badge. */
     const val TAB_LABEL = "My Number"
     @Composable fun unreadTexts(): Int = 0
+    fun licenseStatus(ctx: android.content.Context): String = pc.android.home.AboutLicenseStatus.formatPhoneLink(null)
     const val ROW_TITLE = "Phone Link"
     const val ROW_SUB = "DEMO walkthrough: Get a number, Move my number, Phone Link"   // TEST build only
 

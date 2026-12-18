@@ -145,11 +145,7 @@ fun PhoneLinkCheckoutScreen(
         )
         Primary(PhoneLinkCopy.CODE_UNLOCK, "kl-pl-unlock", enabled = code.isNotBlank()) {
             val r = onUnlock(code)
-            codeError = when (r) {
-                is PhoneLinkLicense.Result.Valid -> null
-                is PhoneLinkLicense.Result.Expired -> PhoneLinkCopy.CODE_EXPIRED
-                is PhoneLinkLicense.Result.Invalid -> PhoneLinkCopy.CODE_BAD
-            }
+            codeError = PhoneLinkCopy.codeError(r)
             if (r is PhoneLinkLicense.Result.Valid) { result = r; code = "" }
         }
     }
