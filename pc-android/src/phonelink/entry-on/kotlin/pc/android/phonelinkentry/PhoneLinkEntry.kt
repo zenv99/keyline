@@ -134,6 +134,9 @@ object PhoneLinkEntry {
         var gn by remember { mutableStateOf(runCatching { gnStore.load() }.getOrNull() ?: GetNumberProgress()) }
         fun saveGn(p: GetNumberProgress) { gn = p; runCatching { gnStore.save(p) } }
         fun clearGn() { gn = GetNumberProgress(); runCatching { gnStore.clear() } }
+        // 2.2.22: number-list browse state lives above the screen switch, so Back from a picked number returns to the same spot.
+        val gnBrowse = remember { pc.android.phonelink.GnBrowseState() }
+        val pickBrowse = remember { pc.android.phonelink.JmpPickBrowseState() }
         var screen by rememberSaveable { mutableStateOf(if (valid) (if (gn.hasNumber && gn.step != GetNumberStep.PICK) 10 else 0) else 10) }
         var linkError by remember { mutableStateOf(false) }
         var thread by rememberSaveable { mutableStateOf("") }
@@ -217,7 +220,7 @@ object PhoneLinkEntry {
             1 -> PhoneLinkCheckoutScreen(license, onUnlock = { code -> store.unlock(code).also { if (it is PhoneLinkLicense.Result.Valid) { license = runCatching { store.current() }.getOrNull(); screen = 0; jmp.start() } } },
                     onBack = { if (valid) screen = 0 else onBack() })
             2 -> MoveNumberScreen(onBack = { screen = 0 }, onStartMove = { runCmd(JmpNodes.PORT_IN, pc.android.phonelink.PhoneLinkCopy.PORT_IN, 2) },
-                    canStartMove = status == JmpClient.Status.ONLINE)
+                    canStartMove = status == JmpClient.Status.ONLINE, onGetNumber = { screen = 10 })
             3 -> JmpTextsScreen(texts, status, onOpen = { thread = it; screen = 4 }, onBack = { screen = 0 },
                 onCall = { n -> ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n)) },
                 chooseContact = { fill -> pc.android.phonelink.ChooseContactRow(onNumber = fill, onNamesChanged = { namesVersion++ }) })
@@ -241,7 +244,8 @@ object PhoneLinkEntry {
                 onBring = { pickedE164 = ""; if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else { screen = 0; startFlow(2) } },
                 onBack = { screen = 0 },
                 favorites = favorites,
-                onToggleFavorite = { t -> favorites = runCatching { favStore.toggle(t) }.getOrDefault(favorites) })
+                onToggleFavorite = { t -> favorites = runCatching { favStore.toggle(t) }.getOrDefault(favorites) },
+                browse = pickBrowse)
             8 -> JmpConfirmNumberScreen(pc.android.phonelink.jmp.JmpTel(pickedE164, pickedPretty, pickedPlace),
                 working = onb.phase == JmpSignupState.Phase.WORKING || flow != 0,
                 error = onb.reason?.takeIf { onb.phase == JmpSignupState.Phase.FAILED }?.let { pc.android.phonelink.PhoneLinkCopy.onboardError(it) },
@@ -262,7 +266,8 @@ object PhoneLinkEntry {
                         onHaveCode = if (valid) null else ({ screen = 1 }),
                         onBack = { if (valid) screen = 0 else onBack() },
                         favorites = favorites,
-                        onToggleFavorite = { t -> favorites = runCatching { favStore.toggle(t) }.getOrDefault(favorites) })
+                        onToggleFavorite = { t -> favorites = runCatching { favStore.toggle(t) }.getOrDefault(favorites) },
+                        browse = gnBrowse)
                     GetNumberStep.COSTS -> GnCostsScreen(tel, valid,
                         onContinue = { saveGn(gn.copy(step = GetNumberResume.afterCosts(valid))) },
                         onChange = { saveGn(gn.copy(step = GetNumberStep.PICK)) },
@@ -296,7 +301,7 @@ object PhoneLinkEntry {
                         onClose = { clearGn(); screen = 0 })
                 }
             }
-            else -> JmpActivateScreen(license, onGetPhoneLink = { screen = 1 }, onMoveNumber = { screen = 2 }, onBack = onBack,
+            else -> JmpActivateScreen(license, onGetPhoneLink = { screen = 1 }, onMoveNumber = { screen = 2 }, onBack = onBack, onGetNumber = { screen = 10 },
                 jmp = JmpStepUi(status, account,
                     onSignIn = { j, p -> jmp.signIn(JmpAccount(j, p)); account = j.substringBefore('/') },
                     onTexts = { screen = 3 }, onMenu = { screen = 5 },

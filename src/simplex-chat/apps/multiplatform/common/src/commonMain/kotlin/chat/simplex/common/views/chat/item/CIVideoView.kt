@@ -54,7 +54,7 @@ fun CIVideoView(
     if (file != null) {
       OpenWhenReceivedEffect(file, smallView) { openViewOnceViewer() }
     }
-    ViewOnceMediaPlaceholder(smallView, opened = viewOnceOpened, label = viewOnceLabel) {
+    ViewOnceMediaPlaceholder(smallView, opened = viewOnceOpened, label = viewOnceLabel, file = file) {
       KeylineViewOnce.applyTap(
         file = file,
         alreadyOpened = viewOnceOpened,

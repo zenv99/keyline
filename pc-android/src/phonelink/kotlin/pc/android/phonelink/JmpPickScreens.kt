@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -47,21 +48,28 @@ fun JmpPickNumberScreen(
     initialQuery: String = "",
     favorites: List<pc.android.phonelink.jmp.JmpFavorite> = emptyList(),
     onToggleFavorite: ((JmpTel) -> Unit)? = null,
+    /** 2.2.22: kept by the parent flow, so Back from the confirm screen returns to the same spot. */
+    browse: JmpPickBrowseState? = null,
 ) {
-    var query by rememberSaveable { mutableStateOf(initialQuery) }
-    var results by remember { mutableStateOf<List<JmpTel>?>(null) }
+    val localBrowse = remember { JmpPickBrowseState(initialQuery) }
+    val browse = browse ?: localBrowse
+    var query by browse.queryState
+    var results by browse.resultsState
+    var resultsQ by browse.resultsQState
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(query) {
-        results = null; failed = false
-        if (!JmpTels.searchable(query)) { loading = false; return@LaunchedEffect }
+        failed = false
+        if (!JmpTels.searchable(query)) { results = null; resultsQ = null; loading = false; return@LaunchedEffect }
+        if (resultsQ == query && results != null) { loading = false; return@LaunchedEffect }
+        results = null; resultsQ = null
         delay(if (query.length == 3 && query.all { it.isDigit() }) 0L else 600L)
         loading = true
-        runCatching { search(query) }.onSuccess { results = it }.onFailure { failed = true }
+        runCatching { search(query) }.onSuccess { results = it; resultsQ = query }.onFailure { failed = true }
         loading = false
     }
     Column(
-        Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-pick"),
+        Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().verticalScroll(browse.scrollState).padding(16.dp).testTag("kl-pick"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         JmpTop(PhoneLinkCopy.PICK_TITLE, "kl-pick", onBack)
@@ -83,7 +91,31 @@ fun JmpPickNumberScreen(
         }
         if (loading) Small(PhoneLinkCopy.PICK_SEARCHING, "kl-pick-searching")
         if (failed) Text(PhoneLinkCopy.PICK_ERROR, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-pick-error"))
-        results?.let { list ->
+        // 2.2.22: "★ Saved (N)" while searching, so starred numbers stay reachable.
+        if (favorites.isNotEmpty() && JmpTels.searchable(query)) {
+            SavedPickChip(favorites.size, browse.savedOnlyState.value) { browse.savedOnlyState.value = !browse.savedOnlyState.value }
+        }
+        if (browse.savedOnlyState.value && favorites.isNotEmpty() && JmpTels.searchable(query)) {
+            favorites.forEach { f ->
+                val t = f.tel
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KeylineColors.Surface)
+                        .border(1.dp, KeylineColors.Outline.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                        .clickable { onPick(t) }.padding(horizontal = 14.dp, vertical = 14.dp).testTag("kl-pick-saved-${t.e164}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(t.pretty, color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Spacer(Modifier.width(8.dp))
+                    Text(t.place, color = KeylineColors.Muted, fontSize = 13.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    if (onToggleFavorite != null) {
+                        IconButton(onClick = { onToggleFavorite(t) }, modifier = Modifier.size(36.dp).testTag("kl-pick-saved-star-${t.e164}")) {
+                            Icon(Icons.Default.Star, contentDescription = PhoneLinkCopy.GN_STAR_REMOVE, tint = KeylineColors.Accent, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Icon(Icons.Default.KeyboardArrowRight, null, tint = KeylineColors.Accent)
+                }
+            }
+        } else results?.let { list ->
             if (list.isEmpty()) Small(PhoneLinkCopy.PICK_NONE, "kl-pick-none")
             list.forEach { t ->
                 Row(
@@ -152,3 +184,21 @@ fun JmpDoneScreen(number: String, onDone: () -> Unit) = Column(
     Spacer(Modifier.height(8.dp))
     Primary(PhoneLinkCopy.DONE, "kl-done-button", onClick = onDone)
 }
+
+/** 2.2.22: search text, loaded numbers and scroll position of the older number search, kept by the parent flow. */
+class JmpPickBrowseState(initialQuery: String = "") {
+    val queryState = mutableStateOf(initialQuery)
+    val resultsState = mutableStateOf<List<JmpTel>?>(null)
+    val resultsQState = mutableStateOf<String?>(null)
+    val scrollState = ScrollState(0)
+    /** 2.2.22: "★ Saved (N)" filter is on. */
+    val savedOnlyState = mutableStateOf(false)
+}
+
+@Composable
+private fun SavedPickChip(n: Int, on: Boolean, onClick: () -> Unit) = Text(
+    "★ " + PhoneLinkCopy.GN_SAVED_NUMBERS + " (" + n + ")",
+    color = if (on) KeylineColors.Accent else KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.clip(CircleShape).background(KeylineColors.SurfaceHigh)
+        .border(1.dp, if (on) KeylineColors.Accent else KeylineColors.Outline, CircleShape)
+        .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp).testTag("kl-pick-saved-chip"))

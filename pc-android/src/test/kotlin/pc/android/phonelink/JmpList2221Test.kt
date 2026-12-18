@@ -103,12 +103,13 @@ class JmpList2221Test {
 
         // prefix chip filters
         rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-prefix-555"))
-        rule.onNodeWithTag("kl-gn-prefix-555").performClick()
+        // 2.2.22: the "Saved" chip sits first, so 555 may be off to the right; scroll the chip row to it first
+        rule.onNodeWithTag("kl-gn-prefix-555").performScrollTo().performClick()
         rule.waitForIdle()
         val n555 = all.count { JmpNumberFilter.prefixOf(it) == "555" }
         rule.onNodeWithTag("kl-gn-count").assertTextEquals(if (n555 > 100) "Showing 100 of $n555" else "$n555 numbers")
         shot("2-prefix-555.png")
-        rule.onNodeWithTag("kl-gn-prefix-all").performClick()
+        rule.onNodeWithTag("kl-gn-prefix-all").performScrollTo().performClick()
         rule.waitForIdle()
 
         // show more adds 100

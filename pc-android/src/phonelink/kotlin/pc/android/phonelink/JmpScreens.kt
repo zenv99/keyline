@@ -284,12 +284,12 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
         Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-run-register") { onRun(JmpNodes.REGISTER, PhoneLinkCopy.GET_NUMBER) }
         Secondary(PhoneLinkCopy.PORT_IN, "kl-jmp-run-lnp") { onRun(JmpNodes.PORT_IN, PhoneLinkCopy.PORT_IN) }
         Secondary(PhoneLinkCopy.CALL_SETTINGS, "kl-jmp-run-calls") { onRun(JmpNodes.CALL_SETTINGS, PhoneLinkCopy.CALL_SETTINGS) }
-        Text(PhoneLinkCopy.ALL_COMMANDS, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        // 2.2.22: plain-English menu (Billing, Voicemail, ...). JMP's own names and raw command names are never shown.
         when {
             failed -> Small(PhoneLinkCopy.FORM_ERROR, "kl-jmp-list-error")
             all == null -> Small(PhoneLinkCopy.FORM_LOADING)
-            else -> all!!.forEach { (node, name) ->
-                Text(name, color = KeylineColors.Accent, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable { onRun(node, name) }.padding(vertical = 8.dp).testTag("kl-jmp-cmd-${node}"))
+            else -> JmpMenuLabels.items(all!!).forEach { (node, label) ->
+                Text(label, color = KeylineColors.Accent, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable { onRun(node, label) }.padding(vertical = 8.dp).testTag("kl-jmp-cmd-${node}"))
             }
         }
         Small(PhoneLinkCopy.PAY_ON_JMP)
@@ -426,5 +426,32 @@ private fun FormItems(f: DataForm) = PlCard("kl-jmp-items") {
             val v = item.firstOrNull { it.name == c.name }?.values?.joinToString(", ") ?: ""
             Row { Text(c.title, color = KeylineColors.Muted, fontSize = 13.sp, modifier = Modifier.weight(0.4f)); Text(v, color = KeylineColors.Text, fontSize = 13.sp, modifier = Modifier.weight(0.6f)) }
         }
+    }
+}
+
+/**
+ * 2.2.22: JMP account menu in plain English. Maps JMP's command nodes to short labels; commands already shown as
+ * buttons (Get a number, Port in a number, Call settings) and anything not meant for users are left out, so no raw
+ * XMPP command names or JMP's emoji names reach the screen.
+ */
+object JmpMenuLabels {
+    val LABELS: List<Pair<String, String>> = listOf(
+        "transactions" to "Billing",
+        "top up" to "Add Credit",
+        "alt top up" to "Add Credit Another Way",
+        "credit cards" to "Payment Cards",
+        "plan settings" to "Plan",
+        "ogm" to "Voicemail",
+        "info" to "Account Info",
+        "cdrs" to "Call Log",
+        "set-port-out-pin" to "Port-out PIN",
+        "migrate billing" to "Switch Billing",
+        "terminate account" to "Cancel Account",
+    )
+
+    /** (node, plain label) for the commands JMP listed, in menu order. */
+    fun items(available: List<Pair<String, String>>): List<Pair<String, String>> {
+        val nodes = available.map { it.first }.toSet()
+        return LABELS.filter { it.first in nodes }
     }
 }

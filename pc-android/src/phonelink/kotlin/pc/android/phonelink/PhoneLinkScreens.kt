@@ -210,7 +210,7 @@ fun PhoneLinkDetailsScreen(onBack: () -> Unit, opener: LinkOpener = rememberBrow
         Text(PhoneLinkCopy.NOT_AFFILIATED, color = KeylineColors.Text, fontSize = 13.sp, modifier = Modifier.testTag("kl-pl-not-affiliated"))
         Text(PhoneLinkCopy.PERSONAL_USE, color = KeylineColors.Text, fontSize = 13.sp)
     }
-    Secondary(PhoneLinkCopy.GET_NUMBER_JMP, "kl-pl-get-number-jmp") { opener.open(PhoneLinkCopy.JMP_URL) }
+    // 2.2.22: no "Get your number at JMP.chat" button (it opened jmp.chat in the browser).
     Small(PhoneLinkCopy.TERMS_LINE, "kl-pl-terms")
 }
 
@@ -235,6 +235,8 @@ fun JmpActivateScreen(
     onMoveNumber: () -> Unit,
     onBack: () -> Unit,
     opener: LinkOpener = rememberBrowser(),
+    /** 2.2.22: step 2 opens KeyLine's own Get a number flow (never jmp.chat in the browser). */
+    onGetNumber: () -> Unit = {},
     /** Built-in JMP sign-in (step 3). null = not wired (shows Coming soon). */
     jmp: JmpStepUi? = null,
 ) {
@@ -251,7 +253,7 @@ fun JmpActivateScreen(
             else Primary(PhoneLinkCopy.STEP1_TITLE, "kl-pl-get", onClick = onGetPhoneLink)
         }
         StepCard(2, PhoneLinkCopy.STEP2_TITLE, PhoneLinkCopy.STEP2_SUB, "kl-pl-step2") {
-            Secondary(PhoneLinkCopy.GO_JMP, "kl-pl-go-jmp") { opener.open(PhoneLinkCopy.JMP_URL) }
+            Secondary(PhoneLinkCopy.GET_NUMBER, "kl-pl-go-jmp", onClick = onGetNumber)
             Secondary(PhoneLinkCopy.NEW_MOVE_BUTTON, "kl-pl-move", onMoveNumber)
         }
         StepCard(3, PhoneLinkCopy.STEP3_TITLE, PhoneLinkCopy.STEP3_SUB, "kl-pl-step3", done = jmp?.status == pc.android.phonelink.jmp.JmpClient.Status.ONLINE) {
@@ -283,7 +285,9 @@ private fun StepCard(n: Int, title: String, sub: String, tag: String, done: Bool
 @Composable
 fun MoveNumberScreen(onBack: () -> Unit, initialFrom: MoveFrom = MoveFrom.DEFAULT, opener: LinkOpener = rememberBrowser(),
     /** Opens JMP's lnp form in KeyLine (built-in JMP). null = guide only; false-y [canStartMove] shows "sign in first". */
-    onStartMove: (() -> Unit)? = null, canStartMove: Boolean = false) {
+    onStartMove: (() -> Unit)? = null, canStartMove: Boolean = false,
+    /** 2.2.22: "Sign up with JMP" step opens KeyLine's own Get a number flow (never jmp.chat in the browser). */
+    onGetNumber: (() -> Unit)? = null) {
     var fromName by rememberSaveable { mutableStateOf(initialFrom.name) }
     val from = MoveFrom.valueOf(fromName)
     Column(
@@ -306,7 +310,7 @@ fun MoveNumberScreen(onBack: () -> Unit, initialFrom: MoveFrom = MoveFrom.DEFAUL
                             Text(label, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    if (i == 2) Secondary(PhoneLinkCopy.GO_JMP, "kl-pl-move-go-jmp") { opener.open(PhoneLinkCopy.JMP_URL) }
+                    if (i == 2 && onGetNumber != null) Secondary(PhoneLinkCopy.GET_NUMBER, "kl-pl-move-go-jmp", onClick = onGetNumber)
                     if (i == 3 && onStartMove != null) {
                         if (canStartMove) Primary(PhoneLinkCopy.MOVE_START, "kl-pl-move-start", onClick = onStartMove)
                         else Small(PhoneLinkCopy.MOVE_SIGNIN_FIRST, "kl-pl-move-signin-first")

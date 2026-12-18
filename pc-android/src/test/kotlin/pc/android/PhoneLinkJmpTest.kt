@@ -190,7 +190,7 @@ class PhoneLinkCopyTest {
         MoveFrom.entries.forEach { f ->
             val s = MoveNumberGuide.steps(f)
             assertEquals(PhoneLinkCopy.MOVE_KEEP, s[0]); assertTrue(s[1].contains("account number", ignoreCase = true)); assertTrue(s[1].contains("PIN"))
-            assertEquals(PhoneLinkCopy.MOVE_SIGN_UP, s[2]); assertTrue(s[3].contains("lnp")); assertTrue(s[4].contains("1–2 weeks"))
+            assertEquals(PhoneLinkCopy.MOVE_SIGN_UP, s[2]); assertEquals(PhoneLinkCopy.MOVE_LNP, s[3]); assertFalse(s[3].contains("lnp")); assertTrue(s[4].contains("1–2 weeks")) // 2.2.22: no raw command
         }
         assertTrue(MoveNumberGuide.getDetailsStep(MoveFrom.GOOGLE_VOICE).contains("Unlock"))
         assertTrue(MoveNumberGuide.getDetailsStep(MoveFrom.TEXTNOW).contains("TextNow support"))
@@ -329,8 +329,9 @@ class PhoneLinkScreensTest {
         listOf(PhoneLinkCopy.JMP_PROVIDER, PhoneLinkCopy.JMP_CONSENT, PhoneLinkCopy.JMP_NOT_E2E, PhoneLinkCopy.UNLOCK_SOFTWARE_ONLY, PhoneLinkCopy.NOT_AFFILIATED)
             .forEach { rule.onNodeWithText(it).performScrollTo().assertExists() }
         rule.onNodeWithTag("kl-pl-codes-may-fail").assertExists()
-        rule.onNodeWithTag("kl-pl-get-number-jmp").performScrollTo().assertTextEquals(PhoneLinkCopy.GET_NUMBER_JMP).performClick()
-        assertEquals(listOf("https://jmp.chat/"), opened)
+        // 2.2.22: no button that sends users to jmp.chat to sign up
+        rule.onNodeWithTag("kl-pl-get-number-jmp").assertDoesNotExist()
+        assertEquals(emptyList<String>(), opened)
         rule.onNodeWithTag("kl-pl-terms").performScrollTo().assertTextEquals(PhoneLinkCopy.TERMS_LINE)
     }
 
@@ -346,9 +347,12 @@ class PhoneLinkScreensTest {
 
     @Test fun setup_links_plainly_to_jmp_and_opens_move_my_number() {
         var moved = false
-        rule.setContent { KeylineTheme { JmpActivateScreen(null, {}, { moved = true }, {}, opener = opener) } }
-        rule.onNodeWithTag("kl-pl-go-jmp").performScrollTo().performClick()
-        assertEquals(listOf("https://jmp.chat/"), opened)
+        var got = false
+        rule.setContent { KeylineTheme { JmpActivateScreen(null, {}, { moved = true }, {}, opener = opener, onGetNumber = { got = true }) } }
+        rule.onNodeWithTag("kl-pl-go-jmp").performScrollTo().assertTextEquals(PhoneLinkCopy.GET_NUMBER).performClick()
+        assertTrue("step 2 opens KeyLine's own Get a number flow", got)
+        assertEquals("never jmp.chat in the browser", emptyList<String>(), opened)
+        rule.onNodeWithText(PhoneLinkCopy.GO_JMP).assertDoesNotExist()
         rule.onNodeWithTag("kl-pl-move").performScrollTo().performClick(); rule.waitForIdle(); assertTrue(moved)
         rule.onNodeWithTag("kl-pl-step3-soon").performScrollTo().assertExists()
         rule.onNodeWithTag("kl-pl-not-affiliated").performScrollTo().assertTextEquals(PhoneLinkCopy.NOT_AFFILIATED)
@@ -386,8 +390,8 @@ class PhoneLinkScreensTest {
         rule.onNodeWithText(PhoneLinkCopy.MOVE_OTHER).assertExists()
         afterLineSitsUnderKeepStep()
         rule.onNodeWithTag("kl-pl-move-help").assertDoesNotExist()
-        rule.onNodeWithTag("kl-pl-move-go-jmp").performScrollTo().performClick()
-        assertEquals(listOf(PhoneLinkCopy.GOOGLE_VOICE_SETTINGS_URL, PhoneLinkCopy.JMP_URL), opened)
+        rule.onNodeWithTag("kl-pl-move-go-jmp").assertDoesNotExist()
+        assertEquals(listOf(PhoneLinkCopy.GOOGLE_VOICE_SETTINGS_URL), opened)
     }
 }
 

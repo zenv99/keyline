@@ -60,7 +60,7 @@ abstract class GetNumberEasyRenderBase(private val w: String) {
         show { GnPickScreen({ sample }, "US", "", "", { _, _, _ -> }, {}, {}, {}, {}, opener = noop) }
         rule.onNodeWithTag("kl-gn-country-US").assertExists(); rule.onNodeWithTag("kl-gn-country-CA").assertExists()
         rule.onNodeWithTag("kl-gn-bring").assertIsDisplayed(); rule.onNodeWithTag("kl-gn-have-code").assertIsDisplayed()
-        rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-region-TX")); rule.onNodeWithTag("kl-gn-region-TX").assertExists(); rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-direct")); rule.onNodeWithTag("kl-gn-direct").assertExists()
+        rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-region-TX")); rule.onNodeWithTag("kl-gn-region-TX").assertExists(); rule.onNodeWithTag("kl-gn-direct").assertDoesNotExist()
         capture("01-pick-country-state")
     }
     @Test fun r02_pick_canada() {

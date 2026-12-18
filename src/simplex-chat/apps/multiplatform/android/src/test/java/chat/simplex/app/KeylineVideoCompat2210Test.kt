@@ -37,11 +37,16 @@ class KeylineVideoCompat2210Test {
   @Test fun unknownSizeIsConverted() = assertTrue(VideoCompatPolicy.needsTranscode(v(w = 0, h = 0)))
 
   @Test fun smallH264SdrIsSentAsIs() {
-    assertFalse(VideoCompatPolicy.needsTranscode(v()))
+    // 2.2.22: sent as is only at or under 2 Mbps (was 5 Mbps)
+    assertFalse(VideoCompatPolicy.needsTranscode(v(bps = 1_600_000)))
+    assertTrue(VideoCompatPolicy.needsTranscode(v()))
     // portrait 720x1280 (short side 720) and 29.97 fps
-    assertFalse(VideoCompatPolicy.needsTranscode(v(w = 720, h = 1280, fps = 29.97f, bps = 3_000_000)))
-    // our own hold-to-record clip at 3 Mbps
-    assertFalse(VideoCompatPolicy.needsTranscode(v(w = 1280, h = 720, bps = 3_000_000, ms = 10_000)))
+    // portrait 720x1280 (short side 720) and 29.97 fps, small bitrate
+    assertFalse(VideoCompatPolicy.needsTranscode(v(w = 720, h = 1280, fps = 29.97f, bps = 1_600_000)))
+    // 2.2.22: our own hold-to-record clip, now recorded at 1.6 Mbps
+    assertFalse(VideoCompatPolicy.needsTranscode(v(w = 1280, h = 720, bps = 1_600_000, ms = 10_000)))
+    // 2.2.22: a 3 Mbps H.264 720p clip is now made smaller (was sent as is up to 5 Mbps)
+    assertTrue(VideoCompatPolicy.needsTranscode(v(w = 1280, h = 720, bps = 3_000_000, ms = 10_000)))
   }
 
   @Test fun scalesDownOnlyNeverUp() {
@@ -60,9 +65,10 @@ class KeylineVideoCompat2210Test {
     assertFalse(VideoCompatPolicy.needsFrameDrop(v(fps = 24f)))
   }
 
-  @Test fun oneMinuteIsAboutNineteenMb() {
+  @Test fun oneMinuteIsAboutThirteenMb() {
+    // 2.2.22: 1.6 Mbps video + 96k audio
     val mb = VideoCompatPolicy.estimateBytes(60_000) / 1_000_000.0
-    assertTrue("est $mb MB", mb in 18.0..21.0)
+    assertTrue("est $mb MB", mb in 12.0..13.5)
   }
 
   @Test fun hdrDetection() {

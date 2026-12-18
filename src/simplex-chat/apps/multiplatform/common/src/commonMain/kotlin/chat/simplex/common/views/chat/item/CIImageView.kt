@@ -57,7 +57,7 @@ fun CIImageView(
     if (file != null) {
       OpenWhenReceivedEffect(file, smallView) { openViewOnceViewer() }
     }
-    ViewOnceMediaPlaceholder(smallView, opened = viewOnceOpened, label = viewOnceLabel) {
+    ViewOnceMediaPlaceholder(smallView, opened = viewOnceOpened, label = viewOnceLabel, file = file) {
       KeylineViewOnce.applyTap(
         file = file,
         alreadyOpened = viewOnceOpened,
@@ -329,10 +329,14 @@ expect fun SimpleAndAnimatedImageView(
 
 
 @Composable
-fun ViewOnceMediaPlaceholder(smallView: Boolean, opened: Boolean = false, label: String? = null, onOpen: () -> Unit) {
+fun ViewOnceMediaPlaceholder(smallView: Boolean, opened: Boolean = false, label: String? = null, file: CIFile? = null, onOpen: () -> Unit) {
   val w = if (smallView) 48.dp else 180.dp
   val h = if (smallView) 48.dp else 140.dp
-  val label = label ?: if (opened) "Opened" else "View once"
+  val base = label ?: if (opened) "Opened" else "View once"
+  // 2.2.22: while the file is on its way, show "Downloading…" / "Downloading… 42%" with a spinner and progress bar.
+  val downloading = !opened && KeylineViewOnce.isDownloading(file)
+  val label = KeylineViewOnce.cardLabel(file, base, opened)
+  val pct = if (downloading) KeylineViewOnce.downloadPercent(file) else null
   Box(
     Modifier
       .size(w, h)
@@ -341,15 +345,27 @@ fun ViewOnceMediaPlaceholder(smallView: Boolean, opened: Boolean = false, label:
     contentAlignment = Alignment.Center
   ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Icon(
-        painterResource(MR.images.ic_visibility_off),
-        contentDescription = label,
-        modifier = Modifier.size(if (smallView) 18.dp else 32.dp),
-        tint = Color.White
-      )
+      if (downloading) {
+        if (pct != null) {
+          CircularProgressIndicator(progress = pct / 100f, modifier = Modifier.size(if (smallView) 18.dp else 32.dp), color = Color.White, strokeWidth = 3.dp)
+        } else {
+          CircularProgressIndicator(modifier = Modifier.size(if (smallView) 18.dp else 32.dp), color = Color.White, strokeWidth = 3.dp)
+        }
+      } else {
+        Icon(
+          painterResource(MR.images.ic_visibility_off),
+          contentDescription = label,
+          modifier = Modifier.size(if (smallView) 18.dp else 32.dp),
+          tint = Color.White
+        )
+      }
       if (!smallView) {
         Spacer(Modifier.height(8.dp))
         Text(label, color = Color.White, style = MaterialTheme.typography.body2)
+        if (downloading && pct != null) {
+          Spacer(Modifier.height(6.dp))
+          LinearProgressIndicator(progress = pct / 100f, modifier = Modifier.width(120.dp).height(4.dp), color = Color.White, backgroundColor = Color(0xFF3A4152))
+        }
       }
     }
   }

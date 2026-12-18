@@ -143,7 +143,7 @@ object KeylineViewOnce {
     ) return TapAction.PROHIBITED
     return when (file.fileStatus) {
       is CIFileStatus.RcvInvitation, is CIFileStatus.RcvAborted -> TapAction.START_RECEIVE
-      is CIFileStatus.RcvAccepted -> TapAction.SHOW_WAIT_NOTICE
+      is CIFileStatus.RcvAccepted -> TapAction.WAIT_FOR_FILE
       is CIFileStatus.RcvTransfer -> TapAction.WAIT_FOR_FILE
       is CIFileStatus.RcvComplete,
       is CIFileStatus.SndStored,
@@ -187,6 +187,32 @@ object KeylineViewOnce {
     }
   }
 
+
+  // 2.2.22: view-once media over 1 MB (every video) waits for a tap, then downloads. While it downloads the locked card
+  // shows "Downloading…" (with % when known) instead of looking dead.
+  const val DOWNLOADING = "Downloading…"
+
+  /** True while a received view-once file is accepted or transferring. */
+  fun isDownloading(file: CIFile?): Boolean =
+    file?.fileStatus is CIFileStatus.RcvAccepted || file?.fileStatus is CIFileStatus.RcvTransfer
+
+  /** 0..100 while transferring with a known total, else null (accepted, not started: spinner only). */
+  fun downloadPercent(file: CIFile?): Int? {
+    val st = file?.fileStatus as? CIFileStatus.RcvTransfer ?: return null
+    if (st.rcvTotal <= 0) return null
+    return ((st.rcvProgress * 100) / st.rcvTotal).toInt().coerceIn(0, 100)
+  }
+
+  /** "Downloading…" or "Downloading… 42%"; null when the file is not on its way. */
+  fun downloadLabel(file: CIFile?): String? {
+    if (!isDownloading(file)) return null
+    val pct = downloadPercent(file)
+    return if (pct == null) DOWNLOADING else "$DOWNLOADING $pct%"
+  }
+
+  /** 2.2.22: what the recipient's locked card says: the download state while the file arrives, else [base]. */
+  fun cardLabel(file: CIFile?, base: String, opened: Boolean): String =
+    if (opened) base else downloadLabel(file) ?: base
 
   fun readableIds(items: List<ChatItem>): List<Long> =
     items.filter { it.isRcvNew && !it.isPendingViewOnceMedia() }.map { it.id }

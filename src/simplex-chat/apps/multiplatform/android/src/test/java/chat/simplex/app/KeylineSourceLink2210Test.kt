@@ -13,8 +13,8 @@ class KeylineSourceLink2210Test {
   private val root = generateSequence(mp) { it.parentFile }.first { File(it, "pc-android").isDirectory && File(it, "LICENSE").exists() }
 
   @Test fun tagMatchesVersionName() {
-    // 2.2.15 to 2.2.18 test are staged local test builds: its source is not published, so the source tag stays v2.2.14-source.
-    val v = chat.simplex.common.PcBranding.VERSION_NAME.removeSuffix(" test").let { if (it == "2.2.15" || it == "2.2.16" || it == "2.2.17" || it == "2.2.18" || it == "2.2.19" || it == "2.2.20" || it == "2.2.21") "2.2.14" else it }
+    // 2.2.15 to 2.2.22 test are staged local test builds: its source is not published, so the source tag stays v2.2.14-source.
+    val v = chat.simplex.common.PcBranding.VERSION_NAME.removeSuffix(" test").let { if (it == "2.2.15" || it == "2.2.16" || it == "2.2.17" || it == "2.2.18" || it == "2.2.19" || it == "2.2.20" || it == "2.2.21" || it == "2.2.22") "2.2.14" else it }
     val tabs = File(root, "pc-android/src/main/kotlin/pc/android/home/KeylineTabs.kt").readText()
     assertTrue(tabs.contains("const val KEYLINE_SOURCE_TAG = \"v$v-source\""))
     assertTrue(tabs.contains("const val KEYLINE_SOURCE_REPO = \"github.com/zenv99/keyline-source\""))

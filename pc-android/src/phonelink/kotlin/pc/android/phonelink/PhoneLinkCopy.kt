@@ -56,7 +56,7 @@ object PhoneLinkCopy {
     const val STEP1_TITLE = "Get Phone Link"
     const val STEP1_SUB = "KeyLine software upgrade · from $2.00/month"   // changed for 14.1 (Owner 6:35/6:40/6:45 PM prices)
     const val STEP2_TITLE = "Sign up with JMP"
-    const val STEP2_SUB = "Opens jmp.chat in your browser. You pick a line and pay JMP directly, under JMP's terms."
+    const val STEP2_SUB = "Pick a number here in KeyLine and pay JMP directly, under JMP's terms."
     const val STEP3_TITLE = "Connect it to KeyLine"
     const val STEP3_SUB = "Sign in with your JMP account details. They're stored only on this phone and sent only to your Jabber server to sign in."
     const val GO_JMP = "Go to jmp.chat"
@@ -108,7 +108,7 @@ object PhoneLinkCopy {
     // JMP FAQ: "submit your port request using the lnp command in your account settings" (https://jmp.chat/faq#existing), and the
     // account settings are the cheogram.com bot: "cheogram.com ... can be used to view and change a number of settings for your JMP
     // account" (https://jmp.chat/faq#bot). jmp.chat home: port in "after signing up with a temporary number". Read Dec 1, 2026.
-    const val MOVE_LNP = "Tap Start the move and fill in JMP's form. Or send lnp to cheogram.com from a Jabber app."
+    const val MOVE_LNP = "Tap Start the move and fill in JMP's form."
     // "The process normally takes 1-2 weeks, depending on the number being ported in." https://jmp.chat/faq#existing (Dec 1, 2026)
     const val MOVE_TIME = "JMP says a move usually takes 1–2 weeks."
     const val MOVE_BANKS = "Banks may stop sending codes to it. Check with them first."

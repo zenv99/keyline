@@ -351,7 +351,7 @@ class Keyline224FeaturesTest {
     assertEquals(KeylineViewOnce.TapAction.OPEN_VIEWER, KeylineViewOnce.decideTap(file(CIFileStatus.RcvComplete)))
     assertEquals(KeylineViewOnce.TapAction.START_RECEIVE, KeylineViewOnce.decideTap(file(CIFileStatus.RcvInvitation)))
     assertEquals(KeylineViewOnce.TapAction.START_RECEIVE, KeylineViewOnce.decideTap(file(CIFileStatus.RcvAborted)))
-    assertEquals(KeylineViewOnce.TapAction.SHOW_WAIT_NOTICE, KeylineViewOnce.decideTap(file(CIFileStatus.RcvAccepted)))
+    assertEquals(KeylineViewOnce.TapAction.WAIT_FOR_FILE, KeylineViewOnce.decideTap(file(CIFileStatus.RcvAccepted))) // 2.2.22
     assertEquals(KeylineViewOnce.TapAction.WAIT_FOR_FILE, KeylineViewOnce.decideTap(file(CIFileStatus.RcvTransfer(1, 2))))
     assertEquals(KeylineViewOnce.TapAction.IGNORE, KeylineViewOnce.decideTap(null))
 
@@ -381,7 +381,7 @@ class Keyline224FeaturesTest {
     val wait = run(file(CIFileStatus.RcvAccepted, 12))
     assertEquals(0, wait.opened)
     assertEquals(listOf(12L), wait.wait)
-    assertEquals(1, wait.notice)
+    assertEquals(0, wait.notice) // 2.2.22: accepted is a plain wait, no notice
 
     val already = run(file(CIFileStatus.RcvComplete), already = true)
     assertEquals(0, already.opened)

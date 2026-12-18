@@ -48,14 +48,18 @@ data class VideoSourceInfo(
   val shortSide: Int get() = minOf(width, height)
 }
 
-/** Chat video policy: H.264, SDR, 720p, 30 fps, about 2.5 Mbps, AAC 128k. Plays on every phone and keeps files small. */
+/**
+ * Chat video policy: H.264, SDR, 720p, 30 fps, about 1.6 Mbps, AAC 96k. Plays on every phone and keeps files small.
+ * 2.2.22: was 2.5 Mbps video + 128k audio, and H.264 up to 5 Mbps was sent as is, so a 20 s clip was about 6-12 MB and
+ * took a long time to arrive. Now about 4 MB for 20 s.
+ */
 object VideoCompatPolicy {
   const val TARGET_SHORT_SIDE = 720
   const val TARGET_FPS = 30f
-  const val VIDEO_BPS = 2_500_000
-  const val AUDIO_BPS = 128_000
+  const val VIDEO_BPS = 1_600_000
+  const val AUDIO_BPS = 96_000
   /** An H.264 SDR file at or under this is sent as is. */
-  const val KEEP_MAX_BPS = 5_000_000L
+  const val KEEP_MAX_BPS = 2_000_000L
   private const val FPS_SLACK = 30.5f
 
   fun needsTranscode(i: VideoSourceInfo): Boolean = when {

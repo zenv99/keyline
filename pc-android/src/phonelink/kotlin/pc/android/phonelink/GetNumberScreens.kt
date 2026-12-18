@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -168,31 +169,39 @@ fun GnPickScreen(
     initialQuery: String = "",
     favorites: List<JmpFavorite> = emptyList(),
     onToggleFavorite: ((JmpTel) -> Unit)? = null,
+    /** 2.2.22: kept by the parent flow, so Back from the picked number returns to the same spot. */
+    browse: GnBrowseState? = null,
 ) {
+    val localBrowse = remember { GnBrowseState(initialQuery) }
+    val browse = browse ?: localBrowse
     val c: JmpCountry = JmpRegions.country(country) ?: JmpRegions.COUNTRIES.first()
     val r = c.region(region)
     val ac = areaCode.takeIf { r != null && it in r.areaCodes }
     BackHandler(enabled = r != null) { if (ac != null) onPlace(c.iso, r!!.code, "") else onPlace(c.iso, "", "") }
-    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var query by browse.queryState
     // Numbers for the chosen area code, for the whole state (2.2.21), or for the search.
     val q = ac ?: (if (r != null) r.code else query.trim().takeIf { JmpTels.searchable(it) })
-    var refine by rememberSaveable(q) { mutableStateOf("") }
-    var prefix by rememberSaveable(q) { mutableStateOf("") }
-    var shownCount by rememberSaveable(q) { mutableStateOf(PAGE) }
-    var results by remember(q) { mutableStateOf<List<JmpTel>?>(null) }
+    // 2.2.22: a new search / place starts clean; coming back to the same list keeps refine, prefix, shown count and scroll.
+    LaunchedEffect(q) { browse.onQuery(q) }
+    var refine by browse.refineState
+    var prefix by browse.prefixState
+    var shownCount by browse.shownCountState
     var failed by remember(q) { mutableStateOf(false) }
     var tries by remember(q) { mutableStateOf(0) }
+    val results = if (q != null && browse.resultsQ == q) browse.results else null
     LaunchedEffect(q, tries) {
-        results = null; failed = false
+        failed = false
         if (q == null) return@LaunchedEffect
+        if (browse.resultsQ == q && browse.results != null && tries == 0) return@LaunchedEffect
+        browse.results = null; browse.resultsQ = null
         if (q != ac && r == null && !(q.length == 3 && q.all { it.isDigit() })) delay(600L)
-        runCatching { search(q) }.onSuccess { results = it }.onFailure { failed = true }
+        runCatching { search(q) }.onSuccess { browse.results = it; browse.resultsQ = q }.onFailure { failed = true }
     }
-    val listState = rememberLazyListState()
+    val listState = browse.listState
     val scope = rememberCoroutineScope()
     val list = results
     val filtered = remember(list, refine, prefix, favorites) {
-        if (list == null) emptyList() else JmpFavorites.pinToTop(JmpNumberFilter.refine(JmpNumberFilter.byPrefix(list, prefix), refine), favorites)
+        if (list == null) emptyList() else JmpNumberFilter.refine(JmpNumberFilter.byPrefix(list, prefix), refine)
     }
     val prefixes = remember(list) { if (list == null) emptyList() else JmpNumberFilter.prefixes(list) }
     val showList = q != null
@@ -219,6 +228,11 @@ fun GnPickScreen(
                     }
                     if (ac != null) { Text("›", color = KeylineColors.Muted, fontSize = 14.sp); Text(ac, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-crumb-ac")) }
                 }
+            }
+            // 2.2.22: on the state screen (area codes, no number list yet) show Saved too, so starred numbers are never hidden.
+            if (r != null && ac == null && favorites.isNotEmpty() && !(showList && list != null && list.isNotEmpty() && !failed)) {
+                item("saved-state") { SavedChip(favorites.size, browse.savedOnlyState.value) { browse.savedOnlyState.value = !browse.savedOnlyState.value } }
+                if (browse.savedOnlyState.value) savedItems(favorites, onToggleFavorite, onPick)
             }
             if (r == null) {
                 if (favorites.isNotEmpty() && q == null) {
@@ -289,14 +303,20 @@ fun GnPickScreen(
                     }
                     list.isEmpty() -> item("none") { Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-none") }
                     else -> {
+                        val savedOnly = browse.savedOnlyState.value && favorites.isNotEmpty()
                         item("refine") { RefineField(refine) { refine = it; shownCount = PAGE } }
-                        if (prefixes.size > 1) item("prefixes") {
+                        if (prefixes.size > 1 || favorites.isNotEmpty()) item("prefixes") {
                             // 2.2.21: middle 3-digit prefixes (NXX) found in the loaded numbers.
+                            // 2.2.22: "★ Saved (N)" next to All, also when there is only one prefix.
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("kl-gn-prefixes"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Chip(PhoneLinkCopy.GN_PREFIX_ALL, prefix.isEmpty(), "kl-gn-prefix-all") { prefix = ""; shownCount = PAGE }
-                                prefixes.forEach { (p, n) -> Chip("$p ($n)", prefix == p, "kl-gn-prefix-" + p) { prefix = if (prefix == p) "" else p; shownCount = PAGE } }
+                                if (favorites.isNotEmpty()) SavedChip(favorites.size, savedOnly) { browse.savedOnlyState.value = !savedOnly }
+                                if (prefixes.size > 1 || favorites.isNotEmpty()) Chip(PhoneLinkCopy.GN_PREFIX_ALL, prefix.isEmpty() && !savedOnly, "kl-gn-prefix-all") { prefix = ""; shownCount = PAGE; browse.savedOnlyState.value = false }
+                                if (prefixes.size > 1) prefixes.forEach { (p, n) -> Chip("$p ($n)", prefix == p && !savedOnly, "kl-gn-prefix-" + p) { prefix = if (prefix == p) "" else p; shownCount = PAGE; browse.savedOnlyState.value = false } }
                             }
                         }
+                        if (savedOnly) {
+                            savedItems(favorites, onToggleFavorite, onPick)
+                        } else {
                         item("count") { Small(JmpNumberFilter.showingLabel(minOf(shownCount, filtered.size), filtered.size), "kl-gn-count") }
                         if (filtered.isEmpty()) item("refine-none") { Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-refine-none") }
                         items(filtered.take(shownCount), key = { "tel-" + it.e164 }) { t ->
@@ -316,6 +336,7 @@ fun GnPickScreen(
                             val next = minOf(PAGE, filtered.size - shownCount)
                             Secondary(PhoneLinkCopy.GN_SHOW_MORE + " (" + next + ")", "kl-gn-show-more") { shownCount += PAGE }
                         }
+                        }
                         item("from") { Small(PhoneLinkCopy.PICK_FROM, "kl-gn-from") }
                     }
                 }
@@ -330,7 +351,6 @@ fun GnPickScreen(
                     }
                 }
             }
-            item("direct") { Column(Modifier.fillMaxWidth()) { DirectFromJmp(opener) } }
         }
         // 2.2.21: floating back-to-top once the list is scrolled down.
         if (listState.firstVisibleItemIndex >= 8) {
@@ -356,14 +376,6 @@ private fun RefineField(value: String, onChange: (String) -> Unit) = OutlinedTex
         focusedPlaceholderColor = KeylineColors.Muted, unfocusedPlaceholderColor = KeylineColors.Muted),
 )
 
-/** Always visible: get a number straight from JMP, without the KeyLine unlock (owner rule: never the only way). */
-@Composable
-private fun ColumnScope.DirectFromJmp(opener: LinkOpener) {
-    TextButton({ opener.open(PhoneLinkCopy.JMP_URL) }, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-direct")) {
-        Text(PhoneLinkCopy.GN_DIRECT, color = KeylineColors.Muted, fontSize = 13.sp)
-    }
-}
-
 /** Step 2: the number and every cost together, the no-911 notice, then Continue. */
 @Composable
 fun GnCostsScreen(tel: JmpTel, unlocked: Boolean, onContinue: () -> Unit, onChange: () -> Unit, onBack: () -> Unit, opener: LinkOpener = rememberJmpBrowser()) =
@@ -386,7 +398,6 @@ fun GnCostsScreen(tel: JmpTel, unlocked: Boolean, onContinue: () -> Unit, onChan
         TextButton(onChange, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-costs-change")) {
             Text(PhoneLinkCopy.CONFIRM_CHANGE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
         }
-        DirectFromJmp(opener)
     }
 
 @Composable
@@ -506,8 +517,6 @@ fun GnJmpSignupScreen(
         when {
             prepareError != null -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 GnError(prepareError, "kl-gn-prepare-error", onRetryPrepare)
-                // 2.2.21: if KeyLine still can't reach the Jabber server, JMP's own page stays available.
-                DirectFromJmp(opener)
             }
             taken -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GnError(PhoneLinkCopy.GN_ERR_TAKEN, "kl-gn-taken", onPickAnother, PhoneLinkCopy.CONFIRM_CHANGE)
@@ -628,4 +637,55 @@ fun GnDoneScreen(number: String, onText: () -> Unit, onCall: () -> Unit, onClose
     Primary(PhoneLinkCopy.GN_TEXT, "kl-gn-done-text", onClick = onText)
     Secondary(PhoneLinkCopy.GN_CALL, "kl-gn-done-call", onClick = onCall)
     Small(PhoneLinkCopy.GN_OUT_LIMIT, "kl-gn-done-limit")
+}
+
+/**
+ * 2.2.22: browse state of the Get a number list (search text, refine, prefix, how many are shown, scroll position and the
+ * loaded numbers). Hoisted into the parent flow so tapping a number and pressing Back returns to the same place.
+ */
+class GnBrowseState(initialQuery: String = "") {
+    val queryState = mutableStateOf(initialQuery)
+    val refineState = mutableStateOf("")
+    val prefixState = mutableStateOf("")
+    val shownCountState = mutableStateOf(PAGE)
+    /** 2.2.22: "★ Saved (N)" filter is on. */
+    val savedOnlyState = mutableStateOf(false)
+    val listState = LazyListState()
+    var resultsQ by mutableStateOf<String?>(null)
+    var results by mutableStateOf<List<JmpTel>?>(null)
+    private var lastQ: String? = null
+    private var seen = false
+
+    /** Called with the current list key. Resets the filters and scroll only when the user moves to a different list. */
+    fun onQuery(q: String?) {
+        if (seen && q != lastQ) {
+            refineState.value = ""; prefixState.value = ""; shownCountState.value = PAGE; savedOnlyState.value = false
+            listState.requestScrollToItem(0)
+            results = null; resultsQ = null
+        }
+        seen = true
+        lastQ = q
+    }
+}
+
+/** 2.2.22: "★ Saved (N)" chip. */
+@Composable
+private fun SavedChip(n: Int, on: Boolean, onClick: () -> Unit) =
+    Chip("★ " + PhoneLinkCopy.GN_SAVED_NUMBERS + " (" + n + ")", on, "kl-gn-saved-chip", onClick = onClick)
+
+/** 2.2.22: every saved number, from any search, with its star (to unstar) and tap to pick. */
+private fun androidx.compose.foundation.lazy.LazyListScope.savedItems(
+    favorites: List<JmpFavorite>, onToggleFavorite: ((JmpTel) -> Unit)?, onPick: (JmpTel) -> Unit,
+) {
+    items(favorites, key = { "savedlist-" + it.tel.e164 }) { f ->
+        val t = f.tel
+        RowItem(
+            t.pretty,
+            if (t.extra.isBlank()) t.place else t.place + "  " + t.extra,
+            "kl-gn-savedlist-" + t.e164,
+            subColor = if (t.extra.isBlank()) KeylineColors.Muted else KeylineColors.Amber,
+            big = true, starred = true, starTag = "kl-gn-savedlist-star-" + t.e164,
+            onToggleStar = { onToggleFavorite?.invoke(t) },
+        ) { onPick(t) }
+    }
 }
