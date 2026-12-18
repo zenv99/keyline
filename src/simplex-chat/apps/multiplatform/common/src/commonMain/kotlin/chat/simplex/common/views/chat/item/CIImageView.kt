@@ -42,6 +42,7 @@ fun CIImageView(
   receiveFile: (Long) -> Unit,
   viewOncePending: Boolean = false,
   viewOnceOpened: Boolean = false,
+  viewOnceLabel: String? = null,
   onViewOnceOpen: (() -> Unit)? = null,
 ) {
   val viewOnceView = LocalMultiplatformView()
@@ -56,7 +57,7 @@ fun CIImageView(
     if (file != null) {
       OpenWhenReceivedEffect(file, smallView) { openViewOnceViewer() }
     }
-    ViewOnceMediaPlaceholder(smallView, opened = viewOnceOpened) {
+    ViewOnceMediaPlaceholder(smallView, opened = viewOnceOpened, label = viewOnceLabel) {
       KeylineViewOnce.applyTap(
         file = file,
         alreadyOpened = viewOnceOpened,
@@ -328,10 +329,10 @@ expect fun SimpleAndAnimatedImageView(
 
 
 @Composable
-fun ViewOnceMediaPlaceholder(smallView: Boolean, opened: Boolean = false, onOpen: () -> Unit) {
+fun ViewOnceMediaPlaceholder(smallView: Boolean, opened: Boolean = false, label: String? = null, onOpen: () -> Unit) {
   val w = if (smallView) 48.dp else 180.dp
   val h = if (smallView) 48.dp else 140.dp
-  val label = if (opened) "Opened" else "View once"
+  val label = label ?: if (opened) "Opened" else "View once"
   Box(
     Modifier
       .size(w, h)

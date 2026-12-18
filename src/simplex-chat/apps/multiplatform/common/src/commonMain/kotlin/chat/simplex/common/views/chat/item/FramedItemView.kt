@@ -406,6 +406,7 @@ fun FramedItemView(
                     CIImageView(image = mc.image, file = ci.file, provider, showMenu, false, receiveFile,
                       viewOncePending = ci.isViewOnceLocked(),
                       viewOnceOpened = ci.isViewOnceOpenedState(),
+                      viewOnceLabel = ci.viewOnceLabel(),
                       onViewOnceOpen = { if (ci.isPendingViewOnceMedia()) KeylineViewOnce.markOpened(chat, ci) })
                   }
                   if (mc.text == "" && !ci.meta.isLive) {
@@ -420,6 +421,7 @@ fun FramedItemView(
                     CIVideoView(image = mc.image, mc.duration, file = ci.file, provider, showMenu, smallView = false, receiveFile = receiveFile,
                       viewOncePending = ci.isViewOnceLocked(),
                       viewOnceOpened = ci.isViewOnceOpenedState(),
+                      viewOnceLabel = ci.viewOnceLabel(),
                       onViewOnceOpen = { if (ci.isPendingViewOnceMedia()) KeylineViewOnce.markOpened(chat, ci) })
                   }
                   if (mc.text == "" && !ci.meta.isLive) {

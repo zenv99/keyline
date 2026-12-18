@@ -53,24 +53,29 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
             c = build(account, net); conn = c; key = account to net
         }
         try {
-            if (!c.isConnected) c.connect()
+            if (!c.isConnected) {
+                try { c.connect() } catch (e: Exception) {
+                    // 2.2.21: Smack's own DNS lookup failed or the SRV host did not answer: retry straight to host:5222 via system DNS.
+                    if (net.viaTor || c.isDisconnectedButSmResumptionPossible) throw e
+                    JmpConnect.log("stream connect failed: " + JmpConnect.tag(e))
+                    runCatching { c.instantShutdown() }
+                    c = JmpConnect.connect("stream", account.domain, net) { configure(it, account) }
+                    conn = c
+                }
+            }
             if (!c.isAuthenticated) c.login()
         } catch (e: SASLErrorException) { runCatching { c.disconnect() }; throw JmpAuthException("sign-in refused") }
     }
 
-    private fun build(account: JmpAccount, net: JmpNet): XMPPTCPConnection {
-        val b = XMPPTCPConnectionConfiguration.builder()
-            .setXmppAddressAndPassword(account.bareJid, account.password)
+    private fun configure(b: XMPPTCPConnectionConfiguration.Builder, account: JmpAccount) {
+        b.setXmppAddressAndPassword(account.bareJid, account.password)
             .setResource("keyline")
-            .setSecurityMode(ConnectionConfiguration.SecurityMode.required)   // TLS always, platform TLS
             .setSendPresence(true)                                            // JMP rings only signed-in clients
-            .setConnectTimeout(30_000)
-            .setCompressionEnabled(false)
-        if (net.viaTor) {
-            // Tor: skip SRV/A lookups (they would leak in clear); connect domain:5222 by name through SOCKS.
-            b.setHostAddress(InetAddress.getByAddress(account.domain, byteArrayOf(0, 0, 0, 0))).setPort(5222)
-            b.setSocketFactory(SocksByNameFactory(net.socksHost!!, net.socksPort))
-        }
+    }
+
+    private fun build(account: JmpAccount, net: JmpNet): XMPPTCPConnection {
+        val b = JmpConnect.base(account.domain, net)
+        configure(b, account)
         val c = XMPPTCPConnection(b.build())
         c.setUseStreamManagement(true); c.setUseStreamManagementResumption(true); c.setPreferredResumptionTime(600)
         c.addConnectionListener(object : ConnectionListener {
@@ -188,8 +193,9 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
         @Volatile private var ready = false
         @Synchronized fun setup(ctx: android.content.Context?) {
             if (ready) return
-            SmackConfiguration.getVersion()   // runs Smack's startup
+            // 2.2.21: give MiniDNS Android's DNS servers (LinkProperties) before Smack starts, not after.
             if (ctx != null) runCatching { org.jivesoftware.smack.android.AndroidSmackInitializer.initialize(ctx) }
+            SmackConfiguration.getVersion()   // runs Smack's startup
             ProviderManager.addIQProvider("command", JmpXml.NS_COMMANDS, RawIq.Provider)
             ProviderManager.addIQProvider("query", JmpXml.NS_DISCO_ITEMS, RawIq.Provider)
             ProviderManager.addIQProvider("jingle", JINGLE_NS, RawIq.Provider)

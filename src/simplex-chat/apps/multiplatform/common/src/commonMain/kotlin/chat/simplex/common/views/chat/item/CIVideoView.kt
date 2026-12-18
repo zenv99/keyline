@@ -39,6 +39,7 @@ fun CIVideoView(
   receiveFile: (Long) -> Unit,
   viewOncePending: Boolean = false,
   viewOnceOpened: Boolean = false,
+  viewOnceLabel: String? = null,
   onViewOnceOpen: (() -> Unit)? = null,
 ) {
   val viewOnceView = LocalMultiplatformView()
@@ -53,7 +54,7 @@ fun CIVideoView(
     if (file != null) {
       OpenWhenReceivedEffect(file, smallView) { openViewOnceViewer() }
     }
-    ViewOnceMediaPlaceholder(smallView, opened = viewOnceOpened) {
+    ViewOnceMediaPlaceholder(smallView, opened = viewOnceOpened, label = viewOnceLabel) {
       KeylineViewOnce.applyTap(
         file = file,
         alreadyOpened = viewOnceOpened,

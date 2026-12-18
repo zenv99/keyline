@@ -335,7 +335,7 @@ fun openKeylineMediaFullSize(ci: ChatItem, chat: Chat, media: List<ChatItem>): B
 @Composable
 private fun KeylineMediaThumb(ci: ChatItem, chat: Chat, media: List<ChatItem>) {
   if (ci.isViewOnceLocked()) {
-    ViewOnceMediaPlaceholder(smallView = true, opened = ci.isViewOnceOpenedState()) {}
+    ViewOnceMediaPlaceholder(smallView = true, opened = ci.isViewOnceOpenedState(), label = ci.viewOnceLabel()) {}
     return
   }
   var bmp by remember(ci.id, ci.file?.fileStatus, ci.keylineMediaPreview()) {

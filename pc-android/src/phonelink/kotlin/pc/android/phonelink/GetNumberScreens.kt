@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,8 +20,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -45,6 +50,7 @@ import pc.android.phonelink.jmp.FormField
 import pc.android.phonelink.jmp.JmpCountry
 import pc.android.phonelink.jmp.JmpFavorite
 import pc.android.phonelink.jmp.JmpFavorites
+import pc.android.phonelink.jmp.JmpNumberFilter
 import pc.android.phonelink.jmp.JmpPrefill
 import pc.android.phonelink.jmp.JmpRegions
 import pc.android.phonelink.jmp.JmpTel
@@ -125,7 +131,7 @@ private fun RowItem(
             Icon(
                 Icons.Default.Star,
                 contentDescription = if (starred) PhoneLinkCopy.GN_STAR_REMOVE else PhoneLinkCopy.GN_STAR_ADD,
-                tint = if (starred) KeylineColors.Accent else KeylineColors.Outline,
+                tint = if (starred) KeylineColors.Accent else KeylineColors.Muted,  // 2.2.21: bright outline star (Outline was nearly invisible on dark)
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -148,10 +154,7 @@ private fun Chip(text: String, on: Boolean, tag: String, modifier: Modifier = Mo
         .border(1.dp, if (on) KeylineColors.Accent else KeylineColors.Outline, CircleShape)
         .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp).testTag(tag))
 
-/**
- * Step 1: Country, then State / Province, then Area code, then JMP's numbers (owner, Dec 17, 2026). Free, no paywall.
- * Search by city, ZIP or area code stays on the first list. Position is reported through [onPlace] so it is saved.
- */
+
 @Composable
 fun GnPickScreen(
     search: suspend (String) -> List<JmpTel>,
@@ -171,65 +174,154 @@ fun GnPickScreen(
     val ac = areaCode.takeIf { r != null && it in r.areaCodes }
     BackHandler(enabled = r != null) { if (ac != null) onPlace(c.iso, r!!.code, "") else onPlace(c.iso, "", "") }
     var query by rememberSaveable { mutableStateOf(initialQuery) }
-    // Numbers for the chosen area code, or for the search.
-    val q = ac ?: query.trim().takeIf { r == null && JmpTels.searchable(it) }
+    // Numbers for the chosen area code, for the whole state (2.2.21), or for the search.
+    val q = ac ?: (if (r != null) r.code else query.trim().takeIf { JmpTels.searchable(it) })
+    var refine by rememberSaveable(q) { mutableStateOf("") }
+    var prefix by rememberSaveable(q) { mutableStateOf("") }
+    var shownCount by rememberSaveable(q) { mutableStateOf(PAGE) }
     var results by remember(q) { mutableStateOf<List<JmpTel>?>(null) }
     var failed by remember(q) { mutableStateOf(false) }
     var tries by remember(q) { mutableStateOf(0) }
     LaunchedEffect(q, tries) {
         results = null; failed = false
         if (q == null) return@LaunchedEffect
-        if (q != ac && !(q.length == 3 && q.all { it.isDigit() })) delay(600L)
+        if (q != ac && r == null && !(q.length == 3 && q.all { it.isDigit() })) delay(600L)
         runCatching { search(q) }.onSuccess { results = it }.onFailure { failed = true }
     }
-    GnScreen("kl-gn-pick") {
-        GnTop(PhoneLinkCopy.GN_TITLE, "kl-gn-pick", onBack = { when { ac != null -> onPlace(c.iso, r!!.code, ""); r != null -> onPlace(c.iso, "", ""); else -> onBack() } },
-            by = PhoneLinkCopy.GN_NUMBERS_BY)
-        // Breadcrumb: Country > State > Area code. Each part goes back to that list.
-        Row(Modifier.fillMaxWidth().testTag("kl-gn-crumbs"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(c.flag + " " + c.name, color = if (r == null) KeylineColors.Text else KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { onPlace(c.iso, "", "") }.testTag("kl-gn-crumb-country"))
-            if (r != null) {
-                Text("›", color = KeylineColors.Muted, fontSize = 14.sp)
-                Text(r.name, color = if (ac == null) KeylineColors.Text else KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).clickable { onPlace(c.iso, r.code, "") }.testTag("kl-gn-crumb-region"))
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val list = results
+    val filtered = remember(list, refine, prefix, favorites) {
+        if (list == null) emptyList() else JmpFavorites.pinToTop(JmpNumberFilter.refine(JmpNumberFilter.byPrefix(list, prefix), refine), favorites)
+    }
+    val prefixes = remember(list) { if (list == null) emptyList() else JmpNumberFilter.prefixes(list) }
+    val showList = q != null
+    Box(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().testTag("kl-gn-pick")) {
+        LazyColumn(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp).testTag("kl-gn-pick-list"),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(vertical = 16.dp),
+        ) {
+            item("top") {
+                GnTop(PhoneLinkCopy.GN_TITLE, "kl-gn-pick", onBack = { when { ac != null -> onPlace(c.iso, r!!.code, ""); r != null -> onPlace(c.iso, "", ""); else -> onBack() } },
+                    by = PhoneLinkCopy.GN_NUMBERS_BY)
             }
-            if (ac != null) { Text("›", color = KeylineColors.Muted, fontSize = 14.sp); Text(ac, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-crumb-ac")) }
-        }
-        when {
-            r == null -> {
+            item("crumbs") {
+                // Breadcrumb: Country > State > Area code. Each part goes back to that list.
+                Row(Modifier.fillMaxWidth().testTag("kl-gn-crumbs"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(c.flag + " " + c.name, color = if (r == null) KeylineColors.Text else KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { onPlace(c.iso, "", "") }.testTag("kl-gn-crumb-country"))
+                    if (r != null) {
+                        Text("›", color = KeylineColors.Muted, fontSize = 14.sp)
+                        Text(r.name, color = if (ac == null) KeylineColors.Text else KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).clickable { onPlace(c.iso, r.code, "") }.testTag("kl-gn-crumb-region"))
+                    }
+                    if (ac != null) { Text("›", color = KeylineColors.Muted, fontSize = 14.sp); Text(ac, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-crumb-ac")) }
+                }
+            }
+            if (r == null) {
                 if (favorites.isNotEmpty() && q == null) {
-                    Column(Modifier.fillMaxWidth().testTag("kl-gn-saved-section"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Small(PhoneLinkCopy.GN_SAVED_NUMBERS, "kl-gn-saved-title")
-                        favorites.forEach { f ->
-                            val t = f.tel
-                            RowItem(
-                                t.pretty,
-                                if (t.extra.isBlank()) t.place else t.place + "  " + t.extra,
-                                "kl-gn-saved-${t.e164}",
-                                subColor = if (t.extra.isBlank()) KeylineColors.Muted else KeylineColors.Amber,
-                                big = true,
-                                starred = true,
-                                starTag = "kl-gn-saved-star-${t.e164}",
-                                onToggleStar = onToggleFavorite?.let { cb -> { cb(t) } },
-                            ) { onPick(t) }
+                    item("saved-title") {
+                        Column(Modifier.fillMaxWidth().testTag("kl-gn-saved-section")) { Small(PhoneLinkCopy.GN_SAVED_NUMBERS, "kl-gn-saved-title") }
+                    }
+                    items(favorites, key = { "saved-" + it.tel.e164 }) { f ->
+                        val t = f.tel
+                        RowItem(
+                            t.pretty,
+                            if (t.extra.isBlank()) t.place else t.place + "  " + t.extra,
+                            "kl-gn-saved-" + t.e164,
+                            subColor = if (t.extra.isBlank()) KeylineColors.Muted else KeylineColors.Amber,
+                            big = true, starred = true, starTag = "kl-gn-saved-star-" + t.e164,
+                            onToggleStar = { onToggleFavorite?.invoke(t) },
+                        ) { onPick(t) }
+                    }
+                }
+                item("country") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Small(PhoneLinkCopy.GN_COUNTRY)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            JmpRegions.COUNTRIES.forEach { k -> Chip(k.flag + " " + k.name, k.iso == c.iso, "kl-gn-country-" + k.iso) { onPlace(k.iso, "", "") } }
+                        }
+                        OutlinedTextField(
+                            value = query, onValueChange = { query = it.take(40) }, label = { Text(PhoneLinkCopy.GN_SEARCH_HINT) }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("kl-gn-search"), shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
+                                focusedLabelColor = KeylineColors.Accent, unfocusedLabelColor = KeylineColors.Muted, focusedTextColor = KeylineColors.Text,
+                                unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent),
+                        )
+                        // Keep "Bring my number" and "Have a code?" above the 51-state list so users reach them without scrolling.
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            TextButton(onBring, Modifier.testTag("kl-gn-bring")) {
+                                Text(PhoneLinkCopy.ONB_BRING, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (onHaveCode != null) TextButton(onHaveCode, Modifier.testTag("kl-gn-have-code")) {
+                                Text(PhoneLinkCopy.GN_HAVE_CODE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
-                // Countries JMP really offers (JmpRegions.COUNTRIES). More can be added there later.
-                Small(PhoneLinkCopy.GN_COUNTRY)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    JmpRegions.COUNTRIES.forEach { k -> Chip(k.flag + " " + k.name, k.iso == c.iso, "kl-gn-country-${k.iso}") { onPlace(k.iso, "", "") } }
+                if (q == null) {
+                    item("region-label") { Small(c.regionLabel) }
+                    items(c.regions.sortedBy { it.name }, key = { "region-" + it.code }) { g ->
+                        RowItem(g.name, g.code, "kl-gn-region-" + g.code) { onPlace(c.iso, g.code, "") }
+                    }
                 }
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it.take(40) }, label = { Text(PhoneLinkCopy.GN_SEARCH_HINT) }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("kl-gn-search"), shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
-                        focusedLabelColor = KeylineColors.Accent, unfocusedLabelColor = KeylineColors.Muted, focusedTextColor = KeylineColors.Text,
-                        unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent),
-                )
-                // Keep "Bring my number" and "Have a code?" above the 51-state list so users reach them without scrolling.
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            } else if (ac == null) {
+                item("area-codes") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Small(PhoneLinkCopy.GN_AREA_CODE)
+                        r.areaCodes.chunked(4).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { code -> Chip(code, false, "kl-gn-ac-" + code, Modifier.weight(1f)) { onPlace(c.iso, r.code, code) } }
+                                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            }
+            if (showList) {
+                when {
+                    failed -> item("error") { GnError(PhoneLinkCopy.GN_ERR_OFFLINE, "kl-gn-pick-error", onRetry = { tries++ }) }
+                    list == null -> item("loading") {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp); Small(PhoneLinkCopy.PICK_SEARCHING, "kl-gn-searching") }
+                    }
+                    list.isEmpty() -> item("none") { Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-none") }
+                    else -> {
+                        item("refine") { RefineField(refine) { refine = it; shownCount = PAGE } }
+                        if (prefixes.size > 1) item("prefixes") {
+                            // 2.2.21: middle 3-digit prefixes (NXX) found in the loaded numbers.
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("kl-gn-prefixes"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Chip(PhoneLinkCopy.GN_PREFIX_ALL, prefix.isEmpty(), "kl-gn-prefix-all") { prefix = ""; shownCount = PAGE }
+                                prefixes.forEach { (p, n) -> Chip("$p ($n)", prefix == p, "kl-gn-prefix-" + p) { prefix = if (prefix == p) "" else p; shownCount = PAGE } }
+                            }
+                        }
+                        item("count") { Small(JmpNumberFilter.showingLabel(minOf(shownCount, filtered.size), filtered.size), "kl-gn-count") }
+                        if (filtered.isEmpty()) item("refine-none") { Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-refine-none") }
+                        items(filtered.take(shownCount), key = { "tel-" + it.e164 }) { t ->
+                            val isFav = JmpFavorites.isFavorite(favorites, t.e164)
+                            RowItem(
+                                t.pretty,
+                                if (t.extra.isBlank()) t.place else t.place + "  " + t.extra,
+                                "kl-gn-tel-" + t.e164,
+                                subColor = if (t.extra.isBlank()) KeylineColors.Muted else KeylineColors.Amber,
+                                big = true,
+                                starred = isFav,
+                                starTag = "kl-gn-star-" + t.e164,
+                                onToggleStar = { onToggleFavorite?.invoke(t) },
+                            ) { onPick(t) }
+                        }
+                        if (filtered.size > shownCount) item("more") {
+                            val next = minOf(PAGE, filtered.size - shownCount)
+                            Secondary(PhoneLinkCopy.GN_SHOW_MORE + " (" + next + ")", "kl-gn-show-more") { shownCount += PAGE }
+                        }
+                        item("from") { Small(PhoneLinkCopy.PICK_FROM, "kl-gn-from") }
+                    }
+                }
+            }
+            if (r != null) item("bring") {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     TextButton(onBring, Modifier.testTag("kl-gn-bring")) {
                         Text(PhoneLinkCopy.ONB_BRING, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
                     }
@@ -237,72 +329,32 @@ fun GnPickScreen(
                         Text(PhoneLinkCopy.GN_HAVE_CODE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                if (q != null) Numbers(results, failed, onPick, onRetry = { tries++ }, favorites = favorites, onToggleFavorite = onToggleFavorite)
-                else {
-                    Small(c.regionLabel)
-                    c.regions.sortedBy { it.name }.forEach { g ->
-                        RowItem(g.name, g.code, "kl-gn-region-${g.code}") { onPlace(c.iso, g.code, "") }
-                    }
-                }
             }
-            ac == null -> {
-                Small(PhoneLinkCopy.GN_AREA_CODE)
-                r.areaCodes.chunked(4).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { code -> Chip(code, false, "kl-gn-ac-$code", Modifier.weight(1f)) { onPlace(c.iso, r.code, code) } }
-                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-                TextButton(onBring, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-bring")) {
-                    Text(PhoneLinkCopy.ONB_BRING, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
-                }
-                if (onHaveCode != null) TextButton(onHaveCode, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-have-code")) {
-                    Text(PhoneLinkCopy.GN_HAVE_CODE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            else -> {
-                Numbers(results, failed, onPick, onRetry = { tries++ }, favorites = favorites, onToggleFavorite = onToggleFavorite)
-                TextButton(onBring, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-bring")) {
-                    Text(PhoneLinkCopy.ONB_BRING, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
-                }
-                if (onHaveCode != null) TextButton(onHaveCode, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-have-code")) {
-                    Text(PhoneLinkCopy.GN_HAVE_CODE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
-                }
-            }
+            item("direct") { Column(Modifier.fillMaxWidth()) { DirectFromJmp(opener) } }
         }
-        DirectFromJmp(opener)
+        // 2.2.21: floating back-to-top once the list is scrolled down.
+        if (listState.firstVisibleItemIndex >= 8) {
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(20.dp).size(52.dp).clip(CircleShape).background(KeylineColors.Accent)
+                    .clickable { scope.launch { listState.animateScrollToItem(0) } }.testTag("kl-gn-top"),
+                contentAlignment = Alignment.Center,
+            ) { Text("↑", color = KeylineColors.AccentInk, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
+        }
     }
 }
 
+private const val PAGE = 100
+
+/** 2.2.21: live refine box over the loaded list (digits anywhere, ending digits, city or state). */
 @Composable
-private fun Numbers(
-    results: List<JmpTel>?, failed: Boolean, onPick: (JmpTel) -> Unit, onRetry: () -> Unit,
-    favorites: List<JmpFavorite> = emptyList(), onToggleFavorite: ((JmpTel) -> Unit)? = null,
-) {
-    when {
-        failed -> GnError(PhoneLinkCopy.GN_ERR_OFFLINE, "kl-gn-pick-error", onRetry)
-        results == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp); Small(PhoneLinkCopy.PICK_SEARCHING, "kl-gn-searching") }
-        results.isEmpty() -> Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-none")
-        else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val ordered = JmpFavorites.pinToTop(results, favorites).take(40)
-            ordered.forEach { t ->
-                val isFav = JmpFavorites.isFavorite(favorites, t.e164)
-                RowItem(
-                    t.pretty,
-                    if (t.extra.isBlank()) t.place else t.place + "  " + t.extra,
-                    "kl-gn-tel-${t.e164}",
-                    subColor = if (t.extra.isBlank()) KeylineColors.Muted else KeylineColors.Amber,
-                    big = true,
-                    starred = if (onToggleFavorite != null) isFav else null,
-                    starTag = "kl-gn-star-${t.e164}",
-                    onToggleStar = onToggleFavorite?.let { cb -> { cb(t) } },
-                ) { onPick(t) }
-            }
-            Small(PhoneLinkCopy.PICK_FROM, "kl-gn-from")
-        }
-    }
-}
+private fun RefineField(value: String, onChange: (String) -> Unit) = OutlinedTextField(
+    value = value, onValueChange = { onChange(it.take(40)) }, placeholder = { Text(PhoneLinkCopy.GN_REFINE_HINT) }, singleLine = true,
+    leadingIcon = { Icon(Icons.Default.Search, null, tint = KeylineColors.Muted) },
+    modifier = Modifier.fillMaxWidth().testTag("kl-gn-refine"), shape = RoundedCornerShape(16.dp),
+    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
+        focusedTextColor = KeylineColors.Text, unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent,
+        focusedPlaceholderColor = KeylineColors.Muted, unfocusedPlaceholderColor = KeylineColors.Muted),
+)
 
 /** Always visible: get a number straight from JMP, without the KeyLine unlock (owner rule: never the only way). */
 @Composable
@@ -452,7 +504,11 @@ fun GnJmpSignupScreen(
         Small(tel.pretty, "kl-gn-jmp-number")
         val err = error
         when {
-            prepareError != null -> GnError(prepareError, "kl-gn-prepare-error", onRetryPrepare)
+            prepareError != null -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                GnError(prepareError, "kl-gn-prepare-error", onRetryPrepare)
+                // 2.2.21: if KeyLine still can't reach the Jabber server, JMP's own page stays available.
+                DirectFromJmp(opener)
+            }
             taken -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GnError(PhoneLinkCopy.GN_ERR_TAKEN, "kl-gn-taken", onPickAnother, PhoneLinkCopy.CONFIRM_CHANGE)
                 if (onRemoveFavorite != null) {

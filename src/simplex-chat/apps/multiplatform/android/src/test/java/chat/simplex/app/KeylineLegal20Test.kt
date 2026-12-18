@@ -10,11 +10,11 @@ class KeylineLegal20Test {
   private fun src(path: String) = File(mp, path).readText()
 
   @Test fun version_name_is_2_0() {
-    assertEquals("2.2.20 test", chat.simplex.common.PcBranding.VERSION_NAME)
-    assertEquals("KeyLine 2.2.20 test", chat.simplex.common.PcBranding.DISPLAY_NAME)
+    assertEquals("2.2.21 test", chat.simplex.common.PcBranding.VERSION_NAME)
+    assertEquals("KeyLine 2.2.21 test", chat.simplex.common.PcBranding.DISPLAY_NAME)
     val g = src("android/build.gradle.kts")
-    assertTrue(g.contains("val keylineVersionName = \"2.2.20 test\""))
-    assertTrue(g.contains("it.versionName.set(keylineVersionName); it.versionCode.set(455)"))
+    assertTrue(g.contains("val keylineVersionName = \"2.2.21 test\""))
+    assertTrue(g.contains("it.versionName.set(keylineVersionName); it.versionCode.set(456)"))
     assertTrue(g.contains("\"keyline-\$keylineVersionName-\\\$1.apk\""))
   }
 

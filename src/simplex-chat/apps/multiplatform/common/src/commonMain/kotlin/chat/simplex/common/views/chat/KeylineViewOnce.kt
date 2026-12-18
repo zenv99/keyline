@@ -78,9 +78,22 @@ fun ChatItem.isViewOnceLocked(): Boolean = isProtectedTimedMedia()
 
 fun ChatItem.isViewOnceOpenedState(): Boolean {
   if (!isViewOnceLocked() || isPendingViewOnceMedia()) return false
+  // 2.2.21: on the sender side, SndRcvd is only the delivery receipt, so it never means "opened".
+  // SimpleX has no read receipt; the sender learns of an open only from a KeyLine seen signal, when those are on.
   return when (chatDir) {
     is CIDirection.DirectRcv, is CIDirection.GroupRcv -> true
-    else -> meta.itemStatus is CIStatus.SndRcvd
+    else -> KeylineSeen.isSeen(meta.itemSharedMsgId)
+  }
+}
+
+/** 2.2.21: short status on the locked placeholder. Sender before the recipient opens: "View once · Sent" / "5 seconds · Sent". */
+fun ChatItem.viewOnceLabel(): String {
+  val kind = if (isFiveSecondViewOnce()) "5 seconds" else "View once"
+  val sent = when (chatDir) { is CIDirection.DirectSnd, is CIDirection.GroupSnd -> true; else -> false }
+  return when {
+    isViewOnceOpenedState() -> "Opened"
+    sent && !isPendingViewOnceMedia() -> "$kind · Sent"
+    else -> kind
   }
 }
 
@@ -182,6 +195,7 @@ object KeylineViewOnce {
 
   fun markOpened(chat: Chat, item: ChatItem) {
     if (!item.isPendingViewOnceMedia()) return
+    if (item.isReceived() && chat.id.startsWith("@")) KeylineSeen.onViewOnceOpened(chat.remoteHostId, chat.id, item.meta.itemSharedMsgId)
     if (item.isViewOnceUntilClose() && item.isReceived()) {
       deleteOnClose.add(chat.id to item.id)
     }
@@ -223,8 +237,9 @@ object KeylineViewOnce {
       else -> return
     }
     // Sender deleteAt is set at send time for the long fallback TTL — that is not "opened".
-    // Wipe the file only after a read receipt, so the first upload cannot be deleted mid-transfer.
-    if (item.meta.itemStatus !is CIStatus.SndRcvd) return
+    // 2.2.21: SndRcvd is the delivery receipt, not an open. Never wipe on delivery; wipe only once the recipient
+    // has opened it, which the sender only knows from a KeyLine seen signal (sent when the recipient opens it).
+    if (!KeylineSeen.isSeen(item.meta.itemSharedMsgId)) return
     val key = chatId to item.id
     if (!senderWiped.add(key)) return
     wipeLoadedFile(item)

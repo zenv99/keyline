@@ -279,7 +279,7 @@ class Keyline224FeaturesTest {
     assertTrue(sentUnopened.isViewOnceLocked())
     assertFalse(sentUnopened.isPendingViewOnceMedia())
     assertFalse(sentUnopened.isViewOnceOpenedState())
-    assertTrue(sentOpened.isViewOnceOpenedState())
+    assertFalse(sentOpened.isViewOnceOpenedState()) // 2.2.21: SndRcvd is delivery, not opened
   }
 
   @Test fun block_copy_is_plain_true_and_has_no_bock_typo() {

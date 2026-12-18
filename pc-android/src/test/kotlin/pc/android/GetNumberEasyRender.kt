@@ -60,35 +60,35 @@ abstract class GetNumberEasyRenderBase(private val w: String) {
         show { GnPickScreen({ sample }, "US", "", "", { _, _, _ -> }, {}, {}, {}, {}, opener = noop) }
         rule.onNodeWithTag("kl-gn-country-US").assertExists(); rule.onNodeWithTag("kl-gn-country-CA").assertExists()
         rule.onNodeWithTag("kl-gn-bring").assertIsDisplayed(); rule.onNodeWithTag("kl-gn-have-code").assertIsDisplayed()
-        rule.onNodeWithTag("kl-gn-region-TX").assertExists(); rule.onNodeWithTag("kl-gn-direct").assertExists()
+        rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-region-TX")); rule.onNodeWithTag("kl-gn-region-TX").assertExists(); rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-direct")); rule.onNodeWithTag("kl-gn-direct").assertExists()
         capture("01-pick-country-state")
     }
     @Test fun r02_pick_canada() {
         show { GnPickScreen({ sample }, "CA", "", "", { _, _, _ -> }, {}, {}, null, {}, opener = noop) }
-        rule.onNodeWithTag("kl-gn-region-ON").assertExists()
+        rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-region-ON")); rule.onNodeWithTag("kl-gn-region-ON").assertExists()
         capture("02-pick-canada-province")
     }
     @Test fun r03_pick_area_code() {
         show { GnPickScreen({ sample }, "US", "TX", "", { _, _, _ -> }, {}, {}, null, {}, opener = noop) }
-        rule.onNodeWithTag("kl-gn-ac-806").assertExists()
+        rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-ac-806")); rule.onNodeWithTag("kl-gn-ac-806").assertExists()
         capture("03-pick-area-code")
     }
     @Test fun r04_pick_numbers() {
         show { GnPickScreen({ sample }, "US", "TX", "806", { _, _, _ -> }, {}, {}, null, {}, opener = noop) }
         rule.mainClock.advanceTimeBy(1000); rule.waitForIdle()
-        rule.onNodeWithTag("kl-gn-tel-+18065550142").assertExists()
+        rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-tel-+18065550142")); rule.onNodeWithTag("kl-gn-tel-+18065550142").assertExists()
         capture("04-pick-numbers")
     }
     @Test fun r05_pick_none() {
         show { GnPickScreen({ emptyList() }, "US", "TX", "512", { _, _, _ -> }, {}, {}, null, {}, opener = noop) }
         rule.mainClock.advanceTimeBy(1000); rule.waitForIdle()
-        rule.onNodeWithTag("kl-gn-none").assertExists()
+        rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-none")); rule.onNodeWithTag("kl-gn-none").assertExists()
         capture("05-pick-none")
     }
     @Test fun r06_pick_offline() {
         show { GnPickScreen({ throw java.io.IOException("offline") }, "US", "TX", "806", { _, _, _ -> }, {}, {}, null, {}, opener = noop) }
         rule.mainClock.advanceTimeBy(1000); rule.waitForIdle()
-        rule.onNodeWithTag("kl-gn-pick-error-retry").assertExists()
+        rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-pick-error-retry")); rule.onNodeWithTag("kl-gn-pick-error-retry").assertExists()
         capture("06-error-offline")
     }
     @Test fun r07_costs() {

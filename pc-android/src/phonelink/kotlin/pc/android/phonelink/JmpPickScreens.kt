@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,6 +45,8 @@ fun JmpPickNumberScreen(
     onBack: () -> Unit,
     opener: LinkOpener = rememberJmpBrowser(),
     initialQuery: String = "",
+    favorites: List<pc.android.phonelink.jmp.JmpFavorite> = emptyList(),
+    onToggleFavorite: ((JmpTel) -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     var results by remember { mutableStateOf<List<JmpTel>?>(null) }
@@ -82,7 +85,7 @@ fun JmpPickNumberScreen(
         if (failed) Text(PhoneLinkCopy.PICK_ERROR, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-pick-error"))
         results?.let { list ->
             if (list.isEmpty()) Small(PhoneLinkCopy.PICK_NONE, "kl-pick-none")
-            list.take(30).forEach { t ->
+            list.forEach { t ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KeylineColors.Surface)
                         .border(1.dp, KeylineColors.Outline.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
@@ -93,6 +96,14 @@ fun JmpPickNumberScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(t.place, color = KeylineColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    // 2.2.21: star to save, on every number list.
+                    if (onToggleFavorite != null) {
+                        val starred = pc.android.phonelink.jmp.JmpFavorites.isFavorite(favorites, t.e164)
+                        IconButton(onClick = { onToggleFavorite(t) }, modifier = Modifier.size(36.dp).testTag("kl-pick-star-${t.e164}")) {
+                            Icon(Icons.Default.Star, contentDescription = if (starred) PhoneLinkCopy.GN_STAR_REMOVE else PhoneLinkCopy.GN_STAR_ADD,
+                                tint = if (starred) KeylineColors.Accent else KeylineColors.Muted, modifier = Modifier.size(20.dp))
+                        }
+                    }
                     Icon(Icons.Default.KeyboardArrowRight, null, tint = KeylineColors.Accent)
                 }
             }

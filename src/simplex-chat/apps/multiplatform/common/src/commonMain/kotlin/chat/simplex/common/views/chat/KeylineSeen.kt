@@ -163,6 +163,19 @@ object KeylineSeen {
   }
 
   /** Received direct-chat items were just marked read on screen (ChatModel.markChatItemsRead). */
+  /**
+   * 2.2.21: the recipient opened a View-once / 5-second item. Tell the sender with the same hidden seen signal, so the
+   * sender's copy can show "Opened" and be wiped. Only to a contact known to run KeyLine; direct chats only.
+   */
+  fun onViewOnceOpened(rh: Long?, chatId: String, sharedMsgId: String?) {
+    if (!PcBranding.KEYLINE || !chatId.startsWith("@") || sharedMsgId.isNullOrEmpty() || sentSignals.contains(sharedMsgId)) return
+    val contact = (chatModel.getChat(chatId)?.chatInfo as? ChatInfo.Direct)?.contact ?: return
+    if (!peerCapable(peers.contains(chatId), hasMark(contact.profile.shortDescr))) return
+    if (!contact.ready || !contact.active) return
+    sentSignals.add(sharedMsgId)
+    withBGApi { sendHidden(rh, contact, content(listOf(sharedMsgId))) }
+  }
+
   fun onRead(rh: Long?, chatId: String, sharedIds: List<String>) {
     if (!PcBranding.KEYLINE || !chatId.startsWith("@")) return
     val ids = sharedIds.filter { it.isNotEmpty() && !sentSignals.contains(it) }

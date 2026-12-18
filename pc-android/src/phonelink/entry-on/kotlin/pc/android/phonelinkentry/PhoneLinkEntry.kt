@@ -239,7 +239,9 @@ object PhoneLinkEntry {
                 search = { q -> withContext(Dispatchers.IO) { pc.android.phonelink.jmp.JmpTels.fetch(q, jmp.net) } },
                 onPick = { t -> pickedE164 = t.e164; pickedPretty = t.pretty; pickedPlace = t.place; signup.reset(); screen = 8 },
                 onBring = { pickedE164 = ""; if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else { screen = 0; startFlow(2) } },
-                onBack = { screen = 0 })
+                onBack = { screen = 0 },
+                favorites = favorites,
+                onToggleFavorite = { t -> favorites = runCatching { favStore.toggle(t) }.getOrDefault(favorites) })
             8 -> JmpConfirmNumberScreen(pc.android.phonelink.jmp.JmpTel(pickedE164, pickedPretty, pickedPlace),
                 working = onb.phase == JmpSignupState.Phase.WORKING || flow != 0,
                 error = onb.reason?.takeIf { onb.phase == JmpSignupState.Phase.FAILED }?.let { pc.android.phonelink.PhoneLinkCopy.onboardError(it) },

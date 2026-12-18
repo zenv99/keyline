@@ -649,8 +649,13 @@ fun markChatRead(c: Chat) {
   var chat = c
   withApi {
     if (chat.chatStats.unreadCount > 0) {
-      val items = chat.chatItems
-      if (KeylineViewOnce.hasPending(items)) {
+      // 2.2.21: the chat list only keeps the last item per chat, so load the chat to see every unread
+      // View-once / 5-second item. If it can't be loaded, mark items one by one and never the whole chat.
+      val items = chatModel.controller.apiGetChat(
+        chat.remoteHostId, chat.chatInfo.chatType, chat.chatInfo.apiId, chat.chatInfo.groupChatScope(),
+        pagination = ChatPagination.Last(1000)
+      )?.first?.chatItems ?: chat.chatItems.ifEmpty { listOf(ChatItem.deletedItemDummy) }
+      run {
         val ids = KeylineViewOnce.readableIds(items)
         if (ids.isNotEmpty()) {
           withContext(Dispatchers.Main) {
@@ -668,18 +673,6 @@ fun markChatRead(c: Chat) {
             withContext(Dispatchers.Main) { chatModel.chatsContext.updateChatInfo(chat.remoteHostId, updated) }
           }
         }
-      } else {
-        withContext(Dispatchers.Main) {
-          chatModel.chatsContext.markChatItemsRead(chat.remoteHostId, chat.chatInfo.id)
-        }
-        withContext(Dispatchers.Main) {
-          chatModel.secondaryChatsContext.value?.markChatItemsRead(chat.remoteHostId, chat.chatInfo.id)
-        }
-        chatModel.controller.apiChatRead(
-          chat.remoteHostId,
-          chat.chatInfo.chatType,
-          chat.chatInfo.apiId
-        )
       }
       chat = chatModel.getChat(chat.id) ?: return@withApi
     }

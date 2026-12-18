@@ -281,6 +281,10 @@ object PhoneLinkCopy {
     const val GN_COUNTRY = "Country"
     const val GN_AREA_CODE = "Area code"
     const val GN_SEARCH_HINT = "Or search city, ZIP or area code"
+    /** 2.2.21: live refine over the loaded number list. */
+    const val GN_REFINE_HINT = "Filter: digits, city or state"
+    const val GN_PREFIX_ALL = "All"
+    const val GN_SHOW_MORE = "Show more"
     const val GN_NONE_HERE = "None right now. Try another."
     const val GN_COSTS_TITLE = "Your number"
     const val GN_COST_KEYLINE = "KeyLine"

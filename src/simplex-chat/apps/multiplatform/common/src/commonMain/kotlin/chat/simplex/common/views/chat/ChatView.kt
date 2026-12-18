@@ -790,12 +790,10 @@ fun ChatView(
             openGroupLink = { groupInfo -> openGroupLink(view = view, groupInfo = groupInfo, rhId = chatRh, close = { ModalManager.end.closeModals() }) },
             markItemsRead = { itemsIds ->
               withBGApi {
-                val pending = KeylineViewOnce.hasPending((chatModel.getChat(chatInfo.id)?.chatItems ?: emptyList()))
-                val ids = if (pending) {
-                  val skip = (chatModel.getChat(chatInfo.id)?.chatItems ?: emptyList())
-                    .filter { it.isPendingViewOnceMedia() }.map { it.id }.toSet()
-                  itemsIds.filter { it !in skip }
-                } else itemsIds
+                // View-once / 5-second items are marked read only when the recipient opens them.
+                val skip = chatModel.chatsContext.chatItems.toList()
+                  .filter { it.isPendingViewOnceMedia() }.map { it.id }.toSet()
+                val ids = itemsIds.filter { it !in skip }
                 if (ids.isEmpty()) return@withBGApi
                 withContext(Dispatchers.Main) {
                   chatModel.chatsContext.markChatItemsRead(chatRh, chatInfo.id, ids)
@@ -818,8 +816,10 @@ fun ChatView(
             },
             markChatRead = {
               withBGApi {
-                val items = chatModel.getChat(chatInfo.id)?.chatItems ?: emptyList()
-                if (KeylineViewOnce.hasPending(items)) {
+                // 2.2.21: check the open chat's loaded items, not the chat-list preview (only the last item).
+                // Items not loaded yet are marked read as they scroll into view (markItemsRead skips view-once).
+                val items = chatModel.chatsContext.chatItems.toList()
+                run {
                   val ids = KeylineViewOnce.readableIds(items)
                   if (ids.isNotEmpty()) {
                     withContext(Dispatchers.Main) {
@@ -840,19 +840,7 @@ fun ChatView(
                       chatModel.secondaryChatsContext.value?.markChatItemsRead(chatRh, chatInfo.id, ids)
                     }
                   }
-                } else {
-                  withContext(Dispatchers.Main) {
-                    chatModel.chatsContext.markChatItemsRead(chatRh, chatInfo.id)
-                    ntfManager.cancelNotificationsForChat(chatInfo.id)
-                    chatModel.controller.apiChatRead(
-                      chatRh,
-                      chatInfo.chatType,
-                      chatInfo.apiId
-                    )
-                  }
-                  withContext(Dispatchers.Main) {
-                    chatModel.secondaryChatsContext.value?.markChatItemsRead(chatRh, chatInfo.id)
-                  }
+                  withContext(Dispatchers.Main) { ntfManager.cancelNotificationsForChat(chatInfo.id) }
                 }
               }
             },
