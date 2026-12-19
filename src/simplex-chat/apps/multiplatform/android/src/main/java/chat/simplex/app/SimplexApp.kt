@@ -59,6 +59,12 @@ class SimplexApp: Application(), LifecycleEventObserver {
     super.onCreate()
     chat.simplex.common.KeylineDeliveryLog.init(filesDir) // KeyLine 2.2.17: always-on delivery log
     chat.simplex.common.KeylineDeliveryLog.log("app", "process start")
+    runCatching {
+      pc.android.phonelinkentry.PhoneLinkEntry.wireDiagnostics(
+        log = { chat.simplex.common.KeylineDeliveryLog.log("jmp", it) },
+        shareLog = { chat.simplex.common.views.keyline.shareKeylineDeliveryLog() },
+      )
+    }
     // Keyline 2.0 jank audit: debug builds log main-thread disk/network work (log only, never in release builds).
     if (BuildConfig.DEBUG) android.os.StrictMode.setThreadPolicy(
       android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build())

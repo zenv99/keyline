@@ -66,6 +66,8 @@ private suspend fun loadSubs(): Pair<Pair<SMPServerSubs, Boolean>?, Boolean> = w
   else runCatching { ChatController.getAgentSubsTotal(null) to true }.getOrDefault(null to false)
 }
 
+fun shareKeylineDeliveryLog() = shareDeliveryLog(keylineDeliveryRows(null, false))
+
 private fun shareDeliveryLog(rows: List<DeliveryRow>) {
   val header = listOf("KeyLine ${chat.simplex.common.PcBranding.VERSION_NAME}, Android ${Build.VERSION.SDK_INT}, ${Build.MANUFACTURER}") +
     rows.map { r -> "${r.label}: " + (when (r.ok) { true -> "OK"; false -> "NO"; null -> "-" }) + (if (r.detail.isNotEmpty()) " (${r.detail})" else "") }

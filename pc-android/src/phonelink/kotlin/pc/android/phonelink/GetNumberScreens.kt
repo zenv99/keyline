@@ -140,12 +140,25 @@ private fun RowItem(
     Icon(Icons.Default.KeyboardArrowRight, null, tint = KeylineColors.Accent)
 }
 
-/** Plain error with one "Try again" button (owner: say plainly what happened). */
+/** Plain error with "Try again", optional short error code and optional "Share log" button. */
 @Composable
-fun GnError(message: String, tag: String, onRetry: () -> Unit, retryLabel: String = PhoneLinkCopy.GN_TRY_AGAIN) =
+fun GnError(
+    message: String,
+    tag: String,
+    onRetry: () -> Unit,
+    retryLabel: String = PhoneLinkCopy.GN_TRY_AGAIN,
+    errorCode: String? = null,
+    onShareLog: (() -> Unit)? = null,
+) =
     PlCard(tag, KeylineColors.Amber.copy(alpha = 0.7f)) {
         Text(message, color = KeylineColors.Text, fontSize = 15.sp, modifier = Modifier.testTag("$tag-text"))
+        if (errorCode != null) {
+            Text("Code: $errorCode", color = KeylineColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("$tag-code"))
+        }
         Primary(retryLabel, "$tag-retry", onClick = onRetry)
+        if (onShareLog != null) {
+            Secondary(PhoneLinkCopy.ONB_SHARE_LOG, "$tag-share-log", onClick = onShareLog)
+        }
     }
 
 @Composable
@@ -471,6 +484,8 @@ fun GnJmpSignupScreen(
     /** Tests: start on this step instead of asking JMP. */
     previewStep: CommandStep? = null,
     onRemoveFavorite: (() -> Unit)? = null,
+    prepareErrorCode: String? = null,
+    onShareLog: (() -> Unit)? = null,
 ) {
     var step by remember { mutableStateOf(previewStep) }
     val values = remember { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) } } }
@@ -516,7 +531,7 @@ fun GnJmpSignupScreen(
         val err = error
         when {
             prepareError != null -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                GnError(prepareError, "kl-gn-prepare-error", onRetryPrepare)
+                GnError(prepareError, "kl-gn-prepare-error", onRetryPrepare, errorCode = prepareErrorCode, onShareLog = onShareLog)
             }
             taken -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GnError(PhoneLinkCopy.GN_ERR_TAKEN, "kl-gn-taken", onPickAnother, PhoneLinkCopy.CONFIRM_CHANGE)

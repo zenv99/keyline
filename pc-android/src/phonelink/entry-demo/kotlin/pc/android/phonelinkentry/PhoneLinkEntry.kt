@@ -36,6 +36,7 @@ object PhoneLinkEntry {
     const val CALL_ACTIVITY = "pc.android.phonelinkentry.PhoneLinkCallActivity"
     fun onServiceStop(ctx: android.content.Context) {}
     fun onForeground(fg: Boolean) {}
+    fun wireDiagnostics(log: (String) -> Unit, shareLog: () -> Unit) {}
     const val AVAILABLE = true
     /** Left side menu row (owner, Dec 16, 2026 11:44 AM: "Add a new left side menu with My Number"). Deliberate line break: "My" over "Number". */
     const val DRAWER_LABEL = "My\nNumber"

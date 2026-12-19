@@ -98,6 +98,17 @@ object PhoneLinkEntry {
     fun onServiceStop(ctx: Context) = JmpRuntime.onServiceStop(ctx)
     fun onForeground(fg: Boolean) = JmpRuntime.onForeground(fg)
 
+    @Volatile private var shareLogHook: (() -> Unit)? = null
+
+    /** Wires sanitized step logs into KeyLine's in-app delivery log and connects the Share log button. */
+    fun wireDiagnostics(log: (String) -> Unit, shareLog: () -> Unit) {
+        pc.android.phonelink.jmp.JmpConnect.log = { s ->
+            runCatching { android.util.Log.w("KeyLineJmp", s) }
+            runCatching { log(s) }
+        }
+        shareLogHook = shareLog
+    }
+
     /**
      * Return-to-app unlock link (https://unlock.keyline.tech/open#c=..., keyline://unlock#c=...), from MainActivity.
      * Only hands the code to the My Number screen, which checks it offline (PhoneLinkStore). "" = a damaged link.
@@ -294,7 +305,9 @@ object PhoneLinkEntry {
                         payOpener = pc.android.phonelink.LinkOpener { PayTab.open(actCtx, it) },
                         onRemoveFavorite = if (pc.android.phonelink.jmp.JmpFavorites.isFavorite(favorites, tel.e164)) {
                             { favorites = runCatching { favStore.remove(tel.e164) }.getOrDefault(favorites) }
-                        } else null)
+                        } else null,
+                        prepareErrorCode = onb.takeIf { it.phase == JmpSignupState.Phase.FAILED }?.errorCode,
+                        onShareLog = shareLogHook)
                     GetNumberStep.DONE -> GnDoneScreen(gn.pretty,
                         onText = { clearGn(); screen = 3 },
                         onCall = { clearGn(); screen = 3 },
@@ -307,7 +320,8 @@ object PhoneLinkEntry {
                     onTexts = { screen = 3 }, onMenu = { screen = 5 },
                     onSignOut = { jmp.signOut(); account = null; signup.reset() },
                     onboard = JmpOnboardUi(onb, onGet = { screen = 10 },
-                        onBring = { if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else startFlow(2) })))
+                        onBring = { if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else startFlow(2) },
+                        onShareLog = shareLogHook)))
         }
         }
     }

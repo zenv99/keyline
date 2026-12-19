@@ -1,20 +1,18 @@
 package pc.android.phonelink.jmp
 
-import org.jivesoftware.smack.ConnectionConfiguration
-import org.jivesoftware.smack.SmackException
 import org.jivesoftware.smack.XMPPException
 import org.jivesoftware.smack.packet.IQ
 import org.jivesoftware.smack.sasl.SASLErrorException
 import org.jivesoftware.smack.tcp.XMPPTCPConnection
-import org.jivesoftware.smack.tcp.XMPPTCPConnectionConfiguration
+import org.jivesoftware.smack.SmackException
 import org.jxmpp.jid.impl.JidCreate
 import java.io.IOException
-import java.net.InetAddress
 
 /**
  * XEP-0077 in-band registration with Smack 4.5 (Ignite Realtime, Apache-2.0): a TLS-only stream to the server, no
  * sign-in, one "get" for the fields and one "set" with the new username and password. Raw IQs (no smack-extensions).
- * With Tor on, the stream goes through KeyLine's SOCKS port by name, like [SmackJmpTransport]. Never logs the password.
+ * With Tor on, the stream goes through KeyLine's SOCKS port by name, like [SmackJmpTransport].
+ * Logs step names and error class names only — never logs JIDs, usernames, passwords or tokens.
  */
 class SmackJmpRegistrar(androidContext: android.content.Context?) : JmpRegistrar {
     init { SmackJmpTransport.setup(androidContext) }
@@ -26,17 +24,44 @@ class SmackJmpRegistrar(androidContext: android.content.Context?) : JmpRegistrar
     }
 
     override fun register(domain: String, username: String, password: String, net: JmpNet) {
+        JmpConnect.log("jmp_signup step=connect host=$domain")
         val c = try { JmpConnect.connect("signup", domain, net) { it.setSendPresence(false) } }
-            catch (e: Exception) { JmpConnect.log("signup connect failed: " + JmpConnect.tag(e)); throw JmpRegisterException(JmpSignupReason.OFFLINE) }
+            catch (e: Exception) {
+                JmpConnect.log("jmp_signup step=connect host=$domain err=" + JmpConnect.tag(e))
+                throw JmpRegisterException(JmpSignupReason.OFFLINE, JmpSignupCodes.CONN)
+            }
         try {
+            JmpConnect.log("jmp_signup step=reg_info host=$domain")
             val fields = try { rawIq(c, domain, IQ.Type.get, JmpIbr.GET) }
-                catch (e: XMPPException.XMPPErrorException) { throw JmpRegisterException(JmpIbr.reasonFor(e.stanzaError?.condition?.toString() ?: "error")) }
-                catch (e: Exception) { JmpConnect.log("signup fields failed: " + JmpConnect.tag(e)); throw JmpRegisterException(JmpSignupReason.OFFLINE) }
-            JmpIbr.check(fields)?.let { throw JmpRegisterException(it) }
+                catch (e: XMPPException.XMPPErrorException) {
+                    val cond = e.stanzaError?.condition?.toString() ?: "error"
+                    val reason = JmpIbr.reasonFor(cond)
+                    JmpConnect.log("jmp_signup step=reg_info host=$domain err=XMPPErrorException:$cond")
+                    throw JmpRegisterException(reason, JmpSignupCodes.forReason(reason))
+                }
+                catch (e: Exception) {
+                    JmpConnect.log("jmp_signup step=reg_info host=$domain err=" + JmpConnect.tag(e))
+                    throw JmpRegisterException(JmpSignupReason.OFFLINE, JmpSignupCodes.INFO)
+                }
+            JmpIbr.check(fields)?.let { reason ->
+                val code = if (reason == JmpSignupReason.NEEDS_WEB) JmpSignupCodes.WEB else JmpSignupCodes.FORM
+                JmpConnect.log("jmp_signup step=reg_form host=$domain err=${reason.name}")
+                throw JmpRegisterException(reason, code)
+            }
             // The one registration of this tap. A lost answer is UNKNOWN: the caller keeps the pending sign-in and checks it next time.
+            JmpConnect.log("jmp_signup step=reg_submit host=$domain")
             try { rawIq(c, domain, IQ.Type.set, JmpIbr.submit(username, password)) }
-            catch (e: XMPPException.XMPPErrorException) { throw JmpRegisterException(JmpIbr.reasonFor(e.stanzaError?.condition?.toString() ?: "error")) }
-            catch (e: Exception) { JmpConnect.log("signup submit no answer: " + JmpConnect.tag(e)); throw JmpRegisterException(JmpSignupReason.UNKNOWN) }
+            catch (e: XMPPException.XMPPErrorException) {
+                val cond = e.stanzaError?.condition?.toString() ?: "error"
+                val reason = JmpIbr.reasonFor(cond)
+                JmpConnect.log("jmp_signup step=reg_submit host=$domain err=XMPPErrorException:$cond")
+                throw JmpRegisterException(reason, JmpSignupCodes.forReason(reason))
+            }
+            catch (e: Exception) {
+                JmpConnect.log("jmp_signup step=reg_submit host=$domain err=" + JmpConnect.tag(e))
+                throw JmpRegisterException(JmpSignupReason.UNKNOWN, JmpSignupCodes.SUB)
+            }
+            JmpConnect.log("jmp_signup step=reg_ok host=$domain")
         } finally { runCatching { if (c.isConnected) c.disconnect() } }
     }
 

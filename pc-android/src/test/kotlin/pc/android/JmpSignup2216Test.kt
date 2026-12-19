@@ -32,7 +32,7 @@ class JmpSignup2216Test {
     }
     private fun vault() = JmpVault(Files.createTempDirectory("jmpsignup").toFile(), SoftWrapper())
     private fun signup(r: JmpRegistrar, v: JmpVault, signed: MutableList<JmpAccount> = ArrayList()) =
-        JmpSignup(r, v, signIn = { v.saveAccount(it); signed += it }, net = { JmpNet() }, random = java.util.Random(7))
+        JmpSignup(r, v, signIn = { v.saveAccount(it); signed += it }, net = { JmpNet() }, random = java.util.Random(7), domains = listOf(JmpSignup.DOMAIN))
 
     @Test fun ibr_submit_is_escaped_and_get_is_plain() {
         assertEquals("<query xmlns='jabber:iq:register'/>", JmpIbr.GET)
@@ -100,7 +100,8 @@ class JmpSignup2216Test {
         for (reason in listOf(JmpSignupReason.TAKEN, JmpSignupReason.REFUSED, JmpSignupReason.NEEDS_WEB, JmpSignupReason.RATE_LIMIT)) {
             val r = FakeRegistrar(fail = reason); val v = vault(); val s = signup(r, v)
             assertNull(s.run()); assertNull(v.pending()); assertNull(v.account())
-            assertEquals(JmpSignupState(JmpSignupState.Phase.FAILED, reason), s.state.value); assertEquals(1, r.registers.get())
+            assertEquals(JmpSignupState.Phase.FAILED, s.state.value.phase); assertEquals(reason, s.state.value.reason)
+            assertEquals(JmpSignupCodes.forReason(reason), s.state.value.errorCode); assertEquals(1, r.registers.get())
         }
     }
 

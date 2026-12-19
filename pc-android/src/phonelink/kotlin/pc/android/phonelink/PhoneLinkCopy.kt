@@ -252,24 +252,27 @@ object PhoneLinkCopy {
     // 2.2.16 in-app sign-up (KeyLine makes the Jabber account; JMP's own forms do the rest).
     const val ONB_SUB = "KeyLine makes your Jabber account. You pick a number and pay JMP."
     const val ONB_WORKING = "Making your account…"
-    const val ONB_SERVER = "Account on jabber.fr (JabberFR). Saved encrypted on this phone."
+    const val ONB_SERVER = "Free Jabber account, saved encrypted on this phone."
     const val ONB_BRING = "Bring my number"
     const val ONB_BRING_NOTE = "You get a temporary number first. Then JMP's port form opens."
     const val ONB_HAVE_JABBER = "I have a Jabber account"
     const val ONB_TAKEN = "That name was taken. Tap again."
-    const val ONB_REFUSED = "jabber.fr didn't allow it. Try later, or sign in with a Jabber account."
-    const val ONB_NEEDS_WEB = "jabber.fr wants a web sign-up. Sign in with a Jabber account instead."
-    const val ONB_RATE_LIMIT = "jabber.fr is busy. Try again later."
+    const val ONB_REFUSED = "Server didn't allow it. Try later, or sign in with a Jabber account."
+    const val ONB_NEEDS_WEB = "Server wants a web sign-up. Sign in with a Jabber account instead."
+    const val ONB_RATE_LIMIT = "Registration server is busy. Try again later."
     const val ONB_OFFLINE = "No connection. Try again."
-    const val ONB_UNKNOWN = "No answer from jabber.fr. Try again."
+    const val ONB_SAVE_FAILED = "Couldn't save the account on this phone."
+    const val ONB_UNKNOWN = "No answer from server. Try again."
+    const val ONB_SHARE_LOG = "Share log"
     val ONB_STRINGS: List<String> get() = listOf(ONB_SUB, ONB_WORKING, ONB_SERVER, ONB_BRING, ONB_BRING_NOTE, ONB_HAVE_JABBER,
-        ONB_TAKEN, ONB_REFUSED, ONB_NEEDS_WEB, ONB_RATE_LIMIT, ONB_OFFLINE, ONB_UNKNOWN)
+        ONB_TAKEN, ONB_REFUSED, ONB_NEEDS_WEB, ONB_RATE_LIMIT, ONB_OFFLINE, ONB_SAVE_FAILED, ONB_UNKNOWN, ONB_SHARE_LOG)
     fun onboardError(r: pc.android.phonelink.jmp.JmpSignupReason): String = when (r) {
         pc.android.phonelink.jmp.JmpSignupReason.TAKEN -> ONB_TAKEN
         pc.android.phonelink.jmp.JmpSignupReason.REFUSED -> ONB_REFUSED
         pc.android.phonelink.jmp.JmpSignupReason.NEEDS_WEB -> ONB_NEEDS_WEB
         pc.android.phonelink.jmp.JmpSignupReason.RATE_LIMIT -> ONB_RATE_LIMIT
         pc.android.phonelink.jmp.JmpSignupReason.OFFLINE -> ONB_OFFLINE
+        pc.android.phonelink.jmp.JmpSignupReason.SAVE_FAILED -> ONB_SAVE_FAILED
         pc.android.phonelink.jmp.JmpSignupReason.UNKNOWN -> ONB_UNKNOWN
     }
     const val FORM_LOADING = "Loading"

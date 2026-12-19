@@ -144,6 +144,7 @@ fun JmpConnectCard(
 class JmpOnboardUi(
     val state: pc.android.phonelink.jmp.JmpSignupState,
     val onGet: () -> Unit, val onBring: () -> Unit,
+    val onShareLog: (() -> Unit)? = null,
 )
 
 /**
@@ -170,6 +171,14 @@ fun JmpOnboardCard(jmp: JmpStepUi, ui: JmpOnboardUi) = Column(verticalArrangemen
         if (working) Text(PhoneLinkCopy.ONB_WORKING, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-onb-working"))
         ui.state.reason?.takeIf { ui.state.phase == pc.android.phonelink.jmp.JmpSignupState.Phase.FAILED }?.let {
             Text(PhoneLinkCopy.onboardError(it), color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-onb-error"))
+            ui.state.errorCode?.let { code ->
+                Text("Code: $code", color = KeylineColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-onb-code"))
+            }
+            ui.onShareLog?.let { share ->
+                TextButton(share, Modifier.testTag("kl-jmp-onb-share-log")) {
+                    Text(PhoneLinkCopy.ONB_SHARE_LOG, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
         Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-onb-get", enabled = !working, onClick = ui.onGet)
         Secondary(PhoneLinkCopy.ONB_BRING, "kl-jmp-onb-bring") { if (!working) ui.onBring() }

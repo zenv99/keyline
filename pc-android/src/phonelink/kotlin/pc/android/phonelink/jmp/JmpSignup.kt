@@ -6,19 +6,46 @@ import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * In-app JMP sign-up (2.2.16): KeyLine makes ONE Jabber account for the user on one user tap (XEP-0077 in-band
- * registration), saves it Keystore-encrypted on the phone and signs in; JMP's own register / lnp forms then run
- * unchanged in [pc.android.phonelink.JmpCommandScreen]. No company server, proxy or relay is involved.
+ * In-app JMP sign-up (2.2.16, hardened 2.2.22): KeyLine makes ONE Jabber account for the user on one user tap
+ * (XEP-0077 in-band registration), saves it Keystore-encrypted on the phone and signs in; JMP's own register / lnp
+ * forms then run unchanged in [pc.android.phonelink.JmpCommandScreen]. No company server, proxy or relay is involved.
  *
- * Server: jabber.fr (JabberFR volunteers). It is the default "magic create" domain in Cheogram Android
- * (Config.MAGIC_CREATE_DOMAIN) and XMPP Providers lists in-app registration with no email and no CAPTCHA.
+ * Servers (verified Category A XMPP Providers with open XEP-0077 in-band registration, no email, no CAPTCHA):
+ * tried in order — jabber.fr (primary), yax.im (backup 1), xmpp.party (backup 2).
  *
- * One account per tap: a tap sends at most one registration. The new sign-in is saved as "pending" before it is sent,
+ * One account per tap: a tap registers at most one account. The new sign-in is saved as "pending" before it is sent,
  * so if the answer is lost the next tap first checks whether that account works instead of making another one.
  */
-enum class JmpSignupReason { TAKEN, REFUSED, NEEDS_WEB, RATE_LIMIT, OFFLINE, UNKNOWN }
+enum class JmpSignupReason { TAKEN, REFUSED, NEEDS_WEB, RATE_LIMIT, OFFLINE, SAVE_FAILED, UNKNOWN }
 
-class JmpRegisterException(val reason: JmpSignupReason) : Exception(reason.name)
+/** Short, stable error codes shown on the failure screen (never contain personal data). */
+object JmpSignupCodes {
+    const val CONN = "E-REG-CONN"
+    const val INFO = "E-REG-INFO"
+    const val FORM = "E-REG-FORM"
+    const val WEB = "E-REG-WEB"
+    const val SUB = "E-REG-SUB"
+    const val TAKEN = "E-REG-TAKEN"
+    const val RATE = "E-REG-RATE"
+    const val REF = "E-REG-REF"
+    const val SAVE = "E-REG-SAVE"
+    const val PEND = "E-REG-PEND"
+
+    fun forReason(reason: JmpSignupReason): String = when (reason) {
+        JmpSignupReason.OFFLINE -> CONN
+        JmpSignupReason.NEEDS_WEB -> WEB
+        JmpSignupReason.RATE_LIMIT -> RATE
+        JmpSignupReason.REFUSED -> REF
+        JmpSignupReason.TAKEN -> TAKEN
+        JmpSignupReason.SAVE_FAILED -> SAVE
+        JmpSignupReason.UNKNOWN -> SUB
+    }
+}
+
+class JmpRegisterException(
+    val reason: JmpSignupReason,
+    val code: String = JmpSignupCodes.forReason(reason),
+) : Exception(reason.name)
 
 /** In-band registration on a Jabber server (Smack in the app, a fake in tests). Blocking. */
 interface JmpRegistrar {
@@ -28,8 +55,13 @@ interface JmpRegistrar {
     fun canSignIn(account: JmpAccount, net: JmpNet): Boolean
 }
 
-data class JmpSignupState(val phase: Phase = Phase.IDLE, val reason: JmpSignupReason? = null) {
+data class JmpSignupState(
+    val phase: Phase = Phase.IDLE,
+    val reason: JmpSignupReason? = null,
+    val code: String? = null,
+) {
     enum class Phase { IDLE, WORKING, DONE, FAILED }
+    val errorCode: String? get() = code ?: reason?.let { JmpSignupCodes.forReason(it) }
 }
 
 /** XEP-0077 XML. Pure Kotlin; parsing reuses [JmpXml.parse] (DOCTYPE refused, no entities). */
@@ -93,6 +125,8 @@ class JmpSignup(
     private val net: () -> JmpNet,
     private val random: java.util.Random = SecureRandom(),
     val domain: String = DOMAIN,
+    val domains: List<String> = if (domain == DOMAIN) DOMAINS else listOf(domain),
+    private val log: (String) -> Unit = { JmpConnect.log(it) },
 ) {
     private val busy = AtomicBoolean(false)
     private val _state = MutableStateFlow(JmpSignupState())
@@ -100,7 +134,7 @@ class JmpSignup(
 
     /**
      * One user tap. Blocking (call off the main thread). Returns the account, or null (see [state]). Never more than one
-     * registration per call, and none at all while a sign-in is saved or another tap is running.
+     * registered account per call, and none at all while a sign-in is saved or another tap is running.
      */
     fun run(): JmpAccount? {
         if (!busy.compareAndSet(false, true)) return null
@@ -108,25 +142,79 @@ class JmpSignup(
             vault.account()?.let { _state.value = JmpSignupState(JmpSignupState.Phase.DONE); return it }
             _state.value = JmpSignupState(JmpSignupState.Phase.WORKING)
             vault.pending()?.let { p ->
-                if (registrar.canSignIn(p, net())) { finish(p); return p }
-                vault.clearPending()
+                log("jmp_signup step=pending_check host=${p.domain}")
+                val ok = try {
+                    registrar.canSignIn(p, net())
+                } catch (e: Exception) {
+                    log("jmp_signup step=pending_check host=${p.domain} err=${JmpConnect.tag(e)}")
+                    _state.value = JmpSignupState(JmpSignupState.Phase.FAILED, JmpSignupReason.OFFLINE, JmpSignupCodes.PEND)
+                    return null
+                }
+                if (ok) return finishOrFail(p)
+                runCatching { vault.clearPending() }
             }
-            val acc = JmpAccount(JmpCreds.username(random) + "@" + domain, JmpCreds.password(random))
-            vault.savePending(acc)
-            registrar.register(domain, acc.jid.substringBefore('@'), acc.password, net())
-            finish(acc); return acc
-        } catch (e: JmpRegisterException) {
-            // A clear "no" means nothing was made: forget the pending sign-in. Lost answers keep it for the next tap.
-            if (e.reason != JmpSignupReason.UNKNOWN && e.reason != JmpSignupReason.OFFLINE) vault.clearPending()
-            _state.value = JmpSignupState(JmpSignupState.Phase.FAILED, e.reason); return null
-        } catch (e: Exception) {
-            _state.value = JmpSignupState(JmpSignupState.Phase.FAILED, JmpSignupReason.OFFLINE); return null
+            val list = domains.ifEmpty { listOf(domain) }
+            var lastErr = JmpRegisterException(JmpSignupReason.OFFLINE, JmpSignupCodes.CONN)
+            for (idx in list.indices) {
+                val d = list[idx]
+                val acc = JmpAccount(JmpCreds.username(random) + "@" + d, JmpCreds.password(random))
+                try {
+                    vault.savePending(acc)
+                } catch (e: Exception) {
+                    log("jmp_signup step=save_pending host=$d err=${JmpConnect.tag(e)}")
+                    _state.value = JmpSignupState(JmpSignupState.Phase.FAILED, JmpSignupReason.SAVE_FAILED, JmpSignupCodes.SAVE)
+                    return null
+                }
+                try {
+                    registrar.register(d, acc.jid.substringBefore('@'), acc.password, net())
+                    return finishOrFail(acc)
+                } catch (e: JmpRegisterException) {
+                    lastErr = e
+                    if (e.reason == JmpSignupReason.UNKNOWN) {
+                        // Answer lost after submit: keep pending so the next tap checks it first instead of making another account.
+                        _state.value = JmpSignupState(JmpSignupState.Phase.FAILED, e.reason, e.code)
+                        return null
+                    }
+                    // Clear "no" or never submitted: nothing was created on this server.
+                    val hasNext = idx + 1 < list.size
+                    if (e.reason != JmpSignupReason.OFFLINE || hasNext) runCatching { vault.clearPending() }
+                    if (hasNext) {
+                        log("jmp_signup step=fallback from=$d next=${list[idx + 1]} code=${e.code}")
+                    }
+                } catch (e: Exception) {
+                    log("jmp_signup step=register host=$d err=${JmpConnect.tag(e)}")
+                    lastErr = JmpRegisterException(JmpSignupReason.OFFLINE, JmpSignupCodes.CONN)
+                    val hasNext = idx + 1 < list.size
+                    if (hasNext) {
+                        runCatching { vault.clearPending() }
+                        log("jmp_signup step=fallback from=$d next=${list[idx + 1]} code=${lastErr.code}")
+                    }
+                }
+            }
+            _state.value = JmpSignupState(JmpSignupState.Phase.FAILED, lastErr.reason, lastErr.code)
+            return null
         } finally { busy.set(false) }
     }
 
-    private fun finish(a: JmpAccount) { vault.clearPending(); signIn(a); _state.value = JmpSignupState(JmpSignupState.Phase.DONE) }
+    private fun finishOrFail(a: JmpAccount): JmpAccount? {
+        try {
+            vault.clearPending()
+            signIn(a)
+        } catch (e: Exception) {
+            log("jmp_signup step=save_account host=${a.domain} err=${JmpConnect.tag(e)}")
+            _state.value = JmpSignupState(JmpSignupState.Phase.FAILED, JmpSignupReason.SAVE_FAILED, JmpSignupCodes.SAVE)
+            return null
+        }
+        log("jmp_signup step=ok host=${a.domain}")
+        _state.value = JmpSignupState(JmpSignupState.Phase.DONE)
+        return a
+    }
 
     fun reset() { if (!busy.get()) _state.value = JmpSignupState() }
 
-    companion object { const val DOMAIN = "jabber.fr" }
+    companion object {
+        const val DOMAIN = "jabber.fr"
+        /** Verified Category A XMPP servers with open XEP-0077 IBR (no email, no CAPTCHA), tried in order. */
+        val DOMAINS = listOf("jabber.fr", "yax.im", "xmpp.party")
+    }
 }
