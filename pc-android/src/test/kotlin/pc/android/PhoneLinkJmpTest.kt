@@ -269,7 +269,7 @@ class PhoneLinkScreensTest {
     @Test fun pay_opens_the_placeholder_and_i_paid_unlocks_the_chosen_plan() {
         val store = PhoneLinkStore(File(rule.activity.noBackupFilesDir, "pl" + System.nanoTime()), SoftWrapper(), { PL_NOW }, plPub)
         rule.setContent { KeylineTheme { PhoneLinkCheckoutScreen(null, { store.unlock(it) }, {}, release = false, opener = opener) } }
-        rule.onNodeWithTag("kl-pl-pay").performScrollTo().assertTextEquals(PhoneLinkCopy.GET_PHONE_LINK).performClick()
+        rule.onNodeWithTag("kl-pl-pay").performScrollTo().assertTextEquals(PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA).performClick()
         assertEquals(listOf(PhoneLinkPayment.LIVE_PAY_URL_MONTHLY), opened)
         rule.onNodeWithTag("kl-pl-plan-1y-row").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-pay").performScrollTo().performClick()
@@ -301,10 +301,9 @@ class PhoneLinkScreensTest {
         rule.onNodeWithTag("kl-pl-first-year").assertDoesNotExist()
         fun b(t: String) = rule.onNodeWithTag(t).fetchSemanticsNode().boundsInRoot
         fun y(t: String) = rule.onNodeWithTag(t).fetchSemanticsNode().positionInRoot.y
-        // JMP once on the main page.
+        // 2.2.24: compact 1-line 911 notice + pitch card total line ("Total with JMP: $6.99/mo.") + JMP one-liner.
         rule.onAllNodesWithText("JMP", substring = true).assertCountEquals(2)
-        // 2.2.22 vc458: the 911 notice now names JMP too (owner wording).
-        rule.onNodeWithTag("kl-pl-no-911-text").assertTextEquals(PhoneLinkCopy.NO_911_NOTICE)
+        rule.onNodeWithTag("kl-pl-no-911-text").assertTextEquals(PhoneLinkCopy.NO_911_SHORT)
         rule.onNodeWithTag("kl-pl-jmp-once-text").assertTextEquals(PhoneLinkCopy.JMP_ONE_LINE)
         listOf("kl-pl-costs", "kl-pl-footer", "kl-pl-tagline", "kl-pl-get-number-jmp").forEach { rule.onNodeWithTag(it).assertDoesNotExist() }
         // Monthly first and selected by default; yearly is a choice with "Save 25%".
@@ -360,6 +359,7 @@ class PhoneLinkScreensTest {
         rule.onNodeWithTag("kl-jmp-signin-toggle").performScrollTo().assertTextEquals(PhoneLinkCopy.ALREADY_HAVE_JMP).performClick()
         rule.onNodeWithTag("kl-pl-step3-soon").performScrollTo().assertExists()
         rule.onNodeWithTag("kl-pl-not-affiliated").assertDoesNotExist()
+        rule.onNodeWithTag("kl-pl-footer-details-toggle").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-fine-print").performScrollTo().assertTextEquals(PhoneLinkCopy.SETUP_FINE_PRINT)
     }
 

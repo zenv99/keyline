@@ -99,4 +99,96 @@ class PhoneLink224FixTest {
         assertFalse(jmpPhoneField(FormField("email", FieldType.TEXT_SINGLE, "Email")))
         assertFalse(jmpPhoneField(FormField("jid", FieldType.JID_SINGLE, "Number")))
     }
+
+    @Test fun command_screen_waits_for_online_then_sends() {
+        var ready by mutableStateOf(false)
+        var connects = 0
+        var calls = 0
+        val okStep = CommandStep(JmpNodes.PORT_IN, "s1", CmdStatus.EXECUTING,
+            DataForm("form", "Port in", listOf("Enter your number"), listOf(FormField("tel", FieldType.TEXT_SINGLE, "Phone number"))),
+            emptyList(), setOf(CmdAction.NEXT), CmdAction.NEXT, emptyList())
+        rule.setContent {
+            PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
+                JmpCommandScreen("Move my number", JmpNodes.PORT_IN,
+                    run = { _, _, _ -> calls++; okStep },
+                    onBack = {}, opener = LinkOpener {},
+                    ready = ready, onConnect = { connects++ }, waitTimeoutMs = 5_000L)
+            } } }
+        }
+        rule.waitForIdle()
+        assertEquals(1, connects)
+        assertEquals(0, calls)
+        rule.onNodeWithTag("kl-jmp-connecting").assertTextEquals(PhoneLinkCopy.FORM_CONNECTING)
+        ready = true
+        rule.waitUntil(5_000L) { calls == 1 }
+        rule.onNodeWithTag("kl-jmp-instructions").assertExists()
+    }
+
+    @Test fun command_screen_timeout_and_retry_reconnects() {
+        var ready by mutableStateOf(false)
+        var connects = 0
+        var calls = 0
+        val okStep = CommandStep(JmpNodes.PORT_IN, "s1", CmdStatus.COMPLETED, null, listOf(CmdNote("info", "Done")), emptySet(), null, emptyList())
+        rule.setContent {
+            PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
+                JmpCommandScreen("Move my number", JmpNodes.PORT_IN,
+                    run = { _, _, _ -> calls++; okStep },
+                    onBack = {}, opener = LinkOpener {},
+                    ready = ready, onConnect = { connects++ }, waitTimeoutMs = 150L)
+            } } }
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(300L, java.util.concurrent.TimeUnit.MILLISECONDS); rule.waitForIdle()
+        rule.waitUntil(5_000L) { rule.onAllNodesWithTag("kl-jmp-error").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("kl-jmp-error").assertTextEquals(PhoneLinkCopy.FORM_OFFLINE)
+        assertEquals(0, calls)
+        assertTrue(connects >= 1)
+        val before = connects
+        rule.onNodeWithTag("kl-jmp-retry").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue("Try again triggered reconnect (connects=$connects before=$before)", connects > before)
+        ready = true
+        rule.waitForIdle()
+        rule.waitUntil(5_000L) { calls == 1 }
+        assertTrue("Try again triggered reconnect", connects > before)
+    }
+
+    @Test fun command_error_maps_real_reasons() {
+        assertTrue(jmpCommandError(JmpIqException("service-unavailable", "down")).contains("service-unavailable"))
+        assertEquals(PhoneLinkCopy.FORM_TIMEOUT, jmpCommandError(java.net.SocketTimeoutException("read timed out")))
+        assertEquals(PhoneLinkCopy.FORM_OFFLINE, jmpCommandError(java.io.IOException("broken pipe")))
+        assertEquals(PhoneLinkCopy.ST_LOCKED, jmpCommandError(IllegalStateException("locked")))
+    }
+
+    @Test fun pitch_card_and_sales_copy_render_cleanly() {
+        rule.setContent {
+            PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
+                PhoneLinkPitchCard()
+            } } }
+        }
+        rule.onNodeWithTag("kl-pl-pitch-headline").assertTextEquals(PhoneLinkCopy.PITCH_HEADLINE)
+        rule.onNodeWithTag("kl-pl-pitch-sub").assertTextEquals(PhoneLinkCopy.PITCH_SUB)
+        PhoneLinkCopy.PITCH_BULLETS.indices.forEach { i -> rule.onNodeWithTag("kl-pl-pitch-b$i").assertExists() }
+        PhoneLinkCopy.PITCH_TABLE_ROWS.indices.forEach { i -> rule.onNodeWithTag("kl-pl-pitch-row-$i").assertExists() }
+        rule.onNodeWithTag("kl-pl-pitch-total").assertTextEquals("Total with JMP: $6.99/mo.")
+        // All new sales copy is registered in PhoneLinkCopy.ALL and contains no banned prices.
+        assertTrue(PhoneLinkCopy.PITCH_HEADLINE in PhoneLinkCopy.ALL)
+        assertTrue(PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA in PhoneLinkCopy.ALL)
+        assertTrue(PhoneLinkCopy.ALL.none { it.contains("$2.99") })
+    }
+
+    @Test fun setup_footer_compact_911_and_expandable_details() {
+        val opened = mutableListOf<String>()
+        rule.setContent {
+            PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
+                JmpActivateScreen(null, {}, {}, {}, opener = LinkOpener { opened += it })
+            } } }
+        }
+        rule.onNodeWithTag("kl-pl-no-911-text").performScrollTo().assertTextEquals(PhoneLinkCopy.NO_911_SHORT)
+        rule.onNodeWithTag("kl-pl-fine-print").assertDoesNotExist()
+        rule.onNodeWithTag("kl-pl-footer-details-toggle").performScrollTo().performClick()
+        rule.onNodeWithTag("kl-pl-fine-print").performScrollTo().assertTextEquals(PhoneLinkCopy.SETUP_FINE_PRINT)
+        rule.onNodeWithTag("kl-jmp-terms").performScrollTo().performClick()
+        rule.onNodeWithTag("kl-jmp-privacy").performScrollTo().performClick()
+        assertEquals(listOf(PhoneLinkCopy.JMP_URL, PhoneLinkCopy.JMP_PRIVACY_URL), opened)
+    }
 }

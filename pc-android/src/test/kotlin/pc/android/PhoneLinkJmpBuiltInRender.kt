@@ -59,6 +59,7 @@ abstract class JmpBuiltInRenderBase(private val w: String) {
     @Test fun a1_setup_sign_in() { show { JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = step) }; rule.onNodeWithTag("kl-jmp-signin-toggle").performScrollTo().performClick(); rule.onNodeWithTag("kl-jmp-signin-card").performScrollTo(); capture("1-setup-sign-in") }
     @Test fun a2_setup_details() {
         show { JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = step) }
+        rule.onNodeWithTag("kl-pl-footer-details-toggle").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-fine-print").performScrollTo(); rule.waitForIdle()
         rule.onNodeWithTag("kl-jmp-privacy").performScrollTo(); capture("2-setup-details")
     }

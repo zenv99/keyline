@@ -99,7 +99,7 @@ abstract class GetNumberEasyRenderBase(private val w: String) {
     }
     @Test fun r08_pay_keyline() {
         show { GnPayKeylineScreen(tel, PhoneLinkLicense.Plan.MONTHLY, {}, {}, { PhoneLinkLicense.Result.Invalid("x") }, {}) }
-        rule.onNodeWithTag("kl-gn-pay-keyline-go").assertTextEquals(PhoneLinkCopy.GN_PAY_KEYLINE_GO_1M)
+        rule.onNodeWithTag("kl-gn-pay-keyline-go").assertTextEquals(PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA)
         capture("08-pay-keyline")
     }
     @Test fun r09_pay_keyline_waiting_with_code_backup() {

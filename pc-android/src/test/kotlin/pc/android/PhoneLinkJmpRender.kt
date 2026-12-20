@@ -83,6 +83,7 @@ class PhoneLinkJmpRender {
     @Test fun r3_jmp_setup() { show { JmpActivateScreen(null, {}, {}, {}, opener = noop) }; capture("pl-03-jmp-setup") }
     @Test fun r3b_jmp_setup_bottom() {
         show { JmpActivateScreen(null, {}, {}, {}, opener = noop) }
+        rule.onNodeWithTag("kl-pl-footer-details-toggle").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-fine-print").performScrollTo(); capture("pl-03b-jmp-setup-bottom")
     }
     @Test fun r4_jmp_setup_active() { show { JmpActivateScreen(active, {}, {}, {}, opener = noop) }; capture("pl-04-jmp-setup-active") }

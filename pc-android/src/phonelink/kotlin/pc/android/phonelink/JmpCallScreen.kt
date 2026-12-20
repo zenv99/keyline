@@ -77,7 +77,7 @@ fun JmpCallScreen(
     var now by remember { mutableStateOf(nowMs()) }
     LaunchedEffect(call.state) { while (call.state == JmpCall.State.ACTIVE) { now = nowMs(); delay(1000) } }
     val live = call.live
-    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).padding(horizontal = 20.dp, vertical = 24.dp).testTag("kl-jmp-call-screen"),
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().padding(horizontal = 20.dp, vertical = 24.dp).testTag("kl-jmp-call-screen"),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(PhoneLinkCopy.CALL_TITLE, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

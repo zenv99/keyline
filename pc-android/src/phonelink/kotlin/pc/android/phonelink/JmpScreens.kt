@@ -29,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import pc.android.home.KeylineColors
 import pc.android.net.AffiliateLinks
@@ -214,7 +215,7 @@ fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (Stri
     val threads = remember(texts) { texts.groupBy { it.thread }.map { (k, v) -> k to v.maxBy { it.atMs } }.sortedByDescending { it.second.atMs } }
     var number by rememberSaveable { mutableStateOf("") }
     var err by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).padding(16.dp).testTag("kl-jmp-texts-screen"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().padding(16.dp).testTag("kl-jmp-texts-screen"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         JmpTop(PhoneLinkCopy.TEXTS, "kl-jmp-texts", onBack, status)
         if (!lineLabel.isNullOrBlank()) {
             Text(lineLabel, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-line-label"))
@@ -257,7 +258,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     var msg by rememberSaveable { mutableStateOf("") }
     val state = rememberLazyListState()
     LaunchedEffect(list.size) { if (list.isNotEmpty()) state.scrollToItem(list.size - 1) }
-    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).padding(horizontal = 12.dp, vertical = 16.dp).testTag("kl-jmp-thread-screen"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 16.dp).testTag("kl-jmp-thread-screen"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth()) {
             Column {
                 JmpTop(JmpContacts.title(thread, LocalContactNames.current), "kl-jmp-thread", onBack, status)
@@ -298,7 +299,7 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
     var all by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { loadList() }.onSuccess { all = it }.onFailure { failed = true } }
-    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-menu-screen"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-menu-screen"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         JmpTop(PhoneLinkCopy.JMP_MENU, "kl-jmp-menu", onBack)
         Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-provider"))
         Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-run-register") { onRun(JmpNodes.REGISTER, PhoneLinkCopy.GET_NUMBER) }
@@ -320,6 +321,22 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
  * Generic XEP-0050 command screen with XEP-0004 forms, shown as JMP sends them. The user taps each step; nothing is
  * submitted automatically. Out-of-band links (card payment) open JMP's page in the browser.
  */
+/** 2.2.24: maps a JMP command failure to a clear customer-visible reason (zero PII). */
+internal fun jmpCommandError(e: Throwable): String = when (e) {
+    is pc.android.phonelink.jmp.JmpIqException -> PhoneLinkCopy.formJmpError(e.condition)
+    is java.net.SocketTimeoutException, is java.util.concurrent.TimeoutException -> PhoneLinkCopy.FORM_TIMEOUT
+    is IllegalStateException -> if (e.message == "locked") PhoneLinkCopy.ST_LOCKED else PhoneLinkCopy.FORM_OFFLINE
+    is java.io.IOException -> PhoneLinkCopy.FORM_OFFLINE
+    else -> {
+        val m = e.message?.lowercase().orEmpty()
+        when {
+            "timeout" in m || "timed out" in m -> PhoneLinkCopy.FORM_TIMEOUT
+            "not connected" in m || "offline" in m || "disconnected" in m -> PhoneLinkCopy.FORM_OFFLINE
+            else -> PhoneLinkCopy.FORM_ERROR
+        }
+    }
+}
+
 @Composable
 fun JmpCommandScreen(
     title: String, node: String,
@@ -331,12 +348,20 @@ fun JmpCommandScreen(
     prefillTel: String? = null,
     /** 2.2.22 vc458: fill JMP's port-in form from the one-screen move details (in memory only). */
     portPrefill: Boolean = false,
+    /** 2.2.24: wait for XMPP ONLINE before sending; reconnect on open and on Try again. */
+    ready: Boolean = true,
+    onConnect: (() -> Unit)? = null,
+    waitTimeoutMs: Long = 35_000L,
 ) {
     var step by remember(node) { mutableStateOf<CommandStep?>(null) }
     val values = remember(node) { mutableStateMapOf<String, List<String>>() }
     var busy by remember { mutableStateOf(true) }
+    var waiting by remember { mutableStateOf(!ready) }
+    var started by remember(node) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var missing by remember { mutableStateOf(false) }
+    var connectTries by remember(node) { mutableStateOf(0) }
+    val currentReady by rememberUpdatedState(ready)
     val scope = rememberCoroutineScope()
     fun go(action: CmdAction?) {
         val prev = step
@@ -348,17 +373,38 @@ fun JmpCommandScreen(
                     if (node == JmpNodes.REGISTER) pc.android.phonelink.jmp.JmpPrefill.apply(s.form, prefillTel, values)
                     if (portPrefill) pc.android.phonelink.GnPortPrefill.apply(s.form, values)
                     if (s.done && action != CmdAction.CANCEL) onFinished?.invoke(s) }
-                .onFailure { error = PhoneLinkCopy.FORM_ERROR }
+                .onFailure { e ->
+                    pc.android.phonelink.jmp.JmpConnect.log("jmp_cmd node=$node err=" + pc.android.phonelink.jmp.JmpConnect.tag(e))
+                    error = jmpCommandError(e)
+                }
             busy = false
         }
     }
-    LaunchedEffect(node) { go(null) }
+    LaunchedEffect(node, ready, connectTries) {
+        if (ready) {
+            waiting = false
+            if (!started || error != null) {
+                started = true
+                go(if (step == null) null else step?.primary)
+            }
+        } else {
+            waiting = true; busy = true; error = null
+            onConnect?.invoke()
+            delay(waitTimeoutMs)
+            if (!currentReady) {
+                waiting = false; busy = false
+                pc.android.phonelink.jmp.JmpConnect.log("jmp_cmd node=$node err=not_online")
+                error = PhoneLinkCopy.FORM_OFFLINE
+            }
+        }
+    }
     val close = { val s = step; if (s != null && !s.done) scope.launch { runCatching { run(s, CmdAction.CANCEL, emptyMap()) } }; onBack() }
-    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-cmd-screen"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-cmd-screen"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         JmpTop(step?.form?.title?.takeIf { it.isNotBlank() } ?: title, "kl-jmp-cmd", { close() })
         Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-provider"))
         val s = step
-        if (s == null && busy) Small(PhoneLinkCopy.FORM_LOADING, "kl-jmp-loading")
+        if (waiting) Small(PhoneLinkCopy.FORM_CONNECTING, "kl-jmp-connecting")
+        else if (s == null && busy) Small(PhoneLinkCopy.FORM_LOADING, "kl-jmp-loading")
         if (s != null) {
             s.notes.forEach { n -> PlCard("kl-jmp-note", if (n.type == "info") KeylineColors.Outline.copy(alpha = 0.6f) else KeylineColors.Amber.copy(alpha = 0.7f)) {
                 Text(n.text, color = if (n.type == "error") KeylineColors.Red else KeylineColors.Text, fontSize = 14.sp) } }
@@ -386,7 +432,10 @@ fun JmpCommandScreen(
         }
         error?.let { e ->
             Text(e, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-error"))
-            Secondary(PhoneLinkCopy.FORM_RETRY, "kl-jmp-retry") { go(if (step == null) null else step?.primary) }
+            Secondary(PhoneLinkCopy.FORM_RETRY, "kl-jmp-retry") {
+                if (!currentReady) { error = null; onConnect?.invoke(); connectTries++ }
+                else go(if (step == null) null else step?.primary)
+            }
         }
     }
 }

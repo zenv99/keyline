@@ -37,6 +37,8 @@ object PhoneLinkCopy {
     const val PAY_NOTE = "After paying, enter your unlock code."
     // Short "No 911" notice, shown on every Phone Link screen.
     const val NO_911_NOTICE = "Can't call 911 here — for emergencies, dial 911 using your phone's regular dialer. Neither KeyLine nor JMP supports 911."
+    /** 2.2.24: compact 1-line 911 notice; full disclosure remains under Details. */
+    const val NO_911_SHORT = "No 911 — use your phone's dialer for emergencies."
     const val ROW_PHONE_LINK_PRICE_MONTH = "$2.00/mo"                        // new for 14.1
     const val JMP_URL = "https://jmp.chat/"                       // A (C): plain link, no code or tracking
     const val TEXTNOW_HELP_URL = "https://help.textnow.com/hc/en-us/articles/360046008413-Getting-in-touch-with-TextNow-Support"
@@ -174,6 +176,27 @@ object PhoneLinkCopy {
     const val NO_911 = "No 911"
     const val CODES_MAY_FAIL = "Some verification codes may fail"
     const val GET_PHONE_LINK = "Get Phone Link"
+    /** 2.2.24: Phone Link sales pitch copy. */
+    const val UNLOCK_PHONE_LINK_CTA = "Unlock Phone Link · $2.00/mo"
+    const val UNLOCK_PHONE_LINK_CTA_1Y = "Unlock Phone Link · $17.99/yr"
+    const val PITCH_HEADLINE = "Why pay for a \"free\" number?"
+    const val PITCH_SUB = "\"Free\" number apps aren't really free."
+    val PITCH_BULLETS: List<String> = listOf(
+        "No third-party ads. No ad trackers.",
+        "Keeps going while paid. No daily check-ins.",
+        "No weekly fee to keep it.",
+        "Calls and texts, right inside KeyLine.",
+        "No ID needed.",
+    )
+    const val PITCH_COL_FREE = "'Free' apps"
+    const val PITCH_COL_PL = "Phone Link"
+    val PITCH_TABLE_ROWS: List<Triple<String, String, String>> = listOf(
+        Triple("Ads", "Ad-funded", "No third-party ads"),
+        Triple("Keep the number", "Daily use or weekly fee", "While paid"),
+        Triple("Weekly fees", "Can apply", "None"),
+        Triple("Where", "Separate app", "Inside KeyLine"),
+    )
+    const val PITCH_TOTAL = "Total with JMP: $6.99/mo."
     const val GET_NUMBER_JMP = "Get your number at JMP.chat"
     const val FOOTER = "Phone Link is software by KeyLine. Phone service is provided and billed by JMP.chat."
 
@@ -253,6 +276,11 @@ object PhoneLinkCopy {
     const val FORM_OPEN_LINK = "Open JMP's page"
     const val FORM_REQUIRED = "Fill in the required fields."
     const val FORM_ERROR = "JMP didn't answer. Try again."
+    const val FORM_CONNECTING = "Connecting…"
+    const val FORM_OFFLINE = "Not connected to JMP. Check your connection and try again."
+    const val FORM_TIMEOUT = "JMP timed out. Try again."
+    fun formJmpError(condition: String?): String =
+        if (condition.isNullOrBlank()) FORM_ERROR else "JMP returned an error ($condition). Try again."
     const val FORM_RETRY = "Try again"
 
     // 2.2.16 in-app sign-up (KeyLine makes the Jabber account; JMP's own forms do the rest).
@@ -371,8 +399,9 @@ object PhoneLinkCopy {
         JMP_PROVIDER, JMP_CONSENT, JMP_NOT_E2E, UNLOCK_SOFTWARE_ONLY, JMP_BY, JMP_TERMS_LINK, JMP_PRIVACY_LINK, DETAILS, SIGNIN_JID, SIGNIN_PW, SIGNIN,
         SIGNIN_NOTE, SIGNIN_BAD_JID, ST_ONLINE, ST_CONNECTING, ST_OFFLINE, ST_BAD_LOGIN, ST_LOCKED, TEXTS, JMP_MENU, SIGN_OUT, GET_NUMBER, PORT_IN,
         CALL_SETTINGS, ALL_COMMANDS, NEW_TEXT, NEW_TEXT_HINT, MSG_HINT, SEND, NO_TEXTS, BAD_NUMBER, TEXT_SENDING, TEXT_FAILED, FORM_NEXT, FORM_DONE,
-        FORM_BACK, FORM_CANCEL, FORM_CLOSE, FORM_OPEN_LINK, FORM_REQUIRED, FORM_ERROR, FORM_RETRY, FORM_LOADING, PAY_ON_JMP, MOVE_START, MOVE_SIGNIN_FIRST,
-    ) + FEATURES + COST_ROWS.flatMap { listOf(it.first, it.second) }
+        FORM_BACK, FORM_CANCEL, FORM_CLOSE, FORM_OPEN_LINK, FORM_REQUIRED, FORM_ERROR, FORM_CONNECTING, FORM_OFFLINE, FORM_TIMEOUT, FORM_RETRY, FORM_LOADING, PAY_ON_JMP, MOVE_START, MOVE_SIGNIN_FIRST,
+        NO_911_SHORT, UNLOCK_PHONE_LINK_CTA, UNLOCK_PHONE_LINK_CTA_1Y, PITCH_HEADLINE, PITCH_SUB, PITCH_COL_FREE, PITCH_COL_PL, PITCH_TOTAL,
+    ) + FEATURES + PITCH_BULLETS + PITCH_TABLE_ROWS.flatMap { listOf(it.first, it.second, it.third) } + COST_ROWS.flatMap { listOf(it.first, it.second) }
 
     /** All customer-visible Phone Link strings (approved + new). */
     val ALL: List<String> get() = listOf(

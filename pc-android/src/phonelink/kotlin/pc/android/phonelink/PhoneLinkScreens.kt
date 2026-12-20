@@ -90,10 +90,40 @@ fun JmpDisclosure(thanks: Boolean = false) = PlCard("kl-pl-disclosure", KeylineC
         .forEach { Text(it, color = KeylineColors.Text, fontSize = 13.sp) }
 }
 
-/** Short "No 911" notice in the existing amber notice style. */
+/** 2.2.24: compact 1-line "No 911" notice in the existing amber notice style (full disclosure stays under Details). */
 @Composable
-fun No911Notice() = PlCard("kl-pl-no-911", KeylineColors.Amber.copy(alpha = 0.7f)) {
-    Text(PhoneLinkCopy.NO_911_NOTICE, color = KeylineColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-no-911-text"))
+fun No911Notice() = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KeylineColors.Surface)
+        .border(1.dp, KeylineColors.Amber.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+        .padding(horizontal = 12.dp, vertical = 8.dp).testTag("kl-pl-no-911"),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(PhoneLinkCopy.NO_911_SHORT, color = KeylineColors.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-no-911-text"))
+}
+
+/** 2.2.24: Phone Link sales pitch card. Uses existing KeyLine theme, PlCard, Bullet and CostTable styling. */
+@Composable
+internal fun PhoneLinkPitchCard(compact: Boolean = false) = PlCard("kl-pl-pitch", KeylineColors.Accent.copy(alpha = 0.6f)) {
+    Text(PhoneLinkCopy.PITCH_HEADLINE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("kl-pl-pitch-headline"))
+    Small(PhoneLinkCopy.PITCH_SUB, "kl-pl-pitch-sub")
+    PhoneLinkCopy.PITCH_BULLETS.forEachIndexed { i, b -> Bullet(b, "kl-pl-pitch-b$i") }
+    if (!compact) {
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth().testTag("kl-pl-pitch-table-hdr"), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(0.34f))
+            Text(PhoneLinkCopy.PITCH_COL_FREE, color = KeylineColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.33f))
+            Text(PhoneLinkCopy.PITCH_COL_PL, color = KeylineColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.33f))
+        }
+        PhoneLinkCopy.PITCH_TABLE_ROWS.forEachIndexed { i, (label, freeVal, plVal) ->
+            Box(Modifier.fillMaxWidth().height(1.dp).background(KeylineColors.Outline))
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("kl-pl-pitch-row-$i"), verticalAlignment = Alignment.Top) {
+                Text(label, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.weight(0.34f))
+                Text(freeVal, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.weight(0.33f))
+                Text(plVal, color = KeylineColors.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.33f))
+            }
+        }
+    }
+    Text(PhoneLinkCopy.PITCH_TOTAL, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-pitch-total"))
 }
 
 /**
@@ -120,7 +150,8 @@ fun PhoneLinkCheckoutScreen(
     val payButton: @Composable (PhoneLinkLicense.Plan) -> Unit = { p ->
         // Never a Stripe TEST link, whatever is passed in.
         val url = payUrlFor(p)?.takeIf { !PhoneLinkPayment.isTestLink(it) }
-        if (url != null) Primary(PhoneLinkCopy.GET_PHONE_LINK, "kl-pl-pay") { opener.open(url) }
+        val cta = if (p == PhoneLinkLicense.Plan.MONTHLY) PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA else PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA_1Y
+        if (url != null) Primary(cta, "kl-pl-pay") { opener.open(url) }
         else Text(PhoneLinkCopy.NEW_COMING_SOON, color = KeylineColors.Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-pay-soon"))
     }
     var code by rememberSaveable { mutableStateOf("") }
@@ -173,6 +204,7 @@ fun PhoneLinkCheckoutScreen(
             Text(UsOnePricePath.TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Small(UsOnePricePath.PRICE_PLACEHOLDER)
         }
+        PhoneLinkPitchCard()
         payButton(plan)
         codeBox()
         Small(PhoneLinkCopy.PAY_NOTE, "kl-pl-pay-note")
@@ -258,11 +290,12 @@ fun JmpActivateScreen(
 ) {
     val active = license as? PhoneLinkLicense.Result.Valid
     Column(
-        Modifier.fillMaxSize().background(KeylineColors.Obsidian).verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-pl-setup"),
+        Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-pl-setup"),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Header(PhoneLinkCopy.SETUP_TITLE, "kl-pl-setup", onBack)
         Body(PhoneLinkCopy.SETUP_INTRO, "kl-pl-setup-intro")
+        if (active == null) PhoneLinkPitchCard(compact = true)
         StepCard(1, PhoneLinkCopy.STEP1_TITLE, PhoneLinkCopy.STEP1_SUB, "kl-pl-step1", done = active != null) {
             if (active != null) Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
             else Primary(PhoneLinkCopy.GET_PHONE_LINK, "kl-pl-get", onClick = onGetPhoneLink)
@@ -347,15 +380,18 @@ fun JmpActivateScreen(
                 }
             }
         }
-        // 2.2.22 vc458: each fact once. One amber 911 notice, then one fine-print line with JMP's links.
+        // 2.2.24: compact 1-line 911 notice, expandable muted Details for legal fine print, toned-down JMP links.
         No911Notice()
-        Small(PhoneLinkCopy.SETUP_FINE_PRINT, "kl-pl-fine-print")
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(PhoneLinkCopy.JMP_TERMS_LINK, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        var footerOpen by rememberSaveable { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (footerOpen) PhoneLinkCopy.DETAILS + " ▴" else PhoneLinkCopy.DETAILS + " ▾", color = KeylineColors.Muted, fontSize = 12.sp,
+                modifier = Modifier.clickable { footerOpen = !footerOpen }.testTag("kl-pl-footer-details-toggle"))
+            Text(PhoneLinkCopy.JMP_TERMS_LINK, color = KeylineColors.Muted, fontSize = 12.sp,
                 modifier = Modifier.clickable { opener.open(PhoneLinkCopy.JMP_URL) }.testTag("kl-jmp-terms"))
-            Text(PhoneLinkCopy.JMP_PRIVACY_LINK, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            Text(PhoneLinkCopy.JMP_PRIVACY_LINK, color = KeylineColors.Muted, fontSize = 12.sp,
                 modifier = Modifier.clickable { opener.open(PhoneLinkCopy.JMP_PRIVACY_URL) }.testTag("kl-jmp-privacy"))
         }
+        if (footerOpen) Small(PhoneLinkCopy.SETUP_FINE_PRINT, "kl-pl-fine-print")
     }
 }
 
@@ -378,7 +414,7 @@ fun MoveNumberScreen(onBack: () -> Unit, initialFrom: MoveFrom = MoveFrom.DEFAUL
     var fromName by rememberSaveable { mutableStateOf(initialFrom.name) }
     val from = MoveFrom.valueOf(fromName)
     Column(
-        Modifier.fillMaxSize().background(KeylineColors.Obsidian).verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-pl-move-screen"),
+        Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-pl-move-screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Header(PhoneLinkCopy.MOVE_TITLE, "kl-pl-move", onBack)

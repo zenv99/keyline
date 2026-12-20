@@ -2,6 +2,9 @@ package pc.android.phonelinkentry
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -265,6 +268,8 @@ object PhoneLinkEntry {
             6 -> JmpCommandScreen(cmdTitle, cmdNode, run = { prev, action, values -> jmp.command(cmdNode, prev, action, values) }, onBack = { screen = cmdBack },
                 prefillTel = pickedE164.takeIf { it.isNotEmpty() },
                 portPrefill = cmdNode == JmpNodes.PORT_IN,
+                ready = status == JmpClient.Status.ONLINE,
+                onConnect = { jmp.start(); jmp.onNetworkAvailable() },
                 onFinished = { st ->
                     val ok = cmdNode == JmpNodes.REGISTER && st.status == CmdStatus.COMPLETED && st.notes.none { it.type == "error" }
                     if (bringAfter && ok) {
@@ -306,6 +311,8 @@ object PhoneLinkEntry {
                         hideBrowse = pc.android.phonelink.GnRegMemory.move,
                         extraTop = { pc.android.phonelink.GnRegModeToggle(pc.android.phonelink.GnRegMemory.move) { pc.android.phonelink.GnRegMemory.move = it } },
                         extraBottom = {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (!valid) pc.android.phonelink.PhoneLinkPitchCard()
                             pc.android.phonelink.GnRegForm(
                                 move = pc.android.phonelink.GnRegMemory.move,
                                 picked = if (gn.hasNumber) tel else null,
@@ -337,6 +344,7 @@ object PhoneLinkEntry {
                                 onShareLog = shareLogHook,
                                 onChangeNumber = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "", jmpPayUrl = "", jmpPayOpened = false)) },
                             )
+                            }
                         })
                     GetNumberStep.COSTS -> GnCostsScreen(tel, valid,
                         onContinue = { saveGn(gn.copy(step = GetNumberResume.afterCosts(valid))) },

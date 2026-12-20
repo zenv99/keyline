@@ -447,9 +447,10 @@ fun GnPayKeylineScreen(
     Small(tel.pretty + (if (tel.place.isNotBlank()) " · " + tel.place else ""), "kl-gn-pay-keyline-number")
     PlanOption(PhoneLinkLicense.Plan.MONTHLY, plan, PhoneLinkCopy.MONTHLY_TITLE, PhoneLinkCopy.PLAN_1M, null, "kl-gn-plan-1m", onPlan)
     PlanOption(PhoneLinkLicense.Plan.ONE_YEAR, plan, PhoneLinkCopy.SOFTWARE_TITLE, PhoneLinkCopy.PLAN_1Y, PhoneLinkCopy.SAVE_YEARLY, "kl-gn-plan-1y", onPlan)
+    PhoneLinkPitchCard()
     if (linkError) Text(PhoneLinkCopy.GN_ERR_CODE, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-gn-link-error"))
     if (opened) Text(PhoneLinkCopy.GN_PAY_KEYLINE_WAIT, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-pay-keyline-wait"))
-    Primary(if (opened) PhoneLinkCopy.GN_PAY_KEYLINE_AGAIN else if (plan == PhoneLinkLicense.Plan.MONTHLY) PhoneLinkCopy.GN_PAY_KEYLINE_GO_1M else PhoneLinkCopy.GN_PAY_KEYLINE_GO_1Y,
+    Primary(if (opened) PhoneLinkCopy.GN_PAY_KEYLINE_AGAIN else if (plan == PhoneLinkLicense.Plan.MONTHLY) PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA else PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA_1Y,
         "kl-gn-pay-keyline-go") { opened = true; onPay(plan) }
     if (!codeOpen) TextButton({ codeOpen = true }, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-have-code")) {
         Text(PhoneLinkCopy.GN_HAVE_CODE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)

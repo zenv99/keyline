@@ -50,6 +50,7 @@ class PhoneLinkJmpBuiltInTest {
         // 2.2.22 vc458: one 911 notice and one fine-print line at the bottom; no Details card.
         rule.onNodeWithTag("kl-jmp-details-toggle").assertDoesNotExist()
         rule.onAllNodesWithTag("kl-pl-no-911").assertCountEquals(1)
+        rule.onNodeWithTag("kl-pl-footer-details-toggle").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-fine-print").performScrollTo().assertTextEquals(PhoneLinkCopy.SETUP_FINE_PRINT)
         rule.onNodeWithTag("kl-jmp-privacy").performScrollTo().performClick(); assertEquals(listOf("https://jmp.chat/privacy"), opened)
     }
@@ -116,7 +117,7 @@ class PhoneLinkJmpBuiltInTest {
     }
     @Test fun command_error_shows_retry() {
         rule.setContent { KeylineTheme { JmpCommandScreen("x", "lnp", { _, _, _ -> throw java.io.IOException("down") }, {}, opener) } }
-        rule.waitForIdle(); rule.onNodeWithTag("kl-jmp-error").assertTextEquals(PhoneLinkCopy.FORM_ERROR); rule.onNodeWithTag("kl-jmp-retry").assertExists()
+        rule.waitForIdle(); rule.onNodeWithTag("kl-jmp-error").assertTextEquals(PhoneLinkCopy.FORM_OFFLINE); rule.onNodeWithTag("kl-jmp-retry").assertExists()
     }
     @Test fun move_screen_start_button_only_when_signed_in() {
         var started = false

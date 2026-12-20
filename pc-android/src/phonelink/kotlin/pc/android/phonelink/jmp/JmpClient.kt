@@ -6,9 +6,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import pc.identity.SeedWrapper
 import java.io.File
 import java.util.Base64
@@ -298,13 +300,29 @@ class JmpClient(
 
     private fun flushOutbox() { _texts.value.filter { it.out && it.state == JmpText.State.SENDING }.forEach { sendNow(it) } }
 
+    /** 2.2.24: ensures XMPP is connecting and waits up to [timeoutMs] for ONLINE (stops early on auth/locked/signed-out). */
+    suspend fun awaitOnline(timeoutMs: Long = 35_000L): Boolean {
+        if (_status.value == Status.ONLINE) return true
+        start()
+        onNetworkAvailable()
+        withTimeoutOrNull(timeoutMs) {
+            status.first { it == Status.ONLINE || it == Status.BAD_LOGIN || it == Status.LOCKED || it == Status.SIGNED_OUT }
+        }
+        return _status.value == Status.ONLINE
+    }
+
     /** Ad-hoc command on the gateway: start ([prev] null) or continue it. */
     suspend fun command(node: String, prev: CommandStep? = null, action: CmdAction? = null, values: Map<String, List<String>> = emptyMap(), to: String = JmpAddress.GATEWAY): CommandStep =
         withContext(io) {
             if (!licensed()) throw IllegalStateException("locked")
             val req = if (prev == null) JmpXml.commandRequest(node, action = CmdAction.EXECUTE)
                       else JmpXml.commandRequest(node, prev.sessionId, action, prev.form, values)
-            JmpXml.parseCommand(transport.iq(to, "set", req)).also { lastTrafficMs = clock() }
+            try {
+                JmpXml.parseCommand(transport.iq(to, "set", req)).also { lastTrafficMs = clock() }
+            } catch (e: Exception) {
+                JmpConnect.log("jmp_cmd node=$node status=" + _status.value + " err=" + JmpConnect.tag(e))
+                throw e
+            }
         }
 
     /** Adds JMP's gateway (cheogram.com) to the user's contact list, as JMP's FAQ asks. Best effort. */
