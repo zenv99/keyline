@@ -42,4 +42,25 @@ class KeylineIdleWake2216Test {
     assertTrue(a.contains("if (mode == NotificationsMode.SERVICE) KeylineIdleWake.arm(SimplexApp.context) else KeylineIdleWake.cancel(SimplexApp.context)"))
     assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/model/SimpleXAPI.kt").contains("KeylineIdleWakePolicy.noteEvent()"))
   }
+
+  @Test fun wake_does_not_reconnect_when_subscriptions_are_healthy() {
+    val now = 10_000_000_000L
+    // subs=4/0 session=true -> healthy=true -> NEVER tear down relays even if quiet
+    assertFalse(P.shouldReconnectOnWake(subsKnown = true, healthy = true, foreground = false, chatRunning = true, online = true, now = now, lastEvent = 0L, lastReconnect = 0L))
+    // subs unhealthy (pending > 0 or active == 0 or session == false) -> reconnect
+    assertTrue(P.shouldReconnectOnWake(subsKnown = true, healthy = false, foreground = false, chatRunning = true, online = true, now = now, lastEvent = now - 1000L, lastReconnect = 0L))
+    // subs unknown -> fall back to quiet-time rule
+    assertTrue(P.shouldReconnectOnWake(subsKnown = false, healthy = false, foreground = false, chatRunning = true, online = true, now = now, lastEvent = now - P.QUIET_MS, lastReconnect = 0L))
+    assertFalse(P.shouldReconnectOnWake(subsKnown = false, healthy = false, foreground = false, chatRunning = true, online = true, now = now, lastEvent = now - 60_000L, lastReconnect = 0L))
+    // respects MIN_GAP_MS, foreground, offline, stopped
+    assertFalse(P.shouldReconnectOnWake(subsKnown = true, healthy = false, foreground = true, chatRunning = true, online = true, now = now, lastEvent = 0L, lastReconnect = 0L))
+    assertFalse(P.shouldReconnectOnWake(subsKnown = true, healthy = false, foreground = false, chatRunning = true, online = false, now = now, lastEvent = 0L, lastReconnect = 0L))
+    assertFalse(P.shouldReconnectOnWake(subsKnown = true, healthy = false, foreground = false, chatRunning = true, online = true, now = now, lastEvent = 0L, lastReconnect = now - 60_000L))
+  }
+
+  @Test fun relay_drop_host_extraction_is_hostname_only() {
+    assertEquals("smp11.simplex.im", chat.simplex.common.KeylineDeliveryLog.extractSafeRelayHost("""{"type":"hostDisconnected","host":"smp://fp123456@smp11.simplex.im:5223,abc.onion"}"""))
+    assertEquals("xftp2.simplex.im", chat.simplex.common.KeylineDeliveryLog.extractSafeRelayHost("""{"type":"chatErrors","info":"timeout on xftp2.simplex.im"}"""))
+    assertNull(chat.simplex.common.KeylineDeliveryLog.extractSafeRelayHost("""{"type":"chatErrors","info":"secret user text"}"""))
+  }
 }

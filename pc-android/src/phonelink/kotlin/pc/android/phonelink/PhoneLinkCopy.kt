@@ -36,7 +36,7 @@ object PhoneLinkCopy {
     }
     const val PAY_NOTE = "After paying, enter your unlock code."
     // Short "No 911" notice, shown on every Phone Link screen.
-    const val NO_911_NOTICE = "KeyLine can't call 911 or other emergency numbers. For emergencies, call from your phone's Phone app."
+    const val NO_911_NOTICE = "Can't call 911 here — for emergencies, dial 911 using your phone's regular dialer. Neither KeyLine nor JMP supports 911."
     const val ROW_PHONE_LINK_PRICE_MONTH = "$2.00/mo"                        // new for 14.1
     const val JMP_URL = "https://jmp.chat/"                       // A (C): plain link, no code or tracking
     const val TEXTNOW_HELP_URL = "https://help.textnow.com/hc/en-us/articles/360046008413-Getting-in-touch-with-TextNow-Support"
@@ -53,14 +53,20 @@ object PhoneLinkCopy {
     // ---- C. Set up Phone Link (A) ----
     const val SETUP_TITLE = "Set up Phone Link"
     const val SETUP_INTRO = "Call and text regular phones from KeyLine, using a phone line you get from JMP."
-    const val STEP1_TITLE = "Get Phone Link"
-    const val STEP1_SUB = "KeyLine software upgrade · from $2.00/month"   // changed for 14.1 (Owner 6:35/6:40/6:45 PM prices)
-    const val STEP2_TITLE = "Sign up with JMP"
-    const val STEP2_SUB = "Pick a number here in KeyLine and pay JMP directly, under JMP's terms."
-    const val STEP3_TITLE = "Connect it to KeyLine"
-    const val STEP3_SUB = "Sign in with your JMP account details. They're stored only on this phone and sent only to your Jabber server to sign in."
+    const val STEP1_TITLE = "Tap to unlock Phone Link"
+    const val STEP1_SUB = "Turns on regular phone calling and texting inside KeyLine. Starts at $2.00/month (app upgrade only)."   // changed for 14.1 (Owner 6:35/6:40/6:45 PM prices)
+    const val STEP2_TITLE = "Choose the phone number you want"
+    const val STEP2_SUB = "Pick a new number or bring one you have. We set up the phone account for you automatically (phone service is $4.99/month, billed separately by JMP)."
+    const val ALREADY_HAVE_JMP = "Already have a JMP account? Sign in"
+    const val ACTIVE_NUMBERS = "Active phone numbers"
+    const val ADD_ANOTHER_NUMBER = "Add another number"
+    const val LINE_TAP_HINT = "Tap a number to open texts and calls."
+    const val STEP3_TITLE = "Already have a JMP account? Sign in here"
+    const val STEP3_SUB = "Only if you already have a JMP account from before. New users can skip this step."
     const val GO_JMP = "Go to jmp.chat"
     const val SOFTWARE_NOTE = "Phone Link is KeyLine software. KeyLine gets nothing from JMP."
+    /** 2.2.22 vc458: the one fine-print line at the bottom of Set up Phone Link. */
+    const val SETUP_FINE_PRINT = "Calls and texts to regular phones are not end-to-end encrypted. Some services don't accept internet numbers for verification codes. Personal use only. KeyLine is not affiliated with JMP (MBOA Technology Co-operative)."
 
     // ---- D. Checkout (A) ----
     const val CHECKOUT_TITLE = "Phone Link upgrade"
@@ -183,7 +189,7 @@ object PhoneLinkCopy {
     // ---- Built-in JMP (phase 1, Dec 16, 2026). Legal notices from 14.1 (jmp-inapp-forms-check-2026-12-16.md), exact text. ----
     const val JMP_PROVIDER = "Phone service is provided and billed separately by JMP (MBOA Technology Co-operative), under JMP's terms. KeyLine is only the app you use it from."
     const val JMP_CONSENT = "By continuing, you sign up with JMP under JMP's terms and privacy policy."
-    const val JMP_NOT_E2E = "Calls and texts to regular phones are not end-to-end encrypted. KeyLine can't call 911 or other emergency numbers. For emergencies, call from your phone's Phone app."
+    const val JMP_NOT_E2E = "Calls and texts to regular phones are not end-to-end encrypted. Neither KeyLine nor JMP can call 911 — for emergencies, use your phone's regular dialer."
     const val UNLOCK_SOFTWARE_ONLY = "This unlock pays for KeyLine software only. Phone service is sold and billed separately by JMP."
     const val JMP_PRIVACY_URL = "https://jmp.chat/privacy"
     const val JMP_BY = "By JMP"
@@ -371,7 +377,7 @@ object PhoneLinkCopy {
     /** All customer-visible Phone Link strings (approved + new). */
     val ALL: List<String> get() = listOf(
         DISCLOSE_JMP, NO_PHONE_SERVICE, NOT_AFFILIATED, PERSONAL_USE, EMERGENCY, CODES, SETUP_TITLE, SETUP_INTRO, STEP1_TITLE, STEP1_SUB,
-        STEP2_TITLE, STEP2_SUB, STEP3_TITLE, STEP3_SUB, GO_JMP, SOFTWARE_NOTE, CHECKOUT_TITLE, CHECKOUT_SUB, PLAN_1Y, PAY_1Y, TERMS_LINE,
+        STEP2_TITLE, STEP2_SUB, ALREADY_HAVE_JMP, ACTIVE_NUMBERS, ADD_ANOTHER_NUMBER, LINE_TAP_HINT, STEP3_TITLE, STEP3_SUB, GO_JMP, SOFTWARE_NOTE, SETUP_FINE_PRINT, NO_911_NOTICE, CHECKOUT_TITLE, CHECKOUT_SUB, PLAN_1Y, PAY_1Y, TERMS_LINE,
         THANKS, receipt("2027-12-01", "PL-0000-0000-0000"), activeUntil("2027-12-01"), MOVE_TITLE,
     ) + NEW_STRINGS
 }

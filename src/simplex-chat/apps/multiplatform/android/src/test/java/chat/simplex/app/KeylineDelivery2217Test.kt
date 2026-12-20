@@ -52,4 +52,11 @@ class KeylineDelivery2217Test {
     assertTrue(src("common/src/androidMain/kotlin/chat/simplex/common/views/keyline/KeylineAppUi.android.kt").contains("onDeliveryCheck = { openKeylineDeliveryCheck() }"))
     assertFalse(src("common/src/commonMain/kotlin/chat/simplex/common/model/SimpleXAPI.kt").contains("KeylineDeliveryLog.log(\"msg\", \"received \${cItem"))
   }
+
+  @Test fun keeps_signup_error_class_names_readable() {
+    // 2.2.22 vc458: "err=IllegalArgumentException" (28 chars incl. "err=") was scrubbed to <id>; the new format is not.
+    assertEquals("jmp_signup step=reg_info host=jabber.fr <id>", D.redact("jmp_signup step=reg_info host=jabber.fr err=IllegalArgumentException"))
+    assertEquals("jmp_signup step=reg_info host=jabber.fr err: IllegalArgumentEx", D.redact("jmp_signup step=reg_info host=jabber.fr err: IllegalArgumentEx"))
+    assertEquals("jmp_signup step=reg_info host=jabber.fr err: Unsupported.Operation.Ex", D.redact("jmp_signup step=reg_info host=jabber.fr err: Unsupported.Operation.Ex"))
+  }
 }

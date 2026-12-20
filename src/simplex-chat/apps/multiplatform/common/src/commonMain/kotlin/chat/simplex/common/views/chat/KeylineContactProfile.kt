@@ -150,7 +150,7 @@ fun KeylineWhatsAppContactRows(
         )
         Column(Modifier.padding(start = 8.dp)) {
           Text("Mute notifications")
-          Text(if (muted) "Muted" else "On", color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2)
+          Text(if (muted) "Muted" else "Off", color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2)
         }
       }
       DefaultSwitch(

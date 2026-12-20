@@ -65,8 +65,13 @@ object BackupPassphrase {
         else -> Strength.VERY_WEAK
     }
 
-    /** Required for a new backup: charset-valid and SimpleX "STRONG" (entropy > 100). */
-    fun isStrongEnough(s: String): Boolean = validCharset(s) && strength(s) == Strength.STRONG
+    /** Minimum length for a new backup password (Zen, Dec 19, 2026: minimum 8 characters). */
+    const val MIN_LENGTH = 8
+
+    const val TOO_SHORT = "Use at least $MIN_LENGTH characters."
+
+    /** Required for a new backup: charset-valid and at least [MIN_LENGTH] characters. */
+    fun isStrongEnough(s: String): Boolean = validCharset(s) && s.length >= MIN_LENGTH
 
     fun mismatch(a: String, b: String): Boolean = a.isNotEmpty() && b.isNotEmpty() && a != b
 
@@ -144,20 +149,20 @@ fun KeylineBackupScreen(
         Text(BACKUP_EXPLANATION, color = KeylineColors.Muted, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.testTag("kl-backup-explain"))
         PassField("Password", passphrase, onPassphrase, "kl-backup-pass")
         if (strength != null) {
-            val color = when (strength) {
+            val color = if (strong) KeylineColors.Accent else when (strength) {
                 BackupPassphrase.Strength.STRONG -> KeylineColors.Accent
                 BackupPassphrase.Strength.REASONABLE -> KeylineColors.Amber
                 BackupPassphrase.Strength.WEAK -> Color(0xFFFF9800)
                 BackupPassphrase.Strength.VERY_WEAK -> KeylineColors.Red
             }
-            Text(strength.label, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-backup-strength"))
+            Text(if (strong) "OK" else strength.label, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-backup-strength"))
         }
         PassField("Type it again", confirm, onConfirm, "kl-backup-confirm")
         when {
             passphrase.isNotEmpty() && !BackupPassphrase.validCharset(passphrase) ->
                 Text("Use only letters, numbers, and symbols. No spaces.", color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-backup-error"))
             passphrase.isNotEmpty() && !strong ->
-                Text("Choose a stronger password. Use 16 or more characters with upper and lower case, a number, and a symbol.", color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-backup-error"))
+                Text(BackupPassphrase.TOO_SHORT, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-backup-error"))
             BackupPassphrase.mismatch(passphrase, confirm) ->
                 Text("The two passwords don't match.", color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-backup-error"))
             error != null ->

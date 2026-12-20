@@ -180,6 +180,6 @@ class GetNumberFlowTest {
     @Test fun normalize_query_and_911_copy() {
         assertEquals("4155232", JmpTels.normalizeQuery("+1 415 523 2649"))
         assertEquals("571", JmpTels.normalizeQuery("571"))
-        assertEquals("Calls and texts to regular phones are not end-to-end encrypted. KeyLine can't call 911 or other emergency numbers. For emergencies, call from your phone's Phone app.", PhoneLinkCopy.JMP_NOT_E2E)
+        assertEquals("Calls and texts to regular phones are not end-to-end encrypted. Neither KeyLine nor JMP can call 911 — for emergencies, use your phone's regular dialer.", PhoneLinkCopy.JMP_NOT_E2E)
     }
 }

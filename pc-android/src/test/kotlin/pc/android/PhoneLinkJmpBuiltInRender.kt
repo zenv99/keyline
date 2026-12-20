@@ -56,14 +56,14 @@ abstract class JmpBuiltInRenderBase(private val w: String) {
         JmpCommandScreen(title, node, { _, _, _ -> JmpXml.parseCommand(steps[minOf(i++, steps.size - 1)]) }, {}, noop)
     }
 
-    @Test fun a1_setup_sign_in() { show { JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = step) }; rule.onNodeWithTag("kl-pl-step3").performScrollTo(); capture("1-setup-sign-in") }
+    @Test fun a1_setup_sign_in() { show { JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = step) }; rule.onNodeWithTag("kl-jmp-signin-toggle").performScrollTo().performClick(); rule.onNodeWithTag("kl-jmp-signin-card").performScrollTo(); capture("1-setup-sign-in") }
     @Test fun a2_setup_details() {
         show { JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = step) }
-        rule.onNodeWithTag("kl-jmp-details-toggle").performScrollTo().performClick(); rule.waitForIdle()
-        rule.onNodeWithTag("kl-jmp-unlock-only").performScrollTo(); capture("2-setup-details")
+        rule.onNodeWithTag("kl-pl-fine-print").performScrollTo(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-jmp-privacy").performScrollTo(); capture("2-setup-details")
     }
     @Test fun a3_setup_connected() { show { JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = JmpStepUi(JmpClient.Status.ONLINE, "me@example.com", { _, _ -> }, {}, {}, {})) }
-        rule.onNodeWithTag("kl-pl-step3").performScrollTo(); capture("3-setup-connected") }
+        rule.onNodeWithTag("kl-jmp-account").performScrollTo(); capture("3-setup-connected") }
     @Test fun a4_texts() { show { JmpTextsScreen(texts, JmpClient.Status.ONLINE, {}, {}) }; capture("4-texts") }
     @Test fun a5_thread() { show { JmpThreadScreen("+13055550142", texts, JmpClient.Status.ONLINE, {}, {}, {}) }; capture("5-thread") }
     @Test fun a6_menu() { show { JmpMenuScreen({ _, _ -> }, { listOf(JmpNodes.REGISTER to "Register", "lnp" to "#️⃣ Port in your number from another carrier", "configure calls" to "Configure Calls") }, {}, noop) }; capture("6-menu") }

@@ -22,12 +22,16 @@ class KeylineZeroCheogram2222Test {
             assertFalse(f.name, t.contains("DirectFromJmp("))
             assertFalse(f.name, t.contains("kl-gn-direct"))
             assertFalse(f.name, t.contains("PhoneLinkCopy.GO_JMP"))
-            if (f.name != "JmpScreens.kt") assertFalse(f.name + " opens jmp.chat", t.contains("open(PhoneLinkCopy.JMP_URL)"))
+            if (f.name != "JmpScreens.kt" && f.name != "PhoneLinkScreens.kt") assertFalse(f.name + " opens jmp.chat", t.contains("open(PhoneLinkCopy.JMP_URL)"))
         }
         // only the small legal "JMP terms" link in the consent line still opens jmp.chat
         val j = File(main, "JmpScreens.kt").readText()
         assertEquals(1, Regex("open\\(PhoneLinkCopy\\.JMP_URL\\)").findAll(j).count())
         assertTrue(j.contains("testTag(\"kl-jmp-terms\")"))
+        // 2.2.22 vc458: the fine-print "JMP terms" link on the setup screen also opens jmp.chat, and nothing else there.
+        val ps = File(main, "PhoneLinkScreens.kt").readText()
+        assertEquals(1, Regex("open\\(PhoneLinkCopy\\.JMP_URL\\)").findAll(ps).count())
+        assertTrue(ps.contains("testTag(\"kl-jmp-terms\")"))
         assertFalse(PhoneLinkCopy.STEP2_SUB.contains("browser"))
     }
 

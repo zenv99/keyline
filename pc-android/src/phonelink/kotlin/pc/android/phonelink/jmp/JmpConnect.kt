@@ -31,7 +31,17 @@ object JmpConnect {
 
     fun tag(e: Throwable): String {
         val root = generateSequence(e) { it.cause }.take(4).last()
-        return if (root === e) e.javaClass.simpleName else e.javaClass.simpleName + "/" + root.javaClass.simpleName
+        return if (root === e) shortName(e) else shortName(e) + " / " + shortName(root)
+    }
+
+    /**
+     * 2.2.22: exception class name kept readable in the delivery log. KeylineDeliveryLog.redact turns any token of 20+
+     * [A-Za-z0-9+/=_%-] characters into <id>, so "Exception" becomes "Ex" and longer names get "." between words.
+     */
+    fun shortName(e: Throwable): String {
+        var n = e.javaClass.simpleName.ifEmpty { e.javaClass.name.substringAfterLast('.') }.replace("Exception", "Ex")
+        if (n.length >= 20) n = n.replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), ".")
+        return n
     }
 
     fun base(domain: String, net: JmpNet): XMPPTCPConnectionConfiguration.Builder {

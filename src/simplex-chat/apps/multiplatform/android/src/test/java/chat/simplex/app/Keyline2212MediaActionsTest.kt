@@ -101,7 +101,7 @@ class Keyline2212MediaActionsTest {
     assertTrue(p.contains("{ item, show -> KeylineMediaActionItems(item, chat, show) }"))
     assertTrue(p.contains("DefaultDropdownMenu(showMenu) { KeylineMediaActionItems(ci, chat, showMenu) }"))
     val v = src("common/src/commonMain/kotlin/chat/simplex/common/views/chat/item/ImageFullScreenView.kt")
-    assertTrue(v.contains("kl-media-more")); assertTrue(v.contains("onLongClick = if (actions != null)"))
+    assertTrue(v.contains("kl-media-more")); assertTrue(v.contains("onLongPress = if (actions != null)"))
     val a = src("common/src/commonMain/kotlin/chat/simplex/common/views/chat/KeylineMediaActions.kt")
     assertTrue(a.contains("SaveContentItemAction(ci, saveFileLauncher, showMenu)")) // upstream Save
     assertTrue(a.contains("shareFile(ci.text, it)")) // upstream Share

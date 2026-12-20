@@ -1180,7 +1180,7 @@ private fun exportKeylineBackup(
   onError: (String) -> Unit,
 ) {
   if (!BackupPassphrase.canExport(passphrase, passphrase)) {
-    onError("Choose a stronger password and type it twice.")
+    onError("Use at least 8 characters and type it twice.")
     return
   }
   val stopped = chatModel.chatRunning.value == false

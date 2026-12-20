@@ -1,0 +1,152 @@
+package pc.android.phonelink
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import pc.android.home.KeylineColors
+import pc.android.phonelink.jmp.DataForm
+import pc.android.phonelink.jmp.JmpTel
+
+/*
+ * 2.2.22 vc458: one-screen number registration. Mode toggle (Get a new number / Move my number), the number, Name,
+ * required Email, one Submit. Name, Email, the number to move and the Transfer PIN stay in memory only: never saved,
+ * never sent to a KeyLine server, never logged.
+ */
+
+const val REG_PRICE_CAPTION = "KeyLine Phone Link starts at $2.00/mo; JMP phone service is $4.99/mo billed separately."
+const val REG_MODE_NEW = "Get a new number"
+const val REG_MODE_MOVE = "Move my number"
+const val REG_PIN_HELP = "Find your Transfer PIN in your current carrier's app under Account → Transfer/Port Out, or ask your carrier's support."
+const val REG_SUBMIT = "Continue"
+const val REG_AFTER_PAY = "After you pay, your unlock code is shown on the payment page. Paste it here."
+const val REG_PICK_FIRST = "Pick a number first."
+const val REG_EMAIL_BAD = "Enter your email."
+const val REG_MOVE_BAD = "Enter the number to move and the Transfer PIN."
+
+/** In-memory only details for a move, read by JMP's port-in form to fill it in. Cleared when the flow ends. */
+object GnRegMemory {
+    var move by mutableStateOf(false)
+    var moveTel by mutableStateOf("")
+    var pin by mutableStateOf("")
+    var accountNo by mutableStateOf("")
+    var name by mutableStateOf("")
+    fun clear() { move = false; moveTel = ""; pin = ""; accountNo = ""; name = "" }
+}
+
+fun regEmailOk(email: String): Boolean {
+    val e = email.trim()
+    val at = e.indexOf('@')
+    return at > 0 && at == e.lastIndexOf('@') && e.indexOf('.', at) > at + 1 && !e.endsWith(".") && e.none { it.isWhitespace() }
+}
+
+/** Stripe Payment Links accept prefilled_email. Goes to Stripe's page only (buy.stripe.com), not to a KeyLine server. */
+fun regPayUrl(base: String, email: String): String {
+    val e = email.trim()
+    if (!base.startsWith("https://buy.stripe.com/") || !regEmailOk(e)) return base
+    return base + (if (base.contains('?')) "&" else "?") + "prefilled_email=" + java.net.URLEncoder.encode(e, "UTF-8")
+}
+
+/** Fills JMP's port-in (lnp) form from the in-memory move details. Only empty fields are filled; nothing is submitted. */
+object GnPortPrefill {
+    fun apply(form: DataForm?, values: MutableMap<String, List<String>>) {
+        if (form == null || !GnRegMemory.move) return
+        val first = GnRegMemory.name.trim().substringBefore(' ')
+        val last = GnRegMemory.name.trim().substringAfter(' ', "")
+        form.fields.forEach { f ->
+            val v = f.name ?: return@forEach
+            if (values[v].orEmpty().any { it.isNotBlank() }) return@forEach
+            val fill = when (v) {
+                "tel" -> GnRegMemory.moveTel.trim()
+                "pin" -> GnRegMemory.pin.trim()
+                "account_number" -> GnRegMemory.accountNo.trim()
+                "first_name" -> first
+                "last_name" -> last
+                else -> ""
+            }
+            if (fill.isNotBlank()) values[v] = listOf(fill)
+        }
+    }
+}
+
+@Composable
+private fun RegField(label: String, value: String, onValue: (String) -> Unit, tag: String, keyboard: KeyboardType = KeyboardType.Text, secret: Boolean = false) =
+    OutlinedTextField(
+        value = value, onValueChange = onValue, label = { Text(label) }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        modifier = Modifier.fillMaxWidth().testTag(tag), shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
+            focusedLabelColor = KeylineColors.Accent, unfocusedLabelColor = KeylineColors.Muted, focusedTextColor = KeylineColors.Text,
+            unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent),
+    )
+
+@Composable
+fun GnRegModeToggle(move: Boolean, onMove: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().testTag("kl-reg-mode"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FilterChip(selected = !move, onClick = { onMove(false) }, label = { Text(REG_MODE_NEW) }, modifier = Modifier.weight(1f).testTag("kl-reg-mode-new"))
+    FilterChip(selected = move, onClick = { onMove(true) }, label = { Text(REG_MODE_MOVE) }, modifier = Modifier.weight(1f).testTag("kl-reg-mode-move"))
+}
+
+/** The form under the number list (new number) or in place of it (move). */
+@Composable
+fun GnRegForm(
+    move: Boolean,
+    picked: JmpTel?,
+    unlocked: Boolean,
+    working: Boolean,
+    error: String?,
+    errorCode: String?,
+    submitted: Boolean,
+    email: String,
+    onEmail: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onCode: (String) -> PhoneLinkLicense.Result,
+    onShareLog: (() -> Unit)?,
+) = Column(Modifier.fillMaxWidth().testTag("kl-reg-form"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    var name by GnRegMemory::name.let { remember { mutableStateOf(GnRegMemory.name) } }
+    var localError by remember { mutableStateOf<String?>(null) }
+    if (move) {
+        Small(REG_PIN_HELP, "kl-reg-pin-help")
+        RegField("Number to move", GnRegMemory.moveTel, { GnRegMemory.moveTel = it.take(20); localError = null }, "kl-reg-move-tel", KeyboardType.Phone)
+        RegField("Transfer PIN", GnRegMemory.pin, { GnRegMemory.pin = it.take(30); localError = null }, "kl-reg-pin", KeyboardType.NumberPassword, secret = true)
+        RegField("Carrier account number (if you have one)", GnRegMemory.accountNo, { GnRegMemory.accountNo = it.take(40) }, "kl-reg-account")
+    } else {
+        Text(picked?.let { "Selected: " + it.pretty } ?: REG_PICK_FIRST, color = if (picked != null) KeylineColors.Accent else KeylineColors.Muted,
+            fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-reg-selected"))
+    }
+    RegField("Name", name, { name = it.take(60); GnRegMemory.name = name }, "kl-reg-name")
+    RegField("Email", email, { onEmail(it.take(120)); localError = null }, "kl-reg-email", KeyboardType.Email)
+    Small(REG_PRICE_CAPTION, "kl-reg-price")
+    if (working) Text(PhoneLinkCopy.ONB_WORKING, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-reg-working"))
+    (localError ?: error)?.let { Text(it, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-reg-error")) }
+    if (error != null && errorCode != null) Text("Code: " + errorCode, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-reg-code"))
+    if (error != null && onShareLog != null) TextButton(onShareLog, Modifier.testTag("kl-reg-share-log")) { Text(PhoneLinkCopy.ONB_SHARE_LOG, color = KeylineColors.Accent) }
+    Primary(REG_SUBMIT, "kl-reg-submit", enabled = !working) {
+        localError = when {
+            move && (GnRegMemory.moveTel.count { it.isDigit() } < 10 || GnRegMemory.pin.isBlank()) -> REG_MOVE_BAD
+            !move && picked == null -> REG_PICK_FIRST
+            !unlocked && !regEmailOk(email) -> REG_EMAIL_BAD
+            else -> null
+        }
+        if (localError == null) onSubmit()
+    }
+    if (submitted && !unlocked) {
+        Text(REG_AFTER_PAY, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-reg-after-pay"))
+        var code by remember { mutableStateOf("") }
+        var codeError by remember { mutableStateOf<String?>(null) }
+        OutlinedTextField(
+            value = code, onValueChange = { code = it; codeError = null }, label = { Text(PhoneLinkCopy.CODE_LABEL) }, maxLines = 6,
+            isError = codeError != null, supportingText = codeError?.let { e -> { Text(e, modifier = Modifier.testTag("kl-reg-code-error")) } },
+            modifier = Modifier.fillMaxWidth().testTag("kl-reg-unlock-code"), shape = RoundedCornerShape(16.dp),
+        )
+        Secondary(PhoneLinkCopy.CODE_UNLOCK, "kl-reg-unlock") { if (code.isNotBlank()) codeError = PhoneLinkCopy.codeError(onCode(code)) }
+    }
+}

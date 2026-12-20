@@ -29,15 +29,17 @@ class PhoneLinkJmpBuiltInTest {
     @Test fun legal_notices_exact_text() {
         assertEquals("Phone service is provided and billed separately by JMP (MBOA Technology Co-operative), under JMP's terms. KeyLine is only the app you use it from.", PhoneLinkCopy.JMP_PROVIDER)
         assertEquals("By continuing, you sign up with JMP under JMP's terms and privacy policy.", PhoneLinkCopy.JMP_CONSENT)
-        assertEquals("Calls and texts to regular phones are not end-to-end encrypted. KeyLine can't call 911 or other emergency numbers. For emergencies, call from your phone's Phone app.", PhoneLinkCopy.JMP_NOT_E2E)
+        assertEquals("Calls and texts to regular phones are not end-to-end encrypted. Neither KeyLine nor JMP can call 911 — for emergencies, use your phone's regular dialer.", PhoneLinkCopy.JMP_NOT_E2E)
         assertEquals("This unlock pays for KeyLine software only. Phone service is sold and billed separately by JMP.", PhoneLinkCopy.UNLOCK_SOFTWARE_ONLY)
-        assertEquals("KeyLine can't call 911 or other emergency numbers. For emergencies, call from your phone's Phone app.", PhoneLinkCopy.NO_911_NOTICE)
+        assertEquals("Can't call 911 here — for emergencies, dial 911 using your phone's regular dialer. Neither KeyLine nor JMP supports 911.", PhoneLinkCopy.NO_911_NOTICE)
     }
     @Test fun setup_signs_in_and_shows_details() {
         var got: Pair<String, String>? = null
         rule.setContent { KeylineTheme { JmpActivateScreen(active, {}, {}, {}, opener = opener, jmp = stepUi { j, p -> got = j to p }) } }
+        rule.onNodeWithTag("kl-pl-step3").assertDoesNotExist()
         rule.onNodeWithTag("kl-pl-step3-soon").assertDoesNotExist()
         rule.onNodeWithTag("kl-pl-no-911").assertExists()
+        rule.onNodeWithTag("kl-jmp-signin-toggle").performScrollTo().performClick()
         rule.onNodeWithTag("kl-jmp-jid").performScrollTo().performTextInput("not a jid")
         rule.onNodeWithTag("kl-jmp-pw").performScrollTo().performTextInput("pw")
         rule.onNodeWithTag("kl-jmp-signin").performScrollTo().performClick()
@@ -45,15 +47,15 @@ class PhoneLinkJmpBuiltInTest {
         rule.onNodeWithTag("kl-jmp-jid").performTextClearance(); rule.onNodeWithTag("kl-jmp-jid").performTextInput("me@example.com")
         rule.onNodeWithTag("kl-jmp-signin").performScrollTo().performClick()
         assertEquals("me@example.com" to "pw", got)
-        rule.onNodeWithTag("kl-jmp-details-toggle").performScrollTo().performClick()
-        rule.onNodeWithTag("kl-jmp-provider").assertTextEquals(PhoneLinkCopy.JMP_PROVIDER)
-        rule.onNodeWithTag("kl-jmp-consent").assertTextEquals(PhoneLinkCopy.JMP_CONSENT)
-        rule.onNodeWithTag("kl-jmp-not-e2e").assertTextEquals(PhoneLinkCopy.JMP_NOT_E2E)
-        rule.onNodeWithTag("kl-jmp-unlock-only").assertTextEquals(PhoneLinkCopy.UNLOCK_SOFTWARE_ONLY)
+        // 2.2.22 vc458: one 911 notice and one fine-print line at the bottom; no Details card.
+        rule.onNodeWithTag("kl-jmp-details-toggle").assertDoesNotExist()
+        rule.onAllNodesWithTag("kl-pl-no-911").assertCountEquals(1)
+        rule.onNodeWithTag("kl-pl-fine-print").performScrollTo().assertTextEquals(PhoneLinkCopy.SETUP_FINE_PRINT)
         rule.onNodeWithTag("kl-jmp-privacy").performScrollTo().performClick(); assertEquals(listOf("https://jmp.chat/privacy"), opened)
     }
     @Test fun locked_license_shows_unlock_first_and_unlock_screen_says_software_only() {
         rule.setContent { KeylineTheme { JmpActivateScreen(null, {}, {}, {}, opener = opener, jmp = stepUi()) } }
+        rule.onNodeWithTag("kl-jmp-signin-toggle").performScrollTo().performClick()
         rule.onNodeWithTag("kl-jmp-locked").performScrollTo().assertTextEquals(PhoneLinkCopy.ST_LOCKED)
         rule.onNodeWithTag("kl-jmp-jid").assertDoesNotExist()
     }

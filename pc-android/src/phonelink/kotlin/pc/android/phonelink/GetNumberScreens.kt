@@ -184,6 +184,12 @@ fun GnPickScreen(
     onToggleFavorite: ((JmpTel) -> Unit)? = null,
     /** 2.2.22: kept by the parent flow, so Back from the picked number returns to the same spot. */
     browse: GnBrowseState? = null,
+    /** 2.2.22 vc458: single-screen registration. Extra content above the list (mode toggle) and below it (form). */
+    extraTop: (@Composable () -> Unit)? = null,
+    extraBottom: (@Composable () -> Unit)? = null,
+    /** 2.2.22 vc458: move mode hides the number list; the toggle replaces the old "Bring my number" link. */
+    hideBrowse: Boolean = false,
+    hideBring: Boolean = false,
 ) {
     val localBrowse = remember { GnBrowseState(initialQuery) }
     val browse = browse ?: localBrowse
@@ -229,6 +235,8 @@ fun GnPickScreen(
                 GnTop(PhoneLinkCopy.GN_TITLE, "kl-gn-pick", onBack = { when { ac != null -> onPlace(c.iso, r!!.code, ""); r != null -> onPlace(c.iso, "", ""); else -> onBack() } },
                     by = PhoneLinkCopy.GN_NUMBERS_BY)
             }
+            if (extraTop != null) item("extra-top") { extraTop() }
+            if (!hideBrowse) {
             item("crumbs") {
                 // Breadcrumb: Country > State > Area code. Each part goes back to that list.
                 Row(Modifier.fillMaxWidth().testTag("kl-gn-crumbs"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -279,7 +287,7 @@ fun GnPickScreen(
                         )
                         // Keep "Bring my number" and "Have a code?" above the 51-state list so users reach them without scrolling.
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            TextButton(onBring, Modifier.testTag("kl-gn-bring")) {
+                            if (!hideBring) TextButton(onBring, Modifier.testTag("kl-gn-bring")) {
                                 Text(PhoneLinkCopy.ONB_BRING, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
                             }
                             if (onHaveCode != null) TextButton(onHaveCode, Modifier.testTag("kl-gn-have-code")) {
@@ -354,7 +362,7 @@ fun GnPickScreen(
                     }
                 }
             }
-            if (r != null) item("bring") {
+            if (r != null && !hideBring) item("bring") {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     TextButton(onBring, Modifier.testTag("kl-gn-bring")) {
                         Text(PhoneLinkCopy.ONB_BRING, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
@@ -364,6 +372,8 @@ fun GnPickScreen(
                     }
                 }
             }
+            }
+            if (extraBottom != null) item("extra-bottom") { extraBottom() }
         }
         // 2.2.21: floating back-to-top once the list is scrolled down.
         if (listState.firstVisibleItemIndex >= 8) {

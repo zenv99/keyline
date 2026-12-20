@@ -33,7 +33,7 @@ class KeylineBrowseBack2222Test {
         val sw = entry.indexOf("when (screen) {")
         assertTrue(entry.indexOf("val gnBrowse = remember { pc.android.phonelink.GnBrowseState() }") in 0 until sw)
         assertTrue(entry.indexOf("val pickBrowse = remember { pc.android.phonelink.JmpPickBrowseState() }") in 0 until sw)
-        assertTrue(entry.contains("browse = gnBrowse)"))
+        assertTrue(entry.contains("browse = gnBrowse"))
         assertTrue(entry.contains("browse = pickBrowse)"))
         val pick = File(root, "src/phonelink/kotlin/pc/android/phonelink/GetNumberScreens.kt").readText()
         assertFalse("list scroll must not be recreated inside the pick screen", pick.contains("val listState = rememberLazyListState()"))

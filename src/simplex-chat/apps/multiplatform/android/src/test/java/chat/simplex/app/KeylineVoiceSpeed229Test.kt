@@ -28,26 +28,33 @@ class KeylineVoiceSpeed229Test {
     assertNull(KeylineXftpFastest.hostOf("xftp://k=@only.onion"))
   }
 
-  @Test fun picks_fastest_per_operator_and_takes_others_off_upload() {
-    val servers = list(ops(1, srv("s1"), srv("s2"), srv("s3")), ops(2, srv("f1"), srv("f2")))
+  @Test fun picks_top_two_fastest_per_operator_for_upload_failover() {
+    val servers = list(ops(1, srv("s1"), srv("s2"), srv("s3"), srv("s4")), ops(2, srv("f1"), srv("f2")))
     val cands = KeylineXftpFastest.candidates(servers)!!
-    val rtt = mapOf("s1" to 300L, "s2" to 120L, "s3" to null, "f1" to 200L, "f2" to 90L).mapKeys { "xftp://fp=@${it.key},abc.onion" }
+    val rtt = mapOf("s1" to 300L, "s2" to 120L, "s3" to 180L, "s4" to null, "f1" to 200L, "f2" to 90L).mapKeys { "xftp://fp=@${it.key},abc.onion" }
     val picked = KeylineXftpFastest.pick(rtt, cands)
-    assertEquals(setOf("s2", "f2").map { "xftp://fp=@$it,abc.onion" }.toSet(), picked)
+    // Top 2 reachable per operator stay active for failover: s2+s3 on op1, f1+f2 on op2
+    assertEquals(setOf("s2", "s3", "f1", "f2").map { "xftp://fp=@$it,abc.onion" }.toSet(), picked)
     val (out, ours) = KeylineXftpFastest.apply(servers, picked, emptySet())
     val storage = out.flatMap { it.xftpServers }.associate { KeylineXftpFastest.hostOf(it.server)!!.host to it.roles.storage }
-    assertEquals(mapOf("s1" to false, "s2" to null, "s3" to false, "f1" to false, "f2" to null), storage)
-    assertEquals(3, ours.size)
+    assertEquals(mapOf("s1" to false, "s2" to null, "s3" to null, "s4" to false, "f1" to null, "f2" to null), storage)
+    assertEquals(2, ours.size)
     // every server stays enabled (still "known", so files from it download without asking)
     assertTrue(out.flatMap { it.xftpServers }.all { it.enabled })
-    // next network: f1 is now fastest; KeyLine flips its own changes only
-    val (out2, ours2) = KeylineXftpFastest.apply(out, setOf("xftp://fp=@s2,abc.onion", "xftp://fp=@f1,abc.onion"), ours)
+    // next network: s1+s2 are now top 2 on op1; KeyLine flips its own changes only
+    val (out2, ours2) = KeylineXftpFastest.apply(out, setOf("xftp://fp=@s1,abc.onion", "xftp://fp=@s2,abc.onion", "xftp://fp=@f1,abc.onion", "xftp://fp=@f2,abc.onion"), ours)
     val st2 = out2.flatMap { it.xftpServers }.associate { KeylineXftpFastest.hostOf(it.server)!!.host to it.roles.storage }
-    assertEquals(mapOf("s1" to false, "s2" to null, "s3" to false, "f1" to null, "f2" to false), st2)
-    assertEquals(3, ours2.size)
+    assertEquals(mapOf("s1" to null, "s2" to null, "s3" to false, "s4" to false, "f1" to null, "f2" to null), st2)
+    assertEquals(2, ours2.size)
     // Tor on: everything KeyLine switched off gets upload back
     val back = KeylineXftpFastest.restore(out2, ours2).flatMap { it.xftpServers }
     assertTrue(back.all { it.roles.storage == null })
+  }
+
+  @Test fun file_transfer_errors_logged_without_pii() {
+    val api = src("common/src/commonMain/kotlin/chat/simplex/common/model/SimpleXAPI.kt")
+    assertTrue(api.contains("KeylineDeliveryLog.log(\"file\", \"rcv error"))
+    assertTrue(api.contains("KeylineDeliveryLog.log(\"file\", \"snd error\")"))
   }
 
   @Test fun never_touches_user_choices() {

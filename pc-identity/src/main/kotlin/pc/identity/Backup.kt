@@ -29,7 +29,7 @@ class BackupPayload(val identitySeed: ByteArray, val nostrSecret: ByteArray, val
 object BackupCodec {
     private val MAGIC = "pcbak1".toByteArray(Charsets.US_ASCII)
     const val MEM_KIB = 64 * 1024; const val ITER = 3; const val PAR = 1
-    const val MIN_PASSPHRASE = 12
+    const val MIN_PASSPHRASE = 8   // Dec 19, 2026: backup password minimum is 8 characters (was 12)
 
     fun encrypt(passphrase: CharArray, p: BackupPayload): ByteArray {
         require(passphrase.size >= MIN_PASSPHRASE) { "passphrase must be at least $MIN_PASSPHRASE characters" }

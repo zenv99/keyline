@@ -2,6 +2,8 @@ package pc.android
 
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -74,13 +76,10 @@ class JmpSignup2222DiagRender {
             PcTheme(dark = true, dynamic = false) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     KeylineTheme {
-                        JmpActivateScreen(
-                            active, {}, {}, {}, opener = noop,
-                            jmp = JmpStepUi(
-                                JmpClient.Status.SIGNED_OUT, null, { _, _ -> }, {}, {}, {},
-                                JmpOnboardUi(st, {}, {}, onShareLog = {}),
-                            ),
-                        )
+                        val ui = JmpOnboardUi(st, {}, {}, onShareLog = {})
+                        androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                            JmpOnboardCard(JmpStepUi(JmpClient.Status.SIGNED_OUT, null, { _, _ -> }, {}, {}, {}, ui), ui)
+                        }
                     }
                 }
             }

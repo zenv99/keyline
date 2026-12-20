@@ -90,6 +90,74 @@ actual fun keylineStopIncomingRing() {
 
 private data class SongRow(val uri: String, val title: String, val durationMs: Int)
 
+private var previewPlayer: MediaPlayer? = null
+private var previewRingtone: android.media.Ringtone? = null
+private var previewJob: Job? = null
+
+private fun stopRingtonePreview() {
+  previewJob?.cancel()
+  previewJob = null
+  try { previewPlayer?.stop() } catch (_: Exception) {}
+  try { previewPlayer?.release() } catch (_: Exception) {}
+  previewPlayer = null
+  try { previewRingtone?.stop() } catch (_: Exception) {}
+  previewRingtone = null
+  SoundPlayer.stop()
+}
+
+private fun startRingtonePreview(
+  scope: CoroutineScope,
+  uri: String?,
+  startMs: Int,
+  durationMs: Int,
+  onFinished: () -> Unit,
+) {
+  stopRingtonePreview()
+  val clipMs = durationMs.coerceIn(500, KeylineRingtoneChoice.MAX_CLIP_MS).toLong()
+  if (uri.isNullOrBlank()) {
+    SoundPlayer.start(scope, sound = true)
+    previewJob = scope.launch {
+      delay(clipMs.coerceAtMost(4_000L))
+      stopRingtonePreview()
+      onFinished()
+    }
+    return
+  }
+  val startedMedia = try {
+    val player = MediaPlayer().apply {
+      setAudioAttributes(
+        AudioAttributes.Builder()
+          .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+          .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+          .build()
+      )
+      setDataSource(androidAppContext, Uri.parse(uri))
+      prepare()
+      if (startMs > 0) seekTo(startMs)
+      start()
+    }
+    previewPlayer = player
+    true
+  } catch (_: Exception) {
+    false
+  }
+  if (!startedMedia) {
+    try {
+      val rt = RingtoneManager.getRingtone(androidAppContext, Uri.parse(uri))
+      rt?.play()
+      previewRingtone = rt
+    } catch (_: Exception) {
+      onFinished()
+      return
+    }
+  }
+  previewJob = scope.launch {
+    delay(clipMs)
+    stopRingtonePreview()
+    onFinished()
+  }
+}
+
 @Composable
 actual fun KeylineRingtonePicker(contactId: Long?, close: () -> Unit) {
   val key = contactId?.toString() ?: KeylineRingtones.GLOBAL_KEY
@@ -99,6 +167,24 @@ actual fun KeylineRingtonePicker(contactId: Long?, close: () -> Unit) {
   var songs by remember { mutableStateOf<List<SongRow>>(emptyList()) }
   var permissionDenied by remember { mutableStateOf(false) }
   var trimUri by remember { mutableStateOf<SongRow?>(null) }
+  var playingId by remember { mutableStateOf<String?>(null) }
+  val scope = rememberCoroutineScope()
+
+  DisposableEffect(Unit) {
+    onDispose { stopRingtonePreview() }
+  }
+
+  fun togglePreview(id: String, uri: String?, startMs: Int = 0, durationMs: Int = 5_000) {
+    if (playingId == id) {
+      stopRingtonePreview()
+      playingId = null
+    } else {
+      playingId = id
+      startRingtonePreview(scope, uri, startMs, durationMs) {
+        if (playingId == id) playingId = null
+      }
+    }
+  }
 
   val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
   val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -107,6 +193,8 @@ actual fun KeylineRingtonePicker(contactId: Long?, close: () -> Unit) {
 
   if (trimUri != null) {
     KeylineRingtoneTrim(trimUri!!, current) { choice ->
+      stopRingtonePreview()
+      playingId = null
       current = choice
       KeylineRingtones.set(key, choice)
       trimUri = null
@@ -115,14 +203,27 @@ actual fun KeylineRingtonePicker(contactId: Long?, close: () -> Unit) {
   }
 
   ColumnWithScrollBar {
+    Spacer(Modifier.height(12.dp))
     AppBarTitle(if (contactId == null) "Default ringtone" else "Custom notification")
-    SectionItem("Default (KeyLine ring)", current.uri == null) {
+    SectionItem(
+      title = "Default (KeyLine ring)",
+      selected = current.uri == null,
+      playing = playingId == "default",
+      onPreview = { togglePreview("default", null, 0, 4_000) },
+    ) {
       current = KeylineRingtoneChoice.DEFAULT
       KeylineRingtones.set(key, current)
     }
     Text("Phone ringtones", Modifier.padding(start = DEFAULT_PADDING, top = 16.dp, bottom = 8.dp), color = MaterialTheme.colors.secondary)
     systemTones.forEach { row ->
-      SectionItem(row.title, current.uri == row.uri) {
+      SectionItem(
+        title = row.title,
+        selected = current.uri == row.uri,
+        playing = playingId == row.uri,
+        onPreview = { togglePreview(row.uri, row.uri, 0, row.durationMs.coerceAtMost(5_000)) },
+      ) {
+        stopRingtonePreview()
+        playingId = null
         trimUri = row
       }
     }
@@ -135,21 +236,39 @@ actual fun KeylineRingtonePicker(contactId: Long?, close: () -> Unit) {
       Text("Permission needed to list songs on this phone.", Modifier.padding(DEFAULT_PADDING), color = MaterialTheme.colors.error)
     }
     songs.forEach { row ->
-      SectionItem(row.title, current.uri == row.uri) { trimUri = row }
+      SectionItem(
+        title = row.title,
+        selected = current.uri == row.uri,
+        playing = playingId == row.uri,
+        onPreview = { togglePreview(row.uri, row.uri, 0, row.durationMs.coerceAtMost(5_000)) },
+      ) {
+        stopRingtonePreview()
+        playingId = null
+        trimUri = row
+      }
     }
     Spacer(Modifier.height(24.dp))
-    TextButton(onClick = close, modifier = Modifier.padding(DEFAULT_PADDING)) { Text("Done") }
+    TextButton(onClick = { stopRingtonePreview(); close() }, modifier = Modifier.padding(DEFAULT_PADDING)) { Text("Done") }
   }
 }
 
 @Composable
-private fun SectionItem(title: String, selected: Boolean, onClick: () -> Unit) {
+private fun SectionItem(
+  title: String,
+  selected: Boolean,
+  playing: Boolean,
+  onPreview: () -> Unit,
+  onClick: () -> Unit,
+) {
   Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = DEFAULT_PADDING, vertical = 12.dp),
+    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = DEFAULT_PADDING, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
     Text(title, Modifier.weight(1f))
-    if (selected) Text("✓", color = MaterialTheme.colors.primary)
+    if (selected) Text("✓", color = MaterialTheme.colors.primary, modifier = Modifier.padding(end = 8.dp))
+    TextButton(onClick = onPreview) {
+      Text(if (playing) "Stop" else "Play")
+    }
   }
 }
 
@@ -163,8 +282,16 @@ private fun KeylineRingtoneTrim(row: SongRow, previous: KeylineRingtoneChoice, o
       .coerceIn(500, KeylineRingtoneChoice.MAX_CLIP_MS.coerceAtMost((row.durationMs - initialStart).coerceAtLeast(500)))
       .toFloat()
   ) }
-  Column(Modifier.fillMaxSize().padding(DEFAULT_PADDING)) {
-    AppBarTitle("Trim ringtone")
+  var playing by remember { mutableStateOf(false) }
+  val scope = rememberCoroutineScope()
+
+  DisposableEffect(row.uri) {
+    onDispose { stopRingtonePreview() }
+  }
+
+  ColumnWithScrollBar(Modifier.padding(horizontal = DEFAULT_PADDING)) {
+    Spacer(Modifier.height(12.dp))
+    AppBarTitle("Trim ringtone", withPadding = false)
     Text(row.title, style = MaterialTheme.typography.subtitle1)
     Spacer(Modifier.height(16.dp))
     Text("Start ${(start / 1000f).let { "%.1f".format(it) }}s")
@@ -177,9 +304,22 @@ private fun KeylineRingtoneTrim(row: SongRow, previous: KeylineRingtoneChoice, o
     val remain = (row.durationMs - start.toInt()).coerceAtLeast(500)
     Slider(value = dur, onValueChange = { dur = it }, valueRange = 500f..remain.toFloat().coerceAtMost(KeylineRingtoneChoice.MAX_CLIP_MS.toFloat()).coerceAtLeast(500f))
     Spacer(Modifier.height(16.dp))
-    Button(onClick = {
-      onSave(KeylineRingtoneChoice(row.uri, start.toInt(), dur.toInt(), row.title))
-    }) { Text("Save") }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      OutlinedButton(onClick = {
+        if (playing) {
+          stopRingtonePreview()
+          playing = false
+        } else {
+          playing = true
+          startRingtonePreview(scope, row.uri, start.toInt(), dur.toInt()) { playing = false }
+        }
+      }) { Text(if (playing) "Stop" else "Play") }
+      Button(onClick = {
+        stopRingtonePreview()
+        playing = false
+        onSave(KeylineRingtoneChoice(row.uri, start.toInt(), dur.toInt(), row.title))
+      }) { Text("Save") }
+    }
   }
 }
 

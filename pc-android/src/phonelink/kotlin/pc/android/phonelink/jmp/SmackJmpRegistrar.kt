@@ -1,6 +1,11 @@
 package pc.android.phonelink.jmp
 
 import org.jivesoftware.smack.XMPPException
+import org.jivesoftware.smack.filter.AndFilter
+import org.jivesoftware.smack.filter.IQTypeFilter
+import org.jivesoftware.smack.filter.OrFilter
+import org.jivesoftware.smack.filter.StanzaFilter
+import org.jivesoftware.smack.filter.StanzaIdFilter
 import org.jivesoftware.smack.packet.IQ
 import org.jivesoftware.smack.sasl.SASLErrorException
 import org.jivesoftware.smack.tcp.XMPPTCPConnection
@@ -19,15 +24,30 @@ class SmackJmpRegistrar(androidContext: android.content.Context?) : JmpRegistrar
 
     private fun rawIq(c: XMPPTCPConnection, to: String, type: IQ.Type, childXml: String): String {
         val req = RawIq.request(childXml).apply { this.to = JidCreate.from(to); this.type = type }
-        val res: IQ = c.createStanzaCollectorAndSend(req).nextResultOrThrow(30_000)
+        // 2.2.22: the 1-arg createStanzaCollectorAndSend(req) builds an IQReplyFilter, which throws
+        // IllegalArgumentException ("Must have a local (user) JID set") before sending when c.user == null, as on an
+        // unauthenticated XEP-0077 stream. Use an explicit reply filter instead (same id + result/error match).
+        val res: IQ = c.createStanzaCollectorAndSend(replyFilter(req), req).nextResultOrThrow(30_000)
         return (res as? RawIq)?.raw ?: ""
+    }
+
+    companion object {
+        /** Reply filter for an unauthenticated IQ: same stanza id, result or error, from the target (or no from). */
+        fun replyFilter(req: IQ): StanzaFilter = AndFilter(
+            StanzaIdFilter(req),
+            OrFilter(IQTypeFilter.RESULT, IQTypeFilter.ERROR),
+            StanzaFilter { s ->
+                val from = s.from
+                from == null || req.to == null || from == req.to || from.asBareJid() == req.to.asBareJid()
+            },
+        )
     }
 
     override fun register(domain: String, username: String, password: String, net: JmpNet) {
         JmpConnect.log("jmp_signup step=connect host=$domain")
         val c = try { JmpConnect.connect("signup", domain, net) { it.setSendPresence(false) } }
             catch (e: Exception) {
-                JmpConnect.log("jmp_signup step=connect host=$domain err=" + JmpConnect.tag(e))
+                JmpConnect.log("jmp_signup step=connect host=$domain err: " + JmpConnect.tag(e))
                 throw JmpRegisterException(JmpSignupReason.OFFLINE, JmpSignupCodes.CONN)
             }
         try {
@@ -36,11 +56,11 @@ class SmackJmpRegistrar(androidContext: android.content.Context?) : JmpRegistrar
                 catch (e: XMPPException.XMPPErrorException) {
                     val cond = e.stanzaError?.condition?.toString() ?: "error"
                     val reason = JmpIbr.reasonFor(cond)
-                    JmpConnect.log("jmp_signup step=reg_info host=$domain err=XMPPErrorException:$cond")
+                    JmpConnect.log("jmp_signup step=reg_info host=$domain err: XMPPErrorEx:$cond")
                     throw JmpRegisterException(reason, JmpSignupCodes.forReason(reason))
                 }
                 catch (e: Exception) {
-                    JmpConnect.log("jmp_signup step=reg_info host=$domain err=" + JmpConnect.tag(e))
+                    JmpConnect.log("jmp_signup step=reg_info host=$domain err: " + JmpConnect.tag(e))
                     throw JmpRegisterException(JmpSignupReason.OFFLINE, JmpSignupCodes.INFO)
                 }
             JmpIbr.check(fields)?.let { reason ->
@@ -54,11 +74,11 @@ class SmackJmpRegistrar(androidContext: android.content.Context?) : JmpRegistrar
             catch (e: XMPPException.XMPPErrorException) {
                 val cond = e.stanzaError?.condition?.toString() ?: "error"
                 val reason = JmpIbr.reasonFor(cond)
-                JmpConnect.log("jmp_signup step=reg_submit host=$domain err=XMPPErrorException:$cond")
+                JmpConnect.log("jmp_signup step=reg_submit host=$domain err: XMPPErrorEx:$cond")
                 throw JmpRegisterException(reason, JmpSignupCodes.forReason(reason))
             }
             catch (e: Exception) {
-                JmpConnect.log("jmp_signup step=reg_submit host=$domain err=" + JmpConnect.tag(e))
+                JmpConnect.log("jmp_signup step=reg_submit host=$domain err: " + JmpConnect.tag(e))
                 throw JmpRegisterException(JmpSignupReason.UNKNOWN, JmpSignupCodes.SUB)
             }
             JmpConnect.log("jmp_signup step=reg_ok host=$domain")

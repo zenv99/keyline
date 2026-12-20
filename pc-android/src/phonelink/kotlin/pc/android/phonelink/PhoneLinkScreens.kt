@@ -228,6 +228,18 @@ internal fun PriceRow(label: String, price: String, tag: String) = Row(Modifier.
 }
 
 /** Set up Phone Link: the three steps (A, section C), with Move my number under step 2. Step 3 (sign-in) isn't built yet. */
+/** 2.2.23: one active phone number row on the Phone Link screen. */
+data class JmpLineUi(
+    val id: String,
+    val title: String,
+    val subtitle: String = "",
+    val status: pc.android.phonelink.jmp.JmpClient.Status = pc.android.phonelink.jmp.JmpClient.Status.ONLINE,
+    val unread: Int = 0,
+    val onOpen: () -> Unit,
+    val onMenu: (() -> Unit)? = null,
+    val onSignOut: (() -> Unit)? = null,
+)
+
 @Composable
 fun JmpActivateScreen(
     license: PhoneLinkLicense.Result?,
@@ -237,8 +249,12 @@ fun JmpActivateScreen(
     opener: LinkOpener = rememberBrowser(),
     /** 2.2.22: step 2 opens KeyLine's own Get a number flow (never jmp.chat in the browser). */
     onGetNumber: () -> Unit = {},
-    /** Built-in JMP sign-in (step 3). null = not wired (shows Coming soon). */
+    /** Built-in JMP sign-in. null = not wired (shows Coming soon). */
     jmp: JmpStepUi? = null,
+    /** 2.2.23: active phone numbers (each opens its own dedicated texting & calling window). */
+    lines: List<JmpLineUi> = emptyList(),
+    /** 2.2.23: add another phone number without replacing existing ones. */
+    onAddNumber: (() -> Unit)? = null,
 ) {
     val active = license as? PhoneLinkLicense.Result.Valid
     Column(
@@ -246,29 +262,100 @@ fun JmpActivateScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Header(PhoneLinkCopy.SETUP_TITLE, "kl-pl-setup", onBack)
-        No911Notice()
         Body(PhoneLinkCopy.SETUP_INTRO, "kl-pl-setup-intro")
         StepCard(1, PhoneLinkCopy.STEP1_TITLE, PhoneLinkCopy.STEP1_SUB, "kl-pl-step1", done = active != null) {
             if (active != null) Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
-            else Primary(PhoneLinkCopy.STEP1_TITLE, "kl-pl-get", onClick = onGetPhoneLink)
+            else Primary(PhoneLinkCopy.GET_PHONE_LINK, "kl-pl-get", onClick = onGetPhoneLink)
         }
         StepCard(2, PhoneLinkCopy.STEP2_TITLE, PhoneLinkCopy.STEP2_SUB, "kl-pl-step2") {
             Secondary(PhoneLinkCopy.GET_NUMBER, "kl-pl-go-jmp", onClick = onGetNumber)
             Secondary(PhoneLinkCopy.NEW_MOVE_BUTTON, "kl-pl-move", onMoveNumber)
         }
-        StepCard(3, PhoneLinkCopy.STEP3_TITLE, PhoneLinkCopy.STEP3_SUB, "kl-pl-step3", done = jmp?.status == pc.android.phonelink.jmp.JmpClient.Status.ONLINE) {
-            when {
-                jmp == null -> Text(PhoneLinkCopy.NEW_COMING_SOON, color = KeylineColors.Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-step3-soon"))
-                active == null -> Small(PhoneLinkCopy.ST_LOCKED, "kl-jmp-locked")
-                jmp.onboard != null -> JmpOnboardCard(jmp, jmp.onboard)
-                else -> JmpConnectCard(jmp.status, jmp.signedInAs, jmp.onSignIn, jmp.onTexts, jmp.onMenu, jmp.onSignOut)
+        // 2.2.23: Active phone numbers (multi-number support). Tapping any number opens its dedicated texting & calling window.
+        if (active != null && lines.isNotEmpty()) {
+            PlCard("kl-pl-lines", KeylineColors.Accent) {
+                Text(PhoneLinkCopy.ACTIVE_NUMBERS, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Small(PhoneLinkCopy.LINE_TAP_HINT)
+                lines.forEach { line ->
+                    val dotColor = when (line.status) {
+                        pc.android.phonelink.jmp.JmpClient.Status.ONLINE -> KeylineColors.Accent
+                        pc.android.phonelink.jmp.JmpClient.Status.BAD_LOGIN, pc.android.phonelink.jmp.JmpClient.Status.LOCKED -> KeylineColors.Red
+                        else -> KeylineColors.Amber
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(KeylineColors.SurfaceHigh)
+                            .clickable(onClick = line.onOpen)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("kl-pl-line-${line.id}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+                        Column(Modifier.weight(1f)) {
+                            Text(line.title, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            if (line.subtitle.isNotBlank()) {
+                                Text(line.subtitle, color = KeylineColors.Muted, fontSize = 12.sp)
+                            }
+                        }
+                        if (line.unread > 0) {
+                            Text(
+                                "${line.unread}",
+                                color = KeylineColors.AccentInk,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(KeylineColors.Accent)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .testTag("kl-pl-line-unread-${line.id}"),
+                            )
+                        }
+                        Text("›", color = KeylineColors.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (onAddNumber != null) {
+                    Secondary(PhoneLinkCopy.ADD_ANOTHER_NUMBER, "kl-pl-add-number", onClick = onAddNumber)
+                }
             }
         }
-        if (jmp != null) JmpLegalDetails(opener)
-        Small(PhoneLinkCopy.SOFTWARE_NOTE, "kl-pl-software-note")
-        Small(PhoneLinkCopy.CODES, "kl-pl-codes")
-        Small(PhoneLinkCopy.EMERGENCY, "kl-pl-emergency")
-        Small(PhoneLinkCopy.NOT_AFFILIATED, "kl-pl-not-affiliated")
+        // 2.2.23: 2 numbered steps only. Signed-in JMP users see their account card; otherwise a small muted sign-in link.
+        val jmpSignedIn = active != null && lines.isEmpty() && jmp != null && jmp.signedInAs != null &&
+            jmp.status != pc.android.phonelink.jmp.JmpClient.Status.SIGNED_OUT &&
+            jmp.status != pc.android.phonelink.jmp.JmpClient.Status.BAD_LOGIN
+        if (jmpSignedIn && jmp != null) {
+            PlCard("kl-jmp-account", if (jmp.status == pc.android.phonelink.jmp.JmpClient.Status.ONLINE) KeylineColors.Accent else KeylineColors.Outline.copy(alpha = 0.6f)) {
+                JmpConnectCard(jmp.status, jmp.signedInAs, jmp.onSignIn, jmp.onTexts, jmp.onMenu, jmp.onSignOut)
+            }
+        } else {
+            var showSignIn by rememberSaveable { mutableStateOf(jmp?.status == pc.android.phonelink.jmp.JmpClient.Status.BAD_LOGIN) }
+            Text(
+                PhoneLinkCopy.ALREADY_HAVE_JMP,
+                color = KeylineColors.Muted,
+                fontSize = 13.sp,
+                modifier = Modifier.clickable { showSignIn = !showSignIn }.padding(vertical = 4.dp).testTag("kl-jmp-signin-toggle"),
+            )
+            if (showSignIn) {
+                PlCard("kl-jmp-signin-card", KeylineColors.Outline.copy(alpha = 0.6f)) {
+                    when {
+                        jmp == null -> Text(PhoneLinkCopy.NEW_COMING_SOON, color = KeylineColors.Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-step3-soon"))
+                        active == null -> Small(PhoneLinkCopy.ST_LOCKED, "kl-jmp-locked")
+                        else -> JmpConnectCard(jmp.status, jmp.signedInAs, jmp.onSignIn, jmp.onTexts, jmp.onMenu, jmp.onSignOut)
+                    }
+                }
+            }
+        }
+        // 2.2.22 vc458: each fact once. One amber 911 notice, then one fine-print line with JMP's links.
+        No911Notice()
+        Small(PhoneLinkCopy.SETUP_FINE_PRINT, "kl-pl-fine-print")
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(PhoneLinkCopy.JMP_TERMS_LINK, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { opener.open(PhoneLinkCopy.JMP_URL) }.testTag("kl-jmp-terms"))
+            Text(PhoneLinkCopy.JMP_PRIVACY_LINK, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { opener.open(PhoneLinkCopy.JMP_PRIVACY_URL) }.testTag("kl-jmp-privacy"))
+        }
     }
 }
 

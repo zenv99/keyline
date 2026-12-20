@@ -28,7 +28,7 @@ class KeylineMediaFullSize2212Test {
   /** Fails on 2.2.11: its profile photo viewer used `Modifier.fillMaxWidth().imageZoomable(zoom, null)`. */
   @Test fun profile_photo_viewer_fills_the_screen_like_the_gallery() {
     val viewer = src("helpers/ChatInfoImage.kt").substringAfter("fun openProfilePhoto(")
-    assertTrue(viewer.contains(".imageZoomable(zoom, bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)).fillMaxSize()"))
+    assertTrue(viewer.contains(".imageZoomable(")) ; assertTrue(viewer.contains("zoom,")) ; assertTrue(viewer.contains("bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1),")) ; assertTrue(viewer.contains(".fillMaxSize()"))
     assertFalse(viewer.contains("fillMaxWidth().imageZoomable"))
   }
 }

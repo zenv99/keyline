@@ -22,6 +22,7 @@ import pc.android.phonelink.JmpActivateScreen
 import pc.android.phonelink.JmpMenuScreen
 import pc.android.phonelink.JmpOnboardUi
 import pc.android.phonelink.JmpStepUi
+import pc.android.phonelink.JmpLineUi
 import pc.android.phonelink.JmpTextsScreen
 import pc.android.phonelink.JmpThreadScreen
 import pc.android.phonelink.MoveNumberScreen
@@ -134,7 +135,11 @@ object PhoneLinkEntry {
         var favorites by remember { mutableStateOf(runCatching { favStore.load() }.getOrDefault(emptyList())) }
         var license by remember { mutableStateOf(runCatching { store.current() }.getOrNull()) }
         val valid = license is PhoneLinkLicense.Result.Valid
-        val jmp = remember { JmpRuntime.get(ctx) }
+        var linesVersion by remember { mutableStateOf(0) }
+        var activeLineId by rememberSaveable { mutableStateOf(JmpRuntime.activeLineId(ctx)) }
+        val savedLines = remember(linesVersion) { JmpRuntime.lines(ctx) }
+        val activeLine = savedLines.firstOrNull { it.id == activeLineId } ?: savedLines.firstOrNull()
+        val jmp = remember(activeLineId) { JmpRuntime.selectLine(ctx, activeLineId) }
         val status by jmp.status.collectAsState()
         val texts by jmp.texts.collectAsState()
         var account by remember { mutableStateOf(jmp.account?.bareJid) }
@@ -147,6 +152,11 @@ object PhoneLinkEntry {
         fun clearGn() { gn = GetNumberProgress(); runCatching { gnStore.clear() } }
         // 2.2.22: number-list browse state lives above the screen switch, so Back from a picked number returns to the same spot.
         val gnBrowse = remember { pc.android.phonelink.GnBrowseState() }
+        // 2.2.22 vc458: one-screen registration state. Email only in memory.
+        var regEmail by remember { mutableStateOf("") }
+        var regSubmitted by remember { mutableStateOf(false) }
+        var regBusy by remember { mutableStateOf(false) }
+        var regError by remember { mutableStateOf<String?>(null) }
         val pickBrowse = remember { pc.android.phonelink.JmpPickBrowseState() }
         var screen by rememberSaveable { mutableStateOf(if (valid) (if (gn.hasNumber && gn.step != GetNumberStep.PICK) 10 else 0) else 10) }
         var linkError by remember { mutableStateOf(false) }
@@ -179,6 +189,13 @@ object PhoneLinkEntry {
         val onb by signup.state.collectAsState()
         var flow by rememberSaveable { mutableStateOf(0) }
         var bringAfter by rememberSaveable { mutableStateOf(false) }
+        fun regContinue() {
+            if (pc.android.phonelink.GnRegMemory.move) {
+                bringAfter = true
+                pickedE164 = ""
+                runCmd(JmpNodes.REGISTER, pc.android.phonelink.PhoneLinkCopy.GET_NUMBER, 0)
+            } else saveGn(gn.copy(step = GetNumberStep.JMP_SETUP))
+        }
         val scope = rememberCoroutineScope()
         fun startFlow(f: Int) {
             if (onb.phase == JmpSignupState.Phase.WORKING) return
@@ -207,7 +224,9 @@ object PhoneLinkEntry {
             val r = if (code.isBlank()) null else withContext(Dispatchers.IO) { runCatching { store.unlock(code) }.getOrNull() }
             if (r is PhoneLinkLicense.Result.Valid) {
                 license = runCatching { store.current() }.getOrNull(); linkError = false; jmp.start()
-                if (gn.hasNumber && gn.step in setOf(GetNumberStep.COSTS, GetNumberStep.PAY_KEYLINE)) { saveGn(gn.copy(step = GetNumberStep.JMP_SETUP)); screen = 10 }
+                // 2.2.22 vc458: the one-screen registration stays on PICK until paid.
+                if (pc.android.phonelink.GnRegMemory.move && regSubmitted) { screen = 10; regContinue() }
+                else if (gn.hasNumber && gn.step in setOf(GetNumberStep.PICK, GetNumberStep.COSTS, GetNumberStep.PAY_KEYLINE)) { saveGn(gn.copy(step = GetNumberStep.JMP_SETUP)); screen = 10 }
                 else if (!gn.hasNumber) screen = 0
             } else { linkError = true; if (gn.hasNumber) saveGn(gn.copy(step = GetNumberStep.PAY_KEYLINE)); screen = if (gn.hasNumber) 10 else 1 }
         }
@@ -234,15 +253,18 @@ object PhoneLinkEntry {
                     canStartMove = status == JmpClient.Status.ONLINE, onGetNumber = { screen = 10 })
             3 -> JmpTextsScreen(texts, status, onOpen = { thread = it; screen = 4 }, onBack = { screen = 0 },
                 onCall = { n -> ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n)) },
-                chooseContact = { fill -> pc.android.phonelink.ChooseContactRow(onNumber = fill, onNamesChanged = { namesVersion++ }) })
+                chooseContact = { fill -> pc.android.phonelink.ChooseContactRow(onNumber = fill, onNamesChanged = { namesVersion++ }) },
+                lineLabel = activeLine?.displayTitle)
             4 -> {
-                DisposableEffect(thread) { jmp.openThread = thread; onDispose { jmp.openThread = null } }
+                DisposableEffect(thread, activeLineId) { jmp.openThread = thread; onDispose { jmp.openThread = null } }
                 JmpThreadScreen(thread, texts, status, onSend = { jmp.send(thread, it) }, onRetry = { jmp.retry(it) }, onBack = { screen = 3 },
-                    onCall = { ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, thread)) })
+                    onCall = { ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, thread)) },
+                    lineLabel = activeLine?.displayTitle)
             }
             5 -> JmpMenuScreen(onRun = { n, t -> runCmd(n, t, 5) }, loadList = { jmp.commandList() }, onBack = { screen = 0 })
             6 -> JmpCommandScreen(cmdTitle, cmdNode, run = { prev, action, values -> jmp.command(cmdNode, prev, action, values) }, onBack = { screen = cmdBack },
                 prefillTel = pickedE164.takeIf { it.isNotEmpty() },
+                portPrefill = cmdNode == JmpNodes.PORT_IN,
                 onFinished = { st ->
                     val ok = cmdNode == JmpNodes.REGISTER && st.status == CmdStatus.COMPLETED && st.notes.none { it.type == "error" }
                     if (bringAfter && ok) {
@@ -269,7 +291,8 @@ object PhoneLinkEntry {
                         search = { q -> withContext(Dispatchers.IO) { pc.android.phonelink.jmp.JmpTels.fetch(q, jmp.net) } },
                         country = gn.country, region = gn.region, areaCode = gn.areaCode,
                         onPlace = { c, r, a -> saveGn(gn.copy(country = c, region = r, areaCode = a)) },
-                        onPick = { t -> saveGn(gn.copy(step = GetNumberStep.COSTS, e164 = t.e164, pretty = t.pretty, place = t.place, extra = t.extra, jmpPayUrl = "", jmpPayOpened = false)) },
+                        // 2.2.22 vc458: one-screen registration. Picking a number stays on this screen.
+                        onPick = { t -> saveGn(gn.copy(step = GetNumberStep.PICK, e164 = t.e164, pretty = t.pretty, place = t.place, extra = t.extra, jmpPayUrl = "", jmpPayOpened = false)) },
                         onBring = { pickedE164 = ""; when {
                             !valid -> screen = 1
                             account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN -> screen = 2
@@ -278,7 +301,42 @@ object PhoneLinkEntry {
                         onBack = { if (valid) screen = 0 else onBack() },
                         favorites = favorites,
                         onToggleFavorite = { t -> favorites = runCatching { favStore.toggle(t) }.getOrDefault(favorites) },
-                        browse = gnBrowse)
+                        browse = gnBrowse,
+                        hideBring = true,
+                        hideBrowse = pc.android.phonelink.GnRegMemory.move,
+                        extraTop = { pc.android.phonelink.GnRegModeToggle(pc.android.phonelink.GnRegMemory.move) { pc.android.phonelink.GnRegMemory.move = it } },
+                        extraBottom = {
+                            pc.android.phonelink.GnRegForm(
+                                move = pc.android.phonelink.GnRegMemory.move,
+                                picked = if (gn.hasNumber) tel else null,
+                                unlocked = valid,
+                                working = onb.phase == JmpSignupState.Phase.WORKING || regBusy,
+                                error = regError ?: onb.reason?.takeIf { onb.phase == JmpSignupState.Phase.FAILED }?.let { pc.android.phonelink.PhoneLinkCopy.onboardError(it) },
+                                errorCode = onb.takeIf { it.phase == JmpSignupState.Phase.FAILED }?.errorCode,
+                                submitted = regSubmitted,
+                                email = regEmail,
+                                onEmail = { regEmail = it },
+                                onSubmit = {
+                                    regError = null
+                                    regBusy = true
+                                    scope.launch {
+                                        val signedIn = account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN
+                                        val a = if (signedIn) account else withContext(Dispatchers.IO) { signup.run() }?.bareJid
+                                        regBusy = false
+                                        if (a == null) return@launch
+                                        account = a
+                                        regSubmitted = true
+                                        if (!valid) {
+                                            val url = PhoneLinkPayment.payUrlFor(PhoneLinkLicense.Plan.MONTHLY).takeIf { !PhoneLinkPayment.isTestLink(it) }
+                                            if (url != null) PayTab.open(actCtx, pc.android.phonelink.regPayUrl(url, regEmail))
+                                        } else regContinue()
+                                    }
+                                },
+                                onCode = { code -> store.unlock(code).also { r -> if (r is PhoneLinkLicense.Result.Valid) {
+                                    license = runCatching { store.current() }.getOrNull(); linkError = false; jmp.start(); regContinue() } } },
+                                onShareLog = shareLogHook,
+                            )
+                        })
                     GetNumberStep.COSTS -> GnCostsScreen(tel, valid,
                         onContinue = { saveGn(gn.copy(step = GetNumberResume.afterCosts(valid))) },
                         onChange = { saveGn(gn.copy(step = GetNumberStep.PICK)) },
@@ -299,7 +357,10 @@ object PhoneLinkEntry {
                         savedPayUrl = gn.jmpPayUrl, payOpened = gn.jmpPayOpened,
                         onPayUrl = { u -> if (u != gn.jmpPayUrl) saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayUrl = u)) },
                         onPayOpened = { saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayOpened = true)) },
-                        onDone = { saveGn(gn.copy(step = GetNumberStep.DONE, jmpPayUrl = "")) },
+                        onDone = {
+                            if (gn.e164.isNotBlank()) { JmpRuntime.updateLineNumber(ctx, activeLineId, gn.e164); linesVersion++ }
+                            saveGn(gn.copy(step = GetNumberStep.DONE, jmpPayUrl = ""))
+                        },
                         onPickAnother = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", jmpPayUrl = "", jmpPayOpened = false)) },
                         onBack = { saveGn(gn.copy(step = GetNumberStep.COSTS)) },
                         payOpener = pc.android.phonelink.LinkOpener { PayTab.open(actCtx, it) },
@@ -314,14 +375,36 @@ object PhoneLinkEntry {
                         onClose = { clearGn(); screen = 0 })
                 }
             }
-            else -> JmpActivateScreen(license, onGetPhoneLink = { screen = 1 }, onMoveNumber = { screen = 2 }, onBack = onBack, onGetNumber = { screen = 10 },
-                jmp = JmpStepUi(status, account,
-                    onSignIn = { j, p -> jmp.signIn(JmpAccount(j, p)); account = j.substringBefore('/') },
-                    onTexts = { screen = 3 }, onMenu = { screen = 5 },
-                    onSignOut = { jmp.signOut(); account = null; signup.reset() },
-                    onboard = JmpOnboardUi(onb, onGet = { screen = 10 },
-                        onBring = { if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else startFlow(2) },
-                        onShareLog = shareLogHook)))
+            else -> {
+                val lineUis = savedLines.map { l ->
+                    val c = JmpRuntime.clientFor(ctx, l.id)
+                    JmpLineUi(
+                        id = l.id,
+                        title = l.displayTitle,
+                        subtitle = l.subtitle,
+                        status = c.status.value,
+                        unread = c.unreadCount,
+                        onOpen = { activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid; screen = 3 },
+                        onMenu = { activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid; screen = 5 },
+                        onSignOut = { JmpRuntime.removeLine(ctx, l.id); linesVersion++; activeLineId = JmpRuntime.activeLineId(ctx); account = JmpRuntime.lines(ctx).firstOrNull()?.account?.bareJid },
+                    )
+                }
+                JmpActivateScreen(license, onGetPhoneLink = { screen = 1 }, onMoveNumber = { screen = 2 }, onBack = onBack, onGetNumber = { screen = 10 },
+                    jmp = JmpStepUi(status, account,
+                        onSignIn = { j, p ->
+                            val added = JmpRuntime.addLine(ctx, JmpAccount(j, p))
+                            activeLineId = added.id
+                            account = added.account.bareJid
+                            linesVersion++
+                        },
+                        onTexts = { screen = 3 }, onMenu = { screen = 5 },
+                        onSignOut = { JmpRuntime.removeLine(ctx, activeLineId); account = null; signup.reset(); linesVersion++ },
+                        onboard = JmpOnboardUi(onb, onGet = { screen = 10 },
+                            onBring = { if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else startFlow(2) },
+                            onShareLog = shareLogHook)),
+                    lines = lineUis,
+                    onAddNumber = { clearGn(); screen = 10 })
+            }
         }
         }
     }

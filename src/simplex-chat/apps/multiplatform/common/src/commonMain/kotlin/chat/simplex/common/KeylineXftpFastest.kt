@@ -49,9 +49,12 @@ object KeylineXftpFastest {
   }
 
   /** Fastest reachable server per operator. Empty when nothing answered (then nothing is changed). */
+  /** KeyLine 2.2.23: keep the top 2 fastest reachable XFTP servers per operator for upload failover. */
+  const val TOP_N = 2
+
   fun pick(rtts: Map<String, Long?>, cands: List<Pair<Long, UserServer>>): Set<String> =
     cands.groupBy({ it.first }, { it.second.server })
-      .values.mapNotNull { srvs -> srvs.filter { rtts[it] != null }.minByOrNull { rtts[it]!! } }
+      .values.flatMap { srvs -> srvs.filter { rtts[it] != null }.sortedBy { rtts[it]!! }.take(TOP_N) }
       .toSet()
 
   /**

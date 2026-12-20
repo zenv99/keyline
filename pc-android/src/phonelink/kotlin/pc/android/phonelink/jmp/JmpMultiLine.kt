@@ -1,0 +1,146 @@
+package pc.android.phonelink.jmp
+
+import pc.identity.SeedWrapper
+import java.io.File
+import java.util.Base64
+import java.util.UUID
+
+/**
+ * KeyLine 2.2.23: one active JMP phone number / account line in Phone Link.
+ * Each line has its own isolated encrypted [JmpVault] and [JmpClient] (own texts, calls, and XMPP stream).
+ */
+data class JmpLine(
+    val id: String,
+    val account: JmpAccount,
+    val number: String = "",
+    val label: String = "",
+) {
+    /** Primary title shown on the line card and inside its texting/calling window. */
+    val displayTitle: String
+        get() = when {
+            number.isNotBlank() -> JmpAddress.pretty(number)
+            label.isNotBlank() -> label
+            else -> account.bareJid
+        }
+
+    /** Secondary subtitle shown under the number (the Jabber ID when a phone number is set). */
+    val subtitle: String
+        get() = if (number.isNotBlank()) account.bareJid else label
+}
+
+/**
+ * Encrypted multi-number manifest in noBackupFilesDir (same Keystore [SeedWrapper] as [JmpVault]).
+ *
+ * In-place upgrade guarantee: if a legacy single-number [JmpVault] exists in [dir] and no multi-line
+ * manifest exists yet, it is migrated as [PRIMARY_ID] pointing directly at [dir] so existing credentials,
+ * texts, and read marks are preserved intact with zero data loss.
+ */
+class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
+    private fun write(name: String, data: ByteArray) {
+        dir.mkdirs()
+        val t = File(dir, "$name.tmp")
+        t.writeBytes(wrapper.wrap(data))
+        check(t.renameTo(File(dir, name)))
+    }
+
+    private fun read(name: String): ByteArray? =
+        File(dir, name).takeIf { it.exists() }?.let { f -> runCatching { wrapper.unwrap(f.readBytes()) }.getOrNull() }
+
+    private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
+    private fun un64(s: String) = String(Base64.getDecoder().decode(s), Charsets.UTF_8)
+
+    /** Vault directory for [lineId]. [PRIMARY_ID] stays in [dir] so legacy single-number files never move or wipe. */
+    fun vaultDirFor(lineId: String): File = if (lineId == PRIMARY_ID) dir else File(dir, "line-$lineId")
+
+    fun vaultFor(lineId: String): JmpVault = JmpVault(vaultDirFor(lineId), wrapper)
+
+    @Synchronized
+    fun lines(): List<JmpLine> {
+        val raw = read(LINES)?.toString(Charsets.US_ASCII)
+        if (raw != null) {
+            return raw.lineSequence().mapNotNull { l ->
+                val p = l.split('|')
+                if (p.size != 6 || p[0] != "L1") return@mapNotNull null
+                runCatching {
+                    JmpLine(
+                        id = un64(p[1]),
+                        account = JmpAccount(un64(p[2]), un64(p[3])),
+                        number = un64(p[4]),
+                        label = un64(p[5]),
+                    )
+                }.getOrNull()
+            }.toList()
+        }
+        // Zero-wipe in-place migration from single-number JmpVault
+        val legacy = JmpVault(dir, wrapper).account() ?: return emptyList()
+        val migrated = listOf(JmpLine(id = PRIMARY_ID, account = legacy))
+        saveLines(migrated)
+        if (activeLineId() == null) setActiveLine(PRIMARY_ID)
+        return migrated
+    }
+
+    @Synchronized
+    fun saveLines(list: List<JmpLine>) {
+        val body = list.joinToString("\n") { l ->
+            listOf("L1", b64(l.id), b64(l.account.jid), b64(l.account.password), b64(l.number), b64(l.label)).joinToString("|")
+        }
+        write(LINES, body.toByteArray(Charsets.US_ASCII))
+    }
+
+    @Synchronized
+    fun addLine(account: JmpAccount, number: String = "", label: String = ""): JmpLine {
+        val cur = lines().toMutableList()
+        val existingIdx = cur.indexOfFirst { it.account.bareJid.equals(account.bareJid, ignoreCase = true) }
+        if (existingIdx >= 0) {
+            val prev = cur[existingIdx]
+            val updated = prev.copy(
+                account = account,
+                number = number.ifBlank { prev.number },
+                label = label.ifBlank { prev.label },
+            )
+            cur[existingIdx] = updated
+            saveLines(cur)
+            vaultFor(updated.id).saveAccount(account)
+            return updated
+        }
+        val id = if (cur.isEmpty()) PRIMARY_ID else UUID.randomUUID().toString().replace("-", "").take(12)
+        val created = JmpLine(id = id, account = account, number = number, label = label)
+        cur.add(created)
+        saveLines(cur)
+        vaultFor(id).saveAccount(account)
+        if (activeLineId() == null) setActiveLine(id)
+        return created
+    }
+
+    @Synchronized
+    fun updateNumber(lineId: String, number: String) {
+        if (number.isBlank()) return
+        val cur = lines()
+        val next = cur.map { if (it.id == lineId) it.copy(number = number) else it }
+        if (next != cur) saveLines(next)
+    }
+
+    @Synchronized
+    fun removeLine(lineId: String) {
+        val cur = lines()
+        val next = cur.filterNot { it.id == lineId }
+        saveLines(next)
+        vaultFor(lineId).clear()
+        if (activeLineId() == lineId) {
+            setActiveLine(next.firstOrNull()?.id)
+        }
+    }
+
+    fun activeLineId(): String? = read(ACTIVE)?.toString(Charsets.US_ASCII)?.takeIf { it.isNotBlank() }
+
+    fun setActiveLine(lineId: String?) {
+        if (lineId.isNullOrBlank()) File(dir, ACTIVE).delete()
+        else write(ACTIVE, lineId.toByteArray(Charsets.US_ASCII))
+    }
+
+    companion object {
+        const val PRIMARY_ID = "primary"
+        const val LINES = "jmp-lines.v1"
+        const val ACTIVE = "jmp-active-line.v1"
+    }
+}

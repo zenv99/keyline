@@ -33,7 +33,7 @@ object GallerySwipeDismiss {
 
   /** Decided once, when the finger first moves past the touch slop: take the gesture only if mainly vertical and not zoomed. */
   fun takesGesture(totalX: Float, totalY: Float, zoomScale: Float): Boolean =
-    zoomScale <= 1.001f && abs(totalY) > abs(totalX) * 1.2f
+    zoomScale <= 1.05f && abs(totalY) > abs(totalX) * 1.2f
 
   fun shouldClose(dragPx: Float, velocityPx: Float, heightPx: Float): Boolean {
     if (heightPx <= 0f) return false

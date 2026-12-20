@@ -1,5 +1,8 @@
 package chat.simplex.common.views.chat.item
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -49,6 +52,7 @@ fun ImageFullScreenView(
   actions: (@Composable (ChatItem, MutableState<Boolean>) -> Unit)? = null,
 ) {
   val showActions = remember { mutableStateOf(false) }
+  var controlsVisible by remember { mutableStateOf(true) }
   val provider = remember { imageProvider() }
   val pagerState = rememberPagerState(
     initialPage = provider.initialIndex,
@@ -106,8 +110,6 @@ fun ImageFullScreenView(
       Modifier
         .fillMaxSize()
         .background(Color.Black)
-        .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = goBack,
-          onLongClick = if (actions != null) ({ showActions.value = true }) else null)
     ) {
       var settledCurrentPage by remember { mutableStateOf(pagerState.currentPage) }
       LaunchedEffect(pagerState) {
@@ -147,7 +149,12 @@ fun ImageFullScreenView(
         LaunchedEffect(settledCurrentPage) { zoomState.reset() }
         val aspect = (media as? ProviderMedia.Image)?.let { it.image.width.toFloat() / it.image.height.coerceAtLeast(1) }
         val modifier = Modifier
-          .imageZoomable(zoomState, aspect)
+          .imageZoomable(
+            zoomState,
+            aspect,
+            onTap = { controlsVisible = !controlsVisible },
+            onLongPress = if (actions != null) ({ showActions.value = true }) else null,
+          )
           .fillMaxSize()
         if (media is ProviderMedia.Image) {
           val (data: ByteArray, imageBitmap: ImageBitmap) = media
@@ -178,14 +185,34 @@ fun ImageFullScreenView(
     } else {
       Content(pagerState.currentPage)
     }
-    if (actions != null) {
-      val current = provider.itemAt(pagerState.currentPage - firstValidPageBeforeScrollingToStart.value)
-      if (current != null) {
-        Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(4.dp)) {
-          IconButton({ showActions.value = true }, Modifier.testTag("kl-media-more")) {
-            Icon(painterResource(MR.images.ic_more_vert), "More", tint = Color.White)
+    AnimatedVisibility(
+      visible = controlsVisible,
+      enter = fadeIn(),
+      exit = fadeOut(),
+      modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+    ) {
+      Row(
+        Modifier
+          .fillMaxWidth()
+          .background(Color.Black.copy(alpha = 0.45f))
+          .statusBarsPadding()
+          .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        IconButton(goBack, Modifier.testTag("kl-media-back")) {
+          Icon(painterResource(MR.images.ic_arrow_back_ios_new), "Close", tint = Color.White)
+        }
+        if (actions != null) {
+          val current = provider.itemAt(pagerState.currentPage - firstValidPageBeforeScrollingToStart.value)
+          if (current != null) {
+            Box {
+              IconButton({ showActions.value = true }, Modifier.testTag("kl-media-more")) {
+                Icon(painterResource(MR.images.ic_more_vert), "More", tint = Color.White)
+              }
+              DefaultDropdownMenu(showActions) { actions(current, showActions) }
+            }
           }
-          DefaultDropdownMenu(showActions) { actions(current, showActions) }
         }
       }
     }

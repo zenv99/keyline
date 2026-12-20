@@ -12,6 +12,10 @@ import androidx.compose.material.LocalTextStyle
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material.IconButton
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -385,11 +389,11 @@ fun openProfilePhoto(image: String?) {
     BackHandler(onBack = close)
     val zoom = remember { ImageZoomState() }
     val bitmap = remember(image) { base64ToBitmap(image) }
+    var controlsVisible by remember { mutableStateOf(true) }
     Box(
       Modifier.fillMaxSize()
         .gallerySwipeDismiss({ zoom.scale }, close) // 2.2.12: swipe up or down closes; the black moves and fades with the picture
         .background(Color.Black)
-        .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = close)
         .testTag("kl-photo-zoom"),
       contentAlignment = Alignment.Center,
     ) {
@@ -397,8 +401,33 @@ fun openProfilePhoto(image: String?) {
         bitmap = bitmap,
         contentDescription = stringResource(MR.strings.image_descr_profile_image),
         contentScale = ContentScale.Fit,
-        modifier = Modifier.imageZoomable(zoom, bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)).fillMaxSize(),
+        modifier = Modifier
+          .imageZoomable(
+            zoom,
+            bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1),
+            onTap = { controlsVisible = !controlsVisible },
+          )
+          .fillMaxSize(),
       )
+      androidx.compose.animation.AnimatedVisibility(
+        visible = controlsVisible,
+        enter = androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.fadeOut(),
+        modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
+      ) {
+        Row(
+          Modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .statusBarsPadding()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          IconButton(close, Modifier.testTag("kl-photo-back")) {
+            Icon(painterResource(MR.images.ic_arrow_back_ios_new), "Close", tint = Color.White)
+          }
+        }
+      }
     }
   }
 }

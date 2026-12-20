@@ -146,7 +146,7 @@ class JmpSignup(
                 val ok = try {
                     registrar.canSignIn(p, net())
                 } catch (e: Exception) {
-                    log("jmp_signup step=pending_check host=${p.domain} err=${JmpConnect.tag(e)}")
+                    log("jmp_signup step=pending_check host=${p.domain} err: ${JmpConnect.tag(e)}")
                     _state.value = JmpSignupState(JmpSignupState.Phase.FAILED, JmpSignupReason.OFFLINE, JmpSignupCodes.PEND)
                     return null
                 }
@@ -161,7 +161,7 @@ class JmpSignup(
                 try {
                     vault.savePending(acc)
                 } catch (e: Exception) {
-                    log("jmp_signup step=save_pending host=$d err=${JmpConnect.tag(e)}")
+                    log("jmp_signup step=save_pending host=$d err: ${JmpConnect.tag(e)}")
                     _state.value = JmpSignupState(JmpSignupState.Phase.FAILED, JmpSignupReason.SAVE_FAILED, JmpSignupCodes.SAVE)
                     return null
                 }
@@ -182,7 +182,7 @@ class JmpSignup(
                         log("jmp_signup step=fallback from=$d next=${list[idx + 1]} code=${e.code}")
                     }
                 } catch (e: Exception) {
-                    log("jmp_signup step=register host=$d err=${JmpConnect.tag(e)}")
+                    log("jmp_signup step=register host=$d err: ${JmpConnect.tag(e)}")
                     lastErr = JmpRegisterException(JmpSignupReason.OFFLINE, JmpSignupCodes.CONN)
                     val hasNext = idx + 1 < list.size
                     if (hasNext) {
@@ -201,7 +201,7 @@ class JmpSignup(
             vault.clearPending()
             signIn(a)
         } catch (e: Exception) {
-            log("jmp_signup step=save_account host=${a.domain} err=${JmpConnect.tag(e)}")
+            log("jmp_signup step=save_account host=${a.domain} err: ${JmpConnect.tag(e)}")
             _state.value = JmpSignupState(JmpSignupState.Phase.FAILED, JmpSignupReason.SAVE_FAILED, JmpSignupCodes.SAVE)
             return null
         }

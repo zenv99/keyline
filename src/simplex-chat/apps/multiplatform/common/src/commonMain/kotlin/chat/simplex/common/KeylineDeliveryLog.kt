@@ -36,6 +36,19 @@ object KeylineDeliveryLog {
   /** Short, stable id for a chat (not reversible to the contact). */
   fun chatRef(chatId: String): String = "c" + (chatId.hashCode() and 0xffff).toString(16)
 
+  private val RELAY_HOST = Regex("\\b((?:smp|xftp)[a-z0-9-]*\\.[a-z0-9-]+\\.[a-z]{2,10}|[a-z0-9-]+\\.onion)\\b", RegexOption.IGNORE_CASE)
+  private val HOST_FIELD = Regex("\"(?:host|server|hostname|smpServer|xftpServer)\"\\s*:\\s*\"([^\"]+)\"", RegexOption.IGNORE_CASE)
+
+  /** 2.2.23: safe hostname-only extraction for relay drop/error events (never logs PII, keys, or messages). */
+  fun extractSafeRelayHost(rawJson: String): String? {
+    HOST_FIELD.find(rawJson)?.groupValues?.getOrNull(1)?.let { raw ->
+      val afterAt = raw.substringAfterLast('@')
+      val host = afterAt.substringBefore(',').substringBefore(':').substringBefore('/').trim()
+      if (host.isNotEmpty() && host.all { it.isLetterOrDigit() || it == '.' || it == '-' }) return host.take(64)
+    }
+    return RELAY_HOST.find(rawJson)?.groupValues?.getOrNull(1)?.take(64)
+  }
+
   /** Called once at app start with the app's files dir; loads the saved tail. */
   fun init(dir: File) {
     val f = File(dir, "keyline_delivery_log.txt")

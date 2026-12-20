@@ -91,4 +91,19 @@ class KeylineImageZoom223Test {
     s.setLayout(400f, 300f, null)
     assertTrue(Math.abs(s.offsetX) <= s.maxOffsetX() + 0.001f)
   }
+
+  @Test fun double_tap_zooms_around_tap_point_and_resets() {
+    val s = state()
+    s.toggleDoubleTap(200f, -300f)
+    assertEquals(ImageZoomState.DOUBLE_TAP_SCALE, s.scale, 0.001f)
+    assertTrue("offsetX shifts opposite tapX", s.offsetX < 0f)
+    assertTrue("offsetY shifts opposite tapY", s.offsetY > 0f)
+    assertTrue(Math.abs(s.offsetX) <= s.maxOffsetX() + 0.001f)
+    assertTrue(Math.abs(s.offsetY) <= s.maxOffsetY() + 0.001f)
+    // second double-tap resets to 1x centered
+    s.toggleDoubleTap(0f, 0f)
+    assertEquals(1f, s.scale, 0.001f)
+    assertEquals(0f, s.offsetX, 0.001f)
+    assertEquals(0f, s.offsetY, 0.001f)
+  }
 }

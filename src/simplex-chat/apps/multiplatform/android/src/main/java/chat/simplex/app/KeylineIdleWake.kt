@@ -74,10 +74,16 @@ object KeylineIdleWake {
           // KeyLine 2.2.17: also ask the core whether the relay subscriptions are live (pending or no session = dead link)
           val running = chatModel.chatRunning.value == true
           val subs = if (running) runCatching { ChatController.getAgentSubsTotal(null) }.getOrNull() else null
-          val unhealthy = subs != null && (!subs.second || subs.first.ssPending > 0 || subs.first.ssActive == 0)
+          val healthy = subs != null && subs.second && subs.first.ssActive > 0 && subs.first.ssPending == 0
           val online = chatModel.networkInfo.value.online
-          val reconnect = KeylineIdleWakePolicy.shouldReconnect(isAppOnForeground, running, online, now) ||
-            KeylineIdleWakePolicy.reconnectUnhealthy(unhealthy, isAppOnForeground, running, online, now)
+          val reconnect = KeylineIdleWakePolicy.shouldReconnectOnWake(
+            subsKnown = subs != null,
+            healthy = healthy,
+            foreground = isAppOnForeground,
+            chatRunning = running,
+            online = online,
+            now = now,
+          )
           KeylineDeliveryLog.log("wake", "idle wake running=$running online=$online subs=${subs?.first?.ssActive}/${subs?.first?.ssPending} session=${subs?.second} reconnect=$reconnect")
           if (reconnect) {
             KeylineIdleWakePolicy.noteReconnect(now)

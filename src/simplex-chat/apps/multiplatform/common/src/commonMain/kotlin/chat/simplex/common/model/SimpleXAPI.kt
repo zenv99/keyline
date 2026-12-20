@@ -948,7 +948,11 @@ object ChatController {
           if (msg != null) {
             runCatching { chat.simplex.common.KeylineRadioWake.hook?.invoke() } // KeyLine 2.2.15: JMP keepalive rides SMP wakes
             chat.simplex.common.KeylineIdleWakePolicy.noteEvent() // KeyLine 2.2.16: relays are talking, no idle reconnect needed
-            chat.simplex.common.KeylineDeliveryLog.log("evt", msg.responseType) // KeyLine 2.2.17: event names only
+            val evtRes = (msg as? API.Result)?.res as? CR.Response
+            val relayHost = if (evtRes != null && evtRes.type in setOf("hostDisconnected", "chatErrors", "messageError")) {
+              chat.simplex.common.KeylineDeliveryLog.extractSafeRelayHost(evtRes.json)
+            } else null
+            chat.simplex.common.KeylineDeliveryLog.log("evt", if (relayHost != null) "${msg.responseType} host=$relayHost" else msg.responseType) // KeyLine 2.2.23: event names + safe relay hostname only
             val finishedWithoutTimeout = withTimeoutOrNull(60_000L) {
               processReceivedMsg(msg)
               messagesChannel.trySend(msg)
@@ -3675,12 +3679,14 @@ object ChatController {
         }
       }
       is CR.RcvFileError -> {
+        chat.simplex.common.KeylineDeliveryLog.log("file", "rcv error ${r.agentError.javaClass.simpleName}")
         if (r.chatItem_ != null) {
           chatItemSimpleUpdate(rhId, r.user, r.chatItem_)
           cleanupFile(r.chatItem_)
         }
       }
       is CR.RcvFileWarning -> {
+        chat.simplex.common.KeylineDeliveryLog.log("file", "rcv warning ${r.agentError.javaClass.simpleName}")
         if (r.chatItem_ != null) {
           chatItemSimpleUpdate(rhId, r.user, r.chatItem_)
         }
@@ -3706,12 +3712,14 @@ object ChatController {
         chatItemSimpleUpdate(rhId, r.user, r.chatItem)
       }
       is CR.SndFileError -> {
+        chat.simplex.common.KeylineDeliveryLog.log("file", "snd error")
         if (r.chatItem_ != null) {
           chatItemSimpleUpdate(rhId, r.user, r.chatItem_)
           cleanupFile(r.chatItem_)
         }
       }
       is CR.SndFileWarning -> {
+        chat.simplex.common.KeylineDeliveryLog.log("file", "snd warning")
         if (r.chatItem_ != null) {
           chatItemSimpleUpdate(rhId, r.user, r.chatItem_)
         }

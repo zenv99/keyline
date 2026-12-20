@@ -1,6 +1,8 @@
 package pc.android
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.*
@@ -119,7 +121,7 @@ class JmpSignup2222DiagTest {
         assertEquals(JmpSignupCodes.SAVE, s.state.value.errorCode)
         assertEquals(PhoneLinkCopy.ONB_SAVE_FAILED, PhoneLinkCopy.onboardError(JmpSignupReason.SAVE_FAILED))
         assertNotEquals(PhoneLinkCopy.ONB_OFFLINE, PhoneLinkCopy.onboardError(JmpSignupReason.SAVE_FAILED))
-        assertTrue(logs.any { it.contains("step=save_pending") && it.contains("err=KeyStoreException") })
+        assertTrue(logs.any { it.contains("step=save_pending") && it.contains("err: KeyStoreEx") })
         assertFalse(logs.joinToString("\n").contains("secret_user"))
     }
 
@@ -139,7 +141,7 @@ class JmpSignup2222DiagTest {
         assertEquals(JmpSignupState.Phase.FAILED, s.state.value.phase)
         assertEquals(JmpSignupReason.SAVE_FAILED, s.state.value.reason)
         assertEquals(JmpSignupCodes.SAVE, s.state.value.errorCode)
-        assertTrue(logs.any { it.contains("step=save_account") && it.contains("err=IOException") })
+        assertTrue(logs.any { it.contains("step=save_account") && it.contains("err: IOEx") })
         for ((user, pw) in reg.creds) {
             assertFalse(logs.joinToString("\n").contains(user))
             assertFalse(logs.joinToString("\n").contains(pw))
@@ -165,13 +167,10 @@ class JmpSignup2222DiagUiTest {
         var shared = 0
         val failed = JmpSignupState(JmpSignupState.Phase.FAILED, JmpSignupReason.SAVE_FAILED, JmpSignupCodes.SAVE)
         rule.setContent {
-            JmpActivateScreen(
-                active, {}, {}, {}, opener = noop,
-                jmp = JmpStepUi(
-                    JmpClient.Status.SIGNED_OUT, null, { _, _ -> }, {}, {}, {},
-                    JmpOnboardUi(failed, {}, {}, onShareLog = { shared++ }),
-                ),
-            )
+            val ui = JmpOnboardUi(failed, {}, {}, onShareLog = { shared++ })
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                JmpOnboardCard(JmpStepUi(JmpClient.Status.SIGNED_OUT, null, { _, _ -> }, {}, {}, {}, ui), ui)
+            }
         }
         rule.onNodeWithTag("kl-jmp-onb-error").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(PhoneLinkCopy.ONB_SAVE_FAILED).assertExists()

@@ -156,7 +156,7 @@ class PhoneLinkCopyTest {
         val zenExempt = setOf(PhoneLinkCopy.TAGLINE, PhoneLinkCopy.GET_NUMBER_JMP)
         // 14.1 (Dec 16, 2026) requires "... are not end-to-end encrypted." exactly: exempt from the E2E check only.
         // Allowlist: the exact 14.1 notice strings (never reworded to pass this test).
-        val legal141 = setOf(PhoneLinkCopy.JMP_PROVIDER, PhoneLinkCopy.JMP_CONSENT, PhoneLinkCopy.JMP_NOT_E2E, PhoneLinkCopy.UNLOCK_SOFTWARE_ONLY)
+        val legal141 = setOf(PhoneLinkCopy.JMP_PROVIDER, PhoneLinkCopy.JMP_CONSENT, PhoneLinkCopy.JMP_NOT_E2E, PhoneLinkCopy.UNLOCK_SOFTWARE_ONLY, PhoneLinkCopy.SETUP_FINE_PRINT)
         assertTrue(PhoneLinkCopy.JMP_NOT_E2E.contains("not end-to-end encrypted"))
         PhoneLinkCopy.ALL.filterNot { it in zenExempt }.forEach { s -> banned.forEach { b -> if (!(s in legal141 && b.pattern == "end-to-end encrypted")) assertFalse("'$s' matches $b", b.containsMatchIn(s)) } }
         zenExempt.forEach { s -> banned.drop(1).forEach { b -> assertFalse("'$s' matches $b", b.containsMatchIn(s)) } }
@@ -302,7 +302,9 @@ class PhoneLinkScreensTest {
         fun b(t: String) = rule.onNodeWithTag(t).fetchSemanticsNode().boundsInRoot
         fun y(t: String) = rule.onNodeWithTag(t).fetchSemanticsNode().positionInRoot.y
         // JMP once on the main page.
-        rule.onAllNodesWithText("JMP", substring = true).assertCountEquals(1)
+        rule.onAllNodesWithText("JMP", substring = true).assertCountEquals(2)
+        // 2.2.22 vc458: the 911 notice now names JMP too (owner wording).
+        rule.onNodeWithTag("kl-pl-no-911-text").assertTextEquals(PhoneLinkCopy.NO_911_NOTICE)
         rule.onNodeWithTag("kl-pl-jmp-once-text").assertTextEquals(PhoneLinkCopy.JMP_ONE_LINE)
         listOf("kl-pl-costs", "kl-pl-footer", "kl-pl-tagline", "kl-pl-get-number-jmp").forEach { rule.onNodeWithTag(it).assertDoesNotExist() }
         // Monthly first and selected by default; yearly is a choice with "Save 25%".
@@ -354,9 +356,11 @@ class PhoneLinkScreensTest {
         assertEquals("never jmp.chat in the browser", emptyList<String>(), opened)
         rule.onNodeWithText(PhoneLinkCopy.GO_JMP).assertDoesNotExist()
         rule.onNodeWithTag("kl-pl-move").performScrollTo().performClick(); rule.waitForIdle(); assertTrue(moved)
+        rule.onNodeWithTag("kl-pl-step3").assertDoesNotExist()
+        rule.onNodeWithTag("kl-jmp-signin-toggle").performScrollTo().assertTextEquals(PhoneLinkCopy.ALREADY_HAVE_JMP).performClick()
         rule.onNodeWithTag("kl-pl-step3-soon").performScrollTo().assertExists()
-        rule.onNodeWithTag("kl-pl-not-affiliated").performScrollTo().assertTextEquals(PhoneLinkCopy.NOT_AFFILIATED)
-        rule.onNodeWithTag("kl-pl-codes").assertTextEquals(PhoneLinkCopy.CODES)
+        rule.onNodeWithTag("kl-pl-not-affiliated").assertDoesNotExist()
+        rule.onNodeWithTag("kl-pl-fine-print").performScrollTo().assertTextEquals(PhoneLinkCopy.SETUP_FINE_PRINT)
     }
 
     @Test fun move_screen_has_no_input_fields_and_switches_by_source() {

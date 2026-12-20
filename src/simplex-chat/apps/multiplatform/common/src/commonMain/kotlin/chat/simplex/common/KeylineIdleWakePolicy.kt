@@ -36,4 +36,23 @@ object KeylineIdleWakePolicy {
   fun reconnectUnhealthy(unhealthy: Boolean, foreground: Boolean, chatRunning: Boolean, online: Boolean, now: Long,
                          lastReconnect: Long = lastReconnectAt): Boolean =
     unhealthy && !foreground && chatRunning && online && now - lastReconnect >= MIN_GAP_MS
+
+  /**
+   * 2.2.23: idle-wake reconnect decision. When the core reports healthy active subscriptions (session active,
+   * active > 0, pending == 0), NEVER tear down healthy relays just because no chat message arrived recently.
+   * Only reconnect when subscriptions/session are unhealthy, or fall back to quiet-time check if subs could not be read.
+   */
+  fun shouldReconnectOnWake(
+    subsKnown: Boolean,
+    healthy: Boolean,
+    foreground: Boolean,
+    chatRunning: Boolean,
+    online: Boolean,
+    now: Long,
+    lastEvent: Long = lastEventAt,
+    lastReconnect: Long = lastReconnectAt,
+  ): Boolean {
+    if (foreground || !chatRunning || !online || now - lastReconnect < MIN_GAP_MS) return false
+    return if (subsKnown) !healthy else now - lastEvent >= QUIET_MS
+  }
 }

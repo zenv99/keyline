@@ -118,7 +118,7 @@ fun annotatedStringResource(id: StringResource, vararg args: Any?): AnnotatedStr
 const val MAX_IMAGE_SIZE: Long = 261_120 // 255KB
 const val MAX_IMAGE_SIZE_AUTO_RCV: Long = MAX_IMAGE_SIZE * 2
 const val MAX_VOICE_SIZE_AUTO_RCV: Long = MAX_IMAGE_SIZE * 2
-const val MAX_VIDEO_SIZE_AUTO_RCV: Long = 1_047_552 // 1023KB
+const val MAX_VIDEO_SIZE_AUTO_RCV: Long = 50L * 1024 * 1024 // KeyLine 2.2.22 vc458: 50 MB (was 1023KB), so videos preload on receipt
 
 const val MAX_VOICE_MILLIS_FOR_SENDING: Int = 300_000
 

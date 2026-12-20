@@ -59,7 +59,7 @@ class JmpList2221Test {
         assertEquals(listOf("jabber.fr", "jabberfr.org"), JmpConnect.fallbackHosts("jabber.fr"))
         assertEquals(listOf("example.org"), JmpConnect.fallbackHosts("example.org"))
         val e = java.io.IOException("secret user@jabber.fr pw", java.net.UnknownHostException("jabber.fr"))
-        assertEquals("IOException/UnknownHostException", JmpConnect.tag(e))
+        assertEquals("IOEx / UnknownHostEx", JmpConnect.tag(e))
     }
 
     private fun shot(name: String) {

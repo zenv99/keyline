@@ -1,6 +1,8 @@
 package pc.android
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.runtime.getValue
@@ -144,13 +146,20 @@ class JmpOnboard2216UiTest {
 
     @Test fun not_signed_in_shows_card_and_one_tap_calls_once() {
         var gets = 0; var brings = 0
-        rule.setContent { JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = step(JmpClient.Status.SIGNED_OUT, null, JmpOnboardUi(JmpSignupState(), { gets++ }, { brings++ }))) }
+        val ui = JmpOnboardUi(JmpSignupState(), { gets++ }, { brings++ })
+        val st = step(JmpClient.Status.SIGNED_OUT, null, ui)
+        rule.setContent {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                JmpOnboardCard(st, ui)
+            }
+        }
         rule.onNodeWithTag("kl-jmp-onb").performScrollTo().assertIsDisplayed()
         rule.onAllNodesWithTag("kl-jmp-by").assertCountEquals(1)
         rule.onNodeWithText(PhoneLinkCopy.ONB_SUB).assertExists()
         rule.onNodeWithTag("kl-jmp-onb-provider").assertExists(); rule.onNodeWithTag("kl-jmp-onb-not-e2e").assertExists()
         rule.onNodeWithTag("kl-jmp-jid").assertDoesNotExist()
-        rule.onNodeWithTag("kl-jmp-onb-get").performScrollTo().performClick(); rule.waitForIdle(); assertEquals(1, gets)
+        rule.onNodeWithTag("kl-jmp-onb-get").assertDoesNotExist()
+        assertEquals(0, gets)
         rule.onNodeWithTag("kl-jmp-onb-bring").performScrollTo().performClick(); rule.waitForIdle(); assertEquals(1, brings)
         rule.onNodeWithTag("kl-jmp-onb-have").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithTag("kl-jmp-jid").assertExists()
@@ -159,25 +168,33 @@ class JmpOnboard2216UiTest {
     @Test fun working_disables_get_and_failed_shows_reason() {
         var st by androidx.compose.runtime.mutableStateOf(JmpSignupState(JmpSignupState.Phase.WORKING))
         var gets = 0
-        rule.setContent { JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = step(JmpClient.Status.SIGNED_OUT, null, JmpOnboardUi(st, { gets++ }, {}))) }
+        rule.setContent {
+            val ui = JmpOnboardUi(st, { gets++ }, {})
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                JmpOnboardCard(step(JmpClient.Status.SIGNED_OUT, null, ui), ui)
+            }
+        }
         rule.onNodeWithTag("kl-jmp-onb-working").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("kl-jmp-onb-get").assertIsNotEnabled()
+        rule.onNodeWithTag("kl-jmp-onb-get").assertDoesNotExist()
         st = JmpSignupState(JmpSignupState.Phase.FAILED, JmpSignupReason.TAKEN); rule.waitForIdle()
         rule.onNodeWithText(PhoneLinkCopy.ONB_TAKEN).assertExists()
-        rule.onNodeWithTag("kl-jmp-onb-get").assertIsEnabled()
+        rule.onNodeWithTag("kl-jmp-onb-get").assertDoesNotExist()
     }
 
-    @Test fun signed_in_shows_account_and_bring() {
-        var brings = 0
-        rule.setContent { JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = step(JmpClient.Status.ONLINE, "abc@jabber.fr", JmpOnboardUi(JmpSignupState(), {}, { brings++ }))) }
+    @Test fun signed_in_shows_account_and_no_step3() {
+        rule.setContent { JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = step(JmpClient.Status.ONLINE, "abc@jabber.fr", null)) }
+        rule.onNodeWithTag("kl-pl-step3").assertDoesNotExist()
         rule.onNodeWithTag("kl-jmp-signed-in").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("kl-jmp-onb").assertDoesNotExist()
-        rule.onNodeWithTag("kl-jmp-onb-bring").performScrollTo().performClick(); rule.waitForIdle(); assertEquals(1, brings)
     }
 
-    @Test fun locked_and_legacy_paths_unchanged() {
+    @Test fun two_step_setup_has_muted_signin_link() {
         rule.setContent { JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = step(JmpClient.Status.SIGNED_OUT, null, null)) }
-        rule.onNodeWithTag("kl-jmp-onb").assertDoesNotExist(); rule.onNodeWithTag("kl-jmp-jid").assertExists()
+        rule.onNodeWithTag("kl-pl-step3").assertDoesNotExist()
+        rule.onNodeWithTag("kl-jmp-onb").assertDoesNotExist()
+        rule.onNodeWithTag("kl-jmp-jid").assertDoesNotExist()
+        rule.onNodeWithTag("kl-jmp-signin-toggle").performScrollTo().performClick()
+        rule.onNodeWithTag("kl-jmp-jid").assertExists()
     }
 
     @Test fun command_finished_fires_once_when_done() {

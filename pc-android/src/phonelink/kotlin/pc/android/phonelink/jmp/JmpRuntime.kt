@@ -19,94 +19,182 @@ import pc.android.KeystoreSeedWrapper
 import pc.android.phonelink.PhoneLinkStore
 import pc.android.phonelink.jmp.call.JmpCall
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Process-wide JMP connection, owned by KeyLine's background service (SimplexService). Everything stays on the phone:
- * the sign-in and texts are Keystore-encrypted in noBackupFilesDir, the stream goes straight to the user's Jabber
- * server (through Tor when KeyLine's SOCKS proxy is on). No company server, proxy or push relay is involved.
- *
- * Keepalive (2.2.15 phase 2): an inexact AlarmManager alarm that is allowed in Doze (setAndAllowWhileIdle, no exact-alarm
- * permission) pings the server every [JmpKeepAlive.pingSec] seconds, and an SMP receive (the radio is up anyway) pings early
- * once half the interval has passed, so most JMP pings ride SMP's wakes instead of waking the radio on their own.
+ * Process-wide JMP connections (multi-number capable as of 2.2.23), owned by KeyLine's background service.
+ * Everything stays on the phone: sign-ins and texts are Keystore-encrypted in noBackupFilesDir, streams go straight
+ * to each line's Jabber server (through Tor when KeyLine's SOCKS proxy is on).
  */
 object JmpRuntime {
-    @Volatile private var client: JmpClient? = null
+    private val clients = ConcurrentHashMap<String, JmpClient>()
+    @Volatile private var multiVault: JmpMultiVault? = null
+    @Volatile private var activeId: String = JmpMultiVault.PRIMARY_ID
     @Volatile private var signup: JmpSignup? = null
     @Volatile private var netCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var alarmReceiver: BroadcastReceiver? = null
     @Volatile private var lastRadioWakeMs = 0L
+    @Volatile private var lastNet: JmpNet = JmpNet()
+    @Volatile private var lastNotify: ((String, String) -> Unit)? = null
+    @Volatile private var lastRing: ((String?) -> Unit)? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private const val ACTION_PING = "pc.android.phonelink.jmp.KEEPALIVE"
     private const val ALARM_REQ = 0x4A4D50
 
-    fun get(ctx: Context): JmpClient = client ?: synchronized(this) {
-        client ?: run {
+    private fun vault(ctx: Context): JmpMultiVault = multiVault ?: synchronized(this) {
+        multiVault ?: run {
             val app = ctx.applicationContext
-            val license = PhoneLinkStore(File(app.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(app, alias = "pc-phonelink-wrap-v1"))
-            val vault = JmpVault(File(app.noBackupFilesDir, "jmp"), KeystoreSeedWrapper(app, alias = "pc-jmp-wrap-v1"))
-            JmpClient(SmackJmpTransport(app), vault, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO, licensed = { license.isActive })
-                .also { client = it }
+            JmpMultiVault(File(app.noBackupFilesDir, "jmp"), KeystoreSeedWrapper(app, alias = "pc-jmp-wrap-v1"))
+                .also { v ->
+                    multiVault = v
+                    v.activeLineId()?.let { activeId = it }
+                }
         }
     }
 
-    /** In-app sign-up: makes one Jabber account on a user tap, saves it in the same Keystore-encrypted vault and signs in. */
+    private fun buildClient(ctx: Context, lineId: String): JmpClient {
+        val app = ctx.applicationContext
+        val license = PhoneLinkStore(File(app.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(app, alias = "pc-phonelink-wrap-v1"))
+        val v = vault(app).vaultFor(lineId)
+        return JmpClient(SmackJmpTransport(app), v, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO, licensed = { license.isActive })
+    }
+
+    /** Active line's [JmpClient] (backward-compatible default entry point). */
+    fun get(ctx: Context): JmpClient = clientFor(ctx, activeLineId(ctx))
+
+    /** Dedicated [JmpClient] for a specific [lineId]. */
+    fun clientFor(ctx: Context, lineId: String): JmpClient =
+        clients.computeIfAbsent(lineId) { id -> buildClient(ctx, id) }
+
+    fun lines(ctx: Context): List<JmpLine> = vault(ctx).lines()
+
+    fun activeLineId(ctx: Context): String {
+        val v = vault(ctx)
+        val saved = v.activeLineId()
+        if (saved != null) { activeId = saved; return saved }
+        val first = v.lines().firstOrNull()?.id
+        if (first != null) { activeId = first; v.setActiveLine(first); return first }
+        return activeId
+    }
+
+    fun selectLine(ctx: Context, lineId: String): JmpClient {
+        activeId = lineId
+        vault(ctx).setActiveLine(lineId)
+        val c = clientFor(ctx, lineId)
+        wireClient(c, lineId)
+        return c
+    }
+
+    fun addLine(ctx: Context, account: JmpAccount, number: String = "", label: String = ""): JmpLine {
+        val line = vault(ctx).addLine(account, number, label)
+        val c = selectLine(ctx, line.id)
+        c.signIn(account)
+        c.start(lastNet)
+        return line
+    }
+
+    fun updateLineNumber(ctx: Context, lineId: String, number: String) {
+        vault(ctx).updateNumber(lineId, number)
+    }
+
+    fun removeLine(ctx: Context, lineId: String) {
+        clients.remove(lineId)?.signOut()
+        vault(ctx).removeLine(lineId)
+        val next = vault(ctx).lines().firstOrNull()?.id ?: JmpMultiVault.PRIMARY_ID
+        activeId = next
+    }
+
+    fun totalUnreadCount(ctx: Context): Int {
+        val ls = lines(ctx)
+        if (ls.isEmpty()) return clients[activeId]?.unreadCount ?: 0
+        return ls.sumOf { clientFor(ctx, it.id).unreadCount }
+    }
+
+    /** In-app sign-up: makes one Jabber account on a user tap, saves it in the active or new line vault and signs in. */
     fun signup(ctx: Context): JmpSignup = signup ?: synchronized(this) {
         signup ?: run {
             val app = ctx.applicationContext
             val c = get(app)
-            val vault = JmpVault(File(app.noBackupFilesDir, "jmp"), KeystoreSeedWrapper(app, alias = "pc-jmp-wrap-v1"))
-            JmpSignup(SmackJmpRegistrar(app), vault, signIn = { c.signIn(it) }, net = { c.net }).also { signup = it }
+            val v = vault(app).vaultFor(activeLineId(app))
+            JmpSignup(SmackJmpRegistrar(app), v, signIn = { a -> addLine(app, a) }, net = { c.net }).also { signup = it }
         }
     }
 
-    /**
-     * Service started: connect (if unlocked and signed in) with KeyLine's proxy and SMP keepalive, watch the network.
-     * [ring] shows (number) or clears (null) the incoming-call notification on KeyLine's call channel.
-     */
-    fun onServiceStart(ctx: Context, socks: Pair<String, Int>?, smpKeepIdleSec: Int, notify: (String, String) -> Unit, ring: (String?) -> Unit = {}) {
-        val c = get(ctx)
-        c.notifier = JmpNotifier { thread, body -> notify(if (thread == JmpAddress.SERVICE_THREAD) "JMP" else JmpAddress.pretty(thread), body) }
-        c.calls.listener = pc.android.phonelink.jmp.call.JmpCallListener { call, prev ->
-            if (call != null && call.state == JmpCall.State.INCOMING && prev?.sid != call.sid) ring(call.number)
-            else if (prev?.state == JmpCall.State.INCOMING && call?.state != JmpCall.State.INCOMING) {
-                ring(null)
-                if (call?.state == JmpCall.State.ENDED && call.error == "Missed call") notify(JmpAddress.pretty(call.number), "Missed call")
+    private fun wireClient(c: JmpClient, lineId: String) {
+        val notify = lastNotify
+        val ring = lastRing
+        if (notify != null) {
+            c.notifier = JmpNotifier { thread, body ->
+                notify(if (thread == JmpAddress.SERVICE_THREAD) "JMP" else JmpAddress.pretty(thread), body)
+            }
+        }
+        if (ring != null) {
+            c.calls.listener = pc.android.phonelink.jmp.call.JmpCallListener { call, prev ->
+                if (call != null && call.state == JmpCall.State.INCOMING && prev?.sid != call.sid) {
+                    activeId = lineId
+                    ring(call.number)
+                } else if (prev?.state == JmpCall.State.INCOMING && call?.state != JmpCall.State.INCOMING) {
+                    ring(null)
+                    if (call?.state == JmpCall.State.ENDED && call.error == "Missed call") notify?.invoke(JmpAddress.pretty(call.number), "Missed call")
+                }
             }
         }
         c.externalKeepAlive = true
-        c.start(JmpNet(socks?.first, socks?.second ?: 0, smpKeepIdleSec))
+    }
+
+    /**
+     * Service started: connect all saved lines (if unlocked) with KeyLine's proxy and SMP keepalive, watch the network.
+     */
+    fun onServiceStart(ctx: Context, socks: Pair<String, Int>?, smpKeepIdleSec: Int, notify: (String, String) -> Unit, ring: (String?) -> Unit = {}) {
+        lastNotify = notify
+        lastRing = ring
+        lastNet = JmpNet(socks?.first, socks?.second ?: 0, smpKeepIdleSec)
+        val ls = lines(ctx)
+        if (ls.isEmpty()) {
+            val c = get(ctx)
+            wireClient(c, activeLineId(ctx))
+            c.start(lastNet)
+        } else {
+            ls.forEach { line ->
+                val c = clientFor(ctx, line.id)
+                wireClient(c, line.id)
+                c.start(lastNet)
+            }
+        }
         if (netCallback == null) runCatching {
             val cm = ctx.applicationContext.getSystemService(ConnectivityManager::class.java)
-            val cb = object : ConnectivityManager.NetworkCallback() { override fun onAvailable(network: Network) { client?.onNetworkAvailable() } }
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) { clients.values.forEach { it.onNetworkAvailable() } }
+            }
             cm.registerDefaultNetworkCallback(cb); netCallback = cb
         }
         startAlarm(ctx.applicationContext)
     }
 
     fun onServiceStop(ctx: Context) {
-        client?.stop()
+        clients.values.forEach { it.stop() }
         netCallback?.let { cb -> runCatching { ctx.applicationContext.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) } }
         netCallback = null
         stopAlarm(ctx.applicationContext)
     }
 
-    fun onForeground(fg: Boolean) { client?.setForeground(fg) }
+    fun onForeground(fg: Boolean) { clients.values.forEach { it.setForeground(fg) } }
 
-    /** SMP traffic arrived (radio already up): ping JMP early if half the interval has passed. Cheap; throttled to once a minute. */
+    /** SMP traffic arrived (radio already up): ping active JMP lines early if half the interval has passed. */
     fun onRadioWake() {
-        val c = client ?: return
+        if (clients.isEmpty()) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastRadioWakeMs < 60_000L) return
         lastRadioWakeMs = now
-        scope.launch { runCatching { c.keepAliveTick(early = true) } }
+        scope.launch { clients.values.forEach { c -> runCatching { c.keepAliveTick(early = true) } } }
     }
 
     private fun pending(ctx: Context) = PendingIntent.getBroadcast(ctx, ALARM_REQ, Intent(ACTION_PING).setPackage(ctx.packageName),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun schedule(ctx: Context) {
-        val c = client ?: return
-        val every = JmpKeepAlive.pingSec(c.net.smpKeepIdleSec)
+        if (clients.isEmpty()) return
+        val every = JmpKeepAlive.pingSec(lastNet.smpKeepIdleSec)
         runCatching {
             ctx.getSystemService(AlarmManager::class.java)
                 .setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + every * 1000L, pending(ctx))
@@ -120,7 +208,7 @@ object JmpRuntime {
                     val done = goAsync()
                     val wl = runCatching { app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "keyline:jmp-keepalive").apply { acquire(30_000L) } }.getOrNull()
                     scope.launch {
-                        try { client?.keepAliveTick() } catch (_: Exception) {}
+                        try { clients.values.forEach { c -> runCatching { c.keepAliveTick() } } }
                         finally { schedule(app); runCatching { if (wl?.isHeld == true) wl.release() }; done.finish() }
                     }
                 }

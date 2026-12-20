@@ -2,6 +2,8 @@ package pc.android
 
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,7 +35,10 @@ abstract class JmpOnboardRenderBase(private val w: String) {
     private val noop = LinkOpener { }
     private fun show(st: JmpSignupState, status: JmpClient.Status = JmpClient.Status.SIGNED_OUT, who: String? = null) = rule.setContent {
         PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
-            JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = JmpStepUi(status, who, { _, _ -> }, {}, {}, {}, JmpOnboardUi(st, {}, {})))
+            val ui = JmpOnboardUi(st, {}, {})
+            androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                JmpOnboardCard(JmpStepUi(status, who, { _, _ -> }, {}, {}, {}, ui), ui)
+            }
         } } }
     }
     private fun capture(name: String) {
@@ -44,10 +49,10 @@ abstract class JmpOnboardRenderBase(private val w: String) {
         rule.runOnUiThread { v.draw(android.graphics.Canvas(bmp)) }
         File(out, "jmp-onb-$w-$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
-    @Test fun o1_get_number() { show(JmpSignupState()); rule.onNodeWithTag("kl-jmp-onb-get").performScrollTo(); capture("1-get-number") }
+    @Test fun o1_get_number() { show(JmpSignupState()); rule.onNodeWithTag("kl-jmp-onb").performScrollTo(); capture("1-get-number") }
     @Test fun o2_notes() { show(JmpSignupState()); rule.onNodeWithTag("kl-jmp-onb-have").performScrollTo(); capture("2-notes") }
-    @Test fun o3_working() { show(JmpSignupState(JmpSignupState.Phase.WORKING)); rule.onNodeWithTag("kl-jmp-onb-get").performScrollTo(); capture("3-working") }
-    @Test fun o4_error() { show(JmpSignupState(JmpSignupState.Phase.FAILED, JmpSignupReason.NEEDS_WEB)); rule.onNodeWithTag("kl-jmp-onb-get").performScrollTo(); capture("4-error-needs-web") }
+    @Test fun o3_working() { show(JmpSignupState(JmpSignupState.Phase.WORKING)); rule.onNodeWithTag("kl-jmp-onb-bring").performScrollTo(); capture("3-working") }
+    @Test fun o4_error() { show(JmpSignupState(JmpSignupState.Phase.FAILED, JmpSignupReason.NEEDS_WEB)); rule.onNodeWithTag("kl-jmp-onb-bring").performScrollTo(); capture("4-error-needs-web") }
     @Test fun o5_have_jabber() { show(JmpSignupState()); rule.onNodeWithTag("kl-jmp-onb-have").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithTag("kl-jmp-signin").performScrollTo(); capture("5-have-jabber") }
     @Test fun o6_signed_in() { show(JmpSignupState(JmpSignupState.Phase.DONE), JmpClient.Status.ONLINE, "k7q2m9x4p1ra@jabber.fr")
