@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -84,11 +85,11 @@ internal fun ConsentLine(opener: LinkOpener) = Column(verticalArrangement = Arra
 
 @Composable
 private fun field(value: String, onChange: (String) -> Unit, label: String, tag: String, secret: Boolean = false, error: String? = null,
-                  singleLine: Boolean = true, keyboard: KeyboardType = KeyboardType.Text) = OutlinedTextField(
+                  singleLine: Boolean = true, keyboard: KeyboardType = KeyboardType.Text, imeAction: ImeAction = ImeAction.Default) = OutlinedTextField(
     value = value, onValueChange = onChange, label = { Text(label) }, singleLine = singleLine, maxLines = if (singleLine) 1 else 6,
     isError = error != null, supportingText = error?.let { e -> { Text(e, modifier = Modifier.testTag("$tag-error")) } },
     visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-    keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard),
+    keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard, imeAction = imeAction),
     modifier = Modifier.fillMaxWidth().testTag(tag), shape = RoundedCornerShape(16.dp),
     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
         focusedTextColor = KeylineColors.Text, unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent,
@@ -401,11 +402,18 @@ internal fun FormFieldView(f: FormField, values: MutableMap<String, List<String>
         FieldType.HIDDEN -> {}
         FieldType.FIXED -> f.values.forEach { Body(it, tag) }
         FieldType.TEXT_SINGLE, FieldType.JID_SINGLE, FieldType.TEXT_PRIVATE -> Column {
-            field(cur.firstOrNull() ?: "", { v -> name?.let { values[it] = listOf(v) } }, label, tag, secret = f.type == FieldType.TEXT_PRIVATE, error = err)
+            // 2.2.24: single line, Done key, no Return; phone / number fields get the phone keypad.
+            val phone = f.type != FieldType.TEXT_PRIVATE && jmpPhoneField(f)
+            field(cur.firstOrNull() ?: "", { v -> name?.let { values[it] = listOf(regOneLine(v)) } }, label, tag, secret = f.type == FieldType.TEXT_PRIVATE, error = err,
+                keyboard = if (phone) KeyboardType.Phone else KeyboardType.Text, imeAction = ImeAction.Done)
             f.desc?.let { Small(it) }
         }
         FieldType.TEXT_MULTI, FieldType.JID_MULTI -> Column {
-            field(cur.joinToString("\n"), { v -> name?.let { values[it] = v.split('\n') } }, label, tag, error = err, singleLine = false)
+            if (jmpPhoneField(f)) {
+                // 2.2.24: a phone / number field never takes a Return, even if JMP marks it multi-line.
+                field(cur.joinToString(""), { v -> name?.let { values[it] = listOf(regOneLine(v)) } }, label, tag, error = err,
+                    keyboard = KeyboardType.Phone, imeAction = ImeAction.Done)
+            } else field(cur.joinToString("\n"), { v -> name?.let { values[it] = v.split('\n') } }, label, tag, error = err, singleLine = false)
             f.desc?.let { Small(it) }
         }
         FieldType.BOOLEAN -> Row(Modifier.fillMaxWidth().testTag(tag), verticalAlignment = Alignment.CenterVertically) {
@@ -476,4 +484,10 @@ object JmpMenuLabels {
         val nodes = available.map { it.first }.toSet()
         return LABELS.filter { it.first in nodes }
     }
+}
+
+/** 2.2.24: a JMP form field that holds a phone number (name or title says tel, phone or number). */
+internal fun jmpPhoneField(f: FormField): Boolean {
+    val key = ((f.name ?: "") + " " + f.title).lowercase()
+    return f.type != FieldType.JID_SINGLE && f.type != FieldType.JID_MULTI && Regex("\\b(tel|telephone|phone|number)\\b").containsMatchIn(key)
 }

@@ -50,14 +50,28 @@ object JmpTels {
     /** Worth searching: 3+ characters (area code, city or digits). */
     fun searchable(q: String) = q.trim().length >= 3
 
+    /** 2.2.24: a known 2-letter state / province code (from a state tap) can be fetched too. Free-typed text keeps 3+. */
+    fun stateCode(q: String): Boolean {
+        val t = q.trim()
+        return t.length == 2 && JmpRegions.COUNTRIES.any { c -> c.regions.any { it.code.equals(t, ignoreCase = true) } }
+    }
+
+    /** 2.2.24: may be sent to JMP: searchable text, or a known state / province code. */
+    fun fetchable(q: String) = searchable(q) || stateCode(q)
+
+    /** 2.2.24: a JMP answer other than 200 is an error, not "no numbers". */
+    fun checkStatus(code: Int) {
+        if (code != 200) throw java.io.IOException("JMP HTTP " + code)
+    }
+
     /** Blocking; call off the main thread. */
     fun fetch(q: String, net: JmpNet, timeoutMs: Int = 20_000): List<JmpTel> {
-        if (!searchable(q)) return emptyList()
+        if (!fetchable(q)) return emptyList()
         val proxy = if (net.viaTor) Proxy(Proxy.Type.SOCKS, InetSocketAddress.createUnresolved(net.socksHost, net.socksPort)) else Proxy.NO_PROXY
         val c = URL(url(q)).openConnection(proxy) as HttpURLConnection
         try {
             c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs; c.instanceFollowRedirects = false
-            if (c.responseCode != 200) return emptyList()
+            checkStatus(c.responseCode)
             val body = c.inputStream.use { s -> String(s.readBytes(), Charsets.UTF_8).take(512 * 1024) }
             return parse(body)
         } finally { c.disconnect() }

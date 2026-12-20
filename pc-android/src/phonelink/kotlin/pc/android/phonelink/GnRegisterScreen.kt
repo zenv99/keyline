@@ -1,12 +1,14 @@
 package pc.android.phonelink
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
@@ -77,11 +79,15 @@ object GnPortPrefill {
     }
 }
 
+/** 2.2.24: one line only: drop any Return / newline a keyboard or paste puts in. */
+fun regOneLine(s: String) = s.filterNot { it == '\n' || it == '\r' }
+
 @Composable
-private fun RegField(label: String, value: String, onValue: (String) -> Unit, tag: String, keyboard: KeyboardType = KeyboardType.Text, secret: Boolean = false) =
+private fun RegField(label: String, value: String, onValue: (String) -> Unit, tag: String, keyboard: KeyboardType = KeyboardType.Text, secret: Boolean = false,
+                     imeAction: ImeAction = ImeAction.Default) =
     OutlinedTextField(
         value = value, onValueChange = onValue, label = { Text(label) }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = imeAction),
         visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         modifier = Modifier.fillMaxWidth().testTag(tag), shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
@@ -110,17 +116,25 @@ fun GnRegForm(
     onSubmit: () -> Unit,
     onCode: (String) -> PhoneLinkLicense.Result,
     onShareLog: (() -> Unit)?,
+    /** 2.2.24: "Change" next to the selected number clears it so the user can pick another. */
+    onChangeNumber: (() -> Unit)? = null,
 ) = Column(Modifier.fillMaxWidth().testTag("kl-reg-form"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     var name by GnRegMemory::name.let { remember { mutableStateOf(GnRegMemory.name) } }
     var localError by remember { mutableStateOf<String?>(null) }
     if (move) {
         Small(REG_PIN_HELP, "kl-reg-pin-help")
-        RegField("Number to move", GnRegMemory.moveTel, { GnRegMemory.moveTel = it.take(20); localError = null }, "kl-reg-move-tel", KeyboardType.Phone)
+        RegField("Number to move", GnRegMemory.moveTel, { GnRegMemory.moveTel = regOneLine(it).take(20); localError = null }, "kl-reg-move-tel", KeyboardType.Phone,
+            imeAction = ImeAction.Done)
         RegField("Transfer PIN", GnRegMemory.pin, { GnRegMemory.pin = it.take(30); localError = null }, "kl-reg-pin", KeyboardType.NumberPassword, secret = true)
         RegField("Carrier account number (if you have one)", GnRegMemory.accountNo, { GnRegMemory.accountNo = it.take(40) }, "kl-reg-account")
     } else {
-        Text(picked?.let { "Selected: " + it.pretty } ?: REG_PICK_FIRST, color = if (picked != null) KeylineColors.Accent else KeylineColors.Muted,
-            fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-reg-selected"))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(picked?.let { "Selected: " + it.pretty } ?: REG_PICK_FIRST, color = if (picked != null) KeylineColors.Accent else KeylineColors.Muted,
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).testTag("kl-reg-selected"))
+            if (picked != null && onChangeNumber != null) TextButton(onChangeNumber, Modifier.testTag("kl-reg-change")) {
+                Text("Change", color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
     RegField("Name", name, { name = it.take(60); GnRegMemory.name = name }, "kl-reg-name")
     RegField("Email", email, { onEmail(it.take(120)); localError = null }, "kl-reg-email", KeyboardType.Email)

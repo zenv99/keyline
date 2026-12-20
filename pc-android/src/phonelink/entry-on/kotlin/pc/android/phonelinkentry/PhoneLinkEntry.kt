@@ -335,6 +335,7 @@ object PhoneLinkEntry {
                                 onCode = { code -> store.unlock(code).also { r -> if (r is PhoneLinkLicense.Result.Valid) {
                                     license = runCatching { store.current() }.getOrNull(); linkError = false; jmp.start(); regContinue() } } },
                                 onShareLog = shareLogHook,
+                                onChangeNumber = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "", jmpPayUrl = "", jmpPayOpened = false)) },
                             )
                         })
                     GetNumberStep.COSTS -> GnCostsScreen(tel, valid,
