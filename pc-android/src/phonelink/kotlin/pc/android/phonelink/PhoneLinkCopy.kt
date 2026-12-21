@@ -357,7 +357,7 @@ object PhoneLinkCopy {
     const val GN_OUT_LIMIT = "JMP may hold outgoing texts until someone texts you."
     const val GN_TRY_AGAIN = "Try again"
     const val GN_ERR_OFFLINE = "Can't reach JMP. Check your connection."
-    const val GN_ERR_TAKEN = "That number was just taken. Pick another."
+    const val GN_ERR_TAKEN = "That number is no longer available. Pick another."
     const val REG_PICK_GONE = "That number is no longer available. Pick another."
     const val REG_NAME_NOTE = "For a new number, use any name or alias and an email that works. No ID check. To move a number, the details must match what your current carrier has."
     const val GN_ERR_SETUP = "Setup with JMP didn't finish."

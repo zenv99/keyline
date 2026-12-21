@@ -178,7 +178,9 @@ object JmpPrefill {
     /** 2.2.19: JMP's register starts with a search form (a q / Search text field and no number list yet). */
     fun isSearchStep(form: DataForm?): Boolean = form != null &&
         form.fields.any { it.type == FieldType.TEXT_SINGLE && isSearchField(it) } &&
-        form.fields.none { it.type == FieldType.LIST_SINGLE && it.options.isNotEmpty() }
+        // 2.2.28: JMP's real search form (sgx-jmp forms/tn_search.rb) also has the list-single "Action" field
+        // (var "jabber.org/protocol/commands#actions"); it is not a number list.
+        form.fields.none { it.type == FieldType.LIST_SINGLE && it.options.isNotEmpty() && it.name != JmpChosenRegister.ACTIONS_VAR }
 
     private val DEFINITE_UNAVAILABLE = listOf("no longer available", "no numbers found")
     private val NUMBER_CUES = listOf("number", "tel", "phone", "selection", "chosen", "selected")

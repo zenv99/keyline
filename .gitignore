@@ -11,6 +11,7 @@ dist-newstyle/
 # Local machine settings and signing material (never commit)
 local.properties
 keys-local/
+keys-local
 *.jks
 *.keystore
 *.p12

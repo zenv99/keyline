@@ -144,7 +144,7 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
             // 2.2.27: cheogram.com answers the "jabber:iq:register" command from cheogram.com/CHEOGRAM%jabber:iq:register.
             // Smack's default IQReplyFilter needs an exact from match, so that reply was dropped and the call timed out
             // (NoResponseEx). Match the bare domain instead; other domains are still rejected.
-            val res: IQ = c.createStanzaCollectorAndSend(SmackJmpRegistrar.replyFilter(req), req).nextResultOrThrow(timeoutMs)
+            val res: IQ = c.createStanzaCollectorAndSend(SmackJmpRegistrar.replyFilter(req, allowNoFrom = false), req).nextResultOrThrow(timeoutMs)   // 2.2.28: reject replies without "from"
             (res as? RawIq)?.raw ?: ""
         } catch (e: XMPPException.XMPPErrorException) {
             val cond = e.stanzaError?.condition?.toString() ?: "error"

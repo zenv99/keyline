@@ -33,12 +33,18 @@ class SmackJmpRegistrar(androidContext: android.content.Context?) : JmpRegistrar
 
     companion object {
         /** Reply filter for an unauthenticated IQ: same stanza id, result or error, from the target (or no from). */
-        fun replyFilter(req: IQ): StanzaFilter = AndFilter(
+        fun replyFilter(req: IQ): StanzaFilter = replyFilter(req, allowNoFrom = true)
+
+        /**
+         * Same stanza id, result or error, from the target. With [allowNoFrom] false (2.2.28, authenticated stream in
+         * SmackJmpTransport) a reply without a "from" is rejected; the unauthenticated sign-up stream keeps accepting it.
+         */
+        fun replyFilter(req: IQ, allowNoFrom: Boolean): StanzaFilter = AndFilter(
             StanzaIdFilter(req),
             OrFilter(IQTypeFilter.RESULT, IQTypeFilter.ERROR),
             StanzaFilter { s ->
                 val from = s.from
-                from == null || req.to == null || from == req.to || from.asBareJid() == req.to.asBareJid()
+                (from == null && allowNoFrom) || (from != null && (req.to == null || from == req.to || from.asBareJid() == req.to.asBareJid()))
             },
         )
     }

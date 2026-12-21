@@ -530,18 +530,17 @@ fun GnJmpSignupScreen(
         scope.launch {
             runCatching {
                 var s = run(prev, action, values.toMap()); settle(s)
-                // 2.2.27: if Cheogram's register opens with a provider choice, pick JMP and continue to JMP's search.
-                val provider = if (prev == null && !s.done) JmpPrefill.providerChoice(s.form) else null
-                val pNext = s.primary
-                if (provider != null && (pNext == CmdAction.NEXT || pNext == CmdAction.COMPLETE)) {
-                    runCatching { run(s, pNext, mapOf(provider.first to listOf(provider.second))) }.getOrNull()?.let { s = it; settle(it) }
+                // 2.2.28: carry the picked number through Cheogram's provider choice, JMP's search ("Action") and JMP's
+                // number list without showing any of them. Unavailable -> clean "pick another" screen.
+                when (val r = pc.android.phonelink.jmp.JmpChosenRegister.drive(s, tel.e164) { p, a, v -> run(p, a, v) }) {
+                    is pc.android.phonelink.jmp.JmpChosenRegister.Result.Taken -> {
+                        r.step?.takeIf { !it.done }?.let { open -> runCatching { run(open, CmdAction.CANCEL, emptyMap()) } }
+                        taken = true; step = r.step; qi = 0; busy = false
+                        return@launch
+                    }
+                    is pc.android.phonelink.jmp.JmpChosenRegister.Result.Show -> { s = r.step; settle(s) }
                 }
-                // JMP's register opens with its own search: run it once with the picked number (nothing is reserved or paid).
-                val next = s.primary
-                if (prev == null && !s.done && JmpPrefill.isSearchStep(s.form) && (next == CmdAction.NEXT || next == CmdAction.COMPLETE) && s.form?.missing(values)?.isEmpty() == true) {
-                    runCatching { run(s, next, values.toMap()) }.getOrNull()?.let { s = it; settle(it) }
-                }
-                taken = JmpPrefill.pickedMissing(s.form, tel.e164, s.notes)
+                taken = false
                 notPaid = wasPay && JmpGuide.payLink(s) != null
                 JmpGuide.payLink(s)?.let(onPayUrl)
                 step = s; qi = 0
@@ -602,6 +601,9 @@ fun GnJmpSignupScreen(
                 onPaid = { if (s != null) go(s.primary ?: CmdAction.NEXT) else { started = true; go(null) } }, opener = opener)
             s != null && s.done -> GnError(s.notes.firstOrNull { it.type == "error" }?.text ?: PhoneLinkCopy.GN_ERR_SETUP, "kl-gn-jmp-failed",
                 onRetry = { step = null; go(null) }, onShareLog = onShareLog)
+            // 2.2.28: never show JMP's search / number list / provider forms raw after a number was picked.
+            s != null && pc.android.phonelink.jmp.JmpChosenRegister.isIntermediate(s) ->
+            GnError(PhoneLinkCopy.GN_ERR_TAKEN, "kl-gn-taken", onPickAnother, PhoneLinkCopy.CONFIRM_CHANGE)
             s != null && !JmpGuide.guided(s.form, values, tel.e164) -> PlainForm(s, values, busy) { go(it) }
             s != null && questions.isEmpty() -> {
                 // JMP's own text (e.g. Bitcoin address or mail-in steps), shown as JMP sent it.
