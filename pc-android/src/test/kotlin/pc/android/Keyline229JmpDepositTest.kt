@@ -124,6 +124,13 @@ class Keyline229JmpDepositTest {
         assertTrue(anyText("$20.00 deposit + $50.00 premium number."))
     }
 
+    @Test fun cost_summary_renders_saved_live_amount() {
+        rule.setContent { KeylineTheme { GnCostsScreen(tel, unlocked = false, onContinue = {}, onChange = {}, onBack = {}, opener = noop, liveDeposit = "$25.00") } }
+        rule.waitForIdle()
+        assertTrue(anyText("$25.00"))
+        assertFalse(anyText("$20.00"))
+    }
+
     @Test fun activation_screen_shows_jmp_live_amount() {
         signup(activate("20.00"))
         assertTrue(shown("kl-gn-jmp-deposit"))
@@ -178,14 +185,14 @@ class Keyline229JmpDepositTest {
         assertTrue(anyText("~120 voice minutes/mo, US & Canada"))
         assertTrue(anyText("~$1 per ~115 min, off by default"))
         assertTrue(anyText("Voicemail: audio + text transcription"))
-        assertTrue(anyText("No SIM needed. Cancel anytime."))
+        assertTrue(anyText("No SIM. Number Lock blocks port-outs."))
         assertTrue(anyText("Free port-in: bring a US or Canada number later, no extra JMP fee"))
     }
 
     @Test fun deal_lines_are_exact_and_clean() {
         assertEquals(listOf("• Unlimited SMS & MMS (texts + pictures)", "• ~120 voice minutes/mo, US & Canada",
             "• Extra minutes: ~$1 per ~115 min, off by default", "• Voicemail: audio + text transcription",
-            "• No SIM needed. Cancel anytime.", "• No 911 or emergency calls",
+            "• No SIM. Number Lock blocks port-outs.", "• No 911 or emergency calls",
             "• Free port-in: bring a US or Canada number later, no extra JMP fee (replaces the starter number in 1–2 weeks)"), PhoneLinkCopy.GN_DEAL_LINES)
         assertEquals("KeyLine Phone Link is separate: $2/mo or $17.99/yr.", PhoneLinkCopy.GN_DEAL_KEYLINE)
         val banned = Regex("(?i)your number|\\bown\\b|lifetime|cheogram|https?://")

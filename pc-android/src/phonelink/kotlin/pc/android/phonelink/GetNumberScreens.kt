@@ -199,6 +199,10 @@ fun GnPickScreen(
     /** 2.2.22 vc458: move mode hides the number list; the toggle replaces the old "Bring my number" link. */
     hideBrowse: Boolean = false,
     hideBring: Boolean = false,
+    /** 2.2.30: Custom Tab opener for optional NumberBarn search link (real address bar stays visible). */
+    payOpener: LinkOpener = rememberPayTab(),
+    /** 2.2.30: optional hook to re-check saved numbers for availability when Saved view opens. */
+    onCheckSaved: (() -> Unit)? = null,
 ) {
     val localBrowse = remember { GnBrowseState(initialQuery) }
     val browse = browse ?: localBrowse
@@ -213,6 +217,7 @@ fun GnPickScreen(
     LaunchedEffect(q) { browse.onQuery(q) }
     var refine by browse.refineState
     var prefix by browse.prefixState
+    var standardOnly by browse.standardOnlyState
     var shownCount by browse.shownCountState
     var failed by remember(q) { mutableStateOf(false) }
     var tries by remember(q) { mutableStateOf(0) }
@@ -222,16 +227,18 @@ fun GnPickScreen(
         if (q == null) return@LaunchedEffect
         if (browse.resultsQ == q && browse.results != null && tries == 0) return@LaunchedEffect
         browse.results = null; browse.resultsQ = null
-        if (q != ac && r == null && !(q.length == 3 && q.all { it.isDigit() })) delay(600L)
+        if (q != ac && r == null && !(q.length == 3 && q.all { it.isDigit() }) && !JmpTels.stateCode(q)) delay(600L)
         runCatching { search(q) }.onSuccess { browse.results = it; browse.resultsQ = q }.onFailure { e -> pc.android.phonelink.jmp.JmpConnect.log("jmp_tels err=" + pc.android.phonelink.jmp.JmpConnect.tag(e)); failed = true }
     }
     val listState = browse.listState
     val scope = rememberCoroutineScope()
     val list = results
-    val filtered = remember(list, refine, prefix, favorites) {
-        if (list == null) emptyList() else JmpNumberFilter.refine(JmpNumberFilter.byPrefix(list, prefix), refine)
+    val hasPremium = remember(list) { list != null && JmpNumberFilter.hasPremium(list) }
+    val filtered = remember(list, refine, prefix, standardOnly, favorites) {
+        if (list == null) emptyList() else JmpNumberFilter.refine(JmpNumberFilter.standardOnly(JmpNumberFilter.byPrefix(list, prefix), standardOnly), refine)
     }
     val prefixes = remember(list) { if (list == null) emptyList() else JmpNumberFilter.prefixes(list) }
+    val barnAreaCode = ac ?: q?.trim()?.takeIf { it.length == 3 && it.all { ch -> ch.isDigit() } }
     val showList = q != null
     Box(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().testTag("kl-gn-pick")) {
         LazyColumn(
@@ -261,7 +268,7 @@ fun GnPickScreen(
             }
             // 2.2.22: on the state screen (area codes, no number list yet) show Saved too, so starred numbers are never hidden.
             if (r != null && ac == null && favorites.isNotEmpty() && !(showList && list != null && list.isNotEmpty() && !failed)) {
-                item("saved-state") { SavedChip(favorites.size, browse.savedOnlyState.value) { browse.savedOnlyState.value = !browse.savedOnlyState.value } }
+                item("saved-state") { SavedChip(favorites.size, browse.savedOnlyState.value) { val next = !browse.savedOnlyState.value; browse.savedOnlyState.value = next; if (next) onCheckSaved?.invoke() } }
                 if (browse.savedOnlyState.value) savedItems(favorites, onToggleFavorite, onPick)
             }
             if (r == null) {
@@ -289,6 +296,13 @@ fun GnPickScreen(
                         }
                         OutlinedTextField(
                             value = query, onValueChange = { query = it.take(40) }, label = { Text(PhoneLinkCopy.GN_SEARCH_HINT) }, singleLine = true,
+                            trailingIcon = if (query.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { query = "" }, modifier = Modifier.testTag("kl-gn-search-clear")) {
+                                        Text("×", color = KeylineColors.Muted, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            } else null,
                             modifier = Modifier.fillMaxWidth().testTag("kl-gn-search"), shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
                                 focusedLabelColor = KeylineColors.Accent, unfocusedLabelColor = KeylineColors.Muted, focusedTextColor = KeylineColors.Text,
@@ -331,16 +345,19 @@ fun GnPickScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp); Small(PhoneLinkCopy.PICK_SEARCHING, "kl-gn-searching") }
                     }
-                    list.isEmpty() -> item("none") { Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-none") }
+                    list.isEmpty() -> {
+                        item("none") { Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-none") }
+                        item("numberbarn-empty") { NumberBarnCard(barnAreaCode, payOpener) }
+                    }
                     else -> {
                         val savedOnly = browse.savedOnlyState.value && favorites.isNotEmpty()
                         item("refine") { RefineField(refine) { refine = it; shownCount = PAGE } }
-                        if (prefixes.size > 1 || favorites.isNotEmpty()) item("prefixes") {
-                            // 2.2.21: middle 3-digit prefixes (NXX) found in the loaded numbers.
-                            // 2.2.22: "★ Saved (N)" next to All, also when there is only one prefix.
+                        if (prefixes.size > 1 || favorites.isNotEmpty() || hasPremium) item("prefixes") {
+                            // 2.2.21 / 2.2.22 / 2.2.30: Saved, Standard-only, All, and middle 3-digit prefixes (NXX).
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("kl-gn-prefixes"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (favorites.isNotEmpty()) SavedChip(favorites.size, savedOnly) { browse.savedOnlyState.value = !savedOnly }
-                                if (prefixes.size > 1 || favorites.isNotEmpty()) Chip(PhoneLinkCopy.GN_PREFIX_ALL, prefix.isEmpty() && !savedOnly, "kl-gn-prefix-all") { prefix = ""; shownCount = PAGE; browse.savedOnlyState.value = false }
+                                if (favorites.isNotEmpty()) SavedChip(favorites.size, savedOnly) { val next = !savedOnly; browse.savedOnlyState.value = next; if (next) onCheckSaved?.invoke() }
+                                if (hasPremium) Chip(PhoneLinkCopy.GN_STANDARD_ONLY, standardOnly && !savedOnly, "kl-gn-standard-only") { standardOnly = !standardOnly; shownCount = PAGE; browse.savedOnlyState.value = false }
+                                if (prefixes.size > 1 || favorites.isNotEmpty() || hasPremium) Chip(PhoneLinkCopy.GN_PREFIX_ALL, prefix.isEmpty() && !standardOnly && !savedOnly, "kl-gn-prefix-all") { prefix = ""; standardOnly = false; shownCount = PAGE; browse.savedOnlyState.value = false }
                                 if (prefixes.size > 1) prefixes.forEach { (p, n) -> Chip("$p ($n)", prefix == p && !savedOnly, "kl-gn-prefix-" + p) { prefix = if (prefix == p) "" else p; shownCount = PAGE; browse.savedOnlyState.value = false } }
                             }
                         }
@@ -368,6 +385,7 @@ fun GnPickScreen(
                         }
                         }
                         item("from") { Small(PhoneLinkCopy.PICK_FROM, "kl-gn-from") }
+                        if (extraBottom == null) item("numberbarn") { NumberBarnCard(barnAreaCode, payOpener) }
                     }
                 }
             }
@@ -383,25 +401,68 @@ fun GnPickScreen(
             }
             }
             if (extraBottom != null) item("extra-bottom") { extraBottom() }
+            if (extraBottom != null && showList && list != null && list.isNotEmpty() && !failed) item("numberbarn") { NumberBarnCard(barnAreaCode, payOpener) }
         }
-        // 2.2.21: floating back-to-top once the list is scrolled down.
-        if (listState.firstVisibleItemIndex >= 8) {
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(20.dp).size(52.dp).clip(CircleShape).background(KeylineColors.Accent)
-                    .clickable { scope.launch { listState.animateScrollToItem(0) } }.testTag("kl-gn-top"),
-                contentAlignment = Alignment.Center,
-            ) { Text("↑", color = KeylineColors.AccentInk, fontSize = 26.sp, fontWeight = FontWeight.Bold) }
+        // 2.2.21 / 2.2.30: compact floating ↑ (top) and ↓ (bottom) buttons in the bottom-end corner.
+        val showTop by remember { derivedStateOf { listState.firstVisibleItemIndex >= 8 } }
+        val showBottom by remember {
+            derivedStateOf {
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                info.totalItemsCount > 10 && last < info.totalItemsCount - 2
+            }
+        }
+        if (showTop || showBottom) {
+            Column(
+                Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (showTop) {
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).background(KeylineColors.Accent)
+                            .clickable { scope.launch { listState.animateScrollToItem(0) } }.testTag("kl-gn-top"),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("↑", color = KeylineColors.AccentInk, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+                }
+                if (showBottom) {
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
+                            .border(1.5.dp, KeylineColors.Accent, CircleShape)
+                            .clickable {
+                                val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                                scope.launch { listState.animateScrollToItem(target) }
+                            }.testTag("kl-gn-bottom"),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("↓", color = KeylineColors.Accent, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
         }
     }
 }
 
-private const val PAGE = 100
+private const val PAGE = 50
 
-/** 2.2.21: live refine box over the loaded list (digits anywhere, ending digits, city or state). */
+/** 2.2.30: optional NumberBarn marketplace card in the picker (opens in Custom Tab with real address bar). */
+@Composable
+private fun NumberBarnCard(areaCode: String?, payOpener: LinkOpener) = PlCard("kl-gn-numberbarn", KeylineColors.Outline.copy(alpha = 0.7f)) {
+    Text(PhoneLinkCopy.GN_BARN_TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-numberbarn-title"))
+    Small(PhoneLinkCopy.GN_BARN_BODY, "kl-gn-numberbarn-body")
+    Secondary(PhoneLinkCopy.GN_BARN_BUTTON, "kl-gn-numberbarn-open") { payOpener.open(NumberBarnLinks.searchUrl(areaCode)) }
+}
+
+/** 2.2.21 / 2.2.30: live refine box over the loaded list (digits, ending digits, keypad words, city or state). */
 @Composable
 private fun RefineField(value: String, onChange: (String) -> Unit) = OutlinedTextField(
     value = value, onValueChange = { onChange(it.take(40)) }, placeholder = { Text(PhoneLinkCopy.GN_REFINE_HINT) }, singleLine = true,
     leadingIcon = { Icon(Icons.Default.Search, null, tint = KeylineColors.Muted) },
+    trailingIcon = if (value.isNotEmpty()) {
+        {
+            IconButton(onClick = { onChange("") }, modifier = Modifier.testTag("kl-gn-refine-clear")) {
+                Text("×", color = KeylineColors.Muted, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    } else null,
     modifier = Modifier.fillMaxWidth().testTag("kl-gn-refine"), shape = RoundedCornerShape(16.dp),
     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
         focusedTextColor = KeylineColors.Text, unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent,
@@ -776,6 +837,8 @@ class GnBrowseState(initialQuery: String = "") {
     val queryState = mutableStateOf(initialQuery)
     val refineState = mutableStateOf("")
     val prefixState = mutableStateOf("")
+    /** 2.2.30: hide premium +$XX surcharge numbers. */
+    val standardOnlyState = mutableStateOf(false)
     val shownCountState = mutableStateOf(PAGE)
     /** 2.2.22: "★ Saved (N)" filter is on. */
     val savedOnlyState = mutableStateOf(false)
@@ -788,7 +851,7 @@ class GnBrowseState(initialQuery: String = "") {
     /** Called with the current list key. Resets the filters and scroll only when the user moves to a different list. */
     fun onQuery(q: String?) {
         if (seen && q != lastQ) {
-            refineState.value = ""; prefixState.value = ""; shownCountState.value = PAGE; savedOnlyState.value = false
+            refineState.value = ""; prefixState.value = ""; standardOnlyState.value = false; shownCountState.value = PAGE; savedOnlyState.value = false
             listState.requestScrollToItem(0)
             results = null; resultsQ = null
         }

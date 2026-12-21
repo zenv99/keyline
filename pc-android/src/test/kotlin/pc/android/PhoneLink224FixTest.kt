@@ -34,7 +34,7 @@ class PhoneLink224FixTest {
         assertFalse(JmpTels.fetchable("ZZ")); assertFalse(JmpTels.fetchable("5"))
         assertTrue(JmpTels.fetchable("571"))
         // Free-typed queries still need 3+ characters.
-        assertFalse(JmpTels.searchable("OH")); assertFalse(JmpTels.searchable("57")); assertTrue(JmpTels.searchable("571"))
+        assertTrue(JmpTels.searchable("OH")); assertFalse(JmpTels.searchable("ZZ")); assertFalse(JmpTels.searchable("57")); assertTrue(JmpTels.searchable("571"))
     }
 
     @Test fun state_tap_asks_jmp_and_lists_numbers() {

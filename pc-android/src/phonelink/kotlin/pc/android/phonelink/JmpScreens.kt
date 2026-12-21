@@ -293,17 +293,116 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     }
 }
 
+/**
+ * 2.2.30: Number Lock (SIM-swap / port-out protection) card in Phone Link settings.
+ * Turning ON generates a SecureRandom PIN and submits set-port-out-pin to JMP; persists ONLY after JMP confirms.
+ * JMP does not support removing a port-out PIN once set, so toggling OFF keeps the switch ON and explains honestly.
+ * PIN is masked by default and NEVER logged.
+ */
+@Composable
+fun NumberLockCard(ui: NumberLockUi) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var state by remember(ui.state) { mutableStateOf(ui.state) }
+    var busy by remember { mutableStateOf(false) }
+    var reveal by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var offNote by remember { mutableStateOf<String?>(null) }
+    val locked = state?.locked == true
+    val pin = state?.pin.orEmpty()
+
+    fun runSetPin() {
+        if (busy) return
+        busy = true; err = null; offNote = null; copied = false
+        scope.launch {
+            when (val res = ui.onEnableOrRotate()) {
+                is pc.android.phonelink.jmp.NumberLockResult.Locked -> { state = res.state; reveal = false }
+                is pc.android.phonelink.jmp.NumberLockResult.Failed -> err = res.message
+            }
+            busy = false
+        }
+    }
+
+    PlCard("kl-numlock-card", if (locked) KeylineColors.Accent else KeylineColors.Outline.copy(alpha = 0.6f)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(PhoneLinkCopy.NUMLOCK_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-numlock-title"))
+                Small(if (locked) PhoneLinkCopy.NUMLOCK_SUB_ON else PhoneLinkCopy.NUMLOCK_SUB_OFF, "kl-numlock-sub")
+            }
+            Switch(
+                checked = locked,
+                enabled = !busy,
+                onCheckedChange = { wantOn ->
+                    if (wantOn) {
+                        runSetPin()
+                    } else if (locked) {
+                        // JMP's set-port-out-pin rejects empty PINs and has no remove command; never fake server state.
+                        offNote = PhoneLinkCopy.NUMLOCK_CANNOT_CLEAR
+                    }
+                },
+                modifier = Modifier.testTag("kl-numlock-switch"),
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = KeylineColors.AccentInk,
+                    checkedTrackColor = KeylineColors.Accent,
+                    uncheckedThumbColor = KeylineColors.Muted,
+                    uncheckedTrackColor = KeylineColors.SurfaceHigh,
+                ),
+            )
+        }
+        if (busy) Small(PhoneLinkCopy.NUMLOCK_WORKING, "kl-numlock-busy")
+        if (locked && pin.isNotBlank()) {
+            val shownPin = if (reveal) pin else "•".repeat(pin.length)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("PIN: $shownPin", color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).testTag("kl-numlock-pin"))
+                TextButton({ reveal = !reveal }, Modifier.testTag("kl-numlock-reveal")) {
+                    Text(if (reveal) PhoneLinkCopy.NUMLOCK_HIDE else PhoneLinkCopy.NUMLOCK_SHOW, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton({
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    if (cm != null) {
+                        val clip = android.content.ClipData.newPlainText("Number Lock PIN", pin)
+                        if (android.os.Build.VERSION.SDK_INT >= 33) {
+                            clip.description.extras = android.os.PersistableBundle().apply {
+                                putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                            }
+                        }
+                        cm.setPrimaryClip(clip)
+                        copied = true
+                    }
+                }, Modifier.testTag("kl-numlock-copy")) {
+                    Text(if (copied) PhoneLinkCopy.NUMLOCK_COPIED else PhoneLinkCopy.NUMLOCK_COPY, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton({ runSetPin() }, enabled = !busy, modifier = Modifier.testTag("kl-numlock-rotate")) {
+                    Text(PhoneLinkCopy.NUMLOCK_ROTATE, color = KeylineColors.Muted, fontSize = 13.sp)
+                }
+            }
+        }
+        if (err != null) Text(err!!, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-numlock-error"))
+        if (offNote != null) Text(offNote!!, color = KeylineColors.Amber, fontSize = 12.sp, modifier = Modifier.testTag("kl-numlock-note"))
+    }
+}
+
 /** JMP account: quick actions plus the gateway's full command list. */
+/** 2.2.30: Number Lock (JMP port-out PIN) UI contract for an active JMP line. */
+data class NumberLockUi(
+    val state: pc.android.phonelink.jmp.JmpNumberLockState?,
+    val onEnableOrRotate: suspend () -> pc.android.phonelink.jmp.NumberLockResult,
+)
+
 @Composable
 fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<Pair<String, String>>, onBack: () -> Unit, opener: LinkOpener = rememberJmpBrowser(),
     /** 2.2.28 B2-a: "Get a number" opens KeyLine's picker + automated setup, never the raw JMP register form. */
-    onGetNumber: () -> Unit = {}) {
+    onGetNumber: () -> Unit = {},
+    /** 2.2.30: Number Lock toggle for the active JMP line. */
+    numberLock: NumberLockUi? = null) {
     var all by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { loadList() }.onSuccess { all = it }.onFailure { failed = true } }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-menu-screen"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         JmpTop(PhoneLinkCopy.JMP_MENU, "kl-jmp-menu", onBack)
         Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-provider"))
+        if (numberLock != null) NumberLockCard(numberLock)
         Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-run-register") { onGetNumber() }
         Secondary(PhoneLinkCopy.PORT_IN, "kl-jmp-run-lnp") { onRun(JmpNodes.PORT_IN, PhoneLinkCopy.PORT_IN) }
         Secondary(PhoneLinkCopy.CALL_SETTINGS, "kl-jmp-run-calls") { onRun(JmpNodes.CALL_SETTINGS, PhoneLinkCopy.CALL_SETTINGS) }

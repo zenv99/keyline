@@ -24,15 +24,34 @@ object JmpTels {
     private val ITEM = Regex("""<a href="/register\?tel=%2B(\d{11,15})"[^>]*>([^<]+)</a>\s*\(([^)]*)\)\s*(\+\$\s*[\d.,]+)?""")
 
     /**
-     * 2.2.19: JMP's search takes an area code, ZIP, state, city or a six or seven digit prefix. A full phone number
-     * (+1 415 523 2649, 4155232649, (415) 523-2649) finds nothing, so it is searched by its seven digit prefix.
+     * 2.2.19 / 2.2.30: JMP's search takes an area code, ZIP, 2-letter state/province, city, vanity pattern (~777, ~KEY),
+     * or a 6–7 digit prefix. Full state/province names ("Texas", "Ontario") normalize to their 2-letter code ("TX", "ON"),
+     * and full phone numbers normalize to their 7-digit prefix.
      */
     fun normalizeQuery(q: String): String {
         val t = q.trim()
+        if (t.isEmpty()) return ""
+        if (t.startsWith("~")) return "~" + t.drop(1).trim()
+        regionCodeFor(t)?.let { return it }
         if (!t.all { it.isDigit() || it in "+()-. " }) return t
         val d = t.filter { it.isDigit() }
         val n = if (d.length == 11 && d.startsWith("1")) d.drop(1) else d
         return if (n.length >= 8) n.take(7) else t
+    }
+
+    /** 2.2.30: matches a US state or Canadian province 2-letter code or full name -> 2-letter uppercase code. */
+    fun regionCodeFor(q: String): String? {
+        val t = q.trim()
+        if (t.length < 2) return null
+        val collapsed = t.replace(Regex("\\s+"), " ")
+        for (c in JmpRegions.COUNTRIES) {
+            for (r in c.regions) {
+                if (r.code.equals(collapsed, ignoreCase = true) || r.name.equals(collapsed, ignoreCase = true)) {
+                    return r.code
+                }
+            }
+        }
+        return null
     }
 
     fun url(q: String): String = SEARCH_URL + URLEncoder.encode(normalizeQuery(q), "UTF-8")
@@ -48,8 +67,12 @@ object JmpTels {
         return city.lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } } + st.uppercase()
     }
 
-    /** Worth searching: 3+ characters (area code, city or digits). */
-    fun searchable(q: String) = q.trim().length >= 3
+    /** 2.2.30: worth searching: 3+ chars, a 2-letter US state/Canadian province code (TX, ON), or ~ vanity (2+ chars after ~). */
+    fun searchable(q: String): Boolean {
+        val t = q.trim()
+        if (t.startsWith("~")) return t.drop(1).trim().length >= 2
+        return t.length >= 3 || stateCode(t)
+    }
 
     /** 2.2.24: a known 2-letter state / province code (from a state tap) can be fetched too. Free-typed text keeps 3+. */
     fun stateCode(q: String): Boolean {

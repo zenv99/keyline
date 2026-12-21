@@ -86,7 +86,7 @@ class JmpList2221Test {
             }
         }
         rule.waitUntil(5_000L) { rule.onAllNodesWithTag("kl-gn-count").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("kl-gn-count").assertTextEquals("Showing 100 of 487")
+        rule.onNodeWithTag("kl-gn-count").assertTextEquals("Showing 50 of 487")
         rule.onNodeWithTag("kl-gn-refine").assertExists()
         rule.onNodeWithTag("kl-gn-prefix-all").assertExists()
         // starred number pinned to the top
@@ -107,18 +107,18 @@ class JmpList2221Test {
         rule.onNodeWithTag("kl-gn-prefix-555").performScrollTo().performClick()
         rule.waitForIdle()
         val n555 = all.count { JmpNumberFilter.prefixOf(it) == "555" }
-        rule.onNodeWithTag("kl-gn-count").assertTextEquals(if (n555 > 100) "Showing 100 of $n555" else "$n555 numbers")
+        rule.onNodeWithTag("kl-gn-count").assertTextEquals(if (n555 > 50) "Showing 50 of $n555" else "$n555 numbers")
         shot("2-prefix-555.png")
         rule.onNodeWithTag("kl-gn-prefix-all").performScrollTo().performClick()
         rule.waitForIdle()
 
-        // show more adds 100
+        // show more adds 50
         rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-show-more"))
         rule.onNodeWithTag("kl-gn-show-more").assertExists()
         rule.onNodeWithTag("kl-gn-show-more").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("kl-gn-pick-list").performScrollToNode(hasTestTag("kl-gn-count"))
-        rule.onNodeWithTag("kl-gn-count").assertTextEquals("Showing 200 of 487")
+        rule.onNodeWithTag("kl-gn-count").assertTextEquals("Showing 100 of 487")
 
         // scroll down: back-to-top appears
         rule.onNodeWithTag("kl-gn-pick-list").performScrollToIndex(40)
@@ -134,7 +134,7 @@ class JmpList2221Test {
         rule.onNodeWithTag("kl-gn-refine").performTextInput("Troy")
         rule.waitForIdle()
         val troy = all.count { it.place.startsWith("Troy") }
-        rule.onNodeWithTag("kl-gn-count").assertTextEquals(if (troy > 100) "Showing 100 of $troy" else "$troy numbers")
+        rule.onNodeWithTag("kl-gn-count").assertTextEquals(if (troy > 50) "Showing 50 of $troy" else "$troy numbers")
         shot("4-refine-troy.png")
     }
 

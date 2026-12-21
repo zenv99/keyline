@@ -136,6 +136,10 @@ object PhoneLinkEntry {
         val store = remember { PhoneLinkStore(File(ctx.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1")) }
         val favStore = remember { pc.android.phonelink.jmp.JmpFavoritesStore(File(ctx.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1")) }
         var favorites by remember { mutableStateOf(runCatching { favStore.load() }.getOrDefault(emptyList())) }
+        val checkedFavs = remember { mutableSetOf<String>() }
+        var favCheckTick by remember { mutableStateOf(0) }
+        val lockStore = remember { pc.android.phonelink.jmp.JmpNumberLockStore(File(ctx.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1")) }
+        var lockVersion by remember { mutableStateOf(0) }
         var license by remember { mutableStateOf(runCatching { store.current() }.getOrNull()) }
         val valid = license is PhoneLinkLicense.Result.Valid
         var linesVersion by remember { mutableStateOf(0) }
@@ -271,8 +275,27 @@ object PhoneLinkEntry {
                     onCall = { ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, thread)) },
                     lineLabel = activeLine?.displayTitle)
             }
-            5 -> JmpMenuScreen(onRun = { n, t -> runCmd(n, t, 5) }, loadList = { jmp.commandList() }, onBack = { screen = 0 },
-                onGetNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 })
+            5 -> {
+                val activeJid = account
+                val lockUi = activeJid?.let { jid ->
+                    val currentLock = remember(jid, lockVersion) { runCatching { lockStore.get(jid) }.getOrNull() }
+                    pc.android.phonelink.NumberLockUi(
+                        state = currentLock,
+                        onEnableOrRotate = {
+                            val res = pc.android.phonelink.jmp.JmpNumberLock.enableOrRotate(
+                                jid = jid,
+                                store = lockStore,
+                                runCommand = { prev, action, values -> jmp.command(JmpNodes.PORT_OUT_PIN, prev, action, values) },
+                            )
+                            if (res is pc.android.phonelink.jmp.NumberLockResult.Locked) lockVersion++
+                            res
+                        },
+                    )
+                }
+                JmpMenuScreen(onRun = { n, t -> runCmd(n, t, 5) }, loadList = { jmp.commandList() }, onBack = { screen = 0 },
+                    onGetNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
+                    numberLock = lockUi)
+            }
             6 -> if (cmdNode == JmpNodes.REGISTER) {
                 // 2.2.28 B2-a: a restored raw register screen goes to KeyLine's picker + automated setup instead.
                 LaunchedEffect(Unit) { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 }
@@ -288,14 +311,32 @@ object PhoneLinkEntry {
                         bringAfter = false; runCmd(JmpNodes.PORT_IN, pc.android.phonelink.PhoneLinkCopy.PORT_IN, 0)
                     } else if (ok && pickedE164.isNotEmpty()) screen = 9   // 2.2.18 Done screen
                 })
-            7 -> JmpPickNumberScreen(
-                search = { q -> withContext(Dispatchers.IO) { pc.android.phonelink.jmp.JmpTels.fetch(q, jmp.net) } },
-                onPick = { t -> pickedE164 = t.e164; pickedPretty = t.pretty; pickedPlace = t.place; signup.reset(); screen = 8 },
-                onBring = { pickedE164 = ""; if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else { screen = 0; startFlow(2) } },
-                onBack = { screen = 0 },
-                favorites = favorites,
-                onToggleFavorite = { t -> favorites = runCatching { favStore.toggle(t) }.getOrDefault(favorites) },
-                browse = pickBrowse)
+            7 -> {
+                LaunchedEffect(favorites.map { it.tel.e164 }, favCheckTick) {
+                    val current = favorites
+                    if (current.isEmpty()) return@LaunchedEffect
+                    val gone = withContext(Dispatchers.IO) {
+                        pc.android.phonelink.jmp.JmpFavorites.findUnavailable(current, checkedFavs) { e164 ->
+                            pc.android.phonelink.jmp.JmpTels.stillListed(e164, jmp.net)
+                        }
+                    }
+                    if (gone.isNotEmpty()) {
+                        var updated = favorites
+                        gone.forEach { e164 ->
+                            updated = runCatching { favStore.remove(e164) }.getOrElse { pc.android.phonelink.jmp.JmpFavorites.remove(updated, e164) }
+                        }
+                        favorites = updated
+                    }
+                }
+                JmpPickNumberScreen(
+                    search = { q -> withContext(Dispatchers.IO) { pc.android.phonelink.jmp.JmpTels.fetch(q, jmp.net) } },
+                    onPick = { t -> pickedE164 = t.e164; pickedPretty = t.pretty; pickedPlace = t.place; signup.reset(); screen = 8 },
+                    onBring = { pickedE164 = ""; if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else { screen = 0; startFlow(2) } },
+                    onBack = { screen = 0 },
+                    favorites = favorites,
+                    onToggleFavorite = { t -> favorites = runCatching { favStore.toggle(t) }.getOrDefault(favorites) },
+                    browse = pickBrowse)
+            }
             8 -> JmpConfirmNumberScreen(pc.android.phonelink.jmp.JmpTel(pickedE164, pickedPretty, pickedPlace),
                 working = onb.phase == JmpSignupState.Phase.WORKING || flow != 0,
                 error = onb.reason?.takeIf { onb.phase == JmpSignupState.Phase.FAILED }?.let { pc.android.phonelink.PhoneLinkCopy.onboardError(it) },
@@ -321,11 +362,11 @@ object PhoneLinkEntry {
                         browse = gnBrowse,
                         hideBring = true,
                         hideBrowse = gn.hasNumber,
+                        onCheckSaved = { checkedFavs.clear(); favCheckTick++ },
                         extraTop = { pc.android.phonelink.GnRegModeToggle(pc.android.phonelink.GnRegMemory.move) { pc.android.phonelink.GnRegMemory.move = it } },
                         extraBottom = {
                             LaunchedEffect(gn.hasNumber) { if (gn.hasNumber) runCatching { gnBrowse.listState.scrollToItem(0) } }
-                            val checkedFavs = remember { mutableSetOf<String>() }
-                            LaunchedEffect(favorites.map { it.tel.e164 }) {
+                            LaunchedEffect(favorites.map { it.tel.e164 }, favCheckTick) {
                                 val current = favorites
                                 if (current.isEmpty()) return@LaunchedEffect
                                 val gone = withContext(Dispatchers.IO) {

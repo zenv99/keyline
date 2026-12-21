@@ -190,7 +190,7 @@ object GetNumberCosts {
     const val KEYLINE_YEARLY = "$17.99/yr"
     const val JMP_MONTHLY = "$4.99/mo"
     /**
-     * JMP's first deposit. $20 was confirmed live on Dec 21, 2026 (Zen's sign-up: KeyLine showed $15, JMP's page charged $20).
+     * JMP's first deposit. $20 was confirmed live on Dec 21, 2026 (live sign-up: KeyLine showed $15, JMP's page charged $20).
      * JMP's activate form says "deposit $X to your balance" (X = activation amount + any premium-number price), e.g. $20.00,
      * or $70.00 with a +$50.00 premium number. Whenever JMP's live amount is known it wins ([shown]); this is only the figure
      * before JMP has said it.
@@ -219,5 +219,16 @@ object GetNumberCosts {
             PhoneLinkCopy.GN_COST_PREMIUM_MID + JmpGuide.money(add) + PhoneLinkCopy.GN_COST_PREMIUM_END
         if (add == 0.0 && total != null && kotlin.math.abs(total - JMP_DEPOSIT_DOLLARS) < 0.005) lines += PhoneLinkCopy.GN_COST_COVERS
         return lines
+    }
+}
+
+/** 2.2.30: verified NumberBarn search URLs (separate marketplace; opens in Custom Tab with address bar visible). */
+object NumberBarnLinks {
+    const val BASE_SEARCH_URL = "https://www.numberbarn.com/search"
+
+    /** Returns https://www.numberbarn.com/search?type=local&npa=XXX for a 3-digit area code, else the base search page. */
+    fun searchUrl(areaCode: String?): String {
+        val ac = areaCode?.trim().orEmpty()
+        return if (ac.length == 3 && ac.all { it.isDigit() }) "$BASE_SEARCH_URL?type=local&npa=$ac" else BASE_SEARCH_URL
     }
 }

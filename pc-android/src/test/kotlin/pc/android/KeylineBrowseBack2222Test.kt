@@ -23,7 +23,7 @@ class KeylineBrowseBack2222Test {
         b.onQuery("512")
         assertEquals("", b.refineState.value)
         assertEquals("", b.prefixState.value)
-        assertEquals(100, b.shownCountState.value)
+        assertEquals(50, b.shownCountState.value)
         assertNull(b.resultsQ)
     }
 
