@@ -75,37 +75,68 @@ object JmpTels {
     }
 
     /** Blocking; call off the main thread. */
-    fun fetch(q: String, net: JmpNet, timeoutMs: Int = 20_000): List<JmpTel> {
-        if (!fetchable(q)) return emptyList()
+    fun fetchHtml(q: String, net: JmpNet, timeoutMs: Int = 20_000): String {
+        if (!fetchable(q)) return ""
         val proxy = if (net.viaTor) socksProxy(net.socksHost!!, net.socksPort) else Proxy.NO_PROXY
         val c = URL(url(q)).openConnection(proxy) as HttpURLConnection
         try {
             c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs; c.instanceFollowRedirects = true
             checkStatus(c.responseCode)
-            val body = c.inputStream.use { s -> String(s.readBytes(), Charsets.UTF_8).take(512 * 1024) }
-            return parse(body)
+            return c.inputStream.use { s -> String(s.readBytes(), Charsets.UTF_8).take(512 * 1024) }
         } catch (e: Exception) {
             JmpConnect.log("jmp_tels err=" + JmpConnect.tag(e))
             throw e
         } finally { c.disconnect() }
     }
 
+    /** Blocking; call off the main thread. */
+    fun fetch(q: String, net: JmpNet, timeoutMs: Int = 20_000): List<JmpTel> =
+        if (!fetchable(q)) emptyList() else parse(fetchHtml(q, net, timeoutMs))
+
+    /** 2.2.26: true when [html] looks like a recognised JMP number list/search page (not an unknown error or captive portal). */
+    fun isRecognizedListPage(html: String): Boolean {
+        if (ITEM.containsMatchIn(html)) return true
+        val lc = html.lowercase()
+        return "please choose one of the following numbers" in lc ||
+            "action=\"/tels\"" in lc ||
+            "action='/tels'" in lc ||
+            "/register?tel=" in lc ||
+            ("jmp.chat" in lc && ("search" in lc || "numbers" in lc))
+    }
+
     /**
-     * 2.2.25: checks whether [e164] is still on JMP's live number list (via its 7-digit prefix).
-     * Returns true if still available, false if JMP returned 200 without it, or null on network/HTTP failure.
+     * 2.2.26: evaluates [e164] against raw JMP HTML.
+     * Returns true if present, false if a recognised JMP page omits it, or null if the page layout is unrecognised.
+     */
+    fun stillListedFromHtml(e164: String, html: String): Boolean? {
+        val d = e164.filter { it.isDigit() }.let { if (it.length == 11 && it.startsWith("1")) it.drop(1) else it }
+        if (d.length != 10) return null
+        val list = parse(html)
+        if (list.any { it.e164.filter(Char::isDigit).takeLast(10) == d }) return true
+        if (!isRecognizedListPage(html)) return null
+        return false
+    }
+
+    /**
+     * 2.2.25 / 2.2.26: checks whether [e164] is still on JMP's live number list (via its 7-digit prefix).
+     * Returns true if still available, false if a recognised JMP page omits it, or null on network/HTTP/layout failure.
      */
     fun stillListed(
         e164: String,
         net: JmpNet,
         timeoutMs: Int = 15_000,
-        fetcher: (String, JmpNet, Int) -> List<JmpTel> = ::fetch,
+        fetcher: ((String, JmpNet, Int) -> List<JmpTel>)? = null,
     ): Boolean? {
         val d = e164.filter { it.isDigit() }.let { if (it.length == 11 && it.startsWith("1")) it.drop(1) else it }
         if (d.length != 10) return null
         val prefix = d.take(7)
         if (!fetchable(prefix)) return null
         return runCatching {
-            fetcher(prefix, net, timeoutMs).any { it.e164.filter(Char::isDigit).takeLast(10) == d }
+            if (fetcher != null) {
+                fetcher(prefix, net, timeoutMs).any { it.e164.filter(Char::isDigit).takeLast(10) == d }
+            } else {
+                stillListedFromHtml(e164, fetchHtml(prefix, net, timeoutMs))
+            }
         }.getOrNull()
     }
 }
@@ -149,20 +180,26 @@ object JmpPrefill {
         form.fields.any { it.type == FieldType.TEXT_SINGLE && isSearchField(it) } &&
         form.fields.none { it.type == FieldType.LIST_SINGLE && it.options.isNotEmpty() }
 
-    private val UNAVAILABLE_HINTS = listOf("no longer available", "no numbers found", "not available", "unavailable")
+    private val DEFINITE_UNAVAILABLE = listOf("no longer available", "no numbers found")
+    private val NUMBER_CUES = listOf("number", "tel", "phone", "selection", "chosen", "selected")
+    private val UNAVAILABLE_WORD = Regex("""\b(?:not available|unavailable)\b""")
 
     /**
-     * 2.2.19 / 2.2.25: true when JMP's number list does not contain the picked number, OR JMP returned
-     * an unavailable/empty-search error in form instructions or notes (sgx-jmp registration.rb / tel_selections.rb).
+     * 2.2.19 / 2.2.25 / 2.2.26: true when JMP's number list does not contain the picked number, OR JMP returned
+     * a number-specific unavailable/empty-search message in form instructions or notes.
      */
     fun pickedMissing(form: DataForm?, e164: String?, notes: List<CmdNote> = emptyList()): Boolean {
         if (e164.isNullOrBlank() || last10(e164).length != 10) return false
+        val want = last10(e164)
         val texts = form?.instructions.orEmpty() + notes.map { it.text }
-        if (texts.any { t -> val lc = t.lowercase(); UNAVAILABLE_HINTS.any { it in lc } }) return true
+        if (texts.any { t ->
+            val lc = t.lowercase()
+            DEFINITE_UNAVAILABLE.any { it in lc } ||
+                (UNAVAILABLE_WORD.containsMatchIn(lc) && (NUMBER_CUES.any { it in lc } || want in digits(lc)))
+        }) return true
         if (form == null) return false
         val lists = form.fields.filter { it.type == FieldType.LIST_SINGLE && it.options.isNotEmpty() && (it.name == "tel" || it.title.lowercase().contains("number")) }
         if (lists.isEmpty()) return false
-        val want = last10(e164)
         return lists.none { l -> l.options.any { last10(it.value) == want || last10(it.label) == want } }
     }
 }

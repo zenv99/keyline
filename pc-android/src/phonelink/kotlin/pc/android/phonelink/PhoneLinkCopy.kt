@@ -27,7 +27,7 @@ object PhoneLinkCopy {
     const val CODE_UNLOCK = "Unlock"
     const val CODE_BAD = "Code not valid."
     const val CODE_EXPIRED = "Code expired."
-    const val CODE_IS_PLUS = "That's a KeyLine Plus key. Enter it in KeyLine Plus, not My Number."
+    const val CODE_IS_PLUS = "That's a different KeyLine code. Enter your My Number unlock code here."
 
     fun codeError(r: PhoneLinkLicense.Result): String? = when (r) {
         is PhoneLinkLicense.Result.Valid -> null

@@ -741,6 +741,7 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                    onDeletePending: (String) -> Unit = {},
                    /** 2.2.12: held by the caller so the tab survives a sub-screen opened over the sheet (Back returns to the same tab). */
                    tabState: MutableState<ProfileSheetTab>? = null,
+                   onCompatibleLink: ((String) -> Unit)? = null,
                    scanner: @Composable () -> Unit) {
     // 2.2.11: always open on the tab asked for (Profile from the top-right picture). rememberSaveable could bring back a
     // saved tab (Settings) after Android recreated the app, so Settings showed first.
@@ -800,6 +801,10 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                             Button({ onShare(foreverLink) }, shape = CircleShape, colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) {
                                 Icon(Icons.Default.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Share") }
                         }
+                        if (onCompatibleLink != null) {
+                            OutlinedButton({ onCompatibleLink(foreverLink) }, shape = CircleShape, modifier = Modifier.testTag("kl-compatible-forever")) {
+                                Icon(KeylineIcons.Copy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Compatible link") }
+                        }
                         Text(FOREVER_HINT, color = KeylineColors.Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.testTag("kl-forever-hint"))
                     } else {
                         Text(FOREVER_OFF_HINT, color = KeylineColors.Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -812,6 +817,10 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                         OutlinedButton({ onCopy("Invite link", me.link) }, shape = CircleShape) { Icon(KeylineIcons.Copy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Copy link") }
                         Button({ onShare(me.link) }, shape = CircleShape, colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) {
                             Icon(Icons.Default.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Share") }
+                    }
+                    if (onCompatibleLink != null) {
+                        OutlinedButton({ onCompatibleLink(me.link) }, shape = CircleShape, modifier = Modifier.testTag("kl-compatible-link")) {
+                            Icon(KeylineIcons.Copy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Compatible link") }
                     }
                     Text("This invite works once. Share again for someone new.", color = KeylineColors.Muted, fontSize = 13.sp,
                         modifier = Modifier.testTag("kl-onetime-hint"))

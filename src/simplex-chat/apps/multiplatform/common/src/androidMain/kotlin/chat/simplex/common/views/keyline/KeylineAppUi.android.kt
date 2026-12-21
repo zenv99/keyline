@@ -1060,7 +1060,20 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         // 2.1: name and profile photo, through the existing profile editor (photo picker, crop, size limit)
         onEditProfile = { close(); ModalManager.fullscreen.showCustomModal { c -> chat.simplex.common.views.usersettings.UserProfileView(chatModel, c) } },
         // 2.2: One-time / Forever switch; the forever link is the opt-in permanent contact link (same as Settings)
-        foreverLink = permanentLinkText(), onTurnOnForever = { setPermanentLink(true) { } }, initialForever = initialForever, tabState = sheetTab) {
+        foreverLink = permanentLinkText(), onTurnOnForever = { setPermanentLink(true) { } }, initialForever = initialForever, tabState = sheetTab,
+        onCompatibleLink = { link ->
+          if (link == permanentLinkText()) {
+            val compat = KeylineLinks.toCore(link)
+            copy("Compatible link", compat)
+            clipboard.shareText(compat)
+          } else {
+            issueInvite { issued ->
+              val compat = KeylineLinks.toCore(issued)
+              copy("Compatible link", compat)
+              clipboard.shareText(compat)
+            }
+          }
+        }) {
         QrScannerView(onResult = { code -> close()
           if (KeylineLink.isKeylineLink(code)) PcUiHooks.pendingLink.value = code
           else if (!handleScannedNonLink(code)) withBGApi { planAndConnect(chatModel.remoteHostId(), code, close = null) } })

@@ -1,0 +1,114 @@
+package pc.android
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import pc.android.home.KeylineTheme
+import pc.android.home.ProfileQrSheet
+import pc.android.home.ProfileSheetTab
+import pc.android.phonelink.PhoneLinkCopy
+import pc.android.phonelink.jmp.CmdNote
+import pc.android.phonelink.jmp.DataForm
+import pc.android.phonelink.jmp.FieldType
+import pc.android.phonelink.jmp.FormField
+import pc.android.phonelink.jmp.JmpPrefill
+import pc.android.phonelink.jmp.JmpTels
+
+/**
+ * 2.2.26 polish & compatibility tests:
+ * - N3: unrecognised JMP HTML page returns null (indeterminate) instead of clearing a valid pick
+ * - N4: tightened unavailable detection does not false-positive on unrelated instructions
+ * - N5: CODE_IS_PLUS contains no banned "Plus key" / "KeyLine Plus" phrase
+ * - Neutral "Compatible link" button on My QR sheet (one-time & forever) while keeping keyline.tech primary
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class Keyline226PolishAndCompatTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun stillListedFromHtml_returnsNullOnUnrecognisedPageAndFalseOnRecognisedEmptyPage() {
+        val sample = "+12165550142"
+
+        val withNumber = """<html><body><p>Please choose one of the following numbers:</p>
+            <a href="/register?tel=%2B12165550142">(216) 555-0142</a> (Cleveland, OH)</body></html>"""
+        assertEquals(true, JmpTels.stillListedFromHtml(sample, withNumber))
+
+        val recognisedEmpty = """<html><body><form action="/tels"><input name="q"/></form><p>No numbers found.</p></body></html>"""
+        assertEquals(false, JmpTels.stillListedFromHtml(sample, recognisedEmpty))
+
+        val unknownPage = """<html><body><h1>Scheduled Maintenance</h1><p>Back shortly.</p></body></html>"""
+        assertNull(JmpTels.stillListedFromHtml(sample, unknownPage))
+    }
+
+    @Test
+    fun pickedMissing_ignoresUnrelatedUnavailableInstructions() {
+        val sample = "+12165550142"
+        val unrelatedForm = DataForm(
+            type = "form",
+            title = "Search Telephone Numbers",
+            instructions = listOf("Voicemail is currently unavailable on trial accounts."),
+            fields = listOf(FormField("q", FieldType.TEXT_SINGLE, "Search")),
+        )
+        assertFalse(JmpPrefill.pickedMissing(unrelatedForm, sample))
+
+        val serviceNote = listOf(CmdNote("info", "Billing portal temporarily unavailable."))
+        assertFalse(JmpPrefill.pickedMissing(null, sample, serviceNote))
+
+        val numberUnavailable = listOf(CmdNote("error", "Selected number is unavailable."))
+        assertTrue(JmpPrefill.pickedMissing(null, sample, numberUnavailable))
+    }
+
+    @Test
+    fun codeIsPlus_hasNoBannedPlusKeyBranding() {
+        assertFalse(PhoneLinkCopy.CODE_IS_PLUS.contains("Plus key", ignoreCase = true))
+        assertFalse(PhoneLinkCopy.CODE_IS_PLUS.contains("KeyLine Plus", ignoreCase = true))
+    }
+
+    @Test
+    fun profileQrSheet_showsCompatibleLinkButtonForOneTimeAndForeverLinks() {
+        var compatTapped: String? = null
+        val oneTime = "https://keyline.tech/c#c/s1/test-one-time"
+        val forever = "https://keyline.tech/c#a/s1/test-forever"
+
+        rule.setContent {
+            KeylineTheme {
+                ProfileQrSheet(
+                    me = KeylineSamples.me.copy(link = oneTime),
+                    initialTab = ProfileSheetTab.MY_QR,
+                    onCopy = { _, _ -> },
+                    onShare = {},
+                    onCreateLink = {},
+                    onClose = {},
+                    settings = {},
+                    foreverLink = forever,
+                    onTurnOnForever = {},
+                    onCompatibleLink = { compatTapped = it },
+                    scanner = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("kl-compatible-link").assertIsDisplayed().performClick()
+        assertEquals(oneTime, compatTapped)
+        rule.onNodeWithText("Compatible link").assertIsDisplayed()
+
+        rule.onNodeWithTag("kl-link-forever").performClick()
+        rule.onNodeWithTag("kl-compatible-forever").assertIsDisplayed().performClick()
+        assertEquals(forever, compatTapped)
+    }
+}

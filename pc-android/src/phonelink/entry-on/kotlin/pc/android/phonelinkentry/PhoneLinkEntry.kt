@@ -265,12 +265,12 @@ object PhoneLinkEntry {
                     lineLabel = activeLine?.displayTitle)
             }
             5 -> JmpMenuScreen(onRun = { n, t -> runCmd(n, t, 5) }, loadList = { jmp.commandList() }, onBack = { screen = 0 })
-            6 -> JmpCommandScreen(cmdTitle, cmdNode, run = { prev, action, values -> jmp.command(cmdNode, prev, action, values) }, onBack = { screen = cmdBack },
+            6 -> JmpCommandScreen(cmdTitle, cmdNode, run = { prev, action, values -> jmp.command(cmdNode, prev, action, values) }, onBack = { if (cmdNode == JmpNodes.REGISTER) bringAfter = false; screen = cmdBack },
                 prefillTel = pickedE164.takeIf { it.isNotEmpty() },
                 portPrefill = cmdNode == JmpNodes.PORT_IN,
                 ready = status == JmpClient.Status.ONLINE,
                 onConnect = { jmp.start(); jmp.onNetworkAvailable() },
-                onNeedsRegister = { bringAfter = true; pickedE164 = ""; runCmd(JmpNodes.REGISTER, pc.android.phonelink.PhoneLinkCopy.GET_NUMBER, cmdBack) },
+                onNeedsRegister = { bringAfter = true; pickedE164 = ""; pc.android.phonelink.GnRegMemory.move = true; saveGn(gn.copy(step = GetNumberStep.PICK)); screen = 10 },
                 onFinished = { st ->
                     val ok = cmdNode == JmpNodes.REGISTER && st.status == CmdStatus.COMPLETED && st.notes.none { it.type == "error" }
                     if (bringAfter && ok) {
