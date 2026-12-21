@@ -275,4 +275,17 @@ class Keyline226PolishAndCompatTest {
         assertTrue("Gateway command IQ timeout must be 45s", timeoutsSeen.all { it == 45_000L })
         client.stop()
     }
+    @Test
+    fun pcBrandingVersionMatchesGradleVersionName() {
+        val root = generateSequence(java.io.File("").absoluteFile) { it.parentFile }
+            .first { java.io.File(it, "pc-android").isDirectory && java.io.File(it, "src/simplex-chat").isDirectory }
+        val branding = java.io.File(root, "src/simplex-chat/apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/PcBranding.kt").readText()
+        val gradle = java.io.File(root, "src/simplex-chat/apps/multiplatform/android/build.gradle.kts").readText()
+        val brandingVersion = Regex("""const val VERSION_NAME = "([^"]+)"""").find(branding)?.groupValues?.get(1)
+        val gradleVersion = Regex("""val keylineVersionName = "([^"]+)"""").find(gradle)?.groupValues?.get(1)
+        val versionCode = Regex("""it\.versionCode\.set\((\d+)\)""").find(gradle)?.groupValues?.get(1)
+        assertEquals("2.2.26", brandingVersion)
+        assertEquals("PcBranding.VERSION_NAME must match android keylineVersionName", gradleVersion, brandingVersion)
+        assertEquals("461", versionCode)
+    }
 }
