@@ -309,15 +309,16 @@ fun NumberLockCard(ui: NumberLockUi) {
     var copied by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     var offNote by remember { mutableStateOf<String?>(null) }
+    var saveNote by remember { mutableStateOf<String?>(null) }
     val locked = state?.locked == true
     val pin = state?.pin.orEmpty()
 
     fun runSetPin() {
         if (busy) return
-        busy = true; err = null; offNote = null; copied = false
+        busy = true; err = null; offNote = null; saveNote = null; copied = false
         scope.launch {
             when (val res = ui.onEnableOrRotate()) {
-                is pc.android.phonelink.jmp.NumberLockResult.Locked -> { state = res.state; reveal = false }
+                is pc.android.phonelink.jmp.NumberLockResult.Locked -> { state = res.state; reveal = false; saveNote = res.saveNote }
                 is pc.android.phonelink.jmp.NumberLockResult.Failed -> err = res.message
             }
             busy = false
@@ -380,6 +381,7 @@ fun NumberLockCard(ui: NumberLockUi) {
         }
         if (err != null) Text(err!!, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-numlock-error"))
         if (offNote != null) Text(offNote!!, color = KeylineColors.Amber, fontSize = 12.sp, modifier = Modifier.testTag("kl-numlock-note"))
+        if (saveNote != null) Text(saveNote!!, color = KeylineColors.Amber, fontSize = 12.sp, modifier = Modifier.testTag("kl-numlock-save-note"))
     }
 }
 
@@ -410,7 +412,8 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
         when {
             failed -> Small(PhoneLinkCopy.FORM_ERROR, "kl-jmp-list-error")
             all == null -> Small(PhoneLinkCopy.FORM_LOADING)
-            else -> JmpMenuLabels.items(all!!).forEach { (node, label) ->
+            // 2.2.30 HOSS N-L1: hide the raw "Port-out PIN" command when Number Lock is shown, so a PIN set there cannot desync it.
+            else -> JmpMenuLabels.items(all!!).filter { numberLock == null || it.first != pc.android.phonelink.jmp.JmpNodes.PORT_OUT_PIN }.forEach { (node, label) ->
                 Text(label, color = KeylineColors.Accent, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable { onRun(node, label) }.padding(vertical = 8.dp).testTag("kl-jmp-cmd-${node}"))
             }
         }

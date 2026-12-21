@@ -23,7 +23,8 @@ data class JmpNumberLockState(
 )
 
 sealed class NumberLockResult {
-    data class Locked(val state: JmpNumberLockState) : NumberLockResult()
+    /** [saveNote] is set when JMP accepted the PIN but saving it on this phone failed (show the PIN so the user can copy it). */
+    data class Locked(val state: JmpNumberLockState, val saveNote: String? = null) : NumberLockResult()
     data class Failed(val message: String) : NumberLockResult()
 }
 
@@ -90,8 +91,16 @@ object JmpNumberLock {
         val err = submitPin(pin, runCommand)
         if (err != null) return NumberLockResult.Failed(err)
         val state = JmpNumberLockState(jid = jid.lowercase(), locked = true, pin = pin, updatedAtMs = clock())
-        store.put(state)
-        return NumberLockResult.Locked(state)
+        // 2.2.30 HOSS N-L2: JMP already accepted the PIN; a local write failure must not throw and lose it.
+        val saved = try {
+            store.put(state)
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
+        }
+        return NumberLockResult.Locked(state, if (saved) null else pc.android.phonelink.PhoneLinkCopy.NUMLOCK_SAVE_FAILED)
     }
 
     private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))

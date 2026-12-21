@@ -292,4 +292,126 @@ class Keyline230PickerAndLockTest {
         rule.waitForIdle()
         rule.onNodeWithTag("kl-gn-count").assertTextEquals("2 numbers")
     }
+
+    // ---- 7. HOSS 2.2.30 fixes: B1 capped 500-item prefix pages, N-L1, N-L2, copy ----
+    private fun tel(d10: String) = JmpTel("+1$d10", d10, "X, CA", "")
+    private fun page(nums: List<String>) = "<p>Please choose one of the following numbers</p><ul>" +
+        nums.joinToString("") { n -> """<li><a href="/register?tel=%2B1$n" target="_top">$n</a> (FAIRFAX, CA)</li>""" } + "</ul>"
+    private val target = "+14154607580"
+    // 500 numbers of prefix 4154607, ending at 4154607579 (like live JMP), without 4154607580
+    private val capped = (0 until 500).map { "4154607%03d".format(it) }
+
+    @Test fun b1_capped_prefix_page_fallback_finds_number_keeps_it() {
+        val calls = mutableListOf<String>()
+        val r = JmpTels.stillListed(target, JmpNet(), htmlFetcher = { q, _, _ ->
+            calls.add(q)
+            if (q == "4154607") page(capped) else page(listOf("4154607580", "6604607580"))
+        })
+        assertEquals(true, r)
+        assertEquals(listOf("4154607", "~4607580"), calls)
+        assertEquals("~4607580", JmpTels.confirmQuery("4154607580"))
+    }
+
+    @Test fun b1_capped_prefix_page_fallback_small_and_missing_is_gone() {
+        val r = JmpTels.stillListed(target, JmpNet(), htmlFetcher = { q, _, _ ->
+            if (q == "4154607") page(capped) else page(listOf("6604607580"))
+        })
+        assertEquals(false, r)
+        // empty recognised fallback page also confirms gone
+        val r2 = JmpTels.stillListed(target, JmpNet(), htmlFetcher = { q, _, _ -> if (q == "4154607") page(capped) else page(emptyList()) })
+        assertEquals(false, r2)
+    }
+
+    @Test fun b1_capped_prefix_page_fallback_unknown_keeps_it() {
+        // fallback network error
+        assertNull(JmpTels.stillListed(target, JmpNet(), htmlFetcher = { q, _, _ ->
+            if (q == "4154607") page(capped) else throw java.io.IOException("offline")
+        }))
+        // fallback unrecognised page
+        assertNull(JmpTels.stillListed(target, JmpNet(), htmlFetcher = { q, _, _ -> if (q == "4154607") page(capped) else "<html>captive portal</html>" }))
+        // fallback itself capped and missing
+        assertNull(JmpTels.stillListed(target, JmpNet(), htmlFetcher = { q, _, _ ->
+            if (q == "4154607") page(capped) else page((0 until 500).map { "6604607%03d".format(it) })
+        }))
+        // prefix page error
+        assertNull(JmpTels.stillListed(target, JmpNet(), htmlFetcher = { _, _, _ -> throw java.io.IOException("offline") }))
+        // prefix page unrecognised
+        assertNull(JmpTels.stillListed(target, JmpNet(), htmlFetcher = { _, _, _ -> "<html>captive portal</html>" }))
+    }
+
+    @Test fun b1_small_prefix_page_missing_is_gone_without_fallback() {
+        val calls = mutableListOf<String>()
+        val r = JmpTels.stillListed(target, JmpNet(), htmlFetcher = { q, _, _ -> calls.add(q); page(listOf("4154607026", "4154607027")) })
+        assertEquals(false, r)
+        assertEquals(listOf("4154607"), calls)
+        // number present on a capped page -> true, no fallback
+        calls.clear()
+        assertEquals(true, JmpTels.stillListed("+14154607010", JmpNet(), htmlFetcher = { q, _, _ -> calls.add(q); page(capped) }))
+        assertEquals(listOf("4154607"), calls)
+    }
+
+    @Test fun b1_list_fetcher_path_respects_cap() {
+        val cappedTels = capped.map { tel(it) }
+        assertEquals(true, JmpTels.stillListed(target, JmpNet()) { q, _, _ -> if (q == "4154607") cappedTels else listOf(tel("4154607580")) })
+        assertEquals(false, JmpTels.stillListed(target, JmpNet()) { q, _, _ -> if (q == "4154607") cappedTels else listOf(tel("6604607580")) })
+        assertNull(JmpTels.stillListed(target, JmpNet()) { q, _, _ -> if (q == "4154607") cappedTels else cappedTels })
+        assertEquals(false, JmpTels.stillListed(target, JmpNet()) { _, _, _ -> listOf(tel("4154607026")) })
+    }
+
+    private class FailingWrapper : pc.identity.SeedWrapper {
+        override val hardwareBacked = false; override val strongBox = false
+        override fun wrap(plain: ByteArray): ByteArray = throw IllegalStateException("keystore write failed")
+        override fun unwrap(wrapped: ByteArray): ByteArray = throw IllegalStateException("keystore read failed")
+    }
+
+    @Test fun nl2_storage_failure_after_jmp_accepts_returns_pin_with_note() = runBlocking {
+        val tmp = createTempDir("kl-numlock-nl2")
+        try {
+            val store = JmpNumberLockStore(tmp, FailingWrapper())
+            var submitted = ""
+            val res = JmpNumberLock.enableOrRotate("alice@jabber.fr", store, runCommand = { prev, _, values ->
+                if (prev == null) CommandStep(JmpNodes.PORT_OUT_PIN, "s", CmdStatus.EXECUTING, null, emptyList(), setOf(CmdAction.COMPLETE), CmdAction.COMPLETE, emptyList())
+                else { submitted = values["pin"]!!.first(); CommandStep(JmpNodes.PORT_OUT_PIN, "s", CmdStatus.COMPLETED, null, emptyList(), emptySet(), null, emptyList()) }
+            })
+            assertTrue(res is NumberLockResult.Locked)
+            res as NumberLockResult.Locked
+            assertEquals(submitted, res.state.pin)
+            assertTrue(res.state.locked)
+            assertEquals(PhoneLinkCopy.NUMLOCK_SAVE_FAILED, res.saveNote)
+        } finally { tmp.deleteRecursively() }
+    }
+
+    @Test fun nl2_card_shows_unsaved_pin_and_note() {
+        val st = JmpNumberLockState("alice@jabber.fr", locked = true, pin = "K7M9P2X4", updatedAtMs = 1L)
+        rule.setContent { KeylineTheme { NumberLockCard(NumberLockUi(state = null, onEnableOrRotate = { NumberLockResult.Locked(st, PhoneLinkCopy.NUMLOCK_SAVE_FAILED) })) } }
+        rule.onNodeWithTag("kl-numlock-switch").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("kl-numlock-switch").assertIsOn()
+        rule.onNodeWithTag("kl-numlock-pin").assertExists()
+        rule.onNodeWithTag("kl-numlock-save-note").assertTextEquals(PhoneLinkCopy.NUMLOCK_SAVE_FAILED)
+    }
+
+    @Test fun nl1_menu_hides_raw_port_out_pin_when_number_lock_shown() {
+        val cmds = listOf("info" to "Show Account Info", "set-port-out-pin" to "Set Port-out PIN", "ogm" to "Record Voicemail Greeting")
+        val st = JmpNumberLockState("alice@jabber.fr", locked = true, pin = "K7M9P2X4", updatedAtMs = 1L)
+        rule.setContent { KeylineTheme { pc.android.phonelink.JmpMenuScreen({ _, _ -> }, { cmds }, {}, numberLock = NumberLockUi(st) { NumberLockResult.Locked(st) }) } }
+        rule.waitUntil(5_000L) { rule.onAllNodesWithTag("kl-jmp-cmd-info").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("kl-jmp-cmd-set-port-out-pin").assertDoesNotExist()
+        rule.onNodeWithTag("kl-numlock-card").assertExists()
+    }
+
+    @Test fun copy_fixes_numberbarn_price_deal_line_and_outside_tor_note() {
+        assertTrue(PhoneLinkCopy.GN_BARN_BODY.contains("starting at $9.95"))
+        assertFalse(PhoneLinkCopy.GN_BARN_BODY.contains("$5"))
+        assertEquals("• No SIM. Optional Number Lock (port-out PIN).", PhoneLinkCopy.GN_DEAL_SIM)
+        assertEquals("Opens in browser (outside Tor).", PhoneLinkCopy.GN_BARN_OUTSIDE_TOR)
+        rule.setContent {
+            KeylineTheme {
+                GnPickScreen(search = { emptyList() }, country = "US", region = "FL", areaCode = "305",
+                    onPlace = { _, _, _ -> }, onPick = {}, onBring = {}, onHaveCode = null, onBack = {}, payOpener = LinkOpener {})
+            }
+        }
+        rule.waitUntil(5_000L) { rule.onAllNodesWithTag("kl-gn-numberbarn").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("kl-gn-numberbarn-outside-tor").assertTextEquals("Opens in browser (outside Tor).")
+    }
 }

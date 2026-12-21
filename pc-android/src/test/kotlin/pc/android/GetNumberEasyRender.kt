@@ -114,7 +114,7 @@ abstract class GetNumberEasyRenderBase(private val w: String) {
     }
     @Test fun r11_jmp_question_referral() {
         show { signup(activate) }
-        rule.onNodeWithTag("kl-gn-q-activation_method-credit_card").performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-gn-q-activation_method-credit_card").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithTag("kl-gn-q-plan_name-usd").performClick(); rule.waitForIdle()
         rule.onNodeWithTag("kl-gn-q-skip").assertExists()
         capture("11-jmp-question-referral")

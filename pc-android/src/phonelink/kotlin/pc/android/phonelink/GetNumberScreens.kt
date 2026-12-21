@@ -448,6 +448,7 @@ private const val PAGE = 50
 private fun NumberBarnCard(areaCode: String?, payOpener: LinkOpener) = PlCard("kl-gn-numberbarn", KeylineColors.Outline.copy(alpha = 0.7f)) {
     Text(PhoneLinkCopy.GN_BARN_TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-numberbarn-title"))
     Small(PhoneLinkCopy.GN_BARN_BODY, "kl-gn-numberbarn-body")
+    Small(PhoneLinkCopy.GN_BARN_OUTSIDE_TOR, "kl-gn-numberbarn-outside-tor")
     Secondary(PhoneLinkCopy.GN_BARN_BUTTON, "kl-gn-numberbarn-open") { payOpener.open(NumberBarnLinks.searchUrl(areaCode)) }
 }
 

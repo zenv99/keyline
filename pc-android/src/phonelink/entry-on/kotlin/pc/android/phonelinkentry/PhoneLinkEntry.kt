@@ -287,7 +287,8 @@ object PhoneLinkEntry {
                                 store = lockStore,
                                 runCommand = { prev, action, values -> jmp.command(JmpNodes.PORT_OUT_PIN, prev, action, values) },
                             )
-                            if (res is pc.android.phonelink.jmp.NumberLockResult.Locked) lockVersion++
+                            // Reload only when saved; otherwise a reload would drop the unsaved PIN from the card.
+                            if (res is pc.android.phonelink.jmp.NumberLockResult.Locked && res.saveNote == null) lockVersion++
                             res
                         },
                     )

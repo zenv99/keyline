@@ -341,15 +341,17 @@ object PhoneLinkCopy {
     const val GN_DEAL_MINUTES = "• ~120 voice minutes/mo, US & Canada"
     const val GN_DEAL_EXTRA = "• Extra minutes: ~$1 per ~115 min, off by default"
     const val GN_DEAL_VOICEMAIL = "• Voicemail: audio + text transcription"
-    const val GN_DEAL_SIM = "• No SIM. Number Lock blocks port-outs."
+    const val GN_DEAL_SIM = "• No SIM. Optional Number Lock (port-out PIN)."
     const val GN_DEAL_NO911 = "• No 911 or emergency calls"
     const val GN_DEAL_PORT = "• Free port-in: bring a US or Canada number later, no extra JMP fee (replaces the starter number in 1–2 weeks)"
     const val GN_DEAL_KEYLINE = "KeyLine Phone Link is separate: $2/mo or $17.99/yr."
     val GN_DEAL_LINES = listOf(GN_DEAL_TEXTS, GN_DEAL_MINUTES, GN_DEAL_EXTRA, GN_DEAL_VOICEMAIL, GN_DEAL_SIM, GN_DEAL_NO911, GN_DEAL_PORT)
     /** 2.2.30: optional NumberBarn marketplace card in the number picker. */
     const val GN_BARN_TITLE = "More numbers (NumberBarn)"
-    const val GN_BARN_BODY = "Separate number store — prices shown per number (from ~$5 one-time, no $20 deposit, free 30-day Port Away). Free to port into JMP after setup (1–2 weeks)."
+    const val GN_BARN_BODY = "Separate number store — prices shown per number (starting at $9.95, no $20 deposit, free 30-day Port Away). Free to port into JMP after setup (1–2 weeks)."
     const val GN_BARN_BUTTON = "Browse NumberBarn"
+    /** 2.2.30 HOSS: NumberBarn opens in a Custom Tab / browser, which does not use KeyLine's Tor proxy. */
+    const val GN_BARN_OUTSIDE_TOR = "Opens in browser (outside Tor)."
     /** 2.2.30: Number Lock (JMP port-out PIN) in Phone Link settings. */
     const val NUMLOCK_TITLE = "Number Lock"
     const val NUMLOCK_SUB_OFF = "Block SIM-swap & port-outs with a random PIN."
@@ -360,6 +362,8 @@ object PhoneLinkCopy {
     const val NUMLOCK_COPY = "Copy"
     const val NUMLOCK_COPIED = "Copied."
     const val NUMLOCK_ROTATE = "New PIN"
+    /** 2.2.30 HOSS N-L2: JMP accepted the PIN but saving it on this phone failed. */
+    const val NUMLOCK_SAVE_FAILED = "Locked on JMP, but not saved on this phone. Copy the PIN now."
     const val NUMLOCK_CANNOT_CLEAR = "JMP keeps Number Lock on once set. To port out later, use the PIN above."
     const val GN_CONTINUE = "Continue"
     const val GN_DIRECT = "Or get one straight from JMP"

@@ -140,25 +140,55 @@ object JmpTels {
         return false
     }
 
+    /** 2.2.30 HOSS B1: JMP's public list stops at this many numbers per page, so a missing number on a full page proves nothing. */
+    const val PAGE_CAP = 500
+
+    /** 2.2.30 HOSS B1: second lookup for a capped prefix page: "~" vanity search on the number's last 7 digits
+     *  (live Dec 22, 2026: q=~4607580 lists (415) 460-7580, which the capped q=4154607 page omits). */
+    fun confirmQuery(d10: String): String = "~" + d10.takeLast(7)
+
     /**
-     * 2.2.25 / 2.2.26: checks whether [e164] is still on JMP's live number list (via its 7-digit prefix).
-     * Returns true if still available, false if a recognised JMP page omits it, or null on network/HTTP/layout failure.
+     * 2.2.25 / 2.2.26 / 2.2.30: checks whether [e164] is still on JMP's live number list (via its 7-digit prefix).
+     * Returns true if still available, false only if confirmed missing, or null when unknown (keep the number).
+     *
+     * 2.2.30 HOSS B1: a prefix page with [PAGE_CAP] or more numbers may be cut off, so a missing number there is NOT
+     * "gone". Then a second lookup (~ + last 7 digits) decides: present -> true; recognised, under the cap and missing
+     * -> false; anything else (error, unrecognised page, again capped) -> null.
      */
     fun stillListed(
         e164: String,
         net: JmpNet,
         timeoutMs: Int = 15_000,
+        htmlFetcher: ((String, JmpNet, Int) -> String)? = null,
         fetcher: ((String, JmpNet, Int) -> List<JmpTel>)? = null,
     ): Boolean? {
         val d = e164.filter { it.isDigit() }.let { if (it.length == 11 && it.startsWith("1")) it.drop(1) else it }
         if (d.length != 10) return null
         val prefix = d.take(7)
         if (!fetchable(prefix)) return null
+        fun has(list: List<JmpTel>) = list.any { it.e164.filter(Char::isDigit).takeLast(10) == d }
+        // (contains number?, item count, recognised page?)
+        fun look(q: String): Triple<Boolean, Int, Boolean> = when {
+            fetcher != null -> fetcher(q, net, timeoutMs).let { Triple(has(it), it.size, true) }
+            else -> {
+                val html = if (htmlFetcher != null) htmlFetcher(q, net, timeoutMs) else fetchHtml(q, net, timeoutMs)
+                Triple(stillListedFromHtml(e164, html) == true, parse(html).size, isRecognizedListPage(html))
+            }
+        }
         return runCatching {
-            if (fetcher != null) {
-                fetcher(prefix, net, timeoutMs).any { it.e164.filter(Char::isDigit).takeLast(10) == d }
-            } else {
-                stillListedFromHtml(e164, fetchHtml(prefix, net, timeoutMs))
+            val (found, count, recognised) = look(prefix)
+            when {
+                found -> true
+                !recognised -> null
+                count < PAGE_CAP -> false
+                else -> {
+                    val (found2, count2, recognised2) = look(confirmQuery(d))
+                    when {
+                        found2 -> true
+                        recognised2 && count2 < PAGE_CAP -> false
+                        else -> null
+                    }
+                }
             }
         }.getOrNull()
     }
