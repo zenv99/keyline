@@ -309,7 +309,7 @@ object PhoneLinkEntry {
                         country = gn.country, region = gn.region, areaCode = gn.areaCode,
                         onPlace = { c, r, a -> saveGn(gn.copy(country = c, region = r, areaCode = a)) },
                         // 2.2.22 vc458: one-screen registration. Picking a number stays on this screen.
-                        onPick = { t -> regError = null; saveGn(gn.copy(step = GetNumberStep.PICK, e164 = t.e164, pretty = t.pretty, place = t.place, extra = t.extra, jmpPayUrl = "", jmpPayOpened = false)) },
+                        onPick = { t -> regError = null; saveGn(gn.copy(step = GetNumberStep.PICK, e164 = t.e164, pretty = t.pretty, place = t.place, extra = t.extra, jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = "")) },
                         onBring = { pickedE164 = ""; when {
                             !valid -> screen = 1
                             account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN -> screen = 2
@@ -348,7 +348,7 @@ object PhoneLinkEntry {
                                     val avail = withContext(Dispatchers.IO) { pc.android.phonelink.jmp.JmpTels.stillListed(target, jmp.net) }
                                     checkedSavedE164 = target
                                     if (avail == false && gn.e164 == target) {
-                                        saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "", jmpPayUrl = "", jmpPayOpened = false))
+                                        saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "", jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = ""))
                                         regError = pc.android.phonelink.PhoneLinkCopy.REG_PICK_GONE
                                     }
                                 }
@@ -373,7 +373,7 @@ object PhoneLinkEntry {
                                             val avail = withContext(Dispatchers.IO) { pc.android.phonelink.jmp.JmpTels.stillListed(gn.e164, jmp.net) }
                                             if (avail == false) {
                                                 regBusy = false
-                                                saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "", jmpPayUrl = "", jmpPayOpened = false))
+                                                saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "", jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = ""))
                                                 regError = pc.android.phonelink.PhoneLinkCopy.REG_PICK_GONE
                                                 return@launch
                                             }
@@ -393,11 +393,11 @@ object PhoneLinkEntry {
                                 onCode = { code -> store.unlock(code).also { r -> if (r is PhoneLinkLicense.Result.Valid) {
                                     license = runCatching { store.current() }.getOrNull(); linkError = false; jmp.start(); regContinue() } } },
                                 onShareLog = shareLogHook,
-                                onChangeNumber = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "", jmpPayUrl = "", jmpPayOpened = false)) },
+                                onChangeNumber = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "", jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = "")) },
                             )
                             }
                         })
-                    GetNumberStep.COSTS -> GnCostsScreen(tel, valid,
+                    GetNumberStep.COSTS -> GnCostsScreen(tel, valid, liveDeposit = gn.jmpDeposit,
                         onContinue = { saveGn(gn.copy(step = GetNumberResume.afterCosts(valid))) },
                         onChange = { saveGn(gn.copy(step = GetNumberStep.PICK)) },
                         onBack = { saveGn(gn.copy(step = GetNumberStep.PICK)) })
@@ -416,6 +416,8 @@ object PhoneLinkEntry {
                         run = { prev, action, values -> jmp.command(JmpNodes.REGISTER, prev, action, values) },
                         savedPayUrl = gn.jmpPayUrl, payOpened = gn.jmpPayOpened,
                         onPayUrl = { u -> if (u != gn.jmpPayUrl) saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayUrl = u)) },
+                        savedDeposit = gn.jmpDeposit,
+                        onDeposit = { d -> if (d != gn.jmpDeposit) saveGn(gn.copy(jmpDeposit = d)) },
                         onPayOpened = { saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayOpened = true)) },
                         onDone = {
                             if (gn.e164.isNotBlank()) { JmpRuntime.updateLineNumber(ctx, activeLineId, gn.e164); linesVersion++ }
@@ -427,9 +429,9 @@ object PhoneLinkEntry {
                         onUseHeld = { heldE164 ->
                             val d = heldE164.filter { it.isDigit() }.takeLast(10)
                             saveGn(gn.copy(e164 = heldE164, pretty = "(" + d.take(3) + ") " + d.substring(3, 6) + "-" + d.substring(6), place = "", extra = "",
-                                step = GetNumberStep.JMP_SETUP, jmpPayUrl = "", jmpPayOpened = false))
+                                step = GetNumberStep.JMP_SETUP, jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = ""))
                         },
-                        onPickAnother = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", jmpPayUrl = "", jmpPayOpened = false)) },
+                        onPickAnother = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = "")) },
                         onBack = { saveGn(gn.copy(step = GetNumberStep.COSTS)) },
                         payOpener = pc.android.phonelink.LinkOpener { PayTab.open(actCtx, it) },
                         onRemoveFavorite = if (pc.android.phonelink.jmp.JmpFavorites.isFavorite(favorites, tel.e164)) {

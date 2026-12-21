@@ -408,9 +408,19 @@ private fun RefineField(value: String, onChange: (String) -> Unit) = OutlinedTex
         focusedPlaceholderColor = KeylineColors.Muted, unfocusedPlaceholderColor = KeylineColors.Muted),
 )
 
+/** 2.2.29: what JMP's $4.99/mo includes, short lines, plus the separate KeyLine price. */
+@Composable
+private fun JmpDealCard(tag: String, unlocked: Boolean) = PlCard(tag, KeylineColors.Accent.copy(alpha = 0.6f)) {
+    Text(PhoneLinkCopy.GN_DEAL_TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("$tag-title"))
+    PhoneLinkCopy.GN_DEAL_LINES.forEachIndexed { i, line -> Small(line, "$tag-$i") }
+    if (!unlocked) Small(PhoneLinkCopy.GN_DEAL_KEYLINE, "$tag-keyline")
+}
+
 /** Step 2: the number and every cost together, the no-911 notice, then Continue. */
 @Composable
-fun GnCostsScreen(tel: JmpTel, unlocked: Boolean, onContinue: () -> Unit, onChange: () -> Unit, onBack: () -> Unit, opener: LinkOpener = rememberJmpBrowser()) =
+fun GnCostsScreen(tel: JmpTel, unlocked: Boolean, onContinue: () -> Unit, onChange: () -> Unit, onBack: () -> Unit, opener: LinkOpener = rememberJmpBrowser(),
+    /** 2.2.29: JMP's live deposit amount if JMP already said it for this number (e.g. after Back from JMP). */
+    liveDeposit: String = "") =
     GnScreen("kl-gn-costs") {
         GnTop(PhoneLinkCopy.GN_COSTS_TITLE, "kl-gn-costs", onBack)
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -419,10 +429,15 @@ fun GnCostsScreen(tel: JmpTel, unlocked: Boolean, onContinue: () -> Unit, onChan
         }
         PlCard("kl-gn-costs-card", KeylineColors.Accent.copy(alpha = 0.6f)) {
             CostLine(PhoneLinkCopy.GN_COST_KEYLINE, if (unlocked) PhoneLinkCopy.GN_UNLOCKED else GetNumberCosts.KEYLINE_MONTHLY + " or " + GetNumberCosts.KEYLINE_YEARLY, "kl-gn-cost-keyline")
+            if (!unlocked) Small(PhoneLinkCopy.GN_COST_KEYLINE_NOTE, "kl-gn-cost-keyline-note")
             CostLine(PhoneLinkCopy.GN_COST_JMP, GetNumberCosts.JMP_MONTHLY, "kl-gn-cost-jmp")
-            CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, GetNumberCosts.deposit(tel.extra), "kl-gn-cost-deposit")
-            Small(PhoneLinkCopy.GN_COST_DEPOSIT_NOTE, "kl-gn-cost-deposit-note")
+            Small(PhoneLinkCopy.GN_COST_JMP_NOTE, "kl-gn-cost-jmp-note")
+            // 2.2.29: exact JMP deposit ($20.00, or JMP's live figure), and what it is for.
+            val jmpAmount = GetNumberCosts.shown(liveDeposit, tel.extra)
+            CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, jmpAmount, "kl-gn-cost-deposit")
+            GetNumberCosts.depositLines(jmpAmount, tel.extra).forEachIndexed { i, line -> Small(line, "kl-gn-cost-deposit-note" + if (i == 0) "" else "-$i") }
         }
+        JmpDealCard("kl-gn-costs-deal", unlocked)
         No911Notice()
         Small(PhoneLinkCopy.GN_FROM_JMP_NOTE, "kl-gn-jmp-note")
         ConsentLine(opener)
@@ -511,6 +526,9 @@ fun GnJmpSignupScreen(
     waitTimeoutMs: Long = 35_000L,
     /** 2.2.28 B1: user chose to continue with the number JMP is already holding ("+1" + 10 digits). */
     onUseHeld: ((String) -> Unit)? = null,
+    /** 2.2.29: JMP's live deposit amount saved for this number (survives a restart on "Pay JMP"). */
+    savedDeposit: String = "",
+    onDeposit: (String) -> Unit = {},
 ) {
     var step by remember(tel.e164) { mutableStateOf(previewStep) }
     val values = remember(tel.e164) { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) } } }
@@ -524,6 +542,12 @@ fun GnJmpSignupScreen(
     var notPaid by remember(tel.e164) { mutableStateOf(false) }
     var qi by remember(tel.e164) { mutableStateOf(0) }
     var started by remember(tel.e164) { mutableStateOf(previewStep != null) }
+    // 2.2.29: JMP's exact live deposit, captured from JMP's activate step and kept for the payment screen.
+    var liveDeposit by remember(tel.e164) { mutableStateOf(savedDeposit.ifBlank { JmpGuide.depositIn(previewStep).orEmpty() }) }
+    val onDepositNow by rememberUpdatedState(onDeposit)
+    LaunchedEffect(step) {
+        JmpGuide.depositIn(step)?.let { d -> if (d != liveDeposit) { liveDeposit = d; onDepositNow(d) } }
+    }
     val scope = rememberCoroutineScope()
     fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values) }
     fun go(action: CmdAction?) {
@@ -622,7 +646,7 @@ fun GnJmpSignupScreen(
                 CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp)
                 Text(PhoneLinkCopy.GN_JMP_WORKING, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-jmp-working"))
             }
-            payUrl != null -> PayJmp(s, payUrl, GetNumberCosts.deposit(tel.extra), payOpened || notPaid, notPaid, onOpen = { payOpener.open(payUrl); onPayOpened() },
+            payUrl != null -> PayJmp(s, payUrl, GetNumberCosts.shown(liveDeposit, tel.extra), tel.extra, payOpened || notPaid, notPaid, onOpen = { payOpener.open(payUrl); onPayOpened() },
                 onPaid = { if (s != null) go(s.primary ?: CmdAction.NEXT) else { started = true; go(null) } }, opener = opener)
             s != null && s.done -> GnError(s.notes.firstOrNull { it.type == "error" }?.text ?: PhoneLinkCopy.GN_ERR_SETUP, "kl-gn-jmp-failed",
                 onRetry = { step = null; go(null) }, onShareLog = onShareLog)
@@ -640,9 +664,13 @@ fun GnJmpSignupScreen(
             s != null -> {
                 val f = questions[qi.coerceIn(0, questions.lastIndex)]
                 if (s.form?.fields?.any { it.name == "activation_method" } == true) Small(PhoneLinkCopy.GN_FUP_NOTE, "kl-gn-jmp-fup")
-                val deposit = s.form?.instructions?.firstNotNullOfOrNull { JmpGuide.depositIn(it) }
-                if (f.name == "activation_method" && deposit != null) PlCard("kl-gn-jmp-deposit", KeylineColors.Accent.copy(alpha = 0.6f)) {
-                    CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, deposit, "kl-gn-jmp-deposit-line"); Small(PhoneLinkCopy.GN_COST_DEPOSIT_NOTE) }
+                // 2.2.29: JMP's live amount if this step (or an earlier one) said it, else $20.00 (+ premium).
+                val deposit = JmpGuide.depositIn(s) ?: GetNumberCosts.shown(liveDeposit, tel.extra)
+                if (f.name == "activation_method") PlCard("kl-gn-jmp-deposit", KeylineColors.Accent.copy(alpha = 0.6f)) {
+                    CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, deposit, "kl-gn-jmp-deposit-line")
+                    GetNumberCosts.depositLines(deposit, tel.extra).forEach { Small(it) }
+                }
+                if (f.name == "activation_method") JmpDealCard("kl-gn-jmp-deal", unlocked = true)
                 Question(f, values) {
                     if (qi < questions.lastIndex) qi++ else s.primary?.let { a -> if (s.form?.missing(values)?.isEmpty() != false) go(a) }
                 }
@@ -691,12 +719,17 @@ private fun Question(f: FormField, values: MutableMap<String, List<String>>, onA
 
 /** Step 5: JMP's own payment page in a Custom Tab, then "I've paid" (JMP checks the payment itself). */
 @Composable
-private fun ColumnScope.PayJmp(s: CommandStep?, url: String, fallbackDeposit: String, opened: Boolean, notPaid: Boolean, onOpen: () -> Unit, onPaid: () -> Unit, opener: LinkOpener) {
-    val deposit = (s?.notes.orEmpty().map { it.text } + s?.form?.instructions.orEmpty()).firstNotNullOfOrNull { JmpGuide.depositIn(it) } ?: fallbackDeposit
-    PlCard("kl-gn-payjmp-amount", KeylineColors.Accent.copy(alpha = 0.6f)) { CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, deposit, "kl-gn-payjmp-amount-line") }
+private fun ColumnScope.PayJmp(s: CommandStep?, url: String, fallbackDeposit: String, extra: String, opened: Boolean, notPaid: Boolean, onOpen: () -> Unit, onPaid: () -> Unit, opener: LinkOpener) {
+    // JMP's live amount on this step wins; else the live amount captured earlier; else $20.00 (+ premium).
+    val deposit = JmpGuide.depositIn(s) ?: fallbackDeposit
+    PlCard("kl-gn-payjmp-amount", KeylineColors.Accent.copy(alpha = 0.6f)) {
+        CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, deposit, "kl-gn-payjmp-amount-line")
+        GetNumberCosts.depositLines(deposit, extra).forEach { Small(it) }
+    }
+    JmpDealCard("kl-gn-payjmp-deal", unlocked = true)
     Small(JmpGuide.hostOf(url), "kl-gn-payjmp-host")
     if (notPaid) Text(PhoneLinkCopy.GN_ERR_NOT_PAID, color = KeylineColors.Amber, fontSize = 14.sp, modifier = Modifier.testTag("kl-gn-payjmp-notpaid"))
-    if (!opened) Primary(PhoneLinkCopy.GN_PAY_JMP_GO, "kl-gn-payjmp-go", onClick = onOpen)
+    if (!opened) Primary(PhoneLinkCopy.GN_PAY_JMP_GO + " " + deposit, "kl-gn-payjmp-go", onClick = onOpen)
     else {
         Primary(PhoneLinkCopy.GN_PAY_JMP_PAID, "kl-gn-payjmp-paid", onClick = onPaid)
         TextButton(onOpen, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-payjmp-again")) {

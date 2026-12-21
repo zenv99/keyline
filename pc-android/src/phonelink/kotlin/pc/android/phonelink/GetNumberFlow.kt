@@ -35,11 +35,13 @@ data class GetNumberProgress(
     val jmpPayUrl: String = "",
     /** The user opened JMP's payment page at least once. */
     val jmpPayOpened: Boolean = false,
+    /** 2.2.29: JMP's own live deposit amount ("$20.00") once JMP's activate step said it. Empty = not seen yet. */
+    val jmpDeposit: String = "",
 ) {
     val hasNumber: Boolean get() = e164.length >= 11 && e164.startsWith("+")
 
     fun encode(): String = listOf("GN1", step.name, b64(e164), b64(pretty), b64(place), b64(extra), plan, country, region, areaCode,
-        b64(jmpPayUrl), if (jmpPayOpened) "1" else "0").joinToString("|")
+        b64(jmpPayUrl), if (jmpPayOpened) "1" else "0", b64(jmpDeposit)).joinToString("|")
 
     companion object {
         private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
@@ -48,10 +50,12 @@ data class GetNumberProgress(
         /** Unknown or damaged = null (the flow starts at Pick; nothing else is touched). */
         fun decode(s: String?): GetNumberProgress? {
             val p = s?.split('|') ?: return null
-            if (p.size != 12 || p[0] != "GN1") return null
+            // 12 parts = saved by 2.2.28 or older (no live deposit); 13 parts = 2.2.29.
+            if ((p.size != 12 && p.size != 13) || p[0] != "GN1") return null
             return runCatching {
                 GetNumberProgress(GetNumberStep.valueOf(p[1]), un64(p[2]), un64(p[3]), un64(p[4]), un64(p[5]),
-                    PhoneLinkLicense.Plan.valueOf(p[6]).name, p[7], p[8], p[9], un64(p[10]), p[11] == "1")
+                    PhoneLinkLicense.Plan.valueOf(p[6]).name, p[7], p[8], p[9], un64(p[10]), p[11] == "1",
+                    if (p.size == 13) un64(p[12]) else "")
             }.getOrNull()
         }
     }
@@ -163,27 +167,57 @@ object JmpGuide {
     /** Host shown under "Pay JMP" so the user sees whose page opens. */
     fun hostOf(url: String): String = runCatching { java.net.URI(url).host }.getOrNull() ?: url
 
-    /** "$15.00" from JMP's text ("deposit $15.00 to your balance"), or null. */
-    fun depositIn(text: String): String? = Regex("""deposit \$\s?(\d+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
-        ?.let { if (it.contains('.')) "$$it" else "$$it.00" }
+    /** "$20.00" from JMP's text ("deposit $20.00 to your balance"), or null. Always two decimals. */
+    fun depositIn(text: String): String? = Regex("""deposit \$\s?(\d+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
+        ?.toDoubleOrNull()?.let { money(it) }
+
+    /** JMP's live deposit amount anywhere in one JMP step (notes, form instructions, fixed field text), or null. */
+    fun depositIn(step: CommandStep?): String? {
+        if (step == null) return null
+        val f = step.form
+        val texts = step.notes.map { it.text } + f?.instructions.orEmpty() +
+            (f?.fields.orEmpty() + f?.reported.orEmpty()).filter { it.type == FieldType.FIXED }.flatMap { listOfNotNull(it.label, it.desc) + it.values }
+        return texts.firstNotNullOfOrNull { depositIn(it) }
+    }
+
+    /** 20.0 -> "$20.00". */
+    fun money(dollars: Double): String = "$" + String.format(java.util.Locale.US, "%.2f", dollars)
 }
 
-/** Costs shown together before paying anything. JMP figures are JMP's (jmp.chat/faq and sgx-jmp, read Dec 17, 2026). */
+/** Costs shown together before paying anything. JMP figures are JMP's (jmp.chat/faq, sgx-jmp, and JMP's live activate form). */
 object GetNumberCosts {
     const val KEYLINE_MONTHLY = "$2/mo"
     const val KEYLINE_YEARLY = "$17.99/yr"
     const val JMP_MONTHLY = "$4.99/mo"
     /**
-     * JMP's first deposit. sgx-jmp's sample config sets activation_amount = 15 and JMP's activate form says
-     * "deposit $X to your balance" (X = activation amount + any premium-number price). The live amount is shown by JMP on
-     * its own form; this is the figure before that (UNCONFIRMED against a real sign-up).
+     * JMP's first deposit. $20 was confirmed live on Dec 21, 2026 (Zen's sign-up: KeyLine showed $15, JMP's page charged $20).
+     * JMP's activate form says "deposit $X to your balance" (X = activation amount + any premium-number price), e.g. $20.00,
+     * or $70.00 with a +$50.00 premium number. Whenever JMP's live amount is known it wins ([shown]); this is only the figure
+     * before JMP has said it.
      */
-    const val JMP_DEPOSIT_DOLLARS = 15
+    const val JMP_DEPOSIT_DOLLARS = 20
 
-    /** "$15" or, for a premium number with extra "+$50.00", "$65". */
-    fun deposit(extra: String): String {
-        val add = Regex("""(\d+(?:\.\d+)?)""").find(extra.replace(",", ""))?.value?.toDoubleOrNull() ?: 0.0
-        val total = JMP_DEPOSIT_DOLLARS + add
-        return if (total % 1.0 == 0.0) "$" + total.toInt() else "$" + String.format(java.util.Locale.US, "%.2f", total)
+    /** Premium-number surcharge in dollars from JMP's list text ("+$50.00"), or 0. */
+    fun premium(extra: String): Double = Regex("""(\d+(?:\.\d+)?)""").find(extra.replace(",", ""))?.value?.toDoubleOrNull() ?: 0.0
+
+    /** "$20.00" or, for a premium number with extra "+$50.00", "$70.00". */
+    fun deposit(extra: String): String = JmpGuide.money(JMP_DEPOSIT_DOLLARS + premium(extra))
+
+    /** The exact amount to show: JMP's live figure [live] when known, else [deposit]. */
+    fun shown(live: String?, extra: String): String = live?.takeIf { it.isNotBlank() } ?: deposit(extra)
+
+    /**
+     * Short lines saying what the JMP amount is for. [amount] is the exact figure shown.
+     * Standard $20.00: covers 4 months at $4.99/mo, $0.04 stays on the balance.
+     */
+    fun depositLines(amount: String, extra: String): List<String> {
+        val add = premium(extra)
+        val lines = mutableListOf(PhoneLinkCopy.GN_COST_DEPOSIT_NOTE)
+        val total = amount.removePrefix("$").replace(",", "").toDoubleOrNull()
+        // Only split into deposit + premium when the shown amount is exactly that sum.
+        if (add > 0.0 && total != null && kotlin.math.abs(total - (JMP_DEPOSIT_DOLLARS + add)) < 0.005) lines += JmpGuide.money(JMP_DEPOSIT_DOLLARS.toDouble()) +
+            PhoneLinkCopy.GN_COST_PREMIUM_MID + JmpGuide.money(add) + PhoneLinkCopy.GN_COST_PREMIUM_END
+        if (add == 0.0 && total != null && kotlin.math.abs(total - JMP_DEPOSIT_DOLLARS) < 0.005) lines += PhoneLinkCopy.GN_COST_COVERS
+        return lines
     }
 }

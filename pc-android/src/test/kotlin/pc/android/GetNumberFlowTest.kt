@@ -161,9 +161,9 @@ class GetNumberFlowTest {
         assertNull(JmpGuide.payLink(note.copy(status = CmdStatus.COMPLETED)))
     }
     @Test fun costs_include_premium_numbers() {
-        assertEquals("$15", GetNumberCosts.deposit(""))
-        assertEquals("$65", GetNumberCosts.deposit("+$50.00"))
-        assertEquals("$17.50", GetNumberCosts.deposit("+$2.50"))
+        assertEquals("$20.00", GetNumberCosts.deposit(""))
+        assertEquals("$70.00", GetNumberCosts.deposit("+$50.00"))
+        assertEquals("$22.50", GetNumberCosts.deposit("+$2.50"))
     }
     @Test fun only_countries_jmp_offers() {
         assertEquals(listOf("US", "CA"), JmpRegions.COUNTRIES.map { it.iso })
