@@ -374,6 +374,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions, paged: Boolean = fals
     var confirmBioNoCred by rememberSaveable { mutableStateOf(false) }
     var showBioChoices by rememberSaveable { mutableStateOf(false) }
     var phoneLinkOpen by rememberSaveable { mutableStateOf(false) } // Phone Link (-Pkeyline.phonelink=true)
+    var bridgesOpen by rememberSaveable { mutableStateOf(false) } // Bridges (-Pkeyline.bridges, default on)
     if (privacyInfo) YourPrivacySheet(onDismiss = { privacyInfo = false })
     if (a.showHideIpPrompt) HideIpVpnPrompt(ui.version, a.onHideIpPromptRelay, a.onHideIpPromptUseVpn)
     // 2.2.6: manual update check. Runs only from a tap on the row; never on open, never in the background.
@@ -419,6 +420,9 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions, paged: Boolean = fals
         }
         if (menu) Group {
             SettingsPage.entries.forEach { p -> SettingRow(p.icon(), p.title, p.sub, p.tag, onClick = { page = p }) }
+        }
+        if (menu && pc.android.bridgesentry.BridgesEntry.AVAILABLE) Group {
+            SettingRow(KeylineIcons.Chat, pc.android.bridgesentry.BridgesEntry.ROW_TITLE, pc.android.bridgesentry.BridgesEntry.ROW_SUB, "kl-set-bridges", onClick = { bridgesOpen = true })
         }
         if (show(SettingsPage.PRIVACY)) {
         if (flat) SectionHeader("Privacy & security")
@@ -477,6 +481,9 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions, paged: Boolean = fals
         if (flat) SectionHeader("Chats & media")
         Group {
             SettingRow(Icons.Default.DateRange, "Disappearing messages", "Allow disappearing messages only if your contact allows them.", "kl-set-disappearing", onClick = a.onDisappearingMessages, subMaxLines = 3)
+            if (flat && pc.android.bridgesentry.BridgesEntry.AVAILABLE) {
+                SettingRow(KeylineIcons.Chat, pc.android.bridgesentry.BridgesEntry.ROW_TITLE, pc.android.bridgesentry.BridgesEntry.ROW_SUB, "kl-set-bridges", onClick = { bridgesOpen = true })
+            }
             SettingRow(Icons.Default.Build, "All settings", "Every option, including profiles and chat preferences", "kl-set-all", onClick = a.onAllSettings)
         }
         }
@@ -535,6 +542,7 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions, paged: Boolean = fals
     )
     if (confirmBioNoCred) BioUnlockNoCredentialDialog(onOk = { confirmBioNoCred = false })
     if (phoneLinkOpen) pc.android.phonelinkentry.PhoneLinkEntry.Host(onBack = { phoneLinkOpen = false })
+    if (bridgesOpen) pc.android.bridgesentry.BridgesEntry.Host(onBack = { bridgesOpen = false })
     }
 }
 

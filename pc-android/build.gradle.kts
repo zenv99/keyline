@@ -35,6 +35,14 @@ android {
         else sourceSets["main"].java.srcDirs("src/phonelink/entry-on/kotlin")
         if (!plDemo) sourceSets["test"].java.srcDirs("src/phonelink/demo/kotlin")   // demo tests still compile with Phone Link on
     } else { sourceSets["main"].java.srcDirs("src/phonelink/entry-off/kotlin"); sourceSets["test"].java.srcDirs("src/phonelink/kotlin", "src/phonelink/demo/kotlin") }
+    // KeyLine Max Compatibility bridges (src/bridges): on by default; disable with -Pkeyline.bridges=false.
+    val bridgesEnabled = project.findProperty("keyline.bridges")?.toString() != "false"
+    if (bridgesEnabled) {
+        sourceSets["main"].java.srcDirs("src/bridges/kotlin", "src/bridges/entry-on/kotlin")
+    } else {
+        sourceSets["main"].java.srcDirs("src/bridges/entry-off/kotlin")
+        sourceSets["test"].java.srcDirs("src/bridges/kotlin")
+    }
     if (project.findProperty("keyline.plus") == "true") {
         sourceSets["main"].java.srcDirs("src/plus/kotlin")
     }
@@ -48,6 +56,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":pc-bridge-api"))
     // same audited crypto as pc-identity (no new crypto)
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     // embedded Tor for private calls: Guardian Project tor-android (C tor 0.4.8 LTS; 0.4.9.x AARs need compileSdk 37, on Maven Central, F-Droid friendly; pulls jtorctl)
@@ -82,6 +91,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling:1.8.2")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.compose.ui:ui-test-junit4:1.8.2")
