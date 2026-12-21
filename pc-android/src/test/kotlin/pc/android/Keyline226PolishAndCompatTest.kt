@@ -18,13 +18,32 @@ import org.robolectric.annotation.Config
 import pc.android.home.KeylineTheme
 import pc.android.home.ProfileQrSheet
 import pc.android.home.ProfileSheetTab
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import pc.android.phonelink.GnBrowseState
+import pc.android.phonelink.GnPickScreen
+import pc.android.phonelink.GnRegForm
 import pc.android.phonelink.PhoneLinkCopy
+import pc.android.phonelink.jmp.JmpFavorite
+import pc.android.phonelink.jmp.JmpFavorites
+import pc.android.phonelink.jmp.JmpTel
 import pc.android.phonelink.jmp.CmdNote
 import pc.android.phonelink.jmp.DataForm
 import pc.android.phonelink.jmp.FieldType
 import pc.android.phonelink.jmp.FormField
 import pc.android.phonelink.jmp.JmpPrefill
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import pc.android.phonelink.jmp.JmpAccount
+import pc.android.phonelink.jmp.JmpClient
+import pc.android.phonelink.jmp.JmpNet
+import pc.android.phonelink.jmp.JmpNodes
 import pc.android.phonelink.jmp.JmpTels
+import pc.android.phonelink.jmp.JmpText
+import pc.android.phonelink.jmp.JmpTransport
+import pc.android.phonelink.jmp.JmpVault
+import java.net.SocketTimeoutException
 
 /**
  * 2.2.26 polish & compatibility tests:
@@ -110,5 +129,150 @@ class Keyline226PolishAndCompatTest {
         rule.onNodeWithTag("kl-link-forever").performClick()
         rule.onNodeWithTag("kl-compatible-forever").assertIsDisplayed().performClick()
         assertEquals(forever, compatTapped)
+    }
+    @Test
+    fun tappingSavedFavoriteCollapsesBrowseAndShowsRegForm() {
+        val fav = JmpTel("+12165550142", "(216) 555-0142", "Cleveland, OH")
+        var picked by mutableStateOf<JmpTel?>(null)
+        val browse = GnBrowseState()
+
+        rule.setContent {
+            KeylineTheme {
+                GnPickScreen(
+                    search = { emptyList() },
+                    country = "US",
+                    region = "",
+                    areaCode = "",
+                    onPlace = { _, _, _ -> },
+                    favorites = listOf(JmpFavorite(fav, 1L)),
+                    browse = browse,
+                    hideBring = true,
+                    hideBrowse = picked != null,
+                    onPick = { picked = it },
+                    onBring = {},
+                    onHaveCode = null,
+                    onBack = {},
+                    extraBottom = {
+                        GnRegForm(
+                            move = false,
+                            picked = picked,
+                            unlocked = true,
+                            working = false,
+                            error = null,
+                            errorCode = null,
+                            submitted = false,
+                            email = "",
+                            onEmail = {},
+                            onSubmit = {},
+                            onCode = { pc.android.phonelink.PhoneLinkLicense.Result.Invalid("test") },
+                            onShareLog = null,
+                            onChangeNumber = { picked = null },
+                        )
+                    },
+                )
+            }
+        }
+
+        // Tap the saved favorite -> browse collapses (hideBrowse = true) and GnRegForm is immediately visible
+        rule.onNodeWithText("(216) 555-0142").assertIsDisplayed().performClick()
+        assertEquals(fav.e164, picked?.e164)
+        rule.onNodeWithTag("kl-reg-change").assertIsDisplayed().performClick()
+        assertNull(picked)
+        // Browse list / saved favorite is restored
+        rule.onNodeWithText("(216) 555-0142").assertIsDisplayed()
+    }
+    @Test
+    fun findUnavailableFavorites_prunesConfirmedGoneAndKeepsIndeterminate() {
+        val fAvail = JmpFavorite(JmpTel("+12165550101", "(216) 555-0101", "Cleveland, OH"), 3L)
+        val fGone = JmpFavorite(JmpTel("+12165550102", "(216) 555-0102", "Cleveland, OH"), 2L)
+        val fOffline = JmpFavorite(JmpTel("+12165550103", "(216) 555-0103", "Cleveland, OH"), 1L)
+        val list = listOf(fAvail, fGone, fOffline)
+        val checked = mutableSetOf<String>()
+        val calls = mutableListOf<String>()
+
+        val gone = JmpFavorites.findUnavailable(list, checked) { e164 ->
+            calls.add(e164)
+            when (e164) {
+                fAvail.tel.e164 -> true
+                fGone.tel.e164 -> false
+                else -> null
+            }
+        }
+        assertEquals(listOf(fGone.tel.e164), gone)
+        assertEquals(3, calls.size)
+
+        // Second pass skips already-checked numbers
+        val goneAgain = JmpFavorites.findUnavailable(list, checked) {
+            calls.add(it)
+            false
+        }
+        assertTrue(goneAgain.isEmpty())
+        assertEquals(3, calls.size)
+
+        // Applying removal prunes only confirmed-gone, keeping available + offline/indeterminate
+        val remaining = gone.fold(list) { acc, e164 -> JmpFavorites.remove(acc, e164) }
+        assertEquals(listOf(fAvail.tel.e164, fOffline.tel.e164), remaining.map { it.tel.e164 })
+    }
+    @Test
+    fun commandTimeoutOnStaleSocket_reconnectsAndRetriesOnce() = runBlocking {
+        var disconnects = 0
+        var connects = 0
+        var iqCalls = 0
+        val timeoutsSeen = mutableListOf<Long>()
+
+        val fakeTransport = object : JmpTransport {
+            private var isConn = false
+            override val connected: Boolean get() = isConn
+            override val ownJid: String = "alice@jabber.fr/kl"
+            override var listener: JmpTransport.Listener? = null
+            override fun connect(account: JmpAccount, net: JmpNet) {
+                connects++
+                isConn = true
+                listener?.onConnected(resumed = false)
+            }
+            override fun disconnect() {
+                disconnects++
+                isConn = false
+            }
+            override fun send(toJid: String, body: String, id: String) {}
+            override fun sendElement(toJid: String, childXml: String, id: String) {}
+            override fun iq(toJid: String, type: String, childXml: String, timeoutMs: Long): String {
+                iqCalls++
+                timeoutsSeen.add(timeoutMs)
+                if (iqCalls == 1) throw SocketTimeoutException("timed out waiting for response")
+                return "<command xmlns='http://jabber.org/protocol/commands' node='${JmpNodes.REGISTER}' sessionid='s1' status='completed'/>"
+            }
+            override fun setActive(active: Boolean) {}
+            override fun ping(): Boolean = false
+        }
+
+        val wrapper = object : pc.identity.SeedWrapper {
+            override val hardwareBacked = false
+            override val strongBox = false
+            override fun wrap(seed: ByteArray): ByteArray = seed
+            override fun unwrap(wrapped: ByteArray): ByteArray = wrapped
+        }
+        val fakeVault = JmpVault(java.nio.file.Files.createTempDirectory("kl-jmp-226").toFile(), wrapper).apply {
+            saveAccount(JmpAccount("alice@jabber.fr", "pw"))
+        }
+
+        val client = JmpClient(
+            transport = fakeTransport,
+            vault = fakeVault,
+            scope = this,
+            io = Dispatchers.Unconfined,
+            licensed = { true },
+        )
+        client.externalKeepAlive = true
+        client.start()
+        assertEquals(JmpClient.Status.ONLINE, client.status.value)
+
+        val step = client.command(JmpNodes.REGISTER)
+        assertEquals("s1", step.sessionId)
+        assertEquals(2, iqCalls)
+        assertEquals(1, disconnects)
+        assertTrue("Should reconnect on stale socket", connects >= 2)
+        assertTrue("Gateway command IQ timeout must be 45s", timeoutsSeen.all { it == 45_000L })
+        client.stop()
     }
 }

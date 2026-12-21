@@ -311,6 +311,11 @@ class JmpClient(
         return _status.value == Status.ONLINE
     }
 
+    private fun isTimeout(e: Exception): Boolean {
+        val hay = (e.javaClass.simpleName + " " + (e.message ?: "")).lowercase()
+        return "timeout" in hay || "timed out" in hay || "noresponse" in hay
+    }
+
     /** Ad-hoc command on the gateway: start ([prev] null) or continue it. */
     suspend fun command(node: String, prev: CommandStep? = null, action: CmdAction? = null, values: Map<String, List<String>> = emptyMap(), to: String = JmpAddress.GATEWAY): CommandStep =
         withContext(io) {
@@ -318,8 +323,21 @@ class JmpClient(
             val req = if (prev == null) JmpXml.commandRequest(node, action = CmdAction.EXECUTE)
                       else JmpXml.commandRequest(node, prev.sessionId, action, prev.form, values)
             try {
-                JmpXml.parseCommand(transport.iq(to, "set", req)).also { lastTrafficMs = clock() }
+                JmpXml.parseCommand(transport.iq(to, "set", req, COMMAND_IQ_TIMEOUT_MS)).also { lastTrafficMs = clock() }
             } catch (e: Exception) {
+                if (isTimeout(e) && !runCatching { transport.ping() }.getOrDefault(false)) {
+                    JmpConnect.log("jmp_cmd node=$node stale_socket reconnect=1")
+                    runCatching { transport.disconnect() }
+                    _status.value = Status.CONNECTING
+                    if (awaitOnline(RECONNECT_ONLINE_MS)) {
+                        try {
+                            return@withContext JmpXml.parseCommand(transport.iq(to, "set", req, COMMAND_IQ_TIMEOUT_MS)).also { lastTrafficMs = clock() }
+                        } catch (retryErr: Exception) {
+                            JmpConnect.log("jmp_cmd node=$node retry_err=" + JmpConnect.tag(retryErr))
+                            throw retryErr
+                        }
+                    }
+                }
                 JmpConnect.log("jmp_cmd node=$node status=" + _status.value + " err=" + JmpConnect.tag(e))
                 throw e
             }
@@ -348,5 +366,7 @@ class JmpClient(
         val l = _texts.value.map { if (it.id == id && it.out) f(it) else it }; if (l != _texts.value) { _texts.value = l; vault.saveTexts(l) }
     }
 
-    companion object { const val MAX_TEXTS = 5000 }
+    companion object { const val COMMAND_IQ_TIMEOUT_MS = 45_000L
+        const val RECONNECT_ONLINE_MS = 20_000L
+        const val MAX_TEXTS = 5000 }
 }

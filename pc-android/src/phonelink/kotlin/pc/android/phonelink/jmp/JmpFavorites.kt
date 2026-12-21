@@ -22,6 +22,24 @@ object JmpFavorites {
 
     fun remove(list: List<JmpFavorite>, e164: String): List<JmpFavorite> = list.filterNot { it.tel.e164 == e164 }
 
+    /**
+     * 2.2.26: checks each unchecked favorite via [checkAvailability] (true=listed, false=confirmed gone, null=offline/indeterminate).
+     * Returns E.164s confirmed unavailable (false) so callers prune only confirmed-gone numbers and keep offline/indeterminate ones.
+     */
+    fun findUnavailable(
+        list: List<JmpFavorite>,
+        alreadyChecked: MutableSet<String>,
+        checkAvailability: (String) -> Boolean?,
+    ): List<String> {
+        val gone = mutableListOf<String>()
+        for (f in list) {
+            val e164 = f.tel.e164
+            if (!alreadyChecked.add(e164)) continue
+            if (checkAvailability(e164) == false) gone.add(e164)
+        }
+        return gone
+    }
+
     /** Pins favorited numbers that appear in [results] to the top (most recently favorited first). */
     fun pinToTop(results: List<JmpTel>, favorites: List<JmpFavorite>): List<JmpTel> {
         if (favorites.isEmpty() || results.isEmpty()) return results

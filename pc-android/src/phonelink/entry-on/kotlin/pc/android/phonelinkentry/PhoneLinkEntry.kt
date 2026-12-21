@@ -304,14 +304,32 @@ object PhoneLinkEntry {
                             account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN -> screen = 2
                             else -> { screen = 0; startFlow(2) } } },
                         onHaveCode = if (valid) null else ({ screen = 1 }),
-                        onBack = { if (valid) screen = 0 else onBack() },
+                        onBack = { bringAfter = false; if (valid) screen = 0 else onBack() },
                         favorites = favorites,
                         onToggleFavorite = { t -> favorites = runCatching { favStore.toggle(t) }.getOrDefault(favorites) },
                         browse = gnBrowse,
                         hideBring = true,
-                        hideBrowse = pc.android.phonelink.GnRegMemory.move,
+                        hideBrowse = pc.android.phonelink.GnRegMemory.move || gn.hasNumber,
                         extraTop = { pc.android.phonelink.GnRegModeToggle(pc.android.phonelink.GnRegMemory.move) { pc.android.phonelink.GnRegMemory.move = it } },
                         extraBottom = {
+                            LaunchedEffect(gn.hasNumber) { if (gn.hasNumber) runCatching { gnBrowse.listState.scrollToItem(0) } }
+                            val checkedFavs = remember { mutableSetOf<String>() }
+                            LaunchedEffect(favorites.map { it.tel.e164 }) {
+                                val current = favorites
+                                if (current.isEmpty()) return@LaunchedEffect
+                                val gone = withContext(Dispatchers.IO) {
+                                    pc.android.phonelink.jmp.JmpFavorites.findUnavailable(current, checkedFavs) { e164 ->
+                                        pc.android.phonelink.jmp.JmpTels.stillListed(e164, jmp.net)
+                                    }
+                                }
+                                if (gone.isNotEmpty()) {
+                                    var updated = favorites
+                                    gone.forEach { e164 ->
+                                        updated = runCatching { favStore.remove(e164) }.getOrElse { pc.android.phonelink.jmp.JmpFavorites.remove(updated, e164) }
+                                    }
+                                    favorites = updated
+                                }
+                            }
                             var checkedSavedE164 by rememberSaveable { mutableStateOf("") }
                             LaunchedEffect(gn.e164, pc.android.phonelink.GnRegMemory.move) {
                                 if (!pc.android.phonelink.GnRegMemory.move && gn.hasNumber && checkedSavedE164 != gn.e164) {

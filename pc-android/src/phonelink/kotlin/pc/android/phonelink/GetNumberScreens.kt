@@ -579,7 +579,7 @@ fun GnJmpSignupScreen(
             err != null -> GnError(err, "kl-gn-jmp-error", onRetry = {
                 if (!currentReady && onConnect != null) { error = null; waiting = true; onConnect.invoke(); connectTries++ }
                 else go(if (s == null) null else s.primary)
-            })
+            }, onShareLog = onShareLog)
             (s == null && payUrl == null) || busy || preparing || waiting -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp)
                 Text(PhoneLinkCopy.GN_JMP_WORKING, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-jmp-working"))
@@ -587,7 +587,7 @@ fun GnJmpSignupScreen(
             payUrl != null -> PayJmp(s, payUrl, GetNumberCosts.deposit(tel.extra), payOpened || notPaid, notPaid, onOpen = { payOpener.open(payUrl); onPayOpened() },
                 onPaid = { if (s != null) go(s.primary ?: CmdAction.NEXT) else { started = true; go(null) } }, opener = opener)
             s != null && s.done -> GnError(s.notes.firstOrNull { it.type == "error" }?.text ?: PhoneLinkCopy.GN_ERR_SETUP, "kl-gn-jmp-failed",
-                onRetry = { step = null; go(null) })
+                onRetry = { step = null; go(null) }, onShareLog = onShareLog)
             s != null && !JmpGuide.guided(s.form, values, tel.e164) -> PlainForm(s, values, busy) { go(it) }
             s != null && questions.isEmpty() -> {
                 // JMP's own text (e.g. Bitcoin address or mail-in steps), shown as JMP sent it.
