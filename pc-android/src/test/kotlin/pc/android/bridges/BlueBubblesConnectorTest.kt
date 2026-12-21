@@ -62,7 +62,11 @@ class BlueBubblesConnectorTest {
     @Test
     fun normalizeServerUrlHandlesValidAndInvalidInputs() {
         assertEquals("https://mac.example.com", BlueBubblesConnector.normalizeServerUrl("mac.example.com/"))
-        assertEquals("http://192.168.1.50:1234", BlueBubblesConnector.normalizeServerUrl("  http://192.168.1.50:1234/  "))
+        // 2.2.27: plain http is rejected (https required), except a Tor onion address.
+        assertNull(BlueBubblesConnector.normalizeServerUrl("  http://192.168.1.50:1234/  "))
+        assertNull(BlueBubblesConnector.normalizeServerUrl("http://mac.example.com"))
+        assertEquals("http://abcdefghij234567.onion", BlueBubblesConnector.normalizeServerUrl("http://abcdefghij234567.onion/"))
+        assertEquals("https://192.168.1.50:1234", BlueBubblesConnector.normalizeServerUrl("  https://192.168.1.50:1234/  "))
         assertNull(BlueBubblesConnector.normalizeServerUrl(""))
         assertNull(BlueBubblesConnector.normalizeServerUrl("ftp://mac.example.com"))
     }

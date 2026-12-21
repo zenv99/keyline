@@ -325,7 +325,9 @@ class JmpClient(
             try {
                 JmpXml.parseCommand(transport.iq(to, "set", req, COMMAND_IQ_TIMEOUT_MS)).also { lastTrafficMs = clock() }
             } catch (e: Exception) {
-                if (isTimeout(e) && !runCatching { transport.ping() }.getOrDefault(false)) {
+                // 2.2.27: only re-send the idempotent first request (prev == null). Re-sending a form submission could
+                // repeat a step that JMP already processed.
+                if (prev == null && isTimeout(e) && !runCatching { transport.ping() }.getOrDefault(false)) {
                     JmpConnect.log("jmp_cmd node=$node stale_socket reconnect=1")
                     runCatching { transport.disconnect() }
                     _status.value = Status.CONNECTING

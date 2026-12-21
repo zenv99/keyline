@@ -282,14 +282,14 @@ object PhoneLinkCopy {
     fun formJmpError(condition: String?): String =
         if (condition.isNullOrBlank()) FORM_ERROR else "JMP returned an error ($condition). Try again."
     const val FORM_RETRY = "Try again"
-    const val PORT_NEEDS_LINE = "Moving a number needs a JMP line first. Get a number, then try Move again."
+    const val PORT_NEEDS_LINE = "Moving a number starts with a temporary JMP number. When the move finishes (1–2 weeks), the moved number replaces it. You don't keep both. Get a number, then try Move again."
 
     // 2.2.16 in-app sign-up (KeyLine makes the Jabber account; JMP's own forms do the rest).
     const val ONB_SUB = "KeyLine makes your Jabber account. You pick a number and pay JMP."
     const val ONB_WORKING = "Making your account…"
     const val ONB_SERVER = "Free Jabber account, saved encrypted on this phone."
     const val ONB_BRING = "Bring my number"
-    const val ONB_BRING_NOTE = "You get a temporary number first. Then JMP's port form opens."
+    const val ONB_BRING_NOTE = "Temporary JMP number first. After 1–2 weeks, the moved number replaces it."
     const val ONB_HAVE_JABBER = "I have a Jabber account"
     const val ONB_TAKEN = "That name was taken. Tap again."
     const val ONB_REFUSED = "Server didn't allow it. Try later, or sign in with a Jabber account."

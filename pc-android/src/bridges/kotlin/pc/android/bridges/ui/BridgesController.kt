@@ -34,7 +34,7 @@ data class BridgesUiState(
     val connectionState: BridgeConnectionState = BridgeConnectionState.Disconnected,
     val serverUrlInput: String = "",
     val passwordInput: String = "",
-    val useTorProxy: Boolean = false,
+    val useTorProxy: Boolean = true,   // 2.2.27: "Route through Tor" starts ON for a new setup
     val isBusy: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,

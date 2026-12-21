@@ -377,7 +377,16 @@ fun JmpCommandScreen(
         if (prev != null && action != CmdAction.PREV && action != CmdAction.CANCEL && prev.form != null && prev.form.missing(values).isNotEmpty()) { missing = true; return }
         busy = true; error = null; needsRegister = false; missing = false
         scope.launch {
-            runCatching { run(prev, action, values.toMap()) }
+            runCatching {
+                    var s = run(prev, action, values.toMap())
+                    // 2.2.27: if Cheogram's register opens with a provider choice, pick JMP and continue to JMP's search.
+                    val provider = if (node == JmpNodes.REGISTER && prev == null && !s.done) pc.android.phonelink.jmp.JmpPrefill.providerChoice(s.form) else null
+                    val pNext = s.primary
+                    if (provider != null && (pNext == CmdAction.NEXT || pNext == CmdAction.COMPLETE)) {
+                        runCatching { run(s, pNext, mapOf(provider.first to listOf(provider.second))) }.getOrNull()?.let { s = it }
+                    }
+                    s
+                }
                 .onSuccess { s -> step = s; values.clear(); s.form?.initialValues()?.let { values.putAll(it) }
                     if (node == JmpNodes.REGISTER) pc.android.phonelink.jmp.JmpPrefill.apply(s.form, prefillTel, values)
                     if (portPrefill) pc.android.phonelink.GnPortPrefill.apply(s.form, values)

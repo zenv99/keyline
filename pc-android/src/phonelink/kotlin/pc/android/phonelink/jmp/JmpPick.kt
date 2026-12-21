@@ -202,4 +202,37 @@ object JmpPrefill {
         if (lists.isEmpty()) return false
         return lists.none { l -> l.options.any { last10(it.value) == want || last10(it.label) == want } }
     }
+
+    /**
+     * 2.2.27: price shown on every number row: "$4.99/mo" for a normal number, "$4.99/mo +$50" for a premium number
+     * (JMP's extra, e.g. "+$50.00", without the ".00").
+     */
+    fun priceLabel(extra: String): String {
+        val e = extra.trim().replace(Regex("""\.00$"""), "")
+        return if (e.isEmpty()) JMP_MONTHLY else JMP_MONTHLY + " " + e
+    }
+
+    private const val JMP_MONTHLY = "$4.99/mo"
+
+    /**
+     * 2.2.27: Cheogram's register command can open with a provider choice ("Gateway JID" / backend) before JMP's search.
+     * Returns (field name, JMP value) when [form] is that step, so KeyLine can pick JMP itself. Null otherwise, and null
+     * when JMP is not one of the listed options (then the form is shown as sent).
+     */
+    fun providerChoice(form: DataForm?): Pair<String, String>? {
+        if (form == null || isSearchStep(form)) return null
+        val ask = form.fields.filter { it.name != null && it.type != FieldType.HIDDEN && it.type != FieldType.FIXED }
+        if (ask.size != 1) return null
+        val f = ask[0]
+        val key = (f.name + " " + f.title + " " + form.title.orEmpty() + " " + form.instructions.joinToString(" ")).lowercase()
+        if (listOf("gateway", "backend", "provider").none { it in key }) return null
+        return when (f.type) {
+            FieldType.LIST_SINGLE -> f.options.firstOrNull { o ->
+                listOf(o.value, o.label).any { v -> val t = v.trim().lowercase(); t == "jmp.chat" || t == "jmp" || t.startsWith("jmp") }
+            }?.let { f.name!! to it.value }
+            FieldType.TEXT_SINGLE, FieldType.JID_SINGLE ->
+                if (f.values.firstOrNull { it.isNotBlank() }?.let { !it.trim().lowercase().startsWith("jmp") } == true) null else f.name!! to "jmp.chat"
+            else -> null
+        }
+    }
 }

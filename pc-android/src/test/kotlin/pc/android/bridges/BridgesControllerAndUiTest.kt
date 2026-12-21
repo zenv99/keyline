@@ -108,6 +108,7 @@ class BridgesControllerAndUiTest {
         val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 9 }))
         val fake = FakeConnector()
         val ctrl = BridgesController(store = store, blueBubbles = fake, scope = scope)
+        ctrl.onUseTorChanged(false)   // 2.2.27: Tor starts ON; this test checks the password path without a Tor proxy
 
         // Open iMessage card when unconfigured -> Setup screen
         ctrl.openBlueBubblesCard()

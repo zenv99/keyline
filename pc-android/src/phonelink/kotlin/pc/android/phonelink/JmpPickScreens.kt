@@ -106,7 +106,11 @@ fun JmpPickNumberScreen(
                 ) {
                     Text(t.pretty, color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                     Spacer(Modifier.width(8.dp))
-                    Text(t.place, color = KeylineColors.Muted, fontSize = 13.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    Text(t.place, color = KeylineColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    Text(pc.android.phonelink.jmp.JmpPrefill.priceLabel(t.extra), color = KeylineColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, softWrap = false, modifier = Modifier.testTag("kl-pick-saved-price-${t.e164}"))
                     if (onToggleFavorite != null) {
                         IconButton(onClick = { onToggleFavorite(t) }, modifier = Modifier.size(36.dp).testTag("kl-pick-saved-star-${t.e164}")) {
                             Icon(Icons.Default.Star, contentDescription = PhoneLinkCopy.GN_STAR_REMOVE, tint = KeylineColors.Accent, modifier = Modifier.size(20.dp))
@@ -128,6 +132,10 @@ fun JmpPickNumberScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(t.place, color = KeylineColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    // 2.2.27: price on every number row.
+                    Spacer(Modifier.width(8.dp))
+                    Text(pc.android.phonelink.jmp.JmpPrefill.priceLabel(t.extra), color = KeylineColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, softWrap = false, modifier = Modifier.testTag("kl-pick-price-${t.e164}"))
                     // 2.2.21: star to save, on every number list.
                     if (onToggleFavorite != null) {
                         val starred = pc.android.phonelink.jmp.JmpFavorites.isFavorite(favorites, t.e164)

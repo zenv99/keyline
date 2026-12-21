@@ -118,6 +118,8 @@ private fun RowItem(
     starred: Boolean? = null,
     starTag: String? = null,
     onToggleStar: (() -> Unit)? = null,
+    /** 2.2.27: price shown right-aligned on number rows ("$4.99/mo" or "$4.99/mo +$50"). */
+    price: String? = null,
     onClick: () -> Unit,
 ) = Row(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KeylineColors.Surface)
@@ -128,6 +130,12 @@ private fun RowItem(
     Text(title, color = KeylineColors.Text, fontSize = if (big) 18.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     Spacer(Modifier.width(8.dp))
     Text(sub ?: "", color = subColor, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    if (price != null) {
+        if (sub.isNullOrBlank()) Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Text(price, color = KeylineColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            textAlign = TextAlign.End, modifier = Modifier.testTag("$tag-price"))
+    }
     if (starred != null && onToggleStar != null) {
         IconButton(onClick = onToggleStar, modifier = Modifier.size(36.dp).testTag(starTag ?: "$tag-star")) {
             Icon(
@@ -265,9 +273,9 @@ fun GnPickScreen(
                         val t = f.tel
                         RowItem(
                             t.pretty,
-                            if (t.extra.isBlank()) t.place else t.place + "  " + t.extra,
+                            t.place,
                             "kl-gn-saved-" + t.e164,
-                            subColor = if (t.extra.isBlank()) KeylineColors.Muted else KeylineColors.Amber,
+                            subColor = KeylineColors.Muted, price = JmpPrefill.priceLabel(t.extra),
                             big = true, starred = true, starTag = "kl-gn-saved-star-" + t.e164,
                             onToggleStar = { onToggleFavorite?.invoke(t) },
                         ) { onPick(t) }
@@ -345,9 +353,9 @@ fun GnPickScreen(
                             val isFav = JmpFavorites.isFavorite(favorites, t.e164)
                             RowItem(
                                 t.pretty,
-                                if (t.extra.isBlank()) t.place else t.place + "  " + t.extra,
+                                t.place,
                                 "kl-gn-tel-" + t.e164,
-                                subColor = if (t.extra.isBlank()) KeylineColors.Muted else KeylineColors.Amber,
+                                subColor = KeylineColors.Muted, price = JmpPrefill.priceLabel(t.extra),
                                 big = true,
                                 starred = isFav,
                                 starTag = "kl-gn-star-" + t.e164,
@@ -522,6 +530,12 @@ fun GnJmpSignupScreen(
         scope.launch {
             runCatching {
                 var s = run(prev, action, values.toMap()); settle(s)
+                // 2.2.27: if Cheogram's register opens with a provider choice, pick JMP and continue to JMP's search.
+                val provider = if (prev == null && !s.done) JmpPrefill.providerChoice(s.form) else null
+                val pNext = s.primary
+                if (provider != null && (pNext == CmdAction.NEXT || pNext == CmdAction.COMPLETE)) {
+                    runCatching { run(s, pNext, mapOf(provider.first to listOf(provider.second))) }.getOrNull()?.let { s = it; settle(it) }
+                }
                 // JMP's register opens with its own search: run it once with the picked number (nothing is reserved or paid).
                 val next = s.primary
                 if (prev == null && !s.done && JmpPrefill.isSearchStep(s.form) && (next == CmdAction.NEXT || next == CmdAction.COMPLETE) && s.form?.missing(values)?.isEmpty() == true) {
@@ -734,9 +748,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.savedItems(
         val t = f.tel
         RowItem(
             t.pretty,
-            if (t.extra.isBlank()) t.place else t.place + "  " + t.extra,
+            t.place,
             "kl-gn-savedlist-" + t.e164,
-            subColor = if (t.extra.isBlank()) KeylineColors.Muted else KeylineColors.Amber,
+            subColor = KeylineColors.Muted, price = JmpPrefill.priceLabel(t.extra),
             big = true, starred = true, starTag = "kl-gn-savedlist-star-" + t.e164,
             onToggleStar = { onToggleFavorite?.invoke(t) },
         ) { onPick(t) }

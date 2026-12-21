@@ -186,7 +186,7 @@ class BlueBubblesConnector(
         socksProxy: Pair<String, Int>?,
     ): BridgeResult<String> {
         val url = normalizeServerUrl(endpoint)
-            ?: return BridgeResult.Err(BridgeError.InvalidConfig("Enter a valid Mac server URL (http:// or https://)."))
+            ?: return BridgeResult.Err(BridgeError.InvalidConfig("Enter a valid Mac server URL (https://)."))
         val cleanSecret = secret.trim()
         if (cleanSecret.isEmpty()) {
             return BridgeResult.Err(BridgeError.InvalidConfig("Enter your BlueBubbles password."))
@@ -507,6 +507,8 @@ class BlueBubblesConnector(
             val parsed = withScheme.toHttpUrlOrNull() ?: return null
             if (parsed.scheme != "http" && parsed.scheme != "https") return null
             if (parsed.host.isBlank()) return null
+            // 2.2.27: plain http only for a Tor onion address (Tor already encrypts it); everything else needs https.
+            if (parsed.scheme == "http" && !parsed.host.lowercase().endsWith(".onion")) return null
             return parsed.toString().trimEnd('/')
         }
     }
