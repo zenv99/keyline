@@ -138,6 +138,7 @@ fun GnRegForm(
     }
     RegField("Name", name, { name = it.take(60); GnRegMemory.name = name }, "kl-reg-name")
     RegField("Email", email, { onEmail(it.take(120)); localError = null }, "kl-reg-email", KeyboardType.Email)
+    Small(PhoneLinkCopy.REG_NAME_NOTE, "kl-reg-name-note")
     Small(REG_PRICE_CAPTION, "kl-reg-price")
     if (working) Text(PhoneLinkCopy.ONB_WORKING, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-reg-working"))
     (localError ?: error)?.let { Text(it, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-reg-error")) }

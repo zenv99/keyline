@@ -51,6 +51,7 @@ import pc.android.phonelink.jmp.FormField
 import pc.android.phonelink.jmp.JmpCountry
 import pc.android.phonelink.jmp.JmpFavorite
 import pc.android.phonelink.jmp.JmpFavorites
+import pc.android.phonelink.jmp.JmpNodes
 import pc.android.phonelink.jmp.JmpNumberFilter
 import pc.android.phonelink.jmp.JmpPrefill
 import pc.android.phonelink.jmp.JmpRegions
@@ -214,7 +215,7 @@ fun GnPickScreen(
         if (browse.resultsQ == q && browse.results != null && tries == 0) return@LaunchedEffect
         browse.results = null; browse.resultsQ = null
         if (q != ac && r == null && !(q.length == 3 && q.all { it.isDigit() })) delay(600L)
-        runCatching { search(q) }.onSuccess { browse.results = it; browse.resultsQ = q }.onFailure { failed = true }
+        runCatching { search(q) }.onSuccess { browse.results = it; browse.resultsQ = q }.onFailure { e -> pc.android.phonelink.jmp.JmpConnect.log("jmp_tels err=" + pc.android.phonelink.jmp.JmpConnect.tag(e)); failed = true }
     }
     val listState = browse.listState
     val scope = rememberCoroutineScope()
@@ -497,10 +498,16 @@ fun GnJmpSignupScreen(
     onRemoveFavorite: (() -> Unit)? = null,
     prepareErrorCode: String? = null,
     onShareLog: (() -> Unit)? = null,
+    /** 2.2.25: reconnect XMPP on open and on Try again when not ONLINE yet. */
+    onConnect: (() -> Unit)? = null,
+    waitTimeoutMs: Long = 35_000L,
 ) {
     var step by remember { mutableStateOf(previewStep) }
     val values = remember { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) } } }
     var busy by remember { mutableStateOf(false) }
+    var waiting by remember { mutableStateOf(!ready && previewStep == null && savedPayUrl.isBlank()) }
+    var connectTries by remember { mutableStateOf(0) }
+    val currentReady by rememberUpdatedState(ready)
     var error by remember { mutableStateOf<String?>(null) }
     var taken by remember { mutableStateOf(false) }
     var notPaid by remember { mutableStateOf(false) }
@@ -520,17 +527,34 @@ fun GnJmpSignupScreen(
                 if (prev == null && !s.done && JmpPrefill.isSearchStep(s.form) && (next == CmdAction.NEXT || next == CmdAction.COMPLETE) && s.form?.missing(values)?.isEmpty() == true) {
                     runCatching { run(s, next, values.toMap()) }.getOrNull()?.let { s = it; settle(it) }
                 }
-                taken = JmpPrefill.pickedMissing(s.form, tel.e164)
+                taken = JmpPrefill.pickedMissing(s.form, tel.e164, s.notes)
                 notPaid = wasPay && JmpGuide.payLink(s) != null
                 JmpGuide.payLink(s)?.let(onPayUrl)
                 step = s; qi = 0
                 if (s.status == CmdStatus.COMPLETED && s.notes.none { it.type == "error" }) onDone()
-            }.onFailure { error = PhoneLinkCopy.GN_ERR_OFFLINE }
+            }.onFailure { e ->
+                pc.android.phonelink.jmp.JmpConnect.log("gn_register err=" + pc.android.phonelink.jmp.JmpConnect.tag(e))
+                error = jmpCommandError(e)
+            }
             busy = false
         }
     }
     // After a restart on "Pay JMP" the saved page stays up; "I've paid" asks JMP again (JMP finishes if it has the payment).
-    LaunchedEffect(ready) { if (ready && !started && savedPayUrl.isBlank()) { started = true; go(null) } }
+    LaunchedEffect(ready, connectTries) {
+        if (ready) {
+            waiting = false
+            if (!started && savedPayUrl.isBlank()) { started = true; go(null) }
+        } else if (!preparing && prepareError == null && savedPayUrl.isBlank() && previewStep == null && onConnect != null) {
+            waiting = true; error = null
+            onConnect.invoke()
+            delay(waitTimeoutMs)
+            if (!currentReady) {
+                waiting = false
+                pc.android.phonelink.jmp.JmpConnect.log("gn_jmp err=not_online")
+                error = PhoneLinkCopy.FORM_OFFLINE
+            }
+        }
+    }
     val s = step
     val cancel = { if (s != null && !s.done && previewStep == null) scope.launch { runCatching { run(s, CmdAction.CANCEL, emptyMap()) } }; onBack() }
     val questions = JmpGuide.questions(s?.form, values, tel.e164)
@@ -552,8 +576,11 @@ fun GnJmpSignupScreen(
                     }
                 }
             }
-            err != null -> GnError(err, "kl-gn-jmp-error", onRetry = { go(if (s == null) null else s.primary) })
-            (s == null && payUrl == null) || busy || preparing -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            err != null -> GnError(err, "kl-gn-jmp-error", onRetry = {
+                if (!currentReady && onConnect != null) { error = null; waiting = true; onConnect.invoke(); connectTries++ }
+                else go(if (s == null) null else s.primary)
+            })
+            (s == null && payUrl == null) || busy || preparing || waiting -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp)
                 Text(PhoneLinkCopy.GN_JMP_WORKING, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-jmp-working"))
             }

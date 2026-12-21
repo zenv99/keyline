@@ -1,6 +1,7 @@
 package pc.android.phonelink.jmp
 
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URL
@@ -64,17 +65,48 @@ object JmpTels {
         if (code != 200) throw java.io.IOException("JMP HTTP " + code)
     }
 
+    /** 2.2.25: resolves IPv4/localhost SOCKS proxy literals instead of passing an unresolved proxy address to HttpURLConnection. */
+    internal fun socksProxy(host: String, port: Int): Proxy {
+        val addr = if (host == "localhost") InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1))
+        else host.split('.').takeIf { it.size == 4 }?.mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..255 }?.toByte() }
+            ?.takeIf { it.size == 4 }?.toByteArray()?.let { InetAddress.getByAddress(host, it) }
+            ?: InetAddress.getByName(host)
+        return Proxy(Proxy.Type.SOCKS, InetSocketAddress(addr, port))
+    }
+
     /** Blocking; call off the main thread. */
     fun fetch(q: String, net: JmpNet, timeoutMs: Int = 20_000): List<JmpTel> {
         if (!fetchable(q)) return emptyList()
-        val proxy = if (net.viaTor) Proxy(Proxy.Type.SOCKS, InetSocketAddress.createUnresolved(net.socksHost, net.socksPort)) else Proxy.NO_PROXY
+        val proxy = if (net.viaTor) socksProxy(net.socksHost!!, net.socksPort) else Proxy.NO_PROXY
         val c = URL(url(q)).openConnection(proxy) as HttpURLConnection
         try {
-            c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs; c.instanceFollowRedirects = false
+            c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs; c.instanceFollowRedirects = true
             checkStatus(c.responseCode)
             val body = c.inputStream.use { s -> String(s.readBytes(), Charsets.UTF_8).take(512 * 1024) }
             return parse(body)
+        } catch (e: Exception) {
+            JmpConnect.log("jmp_tels err=" + JmpConnect.tag(e))
+            throw e
         } finally { c.disconnect() }
+    }
+
+    /**
+     * 2.2.25: checks whether [e164] is still on JMP's live number list (via its 7-digit prefix).
+     * Returns true if still available, false if JMP returned 200 without it, or null on network/HTTP failure.
+     */
+    fun stillListed(
+        e164: String,
+        net: JmpNet,
+        timeoutMs: Int = 15_000,
+        fetcher: (String, JmpNet, Int) -> List<JmpTel> = ::fetch,
+    ): Boolean? {
+        val d = e164.filter { it.isDigit() }.let { if (it.length == 11 && it.startsWith("1")) it.drop(1) else it }
+        if (d.length != 10) return null
+        val prefix = d.take(7)
+        if (!fetchable(prefix)) return null
+        return runCatching {
+            fetcher(prefix, net, timeoutMs).any { it.e164.filter(Char::isDigit).takeLast(10) == d }
+        }.getOrNull()
     }
 }
 
@@ -117,9 +149,17 @@ object JmpPrefill {
         form.fields.any { it.type == FieldType.TEXT_SINGLE && isSearchField(it) } &&
         form.fields.none { it.type == FieldType.LIST_SINGLE && it.options.isNotEmpty() }
 
-    /** 2.2.19: true when JMP's number list is shown and the picked number is not in it (taken since the search). */
-    fun pickedMissing(form: DataForm?, e164: String?): Boolean {
-        if (form == null || e164.isNullOrBlank() || last10(e164).length != 10) return false
+    private val UNAVAILABLE_HINTS = listOf("no longer available", "no numbers found", "not available", "unavailable")
+
+    /**
+     * 2.2.19 / 2.2.25: true when JMP's number list does not contain the picked number, OR JMP returned
+     * an unavailable/empty-search error in form instructions or notes (sgx-jmp registration.rb / tel_selections.rb).
+     */
+    fun pickedMissing(form: DataForm?, e164: String?, notes: List<CmdNote> = emptyList()): Boolean {
+        if (e164.isNullOrBlank() || last10(e164).length != 10) return false
+        val texts = form?.instructions.orEmpty() + notes.map { it.text }
+        if (texts.any { t -> val lc = t.lowercase(); UNAVAILABLE_HINTS.any { it in lc } }) return true
+        if (form == null) return false
         val lists = form.fields.filter { it.type == FieldType.LIST_SINGLE && it.options.isNotEmpty() && (it.name == "tel" || it.title.lowercase().contains("number")) }
         if (lists.isEmpty()) return false
         val want = last10(e164)

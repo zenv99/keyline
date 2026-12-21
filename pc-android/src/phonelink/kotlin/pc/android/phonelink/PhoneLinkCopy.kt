@@ -282,6 +282,7 @@ object PhoneLinkCopy {
     fun formJmpError(condition: String?): String =
         if (condition.isNullOrBlank()) FORM_ERROR else "JMP returned an error ($condition). Try again."
     const val FORM_RETRY = "Try again"
+    const val PORT_NEEDS_LINE = "Moving a number needs a JMP line first. Get a number, then try Move again."
 
     // 2.2.16 in-app sign-up (KeyLine makes the Jabber account; JMP's own forms do the rest).
     const val ONB_SUB = "KeyLine makes your Jabber account. You pick a number and pay JMP."
@@ -357,6 +358,8 @@ object PhoneLinkCopy {
     const val GN_TRY_AGAIN = "Try again"
     const val GN_ERR_OFFLINE = "Can't reach JMP. Check your connection."
     const val GN_ERR_TAKEN = "That number was just taken. Pick another."
+    const val REG_PICK_GONE = "That number is no longer available. Pick another."
+    const val REG_NAME_NOTE = "For a new number, use any name or alias and an email that works. No ID check. To move a number, the details must match what your current carrier has."
     const val GN_ERR_SETUP = "Setup with JMP didn't finish."
     const val GN_ERR_NOT_PAID = "JMP hasn't seen your payment yet."
     const val GN_ERR_CODE = "That unlock link didn't work. Paste the code instead."
@@ -401,6 +404,7 @@ object PhoneLinkCopy {
         CALL_SETTINGS, ALL_COMMANDS, NEW_TEXT, NEW_TEXT_HINT, MSG_HINT, SEND, NO_TEXTS, BAD_NUMBER, TEXT_SENDING, TEXT_FAILED, FORM_NEXT, FORM_DONE,
         FORM_BACK, FORM_CANCEL, FORM_CLOSE, FORM_OPEN_LINK, FORM_REQUIRED, FORM_ERROR, FORM_CONNECTING, FORM_OFFLINE, FORM_TIMEOUT, FORM_RETRY, FORM_LOADING, PAY_ON_JMP, MOVE_START, MOVE_SIGNIN_FIRST,
         NO_911_SHORT, UNLOCK_PHONE_LINK_CTA, UNLOCK_PHONE_LINK_CTA_1Y, PITCH_HEADLINE, PITCH_SUB, PITCH_COL_FREE, PITCH_COL_PL, PITCH_TOTAL,
+        PORT_NEEDS_LINE, REG_PICK_GONE, REG_NAME_NOTE,
     ) + FEATURES + PITCH_BULLETS + PITCH_TABLE_ROWS.flatMap { listOf(it.first, it.second, it.third) } + COST_ROWS.flatMap { listOf(it.first, it.second) }
 
     /** All customer-visible Phone Link strings (approved + new). */

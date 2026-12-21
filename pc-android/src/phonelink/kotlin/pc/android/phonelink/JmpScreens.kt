@@ -321,9 +321,15 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
  * Generic XEP-0050 command screen with XEP-0004 forms, shown as JMP sends them. The user taps each step; nothing is
  * submitted automatically. Out-of-band links (card payment) open JMP's page in the browser.
  */
-/** 2.2.24: maps a JMP command failure to a clear customer-visible reason (zero PII). */
-internal fun jmpCommandError(e: Throwable): String = when (e) {
-    is pc.android.phonelink.jmp.JmpIqException -> PhoneLinkCopy.formJmpError(e.condition)
+/** 2.2.25: true when cheogram.com returned feature-not-implemented (e.g. lnp before jabber:iq:register). */
+internal fun isFeatureNotImplemented(condition: String?): Boolean =
+    condition?.lowercase()?.replace('_', '-') == "feature-not-implemented"
+
+/** 2.2.24 / 2.2.25: maps a JMP command failure to a clear customer-visible reason (zero PII). */
+internal fun jmpCommandError(e: Throwable, node: String = ""): String = when (e) {
+    is pc.android.phonelink.jmp.JmpIqException ->
+        if (node == JmpNodes.PORT_IN && isFeatureNotImplemented(e.condition)) PhoneLinkCopy.PORT_NEEDS_LINE
+        else PhoneLinkCopy.formJmpError(e.condition)
     is java.net.SocketTimeoutException, is java.util.concurrent.TimeoutException -> PhoneLinkCopy.FORM_TIMEOUT
     is IllegalStateException -> if (e.message == "locked") PhoneLinkCopy.ST_LOCKED else PhoneLinkCopy.FORM_OFFLINE
     is java.io.IOException -> PhoneLinkCopy.FORM_OFFLINE
@@ -352,6 +358,8 @@ fun JmpCommandScreen(
     ready: Boolean = true,
     onConnect: (() -> Unit)? = null,
     waitTimeoutMs: Long = 35_000L,
+    /** 2.2.25: called when port-in (lnp) hits feature-not-implemented because no temporary JMP number is registered yet. */
+    onNeedsRegister: (() -> Unit)? = null,
 ) {
     var step by remember(node) { mutableStateOf<CommandStep?>(null) }
     val values = remember(node) { mutableStateMapOf<String, List<String>>() }
@@ -359,6 +367,7 @@ fun JmpCommandScreen(
     var waiting by remember { mutableStateOf(!ready) }
     var started by remember(node) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var needsRegister by remember(node) { mutableStateOf(false) }
     var missing by remember { mutableStateOf(false) }
     var connectTries by remember(node) { mutableStateOf(0) }
     val currentReady by rememberUpdatedState(ready)
@@ -366,7 +375,7 @@ fun JmpCommandScreen(
     fun go(action: CmdAction?) {
         val prev = step
         if (prev != null && action != CmdAction.PREV && action != CmdAction.CANCEL && prev.form != null && prev.form.missing(values).isNotEmpty()) { missing = true; return }
-        busy = true; error = null; missing = false
+        busy = true; error = null; needsRegister = false; missing = false
         scope.launch {
             runCatching { run(prev, action, values.toMap()) }
                 .onSuccess { s -> step = s; values.clear(); s.form?.initialValues()?.let { values.putAll(it) }
@@ -375,7 +384,8 @@ fun JmpCommandScreen(
                     if (s.done && action != CmdAction.CANCEL) onFinished?.invoke(s) }
                 .onFailure { e ->
                     pc.android.phonelink.jmp.JmpConnect.log("jmp_cmd node=$node err=" + pc.android.phonelink.jmp.JmpConnect.tag(e))
-                    error = jmpCommandError(e)
+                    needsRegister = node == JmpNodes.PORT_IN && e is pc.android.phonelink.jmp.JmpIqException && isFeatureNotImplemented(e.condition)
+                    error = jmpCommandError(e, node)
                 }
             busy = false
         }
@@ -432,9 +442,13 @@ fun JmpCommandScreen(
         }
         error?.let { e ->
             Text(e, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-error"))
-            Secondary(PhoneLinkCopy.FORM_RETRY, "kl-jmp-retry") {
-                if (!currentReady) { error = null; onConnect?.invoke(); connectTries++ }
-                else go(if (step == null) null else step?.primary)
+            if (needsRegister && onNeedsRegister != null) {
+                Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-port-get-temp", onClick = onNeedsRegister)
+            } else {
+                Secondary(PhoneLinkCopy.FORM_RETRY, "kl-jmp-retry") {
+                    if (!currentReady) { error = null; onConnect?.invoke(); connectTries++ }
+                    else go(if (step == null) null else step?.primary)
+                }
             }
         }
     }
