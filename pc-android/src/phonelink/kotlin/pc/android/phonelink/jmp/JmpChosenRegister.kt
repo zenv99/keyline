@@ -59,7 +59,38 @@ object JmpChosenRegister {
         data class Show(val step: CommandStep) : Result()
         /** The picked number is not available any more. [step] is the open session, if any. */
         data class Taken(val step: CommandStep?) : Result()
+        /**
+         * 2.2.28 B1: JMP is working on another number [held] (e.g. one saved for this JMP account for 30 days after a
+         * payment was started), not the picked one. [registered] = that other number is already active on the account.
+         */
+        data class Mismatch(val step: CommandStep, val held: String, val registered: Boolean) : Result()
     }
+
+    private val SELECTED = Regex("""You've selected\s+(\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4})\s+as your JMP number""")
+    private val ACTIVATED = Regex("""activated as\s+(\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4})""")
+    private val REGISTERED = Regex("""already registered with JMP number\s+(\+?\d[\d ().-]{8,}\d)""")
+
+    /** The number JMP says it selected / activated / already has, as 10 digits, or null. [registered] tells which. */
+    fun reportedNumber(step: CommandStep): Pair<String, Boolean>? {
+        val texts = step.form?.instructions.orEmpty() + step.notes.map { it.text } +
+            step.form?.fields.orEmpty().filter { it.type == FieldType.FIXED }.flatMap { it.values }
+        for (t in texts) {
+            REGISTERED.find(t)?.let { return last10(it.groupValues[1]) to true }
+            (SELECTED.find(t) ?: ACTIVATED.find(t))?.let { return last10(it.groupValues[1]) to false }
+        }
+        return null
+    }
+
+    /** B1: true when [step] reports a JMP number different from the picked [e164]. */
+    fun mismatch(step: CommandStep, e164: String): Pair<String, Boolean>? {
+        val want = last10(e164)
+        if (want.length != 10) return null
+        val r = reportedNumber(step) ?: return null
+        return if (r.first.length == 10 && r.first != want) r else null
+    }
+
+    /** "(305) 555-0142" from 10 digits. */
+    fun pretty10(d: String): String = if (d.length == 10) "(" + d.take(3) + ") " + d.substring(3, 6) + "-" + d.substring(6) else d
 
     private class Track { var prefix = false; var exact = false; var chose = false }
 
@@ -75,9 +106,11 @@ object JmpChosenRegister {
         val want = last10(e164)
         var s = first
         if (want.length != 10) return Result.Show(s)
+        mismatch(s, e164)?.let { return Result.Mismatch(s, it.first, it.second) }
         val t = Track()
         var steps = 0
         while (steps++ < MAX_AUTO_STEPS) {
+            mismatch(s, e164)?.let { return Result.Mismatch(s, it.first, it.second) }
             if (s.done) return if (s.notes.any { it.type == "error" } && gone(s)) Result.Taken(null) else Result.Show(s)
             val next = nextOf(s)
             val form = s.form
@@ -115,6 +148,7 @@ object JmpChosenRegister {
                 else -> return if (isIntermediate(s)) Result.Taken(s) else Result.Show(s)
             }
         }
+        mismatch(s, e164)?.let { return Result.Mismatch(s, it.first, it.second) }
         return if (isIntermediate(s)) Result.Taken(s) else Result.Show(s)
     }
 

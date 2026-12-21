@@ -127,6 +127,8 @@ fun GnRegForm(
             imeAction = ImeAction.Done)
         RegField("Transfer PIN", GnRegMemory.pin, { GnRegMemory.pin = it.take(30); localError = null }, "kl-reg-pin", KeyboardType.NumberPassword, secret = true)
         RegField("Carrier account number (if you have one)", GnRegMemory.accountNo, { GnRegMemory.accountNo = it.take(40) }, "kl-reg-account")
+        Text(picked?.let { "Temporary number: " + it.pretty } ?: REG_PICK_FIRST, color = if (picked != null) KeylineColors.Accent else KeylineColors.Muted,
+            fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-reg-selected-temp"))
     } else {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(picked?.let { "Selected: " + it.pretty } ?: REG_PICK_FIRST, color = if (picked != null) KeylineColors.Accent else KeylineColors.Muted,
@@ -147,7 +149,7 @@ fun GnRegForm(
     Primary(REG_SUBMIT, "kl-reg-submit", enabled = !working) {
         localError = when {
             move && (GnRegMemory.moveTel.count { it.isDigit() } < 10 || GnRegMemory.pin.isBlank()) -> REG_MOVE_BAD
-            !move && picked == null -> REG_PICK_FIRST
+            picked == null -> REG_PICK_FIRST
             !unlocked && !regEmailOk(email) -> REG_EMAIL_BAD
             else -> null
         }

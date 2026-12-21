@@ -176,10 +176,10 @@ class Keyline228JmpChosenNumberTest {
         val bad = Server(inList = false, inExact = false)
         assertTrue(drive(bad) is JmpChosenRegister.Result.Taken)
         val good = Server()
-        val r = JmpChosenRegister.drive(good.run(null, null, emptyMap()), "+13055550177", ) { p, a, v -> good.run(p, a, v) }
+        val r = JmpChosenRegister.drive(good.run(null, null, emptyMap()), "+13055550142", ) { p, a, v -> good.run(p, a, v) }
         // 177 is in the list for the good server
         assertEquals("Activate JMP", (r as JmpChosenRegister.Result.Show).step.form?.title)
-        assertTrue(good.sent.any { it.third["tel"] == listOf("+13055550177") })
+        assertTrue(good.sent.any { it.third["tel"] == listOf("+13055550142") })
     }
 
     // ---- UI ----

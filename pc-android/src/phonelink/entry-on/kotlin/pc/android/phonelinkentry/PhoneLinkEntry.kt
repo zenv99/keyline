@@ -193,17 +193,21 @@ object PhoneLinkEntry {
         var flow by rememberSaveable { mutableStateOf(0) }
         var bringAfter by rememberSaveable { mutableStateOf(false) }
         fun regContinue() {
-            if (pc.android.phonelink.GnRegMemory.move) {
-                bringAfter = true
-                pickedE164 = ""
-                runCmd(JmpNodes.REGISTER, pc.android.phonelink.PhoneLinkCopy.GET_NUMBER, 0)
-            } else saveGn(gn.copy(step = GetNumberStep.JMP_SETUP))
+            // 2.2.28 B2: "Move my number" also goes through the picked temporary number + GnJmpSignupScreen (which drives
+            // JmpChosenRegister), never the raw JMP register form. The port-in form opens after the temporary number is set up.
+            if (pc.android.phonelink.GnRegMemory.move) bringAfter = true
+            if (gn.hasNumber) saveGn(gn.copy(step = GetNumberStep.JMP_SETUP)) else saveGn(gn.copy(step = GetNumberStep.PICK))
         }
         val scope = rememberCoroutineScope()
         fun startFlow(f: Int) {
             if (onb.phase == JmpSignupState.Phase.WORKING) return
             if (f == 1 && pickedE164.isNotEmpty() && account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) {
                 flow = f; return   // already signed in: straight to JMP's register form (LaunchedEffect below)
+            }
+            if (f == 2) {
+                // 2.2.28 B2: bring a number = pick a temporary number in KeyLine's picker, then the automated JMP setup.
+                bringAfter = true; pc.android.phonelink.GnRegMemory.move = true
+                saveGn(gn.copy(step = GetNumberStep.PICK)); screen = 10
             }
             flow = f
             scope.launch {
@@ -215,8 +219,11 @@ object PhoneLinkEntry {
             if (flow != 0 && valid && status == JmpClient.Status.ONLINE) {
                 val f = flow; flow = 0
                 jmp.addGatewayContact()
-                bringAfter = f == 2
-                runCmd(JmpNodes.REGISTER, pc.android.phonelink.PhoneLinkCopy.GET_NUMBER, if (pickedE164.isNotEmpty()) 8 else 0)
+                // 2.2.28 B2: never open the raw JMP register form; use the picked number + automated setup.
+                if (f == 2) bringAfter = true
+                if (f == 1 && pickedE164.isNotEmpty() && !gn.hasNumber) saveGn(gn.copy(e164 = pickedE164, pretty = pickedPretty, place = pickedPlace, step = GetNumberStep.JMP_SETUP))
+                screen = 10
+                if (gn.hasNumber || (f == 1 && pickedE164.isNotEmpty())) regContinue()
             } else if (flow != 0 && status == JmpClient.Status.BAD_LOGIN) flow = 0
         }
         // Return-to-app unlock (no code to type): checked offline, then the flow moves on by itself.
@@ -309,7 +316,7 @@ object PhoneLinkEntry {
                         onToggleFavorite = { t -> favorites = runCatching { favStore.toggle(t) }.getOrDefault(favorites) },
                         browse = gnBrowse,
                         hideBring = true,
-                        hideBrowse = pc.android.phonelink.GnRegMemory.move || gn.hasNumber,
+                        hideBrowse = gn.hasNumber,
                         extraTop = { pc.android.phonelink.GnRegModeToggle(pc.android.phonelink.GnRegMemory.move) { pc.android.phonelink.GnRegMemory.move = it } },
                         extraBottom = {
                             LaunchedEffect(gn.hasNumber) { if (gn.hasNumber) runCatching { gnBrowse.listState.scrollToItem(0) } }
@@ -409,6 +416,14 @@ object PhoneLinkEntry {
                         onDone = {
                             if (gn.e164.isNotBlank()) { JmpRuntime.updateLineNumber(ctx, activeLineId, gn.e164); linesVersion++ }
                             saveGn(gn.copy(step = GetNumberStep.DONE, jmpPayUrl = ""))
+                            if (bringAfter || pc.android.phonelink.GnRegMemory.move) {
+                                bringAfter = false; runCmd(JmpNodes.PORT_IN, pc.android.phonelink.PhoneLinkCopy.PORT_IN, 0)
+                            }
+                        },
+                        onUseHeld = { heldE164 ->
+                            val d = heldE164.filter { it.isDigit() }.takeLast(10)
+                            saveGn(gn.copy(e164 = heldE164, pretty = "(" + d.take(3) + ") " + d.substring(3, 6) + "-" + d.substring(6), place = "", extra = "",
+                                step = GetNumberStep.JMP_SETUP, jmpPayUrl = "", jmpPayOpened = false))
                         },
                         onPickAnother = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", jmpPayUrl = "", jmpPayOpened = false)) },
                         onBack = { saveGn(gn.copy(step = GetNumberStep.COSTS)) },

@@ -509,18 +509,21 @@ fun GnJmpSignupScreen(
     /** 2.2.25: reconnect XMPP on open and on Try again when not ONLINE yet. */
     onConnect: (() -> Unit)? = null,
     waitTimeoutMs: Long = 35_000L,
+    /** 2.2.28 B1: user chose to continue with the number JMP is already holding ("+1" + 10 digits). */
+    onUseHeld: ((String) -> Unit)? = null,
 ) {
-    var step by remember { mutableStateOf(previewStep) }
-    val values = remember { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) } } }
-    var busy by remember { mutableStateOf(false) }
-    var waiting by remember { mutableStateOf(!ready && previewStep == null && savedPayUrl.isBlank()) }
-    var connectTries by remember { mutableStateOf(0) }
+    var step by remember(tel.e164) { mutableStateOf(previewStep) }
+    val values = remember(tel.e164) { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) } } }
+    var busy by remember(tel.e164) { mutableStateOf(false) }
+    var waiting by remember(tel.e164) { mutableStateOf(!ready && previewStep == null && savedPayUrl.isBlank()) }
+    var connectTries by remember(tel.e164) { mutableStateOf(0) }
     val currentReady by rememberUpdatedState(ready)
-    var error by remember { mutableStateOf<String?>(null) }
-    var taken by remember { mutableStateOf(false) }
-    var notPaid by remember { mutableStateOf(false) }
-    var qi by remember { mutableStateOf(0) }
-    var started by remember { mutableStateOf(previewStep != null) }
+    var error by remember(tel.e164) { mutableStateOf<String?>(null) }
+    var taken by remember(tel.e164) { mutableStateOf(false) }
+    var held by remember(tel.e164) { mutableStateOf<pc.android.phonelink.jmp.JmpChosenRegister.Result.Mismatch?>(null) }
+    var notPaid by remember(tel.e164) { mutableStateOf(false) }
+    var qi by remember(tel.e164) { mutableStateOf(0) }
+    var started by remember(tel.e164) { mutableStateOf(previewStep != null) }
     val scope = rememberCoroutineScope()
     fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values) }
     fun go(action: CmdAction?) {
@@ -534,8 +537,15 @@ fun GnJmpSignupScreen(
                 // number list without showing any of them. Unavailable -> clean "pick another" screen.
                 when (val r = pc.android.phonelink.jmp.JmpChosenRegister.drive(s, tel.e164) { p, a, v -> run(p, a, v) }) {
                     is pc.android.phonelink.jmp.JmpChosenRegister.Result.Taken -> {
-                        r.step?.takeIf { !it.done }?.let { open -> runCatching { run(open, CmdAction.CANCEL, emptyMap()) } }
+                        // N1: show the message at once; cancel the open JMP session in the background.
                         taken = true; step = r.step; qi = 0; busy = false
+                        r.step?.takeIf { !it.done }?.let { open -> scope.launch { runCatching { run(open, CmdAction.CANCEL, emptyMap()) } } }
+                        return@launch
+                    }
+                    is pc.android.phonelink.jmp.JmpChosenRegister.Result.Mismatch -> {
+                        // B1: JMP is on another number: stop before payment and close the session in the background.
+                        held = r; step = r.step; qi = 0; busy = false
+                        if (!r.step.done) scope.launch { runCatching { run(r.step, CmdAction.CANCEL, emptyMap()) } }
                         return@launch
                     }
                     is pc.android.phonelink.jmp.JmpChosenRegister.Result.Show -> { s = r.step; settle(s) }
@@ -548,6 +558,8 @@ fun GnJmpSignupScreen(
             }.onFailure { e ->
                 pc.android.phonelink.jmp.JmpConnect.log("gn_register err=" + pc.android.phonelink.jmp.JmpConnect.tag(e))
                 error = jmpCommandError(e)
+                // N2: drop the half-finished JMP session in the background.
+                step?.takeIf { !it.done && previewStep == null }?.let { open -> scope.launch { runCatching { run(open, CmdAction.CANCEL, emptyMap()) } } }
             }
             busy = false
         }
@@ -580,6 +592,19 @@ fun GnJmpSignupScreen(
         when {
             prepareError != null -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 GnError(prepareError, "kl-gn-prepare-error", onRetryPrepare, errorCode = prepareErrorCode, onShareLog = onShareLog)
+            }
+            held != null -> held!!.let { h ->
+                val heldPretty = pc.android.phonelink.jmp.JmpChosenRegister.pretty10(h.held)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (h.registered) "This account already has " + heldPretty + ". You picked " + tel.pretty + "."
+                        else "JMP is holding " + heldPretty + " from an earlier sign-up. You picked " + tel.pretty + ".",
+                        color = KeylineColors.Text, fontSize = 15.sp, modifier = Modifier.testTag("kl-gn-held-text"),
+                    )
+                    if (!h.registered) Small(PhoneLinkCopy.GN_HELD_NOTE, "kl-gn-held-note")
+                    if (onUseHeld != null) Primary("Use " + heldPretty, "kl-gn-held-use") { onUseHeld("+1" + h.held) }
+                    Secondary(PhoneLinkCopy.CONFIRM_CHANGE, "kl-gn-held-change", onClick = onPickAnother)
+                }
             }
             taken -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GnError(PhoneLinkCopy.GN_ERR_TAKEN, "kl-gn-taken", onPickAnother, PhoneLinkCopy.CONFIRM_CHANGE)
@@ -614,6 +639,7 @@ fun GnJmpSignupScreen(
             }
             s != null -> {
                 val f = questions[qi.coerceIn(0, questions.lastIndex)]
+                if (s.form?.fields?.any { it.name == "activation_method" } == true) Small(PhoneLinkCopy.GN_FUP_NOTE, "kl-gn-jmp-fup")
                 val deposit = s.form?.instructions?.firstNotNullOfOrNull { JmpGuide.depositIn(it) }
                 if (f.name == "activation_method" && deposit != null) PlCard("kl-gn-jmp-deposit", KeylineColors.Accent.copy(alpha = 0.6f)) {
                     CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, deposit, "kl-gn-jmp-deposit-line"); Small(PhoneLinkCopy.GN_COST_DEPOSIT_NOTE) }
@@ -677,6 +703,7 @@ private fun ColumnScope.PayJmp(s: CommandStep?, url: String, fallbackDeposit: St
             Text(PhoneLinkCopy.GN_PAY_JMP_AGAIN, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
         }
     }
+    Small(PhoneLinkCopy.GN_FUP_NOTE, "kl-gn-payjmp-fup")
     Small(PhoneLinkCopy.GN_PAY_JMP_NOTE, "kl-gn-payjmp-note")
     ConsentLine(opener)
 }
