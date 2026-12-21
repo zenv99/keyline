@@ -295,14 +295,16 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
 
 /** JMP account: quick actions plus the gateway's full command list. */
 @Composable
-fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<Pair<String, String>>, onBack: () -> Unit, opener: LinkOpener = rememberJmpBrowser()) {
+fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<Pair<String, String>>, onBack: () -> Unit, opener: LinkOpener = rememberJmpBrowser(),
+    /** 2.2.28 B2-a: "Get a number" opens KeyLine's picker + automated setup, never the raw JMP register form. */
+    onGetNumber: () -> Unit = {}) {
     var all by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { loadList() }.onSuccess { all = it }.onFailure { failed = true } }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-menu-screen"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         JmpTop(PhoneLinkCopy.JMP_MENU, "kl-jmp-menu", onBack)
         Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-provider"))
-        Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-run-register") { onRun(JmpNodes.REGISTER, PhoneLinkCopy.GET_NUMBER) }
+        Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-run-register") { onGetNumber() }
         Secondary(PhoneLinkCopy.PORT_IN, "kl-jmp-run-lnp") { onRun(JmpNodes.PORT_IN, PhoneLinkCopy.PORT_IN) }
         Secondary(PhoneLinkCopy.CALL_SETTINGS, "kl-jmp-run-calls") { onRun(JmpNodes.CALL_SETTINGS, PhoneLinkCopy.CALL_SETTINGS) }
         // 2.2.22: plain-English menu (Billing, Voicemail, ...). JMP's own names and raw command names are never shown.

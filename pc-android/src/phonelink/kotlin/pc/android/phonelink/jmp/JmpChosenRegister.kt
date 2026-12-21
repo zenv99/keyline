@@ -66,9 +66,9 @@ object JmpChosenRegister {
         data class Mismatch(val step: CommandStep, val held: String, val registered: Boolean) : Result()
     }
 
-    private val SELECTED = Regex("""You've selected\s+(\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4})\s+as your JMP number""")
-    private val ACTIVATED = Regex("""activated as\s+(\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4})""")
-    private val REGISTERED = Regex("""already registered with JMP number\s+(\+?\d[\d ().-]{8,}\d)""")
+    private val SELECTED = Regex("""You've selected\s+(\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4})(?:\s+\+\$[\d.,]+)?\s+as your JMP number""")
+    private val ACTIVATED = Regex("""activated as\s+(\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4})(?:\s+\+\$[\d.,]+)?""")
+    private val REGISTERED = Regex("""already registered with JMP number\s+(\+?\d[\d ().-]{8,}\d)(?:\s+\+\$[\d.,]+)?""")
 
     /** The number JMP says it selected / activated / already has, as 10 digits, or null. [registered] tells which. */
     fun reportedNumber(step: CommandStep): Pair<String, Boolean>? {

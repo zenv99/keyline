@@ -142,4 +142,42 @@ class Keyline228HossFixTest {
         val reg = roots.map { File(it, "kotlin/pc/android/phonelink/GnRegisterScreen.kt") }.first { it.isFile }.readText()
         assertFalse("move mode must also need a picked temporary number", reg.contains("!move && picked == null"))
     }
+
+    // ---- B2-a: scan every phonelink source ----
+    @Test fun no_phonelink_source_routes_register_to_command_screen() {
+        val roots = listOf("src/phonelink", "../pc-android/src/phonelink").map(::File).filter { it.isDirectory }
+        val files = roots.flatMap { it.walkTopDown().filter { f -> f.isFile && f.extension == "kt" && !f.path.contains("/demo/") }.toList() }
+        assertTrue(files.size > 10)
+        val bad = ArrayList<String>()
+        for (f in files) {
+            val t = f.readText()
+            if (Regex("""runCmd\(\s*JmpNodes\.REGISTER""").containsMatchIn(t)) bad += f.path + ": runCmd(REGISTER)"
+            if (Regex("""onRun\(\s*JmpNodes\.REGISTER""").containsMatchIn(t)) bad += f.path + ": onRun(REGISTER)"
+            if (Regex("""JmpCommandScreen\([^)]*JmpNodes\.REGISTER""").containsMatchIn(t)) bad += f.path + ": JmpCommandScreen(REGISTER)"
+        }
+        val entry = files.first { it.name == "PhoneLinkEntry.kt" && it.path.contains("entry-on") }.readText()
+        if (!entry.contains("6 -> if (cmdNode == JmpNodes.REGISTER)")) bad += "entry: screen 6 guard missing"
+        val menu = files.first { it.name == "JmpScreens.kt" }.readText()
+        if (!menu.contains("""Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-run-register") { onGetNumber() }""")) bad += "menu: Get a number not routed to picker"
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    // ---- B1-a: premium suffix ----
+    @Test fun premium_suffix_is_parsed_and_mismatch_detected() = runBlocking {
+        fun completed(note: String) = JmpXml.parseCommand("<command xmlns='http://jabber.org/protocol/commands' node='jabber:iq:register' sessionid='c1' status='completed'><note type='info'>" + note + "</note></command>")
+        fun activate(instr: String) = JmpXml.parseCommand(Keyline228JmpChosenNumberTest.C +
+            "<actions execute='next'><next/></actions><x xmlns='jabber:x:data' type='form'><title>Activate JMP</title><instructions>" + instr + "</instructions>" +
+            "<field var='activation_method' type='list-single' label='Activate using'><required/><option label='Credit Card'><value>credit_card</value></option></field></x></command>")
+        assertEquals("3055550142" to false, JmpChosenRegister.reportedNumber(activate("You've selected (305) 555-0142 +$50.00 as your JMP number.")))
+        assertEquals("3055550142" to false, JmpChosenRegister.reportedNumber(completed("Your JMP account has been activated as (305) 555-0142 +$50.00")))
+        assertEquals("3055550142" to true, JmpChosenRegister.reportedNumber(completed("You are already registered with JMP number +13055550142 +$50.00")))
+        val run: suspend (CommandStep?, CmdAction?, Map<String, List<String>>) -> CommandStep = { _, a, _ ->
+            if (a == CmdAction.CANCEL) completed("canceled") else activate("You've selected (305) 555-0142 +$50.00 as your JMP number.")
+        }
+        val r = JmpChosenRegister.drive(run(null, null, emptyMap()), "+12025550100") { p, a, v -> run(p, a, v) }
+        assertTrue("got " + r, r is JmpChosenRegister.Result.Mismatch)
+        assertEquals("3055550142", (r as JmpChosenRegister.Result.Mismatch).held)
+        val same = JmpChosenRegister.drive(run(null, null, emptyMap()), "+13055550142") { p, a, v -> run(p, a, v) }
+        assertTrue(same is JmpChosenRegister.Result.Show)
+    }
 }

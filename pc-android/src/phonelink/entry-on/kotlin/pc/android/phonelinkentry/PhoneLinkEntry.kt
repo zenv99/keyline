@@ -271,8 +271,12 @@ object PhoneLinkEntry {
                     onCall = { ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, thread)) },
                     lineLabel = activeLine?.displayTitle)
             }
-            5 -> JmpMenuScreen(onRun = { n, t -> runCmd(n, t, 5) }, loadList = { jmp.commandList() }, onBack = { screen = 0 })
-            6 -> JmpCommandScreen(cmdTitle, cmdNode, run = { prev, action, values -> jmp.command(cmdNode, prev, action, values) }, onBack = { if (cmdNode == JmpNodes.REGISTER) bringAfter = false; screen = cmdBack },
+            5 -> JmpMenuScreen(onRun = { n, t -> runCmd(n, t, 5) }, loadList = { jmp.commandList() }, onBack = { screen = 0 },
+                onGetNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 })
+            6 -> if (cmdNode == JmpNodes.REGISTER) {
+                // 2.2.28 B2-a: a restored raw register screen goes to KeyLine's picker + automated setup instead.
+                LaunchedEffect(Unit) { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 }
+            } else JmpCommandScreen(cmdTitle, cmdNode, run = { prev, action, values -> jmp.command(cmdNode, prev, action, values) }, onBack = { if (cmdNode == JmpNodes.REGISTER) bringAfter = false; screen = cmdBack },
                 prefillTel = pickedE164.takeIf { it.isNotEmpty() },
                 portPrefill = cmdNode == JmpNodes.PORT_IN,
                 ready = status == JmpClient.Status.ONLINE,
