@@ -85,7 +85,7 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
         c.addAsyncStanzaListener({ st ->
             val m = st as Message
             val id = m.stanzaId
-            if (m.type == Message.Type.error) { if (id != null) listener?.onSendError(id, m.error?.condition?.toString()) }
+            if (m.type == Message.Type.error) { listener?.onSendErrorFrom(id, m.error?.condition?.toString(), m.from?.toString()) }
             else {
                 val body = m.body; val from = m.from?.toString()
                 if (body != null && from != null) listener?.onMessage(from, body, id)

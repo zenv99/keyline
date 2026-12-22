@@ -106,6 +106,9 @@ class PhoneLinkCallActivity : ComponentActivity() {
                 val n = i.getStringExtra(EXTRA_NUMBER) ?: return
                 i.action = null
                 val client = JmpRuntime.get(this)
+                // 2.2.32: no phone number on this line: refuse the call instead of pretending to call.
+                val lineId = JmpRuntime.activeLineId(this)
+                if (!JmpRuntime.hasPhoneNumber(this, lineId)) { localError = JmpCall("nonumber", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.NEED_NUMBER); return }
                 if (client.status.value != JmpClient.Status.ONLINE) { localError = JmpCall("offline", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.CALL_OFFLINE); return }
                 withMic { if (calls.dial(n) == null && calls.call.value?.live != true) localError = JmpCall("bad", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.BAD_NUMBER) }
             }

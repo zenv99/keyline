@@ -129,9 +129,46 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
         val next = cur.filterNot { it.id == lineId }
         saveLines(next)
         vaultFor(lineId).clear()
+        // 2.2.32: a removed line's phone-number state never carries over to a later line with the same id.
+        setPhoneMark(lineId, null)
+        val dn = discoveredNumbers()
+        if (lineId in dn) write(NUMS, (dn - lineId).entries.joinToString("\n") { (k, v) -> "N1|" + b64(k) + "|" + b64(v) }.toByteArray(Charsets.US_ASCII))
         if (activeLineId() == lineId) {
             setActiveLine(next.firstOrNull()?.id)
         }
+    }
+
+    /**
+     * 2.2.32: what JMP last said about a line whose number isn't stored: "A" = JMP reports a phone number,
+     * "P" = JMP reports none (bare account). Same encryption as the manifest. Missing = not asked yet.
+     */
+    @Synchronized
+    fun phoneMarks(): Map<String, String> =
+        read(MARKS)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
+            val p = l.split('|'); if (p.size != 3 || p[0] != "M1") return@mapNotNull null
+            runCatching { un64(p[1]) to p[2] }.getOrNull()
+        }?.toMap() ?: emptyMap()
+
+    @Synchronized
+    fun setPhoneMark(lineId: String, mark: String?) {
+        val m = phoneMarks().toMutableMap()
+        if (mark == null) m.remove(lineId) else m[lineId] = mark
+        write(MARKS, m.entries.joinToString("\n") { (k, v) -> "M1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII))
+    }
+
+    /** 2.2.32: discovered phone number for a line (only fills, never clears). */
+    @Synchronized
+    fun discoveredNumbers(): Map<String, String> =
+        read(NUMS)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
+            val p = l.split('|'); if (p.size != 3 || p[0] != "N1") return@mapNotNull null
+            runCatching { un64(p[1]) to un64(p[2]) }.getOrNull()
+        }?.toMap() ?: emptyMap()
+
+    @Synchronized
+    fun saveDiscoveredNumber(lineId: String, number: String) {
+        if (number.isBlank()) return
+        val m = discoveredNumbers() + (lineId to number)
+        write(NUMS, m.entries.joinToString("\n") { (k, v) -> "N1|" + b64(k) + "|" + b64(v) }.toByteArray(Charsets.US_ASCII))
     }
 
     fun activeLineId(): String? = read(ACTIVE)?.toString(Charsets.US_ASCII)?.takeIf { it.isNotBlank() }
@@ -145,5 +182,9 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
         const val PRIMARY_ID = "primary"
         const val LINES = "jmp-lines.v1"
         const val ACTIVE = "jmp-active-line.v1"
+        const val MARKS = "jmp-phone-marks.v1"
+        const val NUMS = "jmp-phone-numbers.v1"
+        const val MARK_ACTIVE = "A"
+        const val MARK_PENDING = "P"
     }
 }

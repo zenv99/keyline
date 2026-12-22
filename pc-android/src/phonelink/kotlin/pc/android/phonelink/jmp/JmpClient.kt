@@ -26,6 +26,8 @@ interface JmpTransport {
         fun onAcked(stanzaId: String)
         /** A message we sent came back as an error. */
         fun onSendError(stanzaId: String, condition: String?)
+        /** 2.2.32: same, with the sender, so an error without a matching id can still be tied to its text. */
+        fun onSendErrorFrom(stanzaId: String?, condition: String?, fromJid: String?) { if (!stanzaId.isNullOrEmpty()) onSendError(stanzaId, condition) }
         /** A Jingle Message Initiation element (XEP-0353) in a message from [fromJid] (calls). */
         fun onJmi(fromJid: String, childXml: String) {}
         /** A Jingle IQ set (XEP-0166). False: unknown session, answered item-not-found. */
@@ -133,6 +135,11 @@ class JmpClient(
     private val _texts = MutableStateFlow(vault.texts())
     val texts: StateFlow<List<JmpText>> = _texts
     @Volatile var notifier: JmpNotifier? = null
+    /**
+     * 2.2.32: false when this line has no phone number yet. Then SMS is refused (send/retry/outbox return nothing or
+     * mark the text FAILED) instead of leaving a text that looks sent. Set by JmpRuntime.
+     */
+    @Volatile var phoneNumberOk: () -> Boolean = { true }
     /** Thread on screen: no notification for it, and its texts count as read (My Number badge). */
     @Volatile var openThread: String? = null
         set(v) { field = v; if (v != null) markRead(v) }
@@ -277,8 +284,20 @@ class JmpClient(
     override fun onAcked(stanzaId: String) = update(stanzaId) { if (it.state == JmpText.State.SENDING) it.copy(state = JmpText.State.SENT) else it }
     override fun onSendError(stanzaId: String, condition: String?) = update(stanzaId) { it.copy(state = JmpText.State.FAILED) }
 
+    /** 2.2.32: XMPP error bounce. Marks the matching outgoing text FAILED, even if the server already acked it as sent. */
+    override fun onSendErrorFrom(stanzaId: String?, condition: String?, fromJid: String?) {
+        val known = !stanzaId.isNullOrEmpty() && _texts.value.any { it.out && it.id == stanzaId }
+        if (known) { onSendError(stanzaId!!, condition); return }
+        // No usable id: fail the newest outgoing text to the sender (a phone thread, or any if the gateway itself bounced it).
+        val thread = fromJid?.let { JmpAddress.threadFor(it) }
+        val cand = _texts.value.filter { it.out && it.state != JmpText.State.FAILED && (thread == null || thread == JmpAddress.SERVICE_THREAD || it.thread == thread) }
+            .maxByOrNull { it.atMs } ?: return
+        update(cand.id) { it.copy(state = JmpText.State.FAILED) }
+    }
+
     /** Queues a text to [number] (E.164). Sent now if online, else when the stream is back. */
     fun send(number: String, body: String): JmpText? {
+        if (!phoneNumberOk()) return null   // 2.2.32: no phone number on this line, never queue a text
         val n = JmpAddress.normalize(number) ?: return null
         val b = body.trim(); if (b.isEmpty()) return null
         val t = JmpText(newId(), n, true, b, clock(), JmpText.State.SENDING)
@@ -288,10 +307,13 @@ class JmpClient(
     }
 
     /** Tries a FAILED text again. */
-    fun retry(id: String) { val t = _texts.value.firstOrNull { it.id == id && it.state == JmpText.State.FAILED } ?: return
+    fun retry(id: String) {
+        if (!phoneNumberOk()) { update(id) { it.copy(state = JmpText.State.FAILED) }; return }
+        val t = _texts.value.firstOrNull { it.id == id && it.state == JmpText.State.FAILED } ?: return
         update(id) { it.copy(state = JmpText.State.SENDING) }; if (transport.connected) scope.launch(io) { sendNow(t) } }
 
     private fun sendNow(t: JmpText) {
+        if (!phoneNumberOk()) { update(t.id) { it.copy(state = JmpText.State.FAILED) }; return }
         try {
             transport.send(JmpAddress.jidFor(t.thread), t.body, t.id)
             lastTrafficMs = clock()

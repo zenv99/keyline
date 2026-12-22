@@ -344,6 +344,10 @@ data class JmpLineUi(
     val onOpen: () -> Unit,
     val onMenu: (() -> Unit)? = null,
     val onSignOut: (() -> Unit)? = null,
+    /** 2.2.32: false = signed-in Jabber account with no phone number yet (never shown as an active phone line). */
+    val hasPhoneNumber: Boolean = true,
+    /** 2.2.32: line settings (JMP account), where the Jabber ID lives. */
+    val onSettings: (() -> Unit)? = null,
 )
 
 @Composable
@@ -371,18 +375,20 @@ fun JmpActivateScreen(
     onShareLineDismissed: () -> Unit = {},
 ) {
     val active = license as? PhoneLinkLicense.Result.Valid
-    val hasActiveLines = active != null && lines.isNotEmpty()
+    // 2.2.32: only lines with a real phone number are active phone lines.
+    val shownLines = lines.filter { it.hasPhoneNumber }
+    val hasActiveLines = active != null && shownLines.isNotEmpty()
     Column(
         Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-pl-setup"),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Header(PhoneLinkCopy.SETUP_TITLE, "kl-pl-setup", onBack)
+        Header(if (hasActiveLines) PhoneLinkCopy.PHONE_LINK_TITLE else PhoneLinkCopy.SETUP_TITLE, "kl-pl-setup", onBack)
         if (hasActiveLines && active != null) {
             // 2.2.31: Already set up — show active lines at the top with no redundant Step 1 / Step 2 above them.
             PlCard("kl-pl-lines", KeylineColors.Accent) {
                 Text(PhoneLinkCopy.ACTIVE_NUMBERS, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Small(PhoneLinkCopy.LINE_TAP_HINT)
-                lines.forEach { line ->
+                shownLines.forEach { line ->
                     val dotColor = when (line.status) {
                         pc.android.phonelink.jmp.JmpClient.Status.ONLINE -> KeylineColors.Accent
                         pc.android.phonelink.jmp.JmpClient.Status.BAD_LOGIN, pc.android.phonelink.jmp.JmpClient.Status.LOCKED -> KeylineColors.Red
@@ -402,9 +408,26 @@ fun JmpActivateScreen(
                         Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
                         Column(Modifier.weight(1f)) {
                             Text(line.title, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            if (line.subtitle.isNotBlank()) {
+                            // 2.2.32: the Jabber ID is not shown on the line card (it stays in line settings).
+                            if (line.subtitle.isNotBlank() && !line.subtitle.contains('@')) {
                                 Text(line.subtitle, color = KeylineColors.Muted, fontSize = 12.sp)
                             }
+                        }
+                        Text(
+                            PhoneLinkCopy.TEXTS_AND_CALLS,
+                            color = KeylineColors.AccentInk,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(KeylineColors.Accent)
+                                .clickable(onClick = line.onOpen)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .testTag("kl-pl-line-texts-" + line.id),
+                        )
+                        line.onSettings?.let { go ->
+                            Text("⋯", color = KeylineColors.Muted, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable(onClick = go).padding(horizontal = 6.dp).testTag("kl-pl-line-settings-" + line.id))
                         }
                         if (line.unread > 0) {
                             Text(
@@ -564,7 +587,15 @@ fun JmpActivateScreen(
             }
         }
         // 2.2.23: 2 numbered steps only. Signed-in JMP users see their account card; otherwise a small muted sign-in link.
-        val jmpSignedIn = active != null && lines.isEmpty() && jmp != null && jmp.signedInAs != null &&
+        // 2.2.32: a signed-in account with no phone number is not shown as a Jabber card; setup stays clean.
+        val pendingAccount = active != null && !hasActiveLines && jmp != null && jmp.signedInAs != null &&
+            jmp.status != pc.android.phonelink.jmp.JmpClient.Status.SIGNED_OUT
+        if (pendingAccount && jmp != null) {
+            TextButton(jmp.onSignOut, Modifier.testTag("kl-pl-pending-signout")) {
+                Text(PhoneLinkCopy.SIGN_OUT, color = KeylineColors.Muted, fontSize = 13.sp)
+            }
+        }
+        val jmpSignedIn = false && active != null && lines.isEmpty() && jmp != null && jmp.signedInAs != null &&
             jmp.status != pc.android.phonelink.jmp.JmpClient.Status.SIGNED_OUT &&
             jmp.status != pc.android.phonelink.jmp.JmpClient.Status.BAD_LOGIN
         if (jmpSignedIn && jmp != null) {

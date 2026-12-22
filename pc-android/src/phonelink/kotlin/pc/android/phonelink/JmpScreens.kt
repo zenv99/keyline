@@ -204,13 +204,23 @@ internal fun JmpTop(title: String, tag: String, onBack: () -> Unit, status: JmpC
     }
 }
 
+
+/** 2.2.32: short notice when this line has no phone number yet, with a button to pick one. */
+@Composable
+fun NeedNumberBanner(onPickNumber: (() -> Unit)?) = PlCard("kl-jmp-need-number", KeylineColors.Amber) {
+    Text(PhoneLinkCopy.NEED_NUMBER, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-need-number-text"))
+    if (onPickNumber != null) Secondary(PhoneLinkCopy.PICK_NUMBER, "kl-jmp-need-number-pick", onClick = onPickNumber)
+}
+
 /** Texts: threads newest first, plus a new-text box. */
 @Composable
 fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (String) -> Unit, onBack: () -> Unit, onCall: ((String) -> Unit)? = null,
                    /** 2.2.18: "Choose contact" under the number box (fills it in). null = hidden. */
                    chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)? = null,
                    /** 2.2.23: active phone number / line shown when viewing a specific number's texting window. */
-                   lineLabel: String? = null) {
+                   lineLabel: String? = null,
+                   /** 2.2.32: this line has no phone number yet: calls are refused and the notice is shown. */
+                   noNumber: Boolean = false, onPickNumber: (() -> Unit)? = null) {
     val names = LocalContactNames.current
     val threads = remember(texts) { texts.groupBy { it.thread }.map { (k, v) -> k to v.maxBy { it.atMs } }.sortedByDescending { it.second.atMs } }
     var number by rememberSaveable { mutableStateOf("") }
@@ -221,12 +231,13 @@ fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (Stri
             Text(lineLabel, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-line-label"))
         }
         Text(PhoneLinkCopy.JMP_NOT_E2E, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-texts-notice"))
+        if (noNumber) NeedNumberBanner(onPickNumber)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { field(number, { number = it; err = null }, PhoneLinkCopy.NEW_TEXT_HINT, "kl-jmp-new-number", error = err, keyboard = KeyboardType.Phone) }
             Button({ val n = JmpAddress.normalize(number); if (n == null) err = PhoneLinkCopy.BAD_NUMBER else { number = ""; onOpen(n) } },
                 modifier = Modifier.height(52.dp).testTag("kl-jmp-new"), shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk)) { Text(PhoneLinkCopy.NEW_TEXT, fontWeight = FontWeight.Bold) }
-            if (onCall != null) Box(Modifier.size(52.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
+            if (onCall != null && !noNumber) Box(Modifier.size(52.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
                 .clickable { val n = JmpAddress.normalize(number); if (n == null) err = PhoneLinkCopy.BAD_NUMBER else { number = ""; onCall(n) } }.testTag("kl-jmp-new-call"),
                 contentAlignment = Alignment.Center) { Icon(CallIcons.Call, PhoneLinkCopy.CALL, tint = KeylineColors.Accent, modifier = Modifier.size(24.dp)) }
         }
@@ -253,7 +264,9 @@ fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (Stri
 
 /** One thread, chat-bubble layout like KeyLine chats: sent on the right (mint-dark), received on the left (raised surface). */
 @Composable
-fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Status, onSend: (String) -> Unit, onRetry: (String) -> Unit, onBack: () -> Unit, onCall: (() -> Unit)? = null, lineLabel: String? = null) {
+fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Status, onSend: (String) -> Unit, onRetry: (String) -> Unit, onBack: () -> Unit, onCall: (() -> Unit)? = null, lineLabel: String? = null,
+    /** 2.2.32: this line has no phone number yet: sending and calling are refused, never a fake "sent". */
+    noNumber: Boolean = false, onPickNumber: (() -> Unit)? = null) {
     val list = remember(texts, thread) { texts.filter { it.thread == thread }.sortedBy { it.atMs } }
     var msg by rememberSaveable { mutableStateOf("") }
     val state = rememberLazyListState()
@@ -266,16 +279,20 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                     Text(lineLabel, color = KeylineColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-line-label"))
                 }
             }
-            if (onCall != null && thread != JmpAddress.SERVICE_THREAD) Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
+            if (onCall != null && !noNumber && thread != JmpAddress.SERVICE_THREAD) Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
                 .clickable(onClick = onCall).testTag("kl-jmp-call"), contentAlignment = Alignment.Center) {
                 Icon(CallIcons.Call, PhoneLinkCopy.CALL, tint = KeylineColors.Accent, modifier = Modifier.size(24.dp))
             }
+        }
+        if (noNumber) NeedNumberBanner(onPickNumber)
+        else if (list.any { it.out && it.state == JmpText.State.FAILED }) {
+            Text(PhoneLinkCopy.TEXT_FAILED, color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-send-failed"))
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(list, key = { (if (it.out) "o" else "i") + it.id }) { t ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (t.out) Arrangement.End else Arrangement.Start) {
                     Column(Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(18.dp)).background(if (t.out) SentBubble else KeylineColors.SurfaceHigh)
-                        .then(if (t.state == JmpText.State.FAILED) Modifier.clickable { onRetry(t.id) } else Modifier)
+                        .then(if (t.state == JmpText.State.FAILED && !noNumber) Modifier.clickable { onRetry(t.id) } else Modifier)
                         .padding(horizontal = 12.dp, vertical = 8.dp).testTag("kl-jmp-msg-${t.id}")) {
                         Text(t.body, color = KeylineColors.Text, fontSize = 15.sp)
                         Text(when (t.state) { JmpText.State.SENDING -> PhoneLinkCopy.TEXT_SENDING; JmpText.State.FAILED -> PhoneLinkCopy.TEXT_FAILED; else -> timeOf(t.atMs) },
@@ -284,7 +301,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                 }
             }
         }
-        if (thread != JmpAddress.SERVICE_THREAD) Row(verticalAlignment = Alignment.CenterVertically) {
+        if (thread != JmpAddress.SERVICE_THREAD && !noNumber) Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { field(msg, { msg = it }, PhoneLinkCopy.MSG_HINT, "kl-jmp-msg-input", singleLine = false) }
             IconButton({ if (msg.isNotBlank()) { onSend(msg); msg = "" } }, Modifier.testTag("kl-jmp-send"), enabled = msg.isNotBlank()) {
                 Icon(Icons.Default.Send, PhoneLinkCopy.SEND, tint = if (msg.isNotBlank()) KeylineColors.Accent else KeylineColors.Dim)
@@ -435,7 +452,9 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
     /** 2.2.30: Number Lock toggle for the active JMP line. */
     numberLock: NumberLockUi? = null,
     /** 2.2.31: Share code for the active line (business / team line). Never logged. */
-    shareLineCode: String? = null) {
+    shareLineCode: String? = null,
+    /** 2.2.32: the line's Jabber ID, shown here in line settings instead of on the main line card. */
+    lineJid: String? = null) {
     var all by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { loadList() }.onSuccess { all = it }.onFailure { failed = true } }
@@ -445,6 +464,7 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-menu-screen"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         JmpTop(PhoneLinkCopy.JMP_MENU, "kl-jmp-menu", onBack)
         Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-provider"))
+        if (!lineJid.isNullOrBlank()) Text(lineJid, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-line-jid"))
         if (numberLock != null) NumberLockCard(numberLock)
         if (shareLineCode != null) ShareLineCard(shareLineCode)
         if (hasRefer) {

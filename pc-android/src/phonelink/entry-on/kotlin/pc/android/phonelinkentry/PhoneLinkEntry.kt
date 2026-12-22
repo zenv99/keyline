@@ -151,10 +151,15 @@ object PhoneLinkEntry {
         val valid = license is PhoneLinkLicense.Result.Valid
         var linesVersion by remember { mutableStateOf(0) }
         var activeLineId by rememberSaveable { mutableStateOf(JmpRuntime.activeLineId(ctx)) }
-        val savedLines = remember(linesVersion) { JmpRuntime.lines(ctx) }
+        val phoneTick by JmpRuntime.phoneStateVersion.collectAsState()
+        val savedLines = remember(linesVersion, phoneTick) { JmpRuntime.linesWithNumbers(ctx) }
         val activeLine = savedLines.firstOrNull { it.id == activeLineId } ?: savedLines.firstOrNull()
         val jmp = remember(activeLineId) { JmpRuntime.selectLine(ctx, activeLineId) }
         val status by jmp.status.collectAsState()
+        // 2.2.32: ask JMP which signed-in lines have a phone number (fills legacy lines, hides bare accounts).
+        LaunchedEffect(linesVersion, status, valid) {
+            if (valid && status == JmpClient.Status.ONLINE) runCatching { JmpRuntime.refreshPhoneNumbers(ctx) }
+        }
         val texts by jmp.texts.collectAsState()
         var account by remember { mutableStateOf(jmp.account?.bareJid) }
         // Screens: 0 setup, 1 unlock, 2 move, 3 texts, 4 thread, 5 JMP account, 6 command, 7 pick a number, 8 confirm, 9 done,
@@ -288,13 +293,17 @@ object PhoneLinkEntry {
                     canStartMove = status == JmpClient.Status.ONLINE, onGetNumber = { screen = 10 })
             3 -> JmpTextsScreen(texts, status, onOpen = { thread = it; screen = 4 }, onBack = { screen = 0 },
                 onCall = { n -> ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n)) },
+                noNumber = activeLine?.let { !JmpRuntime.hasPhoneNumber(ctx, it.id) } == true,
+                onPickNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
                 chooseContact = { fill -> pc.android.phonelink.ChooseContactRow(onNumber = fill, onNamesChanged = { namesVersion++ }) },
-                lineLabel = activeLine?.displayTitle)
+                lineLabel = activeLine?.let { l -> if (l.number.isNotBlank()) pc.android.phonelink.jmp.JmpAddress.pretty(l.number) else l.label.ifBlank { null } })
             4 -> {
                 DisposableEffect(thread, activeLineId) { jmp.openThread = thread; onDispose { jmp.openThread = null } }
                 JmpThreadScreen(thread, texts, status, onSend = { jmp.send(thread, it) }, onRetry = { jmp.retry(it) }, onBack = { screen = 3 },
                     onCall = { ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, thread)) },
-                    lineLabel = activeLine?.displayTitle)
+                    noNumber = activeLine?.let { !JmpRuntime.hasPhoneNumber(ctx, it.id) } == true,
+                    onPickNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
+                    lineLabel = activeLine?.let { l -> if (l.number.isNotBlank()) pc.android.phonelink.jmp.JmpAddress.pretty(l.number) else l.label.ifBlank { null } })
             }
             5 -> {
                 val activeJid = account
@@ -317,7 +326,8 @@ object PhoneLinkEntry {
                 JmpMenuScreen(onRun = { n, t -> runCmd(n, t, 5) }, loadList = { jmp.commandList() }, onBack = { screen = 0 },
                     onGetNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
                     numberLock = lockUi,
-                    shareLineCode = activeLine?.let { pc.android.phonelink.jmp.JmpSharedLine.encode(it) })
+                    shareLineCode = activeLine?.let { pc.android.phonelink.jmp.JmpSharedLine.encode(it) },
+                    lineJid = activeLine?.account?.bareJid)
             }
             6 -> if (cmdNode == JmpNodes.REGISTER) {
                 // 2.2.28 B2-a: a restored raw register screen goes to KeyLine's picker + automated setup instead.
@@ -530,10 +540,14 @@ object PhoneLinkEntry {
             else -> {
                 val lineUis = savedLines.map { l ->
                     val c = JmpRuntime.clientFor(ctx, l.id)
+                    val hasNum = JmpRuntime.hasPhoneNumber(ctx, l.id)
                     JmpLineUi(
                         id = l.id,
-                        title = l.displayTitle,
-                        subtitle = l.subtitle,
+                        title = if (l.number.isNotBlank()) pc.android.phonelink.jmp.JmpAddress.pretty(l.number)
+                            else l.label.ifBlank { pc.android.phonelink.PhoneLinkCopy.PHONE_LINE },
+                        subtitle = l.label.takeIf { l.number.isNotBlank() && it.isNotBlank() } ?: "",
+                        hasPhoneNumber = hasNum,
+                        onSettings = { activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid; screen = 5 },
                         status = c.status.value,
                         unread = c.unreadCount,
                         onOpen = { activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid; screen = 3 },
@@ -550,7 +564,14 @@ object PhoneLinkEntry {
                             linesVersion++
                         },
                         onTexts = { screen = 3 }, onMenu = { screen = 5 },
-                        onSignOut = { JmpRuntime.removeLine(ctx, activeLineId); account = null; signup.reset(); linesVersion++ },
+                        onSignOut = {
+                            // 2.2.32: remove every pending (numberless) account so a stuck setup can be reset.
+                            val pend = JmpRuntime.pendingLines(ctx)
+                            if (pend.isEmpty()) JmpRuntime.removeLine(ctx, activeLineId) else pend.forEach { JmpRuntime.removeLine(ctx, it.id) }
+                            activeLineId = JmpRuntime.activeLineId(ctx)
+                            account = JmpRuntime.lines(ctx).firstOrNull()?.account?.bareJid
+                            signup.reset(); linesVersion++
+                        },
                         onboard = JmpOnboardUi(onb, onGet = { screen = 10 },
                             onBring = { if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else startFlow(2) },
                             onShareLog = shareLogHook)),

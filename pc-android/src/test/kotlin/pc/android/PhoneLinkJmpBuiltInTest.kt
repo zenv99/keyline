@@ -62,9 +62,10 @@ class PhoneLinkJmpBuiltInTest {
     }
     @Test fun signed_in_card() {
         rule.setContent { KeylineTheme { JmpActivateScreen(active, {}, {}, {}, opener = opener, jmp = stepUi(JmpClient.Status.ONLINE, "me@example.com")) } }
-        rule.onNodeWithTag("kl-jmp-signed-in").performScrollTo().assertTextEquals("me@example.com")
-        rule.onNodeWithText(PhoneLinkCopy.ST_ONLINE).assertExists()
-        rule.onNodeWithTag("kl-jmp-texts").assertExists(); rule.onNodeWithTag("kl-jmp-menu").assertExists()
+        // 2.2.32: a signed-in account with no active phone line is not shown as a Jabber card.
+        rule.onNodeWithTag("kl-jmp-signed-in").assertDoesNotExist()
+        rule.onNodeWithTag("kl-jmp-texts").assertDoesNotExist()
+        rule.onNodeWithText(PhoneLinkCopy.SETUP_TITLE).assertExists()
     }
     @Test fun texts_and_thread() {
         var openedThread: String? = null
@@ -82,7 +83,7 @@ class PhoneLinkJmpBuiltInTest {
         val sent = mutableListOf<String>(); val retried = mutableListOf<String>()
         val texts = listOf(JmpText("b", "+13055550142", true, "Hello", 2_000, JmpText.State.FAILED))
         rule.setContent { KeylineTheme { JmpThreadScreen("+13055550142", texts, JmpClient.Status.ONLINE, { sent += it }, { retried += it }, {}) } }
-        rule.onNodeWithText(PhoneLinkCopy.TEXT_FAILED).performClick(); assertEquals(listOf("b"), retried)
+        rule.onNodeWithTag("kl-jmp-msg-b").performClick(); assertEquals(listOf("b"), retried)   // 2.2.32: banner repeats the same text
         rule.onNodeWithTag("kl-jmp-msg-input").performTextInput("On my way")
         rule.onNodeWithTag("kl-jmp-send").performClick(); assertEquals(listOf("On my way"), sent)
     }

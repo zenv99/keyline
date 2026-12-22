@@ -1,0 +1,5 @@
+KeyLine 2.2.32:
+- Accounts without a phone number no longer show as active lines
+- Texts and calls are blocked until a phone number is active
+- Bounced texts show as not sent
+- Phone Link title and "Texts & calls" button on active lines

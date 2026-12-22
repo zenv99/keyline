@@ -54,6 +54,16 @@ object PhoneLinkCopy {
 
     // ---- C. Set up Phone Link (A) ----
     const val SETUP_TITLE = "Set up Phone Link"
+    /** 2.2.32: title once at least one real phone number is active. */
+    const val PHONE_LINK_TITLE = "Phone Link"
+    /** 2.2.32: clear action on an active line row. */
+    const val TEXTS_AND_CALLS = "Texts & calls"
+    /** 2.2.32: shown instead of a fake sent text or call when the line has no phone number yet. */
+    const val NEED_NUMBER = "Pick a phone number first."
+    const val PICK_NUMBER = "Pick a number"
+    /** 2.2.32: line title when JMP confirmed a number but it isn't known yet. */
+    const val PHONE_LINE = "Phone line"
+    const val LINE_SETTINGS = "Line settings"
     const val SETUP_INTRO = "Call and text regular phones from KeyLine, using a phone line you get from JMP."
     const val STEP1_TITLE = "Tap to unlock Phone Link"
     const val STEP1_SUB = "Turns on regular phone calling and texting inside KeyLine. Starts at $2.00/month (app upgrade only)."   // changed for 14.1 (Owner 6:35/6:40/6:45 PM prices)

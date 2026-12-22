@@ -57,7 +57,10 @@ object JmpRuntime {
         val app = ctx.applicationContext
         val license = PhoneLinkStore(File(app.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(app, alias = "pc-phonelink-wrap-v1"))
         val v = vault(app).vaultFor(lineId)
-        return JmpClient(SmackJmpTransport(app), v, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO, licensed = { license.isActive })
+        return JmpClient(SmackJmpTransport(app), v, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO, licensed = { license.isActive }).also { c ->
+            // 2.2.32: refuse SMS from a line with no phone number (never a fake "sent").
+            c.phoneNumberOk = { hasPhoneNumber(app, lineId) }
+        }
     }
 
     /** Active line's [JmpClient] (backward-compatible default entry point). */
@@ -103,6 +106,60 @@ object JmpRuntime {
 
     fun updateLineNumber(ctx: Context, lineId: String, number: String) {
         vault(ctx).updateNumber(lineId, number)
+    }
+
+    // ---- 2.2.32: does a line have a real phone number? ----
+
+    /** Bumped whenever a line's phone-number state changes, so screens reload. */
+    val phoneStateVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
+    private val discovering = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** The line with its discovered number filled in (stored number wins). */
+    fun lineWithNumber(ctx: Context, line: JmpLine): JmpLine {
+        if (JmpLinePhone.validNumber(line.number) != null) return line
+        val d = vault(ctx).discoveredNumbers()[line.id] ?: return line
+        return line.copy(number = d)
+    }
+
+    fun linesWithNumbers(ctx: Context): List<JmpLine> = lines(ctx).map { lineWithNumber(ctx, it) }
+
+    /** See [JmpLinePhone.hasPhoneNumber]. */
+    fun hasPhoneNumber(ctx: Context, lineId: String): Boolean {
+        val v = vault(ctx)
+        val line = v.lines().firstOrNull { it.id == lineId } ?: return false
+        val l = lineWithNumber(ctx, line)
+        return JmpLinePhone.hasPhoneNumber(l, v.phoneMarks()[lineId], v.vaultFor(lineId).texts())
+    }
+
+    /** True if any saved line has a real phone number. */
+    fun anyPhoneNumber(ctx: Context): Boolean = lines(ctx).any { hasPhoneNumber(ctx, it.id) }
+
+    /** Saved lines that have a real phone number (the active lines shown on Phone Link). */
+    fun activePhoneLines(ctx: Context): List<JmpLine> = linesWithNumbers(ctx).filter { hasPhoneNumber(ctx, it.id) }
+
+    /** Signed-in lines with no phone number (pending setup). */
+    fun pendingLines(ctx: Context): List<JmpLine> = lines(ctx).filterNot { hasPhoneNumber(ctx, it.id) }
+
+    /**
+     * Asks JMP about every saved line whose number isn't stored yet and saves the answer (encrypted).
+     * Lines already confirmed by JMP as having a number are skipped. Runs off the main thread; never throws.
+     */
+    suspend fun refreshPhoneNumbers(ctx: Context) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        var changed = false
+        for (line in lines(ctx)) {
+            if (JmpLinePhone.validNumber(line.number) != null) continue
+            if (!discovering.add(line.id)) continue
+            try {
+                val c = clientFor(ctx, line.id)
+                when (val f = JmpLinePhone.discover(c)) {
+                    is JmpLinePhone.Found.Number -> { vault(ctx).saveDiscoveredNumber(line.id, f.e164); vault(ctx).setPhoneMark(line.id, JmpMultiVault.MARK_ACTIVE); changed = true }
+                    JmpLinePhone.Found.HasNumber -> { if (vault(ctx).phoneMarks()[line.id] != JmpMultiVault.MARK_ACTIVE) { vault(ctx).setPhoneMark(line.id, JmpMultiVault.MARK_ACTIVE); changed = true } }
+                    JmpLinePhone.Found.NoNumber -> { if (vault(ctx).phoneMarks()[line.id] != JmpMultiVault.MARK_PENDING) { vault(ctx).setPhoneMark(line.id, JmpMultiVault.MARK_PENDING); changed = true } }
+                    JmpLinePhone.Found.Unknown -> {}
+                }
+            } finally { discovering.remove(line.id) }
+        }
+        if (changed) phoneStateVersion.value = phoneStateVersion.value + 1
     }
 
     fun removeLine(ctx: Context, lineId: String) {

@@ -184,7 +184,7 @@ class JmpOnboard2216UiTest {
     @Test fun signed_in_shows_account_and_no_step3() {
         rule.setContent { JmpActivateScreen(active, {}, {}, {}, opener = noop, jmp = step(JmpClient.Status.ONLINE, "abc@jabber.fr", null)) }
         rule.onNodeWithTag("kl-pl-step3").assertDoesNotExist()
-        rule.onNodeWithTag("kl-jmp-signed-in").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("kl-jmp-signed-in").assertDoesNotExist()   // 2.2.32: no Jabber card without an active phone number
         rule.onNodeWithTag("kl-jmp-onb").assertDoesNotExist()
     }
 
