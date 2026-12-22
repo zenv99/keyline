@@ -14,6 +14,7 @@ import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import pc.android.KeystoreSeedWrapper
 import pc.android.phonelink.PhoneLinkStore
@@ -60,6 +61,8 @@ object JmpRuntime {
         return JmpClient(SmackJmpTransport(app), v, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO, licensed = { license.isActive }).also { c ->
             // 2.2.32: refuse SMS from a line with no phone number (never a fake "sent").
             c.phoneNumberOk = { hasPhoneNumber(app, lineId) }
+            // 2.2.32 HOSS B2: probe JMP in the background whenever this line comes online (not only on the Phone Link screen).
+            if (license.isActive) scope.launch { c.status.collect { st -> if (st == JmpClient.Status.ONLINE) runCatching { probeLineOnConnect(app, lineId) } } }
         }
     }
 
@@ -91,13 +94,18 @@ object JmpRuntime {
         return c
     }
 
-    fun addLine(ctx: Context, account: JmpAccount, number: String = "", label: String = "", replaceExisting: Boolean = true): JmpLine {
+    fun addLine(ctx: Context, account: JmpAccount, number: String = "", label: String = "", replaceExisting: Boolean = true, pendingSignup: Boolean = false): JmpLine {
         if (!replaceExisting) {
             // 2.2.31 HOSS B1: refuse to replace a saved line's sign-in; keep its stored credentials and do not re-login it.
             val existing = vault(ctx).lines().firstOrNull { it.account.bareJid.equals(account.bareJid, ignoreCase = true) }
             if (existing != null) return existing
         }
         val line = vault(ctx).addLine(account, number, label, replaceExisting)
+        // 2.2.32: a brand-new account from in-app sign-up has no phone number until one is claimed: mark it pending ("P").
+        if (pendingSignup && JmpLinePhone.validNumber(line.number) == null && vault(ctx).phoneMarks()[line.id] != JmpMultiVault.MARK_ACTIVE) {
+            vault(ctx).setPhoneMark(line.id, JmpMultiVault.MARK_PENDING)
+            phoneStateVersion.value = phoneStateVersion.value + 1
+        }
         val c = selectLine(ctx, line.id)
         c.signIn(account)
         c.start(lastNet)
@@ -137,8 +145,49 @@ object JmpRuntime {
     /** Saved lines that have a real phone number (the active lines shown on Phone Link). */
     fun activePhoneLines(ctx: Context): List<JmpLine> = linesWithNumbers(ctx).filter { hasPhoneNumber(ctx, it.id) }
 
-    /** Signed-in lines with no phone number (pending setup). */
-    fun pendingLines(ctx: Context): List<JmpLine> = lines(ctx).filterNot { hasPhoneNumber(ctx, it.id) }
+    /** Signed-in lines confirmed to have no phone number (mark "P": new in-app sign-up, or JMP said so). */
+    fun pendingLines(ctx: Context): List<JmpLine> = lines(ctx).filter { confirmedNoNumber(ctx, it.id) }
+
+    /** See [JmpLinePhone.confirmedNoNumber]. */
+    fun confirmedNoNumber(ctx: Context, lineId: String): Boolean {
+        val v = vault(ctx)
+        val line = v.lines().firstOrNull { it.id == lineId } ?: return false
+        return JmpLinePhone.confirmedNoNumber(lineWithNumber(ctx, line), v.phoneMarks()[lineId], v.vaultFor(lineId).texts())
+    }
+
+    /**
+     * 2.2.32 HOSS B2: setup "Sign out" removes only confirmed-numberless ("P") lines, and only after the user confirmed.
+     * Unprobed or unknown lines (possibly paid legacy lines) are never removed here. Returns how many lines were removed.
+     */
+    fun signOutPendingLines(ctx: Context, confirmed: Boolean): Int {
+        val v = vault(ctx)
+        val pend = JmpLinePhone.linesRemovableBySetupSignOut(linesWithNumbers(ctx), v.phoneMarks(), confirmed) { v.vaultFor(it).texts() }
+        pend.forEach { removeLine(ctx, it.id) }
+        return pend.size
+    }
+
+    /** Background probe of one line after it connects, if its number isn't stored yet. */
+    private suspend fun probeLineOnConnect(ctx: Context, lineId: String) {
+        val line = vault(ctx).lines().firstOrNull { it.id == lineId } ?: return
+        if (JmpLinePhone.validNumber(lineWithNumber(ctx, line).number) != null) return
+        probeLine(ctx, lineId)
+    }
+
+    /** Asks JMP about one line and saves the answer. Returns true if the saved state changed. */
+    private suspend fun probeLine(ctx: Context, lineId: String): Boolean {
+        if (!discovering.add(lineId)) return false
+        try {
+            val c = clientFor(ctx, lineId)
+            val before = vault(ctx).phoneMarks()[lineId]
+            return when (val f = JmpLinePhone.discover(c)) {
+                is JmpLinePhone.Found.Number -> { vault(ctx).saveDiscoveredNumber(lineId, f.e164); vault(ctx).setPhoneMark(lineId, JmpMultiVault.MARK_ACTIVE); true }
+                JmpLinePhone.Found.HasNumber -> { if (before != JmpMultiVault.MARK_ACTIVE) { vault(ctx).setPhoneMark(lineId, JmpMultiVault.MARK_ACTIVE); true } else false }
+                // A line already confirmed to have a number is never downgraded by a later "register" answer.
+                JmpLinePhone.Found.NoNumber -> { if (before != JmpMultiVault.MARK_PENDING && before != JmpMultiVault.MARK_ACTIVE) { vault(ctx).setPhoneMark(lineId, JmpMultiVault.MARK_PENDING); true } else false }
+                JmpLinePhone.Found.Unknown -> false
+            }
+        } finally { discovering.remove(lineId) }
+    }
 
     /**
      * Asks JMP about every saved line whose number isn't stored yet and saves the answer (encrypted).
@@ -147,17 +196,8 @@ object JmpRuntime {
     suspend fun refreshPhoneNumbers(ctx: Context) = kotlinx.coroutines.withContext(Dispatchers.IO) {
         var changed = false
         for (line in lines(ctx)) {
-            if (JmpLinePhone.validNumber(line.number) != null) continue
-            if (!discovering.add(line.id)) continue
-            try {
-                val c = clientFor(ctx, line.id)
-                when (val f = JmpLinePhone.discover(c)) {
-                    is JmpLinePhone.Found.Number -> { vault(ctx).saveDiscoveredNumber(line.id, f.e164); vault(ctx).setPhoneMark(line.id, JmpMultiVault.MARK_ACTIVE); changed = true }
-                    JmpLinePhone.Found.HasNumber -> { if (vault(ctx).phoneMarks()[line.id] != JmpMultiVault.MARK_ACTIVE) { vault(ctx).setPhoneMark(line.id, JmpMultiVault.MARK_ACTIVE); changed = true } }
-                    JmpLinePhone.Found.NoNumber -> { if (vault(ctx).phoneMarks()[line.id] != JmpMultiVault.MARK_PENDING) { vault(ctx).setPhoneMark(line.id, JmpMultiVault.MARK_PENDING); changed = true } }
-                    JmpLinePhone.Found.Unknown -> {}
-                }
-            } finally { discovering.remove(line.id) }
+            if (JmpLinePhone.validNumber(lineWithNumber(ctx, line).number) != null) continue
+            if (probeLine(ctx, line.id)) changed = true
         }
         if (changed) phoneStateVersion.value = phoneStateVersion.value + 1
     }
@@ -181,7 +221,7 @@ object JmpRuntime {
             val app = ctx.applicationContext
             val c = get(app)
             val v = vault(app).vaultFor(activeLineId(app))
-            JmpSignup(SmackJmpRegistrar(app), v, signIn = { a -> addLine(app, a) }, net = { c.net }).also { signup = it }
+            JmpSignup(SmackJmpRegistrar(app), v, signIn = { a -> addLine(app, a, pendingSignup = true) }, net = { c.net }).also { signup = it }
         }
     }
 

@@ -565,9 +565,8 @@ object PhoneLinkEntry {
                         },
                         onTexts = { screen = 3 }, onMenu = { screen = 5 },
                         onSignOut = {
-                            // 2.2.32: remove every pending (numberless) account so a stuck setup can be reset.
-                            val pend = JmpRuntime.pendingLines(ctx)
-                            if (pend.isEmpty()) JmpRuntime.removeLine(ctx, activeLineId) else pend.forEach { JmpRuntime.removeLine(ctx, it.id) }
+                            // 2.2.32 HOSS B2: only after the confirmation dialog; removes only confirmed-numberless ("P") lines.
+                            JmpRuntime.signOutPendingLines(ctx, confirmed = true)
                             activeLineId = JmpRuntime.activeLineId(ctx)
                             account = JmpRuntime.lines(ctx).firstOrNull()?.account?.bareJid
                             signup.reset(); linesVersion++

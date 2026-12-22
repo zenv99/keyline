@@ -591,9 +591,27 @@ fun JmpActivateScreen(
         val pendingAccount = active != null && !hasActiveLines && jmp != null && jmp.signedInAs != null &&
             jmp.status != pc.android.phonelink.jmp.JmpClient.Status.SIGNED_OUT
         if (pendingAccount && jmp != null) {
-            TextButton(jmp.onSignOut, Modifier.testTag("kl-pl-pending-signout")) {
+            // 2.2.32 HOSS B2: ask before removing the saved sign-in.
+            var confirmSignOut by remember { mutableStateOf(false) }
+            TextButton({ confirmSignOut = true }, Modifier.testTag("kl-pl-pending-signout")) {
                 Text(PhoneLinkCopy.SIGN_OUT, color = KeylineColors.Muted, fontSize = 13.sp)
             }
+            if (confirmSignOut) AlertDialog(
+                onDismissRequest = { confirmSignOut = false },
+                containerColor = KeylineColors.Surface, titleContentColor = KeylineColors.Text, textContentColor = KeylineColors.Text,
+                modifier = Modifier.testTag("kl-pl-pending-signout-confirm"),
+                text = { Text(PhoneLinkCopy.SIGN_OUT_PENDING_ASK) },
+                confirmButton = {
+                    TextButton({ confirmSignOut = false; jmp.onSignOut() }, Modifier.testTag("kl-pl-pending-signout-yes")) {
+                        Text(PhoneLinkCopy.SIGN_OUT, color = KeylineColors.Red, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                dismissButton = {
+                    TextButton({ confirmSignOut = false }, Modifier.testTag("kl-pl-pending-signout-no")) {
+                        Text(PhoneLinkCopy.CANCEL, color = KeylineColors.Muted)
+                    }
+                },
+            )
         }
         val jmpSignedIn = false && active != null && lines.isEmpty() && jmp != null && jmp.signedInAs != null &&
             jmp.status != pc.android.phonelink.jmp.JmpClient.Status.SIGNED_OUT &&

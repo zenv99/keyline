@@ -64,6 +64,9 @@ object PhoneLinkCopy {
     /** 2.2.32: line title when JMP confirmed a number but it isn't known yet. */
     const val PHONE_LINE = "Phone line"
     const val LINE_SETTINGS = "Line settings"
+    /** 2.2.32 HOSS B2: confirmation before setup "Sign out" removes a pending sign-in. */
+    const val SIGN_OUT_PENDING_ASK = "Remove this sign-in from this phone?"
+    const val CANCEL = "Cancel"
     const val SETUP_INTRO = "Call and text regular phones from KeyLine, using a phone line you get from JMP."
     const val STEP1_TITLE = "Tap to unlock Phone Link"
     const val STEP1_SUB = "Turns on regular phone calling and texting inside KeyLine. Starts at $2.00/month (app upgrade only)."   // changed for 14.1 (Owner 6:35/6:40/6:45 PM prices)
@@ -278,6 +281,8 @@ object PhoneLinkCopy {
     const val BAD_NUMBER = "Enter a US or Canadian number, or + and the country code."
     const val TEXT_SENDING = "Sending"
     const val TEXT_FAILED = "Not sent. Tap to try again."
+    /** 2.2.32 HOSS B1: thread banner (not tappable; the failed message bubble is). */
+    const val TEXT_FAILED_BANNER = "Some messages were not sent. Tap a message to try again."
     const val FORM_NEXT = "Next"
     const val FORM_DONE = "Done"
     const val FORM_BACK = "Back"

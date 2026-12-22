@@ -284,14 +284,26 @@ class JmpClient(
     override fun onAcked(stanzaId: String) = update(stanzaId) { if (it.state == JmpText.State.SENDING) it.copy(state = JmpText.State.SENT) else it }
     override fun onSendError(stanzaId: String, condition: String?) = update(stanzaId) { it.copy(state = JmpText.State.FAILED) }
 
-    /** 2.2.32: XMPP error bounce. Marks the matching outgoing text FAILED, even if the server already acked it as sent. */
+    /**
+     * 2.2.32 (HOSS B1): XMPP error bounce. Only JMP's gateway (cheogram.com or +NUMBER@cheogram.com) may mark a text
+     * FAILED; error stanzas from any other sender are ignored. With a matching id, that text is marked FAILED.
+     * Without a usable id, only a recent outgoing text (still SENDING, or sent within [ERROR_FALLBACK_WINDOW_MS]) in the
+     * sender's matching phone thread is marked FAILED. A bounce from the gateway itself (no thread) is used only when exactly
+     * one thread has such a recent text, so a delivered text on another thread is never flipped.
+     */
     override fun onSendErrorFrom(stanzaId: String?, condition: String?, fromJid: String?) {
+        val thread = fromJid?.let { JmpAddress.threadFor(it) } ?: return   // not the gateway: ignore
         val known = !stanzaId.isNullOrEmpty() && _texts.value.any { it.out && it.id == stanzaId }
         if (known) { onSendError(stanzaId!!, condition); return }
-        // No usable id: fail the newest outgoing text to the sender (a phone thread, or any if the gateway itself bounced it).
-        val thread = fromJid?.let { JmpAddress.threadFor(it) }
-        val cand = _texts.value.filter { it.out && it.state != JmpText.State.FAILED && (thread == null || thread == JmpAddress.SERVICE_THREAD || it.thread == thread) }
-            .maxByOrNull { it.atMs } ?: return
+        val now = clock()
+        val recent = _texts.value.filter {
+            it.out && it.state != JmpText.State.FAILED && it.thread != JmpAddress.SERVICE_THREAD &&
+                (it.state == JmpText.State.SENDING || now - it.atMs <= ERROR_FALLBACK_WINDOW_MS)
+        }
+        val cand = if (thread != JmpAddress.SERVICE_THREAD) recent.filter { it.thread == thread }.maxByOrNull { it.atMs }
+        else if (recent.map { it.thread }.distinct().size == 1) recent.maxByOrNull { it.atMs }
+        else null
+        cand ?: return
         update(cand.id) { it.copy(state = JmpText.State.FAILED) }
     }
 
@@ -392,5 +404,7 @@ class JmpClient(
 
     companion object { const val COMMAND_IQ_TIMEOUT_MS = 45_000L
         const val RECONNECT_ONLINE_MS = 20_000L
-        const val MAX_TEXTS = 5000 }
+        const val MAX_TEXTS = 5000
+        /** 2.2.32 HOSS B1: no-id error bounces only affect outgoing texts this recent. */
+        const val ERROR_FALLBACK_WINDOW_MS = 60_000L }
 }

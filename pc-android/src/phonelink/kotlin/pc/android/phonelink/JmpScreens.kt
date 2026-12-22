@@ -286,7 +286,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
         }
         if (noNumber) NeedNumberBanner(onPickNumber)
         else if (list.any { it.out && it.state == JmpText.State.FAILED }) {
-            Text(PhoneLinkCopy.TEXT_FAILED, color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-send-failed"))
+            Text(PhoneLinkCopy.TEXT_FAILED_BANNER, color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-send-failed"))
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(list, key = { (if (it.out) "o" else "i") + it.id }) { t ->
