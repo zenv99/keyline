@@ -1,0 +1,4 @@
+KeyLine 2.2.34:
+- Load more numbers: search keeps going past the first 500
+- Clear note when a search has no more numbers
+- Safer in-app page links

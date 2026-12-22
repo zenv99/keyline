@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import pc.android.home.KeylineColors
@@ -52,6 +54,7 @@ import pc.android.phonelink.jmp.JmpCountry
 import pc.android.phonelink.jmp.JmpFavorite
 import pc.android.phonelink.jmp.JmpFavorites
 import pc.android.phonelink.jmp.JmpNodes
+import pc.android.phonelink.jmp.JmpMoreNumbers
 import pc.android.phonelink.jmp.JmpNumberFilter
 import pc.android.phonelink.jmp.JmpPrefill
 import pc.android.phonelink.jmp.JmpRegions
@@ -235,11 +238,15 @@ fun GnPickScreen(
         if (browse.resultsQ == q && browse.results != null && tries == 0) return@LaunchedEffect
         browse.results = null; browse.resultsQ = null
         if (q != ac && r == null && !(q.length == 3 && q.all { it.isDigit() }) && !JmpTels.stateCode(q)) delay(600L)
-        runCatching { search(q) }.onSuccess { browse.results = it; browse.resultsQ = q }.onFailure { e -> pc.android.phonelink.jmp.JmpConnect.log("jmp_tels err=" + pc.android.phonelink.jmp.JmpConnect.tag(e)); failed = true }
+        runCatching { search(q) }.onSuccess { browse.startResults(q, it) }.onFailure { e -> pc.android.phonelink.jmp.JmpConnect.log("jmp_tels err=" + pc.android.phonelink.jmp.JmpConnect.tag(e)); failed = true }
     }
     val listState = browse.listState
     val scope = rememberCoroutineScope()
     val list = results
+    // 2.2.34: follow-up searches still to try for this list (state: area codes; capped area code: exchanges).
+    val moreQueries = remember(q, list, browse.base, browse.triedSubQueries, browse.cappedSubQueries) {
+        if (q == null || list == null) emptyList() else browse.remaining(q)
+    }
     val hasPremium = remember(list) { list != null && JmpNumberFilter.hasPremium(list) }
     val filtered = remember(list, refine, prefix, standardOnly, favorites) {
         if (list == null) emptyList() else JmpNumberFilter.refine(JmpNumberFilter.standardOnly(JmpNumberFilter.byPrefix(list, prefix), standardOnly), refine)
@@ -403,7 +410,16 @@ fun GnPickScreen(
                         if (filtered.size > shownCount) item("more") {
                             val next = minOf(PAGE, filtered.size - shownCount)
                             Secondary(PhoneLinkCopy.GN_SHOW_MORE + " (" + next + ")", "kl-gn-show-more") { shownCount += PAGE }
-                        }
+                        } else if (!browse.moreExhausted && moreQueries.isNotEmpty() && q != null) item("load-more") {
+                            // 2.2.34: everything loaded is shown, JMP's list was cut: look further.
+                            if (browse.moreLoading) SpinnerLine(PhoneLinkCopy.GN_LOADING_MORE, "kl-gn-loading-more")
+                            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (browse.moreError) Small(PhoneLinkCopy.GN_MORE_ERR, "kl-gn-more-error")
+                                Secondary(if (browse.moreError) PhoneLinkCopy.GN_TRY_AGAIN else PhoneLinkCopy.GN_LOAD_MORE, "kl-gn-load-more") {
+                                    scope.launch { browse.loadMore(q, search) }
+                                }
+                            }
+                        } else item("end") { Small(PhoneLinkCopy.GN_NO_MORE, "kl-gn-end") }
                         }
                         item("from") { Small(PhoneLinkCopy.PICK_FROM, "kl-gn-from") }
                     }
@@ -876,15 +892,75 @@ class GnBrowseState(initialQuery: String = "") {
     val listState = LazyListState()
     var resultsQ by mutableStateOf<String?>(null)
     var results by mutableStateOf<List<JmpTel>?>(null)
+    /** 2.2.34: the first page JMP returned for [resultsQ] (its size and last exchange decide what to look for next). */
+    var base by mutableStateOf<List<JmpTel>>(emptyList())
+    /** 2.2.34: follow-up searches already done, those JMP cut at its cap, and the Load more numbers state. */
+    var triedSubQueries by mutableStateOf<Set<String>>(emptySet())
+    var cappedSubQueries by mutableStateOf<Set<String>>(emptySet())
+    var moreLoading by mutableStateOf(false)
+    var moreError by mutableStateOf(false)
+    var moreExhausted by mutableStateOf(false)
     private var lastQ: String? = null
     private var seen = false
+
+    /** 2.2.34: a fresh list for [q] from JMP; clears the follow-up search state. */
+    fun startResults(q: String, list: List<JmpTel>) {
+        results = list; resultsQ = q; base = list; resetMore()
+    }
+
+    fun resetMore() {
+        triedSubQueries = emptySet(); cappedSubQueries = emptySet()
+        moreLoading = false; moreError = false; moreExhausted = false
+    }
+
+    /** 2.2.34: follow-up searches still to try for [q]. */
+    fun remaining(q: String): List<String> = JmpMoreNumbers.plan(q, base, triedSubQueries, cappedSubQueries)
+
+    /**
+     * 2.2.34: Load more numbers. Sends follow-up searches (a few at a time) until one adds numbers or none are left, adds
+     * the new numbers (no duplicates) after the loaded ones and reveals the next page. Numbers already loaded are never lost.
+     */
+    suspend fun loadMore(q: String, search: suspend (String) -> List<JmpTel>) {
+        if (moreLoading || resultsQ != q || results == null) return
+        moreLoading = true; moreError = false
+        try {
+            var added = 0
+            var used = 0
+            while (added == 0 && used < JmpMoreNumbers.MAX_PER_TAP) {
+                val batch = remaining(q).take(minOf(JmpMoreNumbers.WINDOW, JmpMoreNumbers.MAX_PER_TAP - used))
+                if (batch.isEmpty()) break
+                val got = kotlinx.coroutines.coroutineScope {
+                    batch.map { s -> async { s to runCatching { search(s) } } }.awaitAll()
+                }
+                if (resultsQ != q) return
+                used += batch.size
+                var failed = false
+                for ((s, res) in got) {
+                    (res.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
+                    val list = res.getOrNull()
+                    if (list == null) { failed = true; continue }
+                    triedSubQueries = triedSubQueries + s
+                    if (s.length == 6 && list.size >= JmpMoreNumbers.EXPAND_MIN) cappedSubQueries = cappedSubQueries + s
+                    val cur = results.orEmpty()
+                    val merged = JmpMoreNumbers.merge(cur, list)
+                    added += merged.size - cur.size
+                    results = merged
+                }
+                if (failed) { if (added == 0) moreError = true; break }
+            }
+            if (added > 0) shownCountState.value += PAGE
+            if (!moreError && remaining(q).isEmpty()) moreExhausted = true
+        } finally {
+            if (resultsQ == q) moreLoading = false
+        }
+    }
 
     /** Called with the current list key. Resets the filters and scroll only when the user moves to a different list. */
     fun onQuery(q: String?) {
         if (seen && q != lastQ) {
             refineState.value = ""; prefixState.value = ""; standardOnlyState.value = false; shownCountState.value = PAGE; savedOnlyState.value = false
             listState.requestScrollToItem(0)
-            results = null; resultsQ = null
+            results = null; resultsQ = null; base = emptyList(); resetMore()
         }
         seen = true
         lastQ = q

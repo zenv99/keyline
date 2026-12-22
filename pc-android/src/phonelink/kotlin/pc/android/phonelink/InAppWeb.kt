@@ -24,7 +24,12 @@ import pc.android.home.KeylineColors
 object InAppPages {
     val url = mutableStateOf<String?>(null)
     val title = mutableStateOf("")
-    fun show(u: String, t: String = "") { if (u.startsWith("https://")) { title.value = t; url.value = u } }
+    fun show(u: String, t: String = "") {
+        // 2.2.34: https only, and a real host (same check as page navigation).
+        if (!u.startsWith("https://")) return
+        if (runCatching { android.net.Uri.parse(u).host }.getOrNull().isNullOrBlank()) return
+        title.value = t; url.value = u
+    }
     fun close() { url.value = null }
 }
 

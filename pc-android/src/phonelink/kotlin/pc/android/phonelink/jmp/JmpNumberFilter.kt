@@ -106,3 +106,50 @@ object JmpNumberFilter {
         else -> "$shown of $total numbers"
     }
 }
+
+
+/**
+ * 2.2.34: more numbers for one search. JMP's list is sorted by number and stops at [JmpTels.PAGE_CAP], and it only takes
+ * an area code, a 6 or 7 digit prefix, or a state / province (4 and 5 digit queries return nothing, checked live Dec 23, 2026).
+ * So a state continues through its area codes, and a capped area code continues through its exchanges: first the 6 digit
+ * prefix of the last exchange it reached, then the 6 digit prefixes above it. A capped exchange splits into 7 digit prefixes.
+ */
+object JmpMoreNumbers {
+    /** A first page this big (or bigger) was cut by JMP's cap, so there can be more. */
+    const val EXPAND_MIN = 450
+    /** Follow-up searches sent at once. */
+    const val WINDOW = 6
+    /** Most follow-up searches for one tap. */
+    const val MAX_PER_TAP = 48
+
+    /** Exchange (NXX): first digit 2-9, and N11 is reserved. */
+    private fun isExchange(n: Int) = n in 200..999 && n % 100 != 11
+
+    private fun exchangeOf(t: JmpTel, ac: String): Int? {
+        val d = t.e164.filter { it.isDigit() }
+        if (d.length != 11 || !d.startsWith("1") || d.substring(1, 4) != ac) return null
+        return d.substring(4, 7).toIntOrNull()
+    }
+
+    /** Follow-up searches still to try for [q], given the first page [base]. Empty = nothing more to look for. */
+    fun plan(q: String, base: List<JmpTel>, tried: Set<String>, capped: Set<String> = emptySet()): List<String> {
+        val n = JmpTels.normalizeQuery(q)
+        val region = JmpRegions.COUNTRIES.firstNotNullOfOrNull { c -> c.regions.firstOrNull { it.code == n } }
+        val out = LinkedHashSet<String>()
+        if (region != null) {
+            out.addAll(region.areaCodes)
+        } else if (n.length == 3 && n.all { it.isDigit() } && base.size >= EXPAND_MIN) {
+            val last = base.mapNotNull { exchangeOf(it, n) }.maxOrNull() ?: return emptyList()
+            capped.filter { it.length == 6 && it.startsWith(n) }.sorted().forEach { p -> for (d in 0..9) out.add(p + d) }
+            out.add(n + last)
+            for (x in last + 1..999) if (isExchange(x)) out.add(n + x)
+        }
+        return out.filter { it !in tried }
+    }
+
+    /** [existing] first, then the numbers of [extra] it does not have yet (by number). */
+    fun merge(existing: List<JmpTel>, extra: List<JmpTel>): List<JmpTel> {
+        val seen = existing.mapTo(HashSet()) { it.e164 }
+        return existing + extra.filter { seen.add(it.e164) }
+    }
+}
