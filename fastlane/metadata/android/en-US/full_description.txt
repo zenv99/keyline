@@ -1,0 +1,12 @@
+KeyLine is an open-source, end-to-end encrypted messaging and calling app built for GrapheneOS and Android. A project of Archon Aerospace Inc.
+
+Key features:
+- No phone number, email, or account required to sign up.
+- End-to-end encrypted chats, group chats, voice calls, and video calls.
+- Optional Tor / Orbot SOCKS proxy routing.
+- Optional built-in Phone Link module for calling and texting regular phone numbers, with Number Lock (port-out PIN) and shared team lines.
+- Local Keystore-encrypted storage with backups and cleartext traffic disabled.
+- No ads, no tracking, and no Google Play Services.
+
+Source code: https://github.com/zenv99/keyline
+Support: https://keyline.tech

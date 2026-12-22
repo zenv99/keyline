@@ -240,6 +240,10 @@ object JmpNodes {
     const val PORT_IN = "lnp"
     const val CALL_SETTINGS = "configure calls"
     const val PORT_OUT_PIN = "set-port-out-pin"
+    /** 2.2.31: sgx-jmp "referral codes" (1 free month for friend, 1 month credit after they pay). */
+    const val REFERRAL_CODES = "referral codes"
+    /** 2.2.31: sgx-jmp "subaccount" (additional line at $2.45/mo USD from same JMP balance). */
+    const val SUBACCOUNT = "subaccount"
 }
 
 // ---------------- reconnect and keepalive ----------------

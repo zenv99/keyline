@@ -108,6 +108,8 @@
         <data android:scheme="keyline" android:host="plus" />
         <!-- KeyLine My Number unlock, back from the unlock page: keyline://unlock#c=<code> (PhoneLinkUnlockLink) -->
         <data android:scheme="keyline" android:host="unlock" />
+        <!-- KeyLine 2.2.31 shared Phone Link line invite: keyline://share-line#v1.<b64> -->
+        <data android:scheme="keyline" android:host="share-line" />
         <!-- Keyline connection links: keyline://c#<payload> (KeylineLinks) -->
         <data android:scheme="keyline" android:host="c" />
       </intent-filter>

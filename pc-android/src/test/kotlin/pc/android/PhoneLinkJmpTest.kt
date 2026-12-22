@@ -269,11 +269,12 @@ class PhoneLinkScreensTest {
     @Test fun pay_opens_the_placeholder_and_i_paid_unlocks_the_chosen_plan() {
         val store = PhoneLinkStore(File(rule.activity.noBackupFilesDir, "pl" + System.nanoTime()), SoftWrapper(), { PL_NOW }, plPub)
         rule.setContent { KeylineTheme { PhoneLinkCheckoutScreen(null, { store.unlock(it) }, {}, release = false, opener = opener) } }
+        // 2.2.31: $17.99/yr ("Save 25%") is recommended default; $2.00/mo is right below it.
+        rule.onNodeWithTag("kl-pl-pay").performScrollTo().assertTextEquals(PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA_1Y).performClick()
+        assertEquals(listOf(PhoneLinkPayment.LIVE_PAY_URL), opened)
+        rule.onNodeWithTag("kl-pl-plan-1m-row").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-pay").performScrollTo().assertTextEquals(PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA).performClick()
-        assertEquals(listOf(PhoneLinkPayment.LIVE_PAY_URL_MONTHLY), opened)
-        rule.onNodeWithTag("kl-pl-plan-1y-row").performScrollTo().performClick()
-        rule.onNodeWithTag("kl-pl-pay").performScrollTo().performClick()
-        assertEquals(listOf(PhoneLinkPayment.LIVE_PAY_URL_MONTHLY, PhoneLinkPayment.LIVE_PAY_URL), opened)
+        assertEquals(listOf(PhoneLinkPayment.LIVE_PAY_URL, PhoneLinkPayment.LIVE_PAY_URL_MONTHLY), opened)
         rule.onNodeWithTag("kl-pl-test-mode").assertDoesNotExist()
         rule.onNodeWithTag("kl-pl-have-key").assertDoesNotExist()                 // no key to enter
         rule.onNodeWithTag("kl-pl-no-911").assertExists()
@@ -306,14 +307,14 @@ class PhoneLinkScreensTest {
         rule.onNodeWithTag("kl-pl-no-911-text").assertTextEquals(PhoneLinkCopy.NO_911_SHORT)
         rule.onNodeWithTag("kl-pl-jmp-once-text").assertTextEquals(PhoneLinkCopy.JMP_ONE_LINE)
         listOf("kl-pl-costs", "kl-pl-footer", "kl-pl-tagline", "kl-pl-get-number-jmp").forEach { rule.onNodeWithTag(it).assertDoesNotExist() }
-        // Monthly first and selected by default; yearly is a choice with "Save 25%".
-        assertTrue(b("kl-pl-plan-1m").bottom <= b("kl-pl-plan-1y").top)
-        rule.onNodeWithTag("kl-pl-plan-1m-radio").assertIsSelected(); rule.onNodeWithTag("kl-pl-plan-1y-radio").assertIsNotSelected()
+        // 2.2.31: Yearly ($17.99/yr, "Save 25%") first and selected by default; monthly ($2.00/mo) is right below it.
+        assertTrue(b("kl-pl-plan-1y").bottom <= b("kl-pl-plan-1m").top)
+        rule.onNodeWithTag("kl-pl-plan-1y-radio").assertIsSelected(); rule.onNodeWithTag("kl-pl-plan-1m-radio").assertIsNotSelected()
         rule.onNodeWithTag("kl-pl-plan-1y-badge", useUnmergedTree = true).assertTextEquals("Save 25%")
-        rule.onNodeWithTag("kl-pl-plan-1y-row").performScrollTo().performClick()
-        rule.onNodeWithTag("kl-pl-plan-1y-radio").assertIsSelected()
         rule.onNodeWithTag("kl-pl-plan-1m-row").performScrollTo().performClick()
-        assertTrue(y("kl-pl-plan-1y") < y("kl-pl-pay"))
+        rule.onNodeWithTag("kl-pl-plan-1m-radio").assertIsSelected()
+        rule.onNodeWithTag("kl-pl-plan-1y-row").performScrollTo().performClick()
+        assertTrue(y("kl-pl-plan-1m") < y("kl-pl-pay"))
         assertTrue("Get Phone Link above the JMP line", y("kl-pl-pay") < y("kl-pl-jmp-once"))
         // Details: "What it costs" rows, exact figures, cheapest first, and the full notices.
         rule.onNodeWithTag("kl-pl-details-link").performScrollTo().performClick(); rule.waitForIdle()

@@ -74,6 +74,11 @@ object NtfManager {
     if (manager.getNotificationChannel(MessageChannel) == null && manager.areNotificationsEnabled()) createNtfChannelsMaybeShowAlert()
   }
 
+  /** 2.2.31 (PC-181): restore the call channel if missing (e.g. permission granted after init). */
+  private fun ensureCallChannel() {
+    if (manager.getNotificationChannel(CallChannel) == null && manager.areNotificationsEnabled()) createNtfChannelsMaybeShowAlert()
+  }
+
   /** Message notifications on screen (not the group summary), for the launcher count. */
   private fun activeMessageCount(): Int =
     runCatching { manager.activeNotifications.count { it.notification.channelId == MessageChannel && it.id != 0 } }.getOrDefault(0)
@@ -220,9 +225,9 @@ object NtfManager {
     }
   }
 
-  /** KeyLine 2.2.17: post, record the result in the delivery log (a failure was swallowed by the receive loop before). */
-  private inline fun keylinePost(what: String, post: () -> Unit) {
-    val ch = runCatching { manager.getNotificationChannel(MessageChannel)?.importance }.getOrNull()
+  /** KeyLine 2.2.17 / 2.2.31: post, record the result in the delivery log (a failure was swallowed by the receive loop before). */
+  private inline fun keylinePost(what: String, channelId: String = MessageChannel, post: () -> Unit) {
+    val ch = runCatching { manager.getNotificationChannel(channelId)?.importance }.getOrNull()
     try {
       post()
       chat.simplex.common.KeylineDeliveryLog.lastAlertAt = System.currentTimeMillis()
@@ -246,6 +251,7 @@ object NtfManager {
 
   fun notifyCallInvitation(invitation: RcvCallInvitation): Boolean {
     if (chat.simplex.common.PcBranding.KEYLINE && KeylineBlocked.isBlocked(invitation.contact.id)) return false
+    ensureCallChannel()
     val keyguardManager = getKeyguardManager(context)
     Log.d(
       TAG,
@@ -323,8 +329,8 @@ object NtfManager {
     notification.flags = notification.flags or NotificationCompat.FLAG_INSISTENT
     with(NotificationManagerCompat.from(context)) {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        notify(CallNotificationId, notification)
-      }
+        keylinePost("call", CallChannel) { notify(CallNotificationId, notification) }
+      } else keylineNoPermission("call")
     }
     return true
   }
@@ -334,6 +340,7 @@ object NtfManager {
     .setSmallIcon(R.drawable.ntf_icon).setColor(0x88FFFF).setContentTitle(generalGetString(MR.strings.notification_preview_somebody)).setContentText(text).build()
 
   fun showMessage(title: String, text: String) {
+    ensureMessageChannel()
     val builder = NotificationCompat.Builder(context, MessageChannel)
       .setContentTitle(title)
       .setContentText(text)
@@ -392,10 +399,15 @@ object NtfManager {
    */
   fun notifyJmpCall(number: String?) {
     if (number == null) { manager.cancel(JmpCallNotificationId); return }
+    ensureCallChannel()
     val cls = pc.android.phonelinkentry.PhoneLinkEntry.CALL_ACTIVITY
     fun screen(action: String) = Intent().setClassName(context, cls).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     fun pending(action: String, req: Int) = PendingIntent.getActivity(context, req, screen(action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    if (isAppOnForeground) { runCatching { context.startActivity(screen("pc.android.phonelink.jmp.SHOW")) }; return }
+    val keyguardLocked = getKeyguardManager(context).isKeyguardLocked
+    val screenOff = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).displays.all { it.state != Display.STATE_ON }
+    if (pc.android.phonelink.PhoneLinkRingPolicy.shouldUseForegroundShortcut(isAppOnForeground, keyguardLocked, screenOff)) {
+      runCatching { context.startActivity(screen("pc.android.phonelink.jmp.SHOW")) }; return
+    }
     val full = pending("pc.android.phonelink.jmp.SHOW", 0x4A4D01)
     val answer = pending("pc.android.phonelink.jmp.ANSWER", 0x4A4D02)
     val decline = pending("pc.android.phonelink.jmp.DECLINE", 0x4A4D03)
@@ -422,8 +434,8 @@ object NtfManager {
       .build()
     n.flags = n.flags or NotificationCompat.FLAG_INSISTENT
     if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-      NotificationManagerCompat.from(context).notify(JmpCallNotificationId, n)
-    }
+      keylinePost("jmp call", CallChannel) { NotificationManagerCompat.from(context).notify(JmpCallNotificationId, n) }
+    } else keylineNoPermission("jmp call")
   }
 
   fun cancelCallNotification() {

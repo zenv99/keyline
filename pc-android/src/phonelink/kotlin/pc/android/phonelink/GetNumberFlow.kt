@@ -25,8 +25,8 @@ data class GetNumberProgress(
     val pretty: String = "",
     val place: String = "",
     val extra: String = "",
-    /** PhoneLinkLicense.Plan name the user chose on Pay KeyLine. */
-    val plan: String = PhoneLinkLicense.Plan.MONTHLY.name,
+    /** PhoneLinkLicense.Plan name the user chose on Pay KeyLine (2.2.31: yearly $17.99 / Save 25% recommended default). */
+    val plan: String = PhoneLinkLicense.Plan.ONE_YEAR.name,
     /** Picker position: country ISO, region code, area code (so Back and resume land in the same list). */
     val country: String = "US",
     val region: String = "",
@@ -222,13 +222,3 @@ object GetNumberCosts {
     }
 }
 
-/** 2.2.30: verified NumberBarn search URLs (separate marketplace; opens in Custom Tab with address bar visible). */
-object NumberBarnLinks {
-    const val BASE_SEARCH_URL = "https://www.numberbarn.com/search"
-
-    /** Returns https://www.numberbarn.com/search?type=local&npa=XXX for a 3-digit area code, else the base search page. */
-    fun searchUrl(areaCode: String?): String {
-        val ac = areaCode?.trim().orEmpty()
-        return if (ac.length == 3 && ac.all { it.isDigit() }) "$BASE_SEARCH_URL?type=local&npa=$ac" else BASE_SEARCH_URL
-    }
-}

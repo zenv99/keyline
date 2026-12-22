@@ -199,7 +199,6 @@ fun GnPickScreen(
     /** 2.2.22 vc458: move mode hides the number list; the toggle replaces the old "Bring my number" link. */
     hideBrowse: Boolean = false,
     hideBring: Boolean = false,
-    /** 2.2.30: Custom Tab opener for optional NumberBarn search link (real address bar stays visible). */
     payOpener: LinkOpener = rememberPayTab(),
     /** 2.2.30: optional hook to re-check saved numbers for availability when Saved view opens. */
     onCheckSaved: (() -> Unit)? = null,
@@ -238,7 +237,6 @@ fun GnPickScreen(
         if (list == null) emptyList() else JmpNumberFilter.refine(JmpNumberFilter.standardOnly(JmpNumberFilter.byPrefix(list, prefix), standardOnly), refine)
     }
     val prefixes = remember(list) { if (list == null) emptyList() else JmpNumberFilter.prefixes(list) }
-    val barnAreaCode = ac ?: q?.trim()?.takeIf { it.length == 3 && it.all { ch -> ch.isDigit() } }
     val showList = q != null
     Box(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().testTag("kl-gn-pick")) {
         LazyColumn(
@@ -345,10 +343,7 @@ fun GnPickScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp); Small(PhoneLinkCopy.PICK_SEARCHING, "kl-gn-searching") }
                     }
-                    list.isEmpty() -> {
-                        item("none") { Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-none") }
-                        item("numberbarn-empty") { NumberBarnCard(barnAreaCode, payOpener) }
-                    }
+                    list.isEmpty() -> item("none") { Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-none") }
                     else -> {
                         val savedOnly = browse.savedOnlyState.value && favorites.isNotEmpty()
                         item("refine") { RefineField(refine) { refine = it; shownCount = PAGE } }
@@ -385,7 +380,6 @@ fun GnPickScreen(
                         }
                         }
                         item("from") { Small(PhoneLinkCopy.PICK_FROM, "kl-gn-from") }
-                        if (extraBottom == null) item("numberbarn") { NumberBarnCard(barnAreaCode, payOpener) }
                     }
                 }
             }
@@ -401,7 +395,6 @@ fun GnPickScreen(
             }
             }
             if (extraBottom != null) item("extra-bottom") { extraBottom() }
-            if (extraBottom != null && showList && list != null && list.isNotEmpty() && !failed) item("numberbarn") { NumberBarnCard(barnAreaCode, payOpener) }
         }
         // 2.2.21 / 2.2.30: compact floating ↑ (top) and ↓ (bottom) buttons in the bottom-end corner.
         val showTop by remember { derivedStateOf { listState.firstVisibleItemIndex >= 8 } }
@@ -442,15 +435,6 @@ fun GnPickScreen(
 }
 
 private const val PAGE = 50
-
-/** 2.2.30: optional NumberBarn marketplace card in the picker (opens in Custom Tab with real address bar). */
-@Composable
-private fun NumberBarnCard(areaCode: String?, payOpener: LinkOpener) = PlCard("kl-gn-numberbarn", KeylineColors.Outline.copy(alpha = 0.7f)) {
-    Text(PhoneLinkCopy.GN_BARN_TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-numberbarn-title"))
-    Small(PhoneLinkCopy.GN_BARN_BODY, "kl-gn-numberbarn-body")
-    Small(PhoneLinkCopy.GN_BARN_OUTSIDE_TOR, "kl-gn-numberbarn-outside-tor")
-    Secondary(PhoneLinkCopy.GN_BARN_BUTTON, "kl-gn-numberbarn-open") { payOpener.open(NumberBarnLinks.searchUrl(areaCode)) }
-}
 
 /** 2.2.21 / 2.2.30: live refine box over the loaded list (digits, ending digits, keypad words, city or state). */
 @Composable
@@ -531,13 +515,21 @@ fun GnPayKeylineScreen(
     var codeError by rememberSaveable { mutableStateOf<String?>(null) }
     Header(PhoneLinkCopy.GN_PAY_KEYLINE_TITLE, "kl-gn-pay-keyline", onBack)
     Small(tel.pretty + (if (tel.place.isNotBlank()) " · " + tel.place else ""), "kl-gn-pay-keyline-number")
-    PlanOption(PhoneLinkLicense.Plan.MONTHLY, plan, PhoneLinkCopy.MONTHLY_TITLE, PhoneLinkCopy.PLAN_1M, null, "kl-gn-plan-1m", onPlan)
+    PhoneLinkPreviewStrip()
+    Body(PhoneLinkCopy.UNLOCK_SOLVED, "kl-gn-pay-solved")
+    Small(PhoneLinkCopy.THANKS, "kl-gn-pay-thanks")
     PlanOption(PhoneLinkLicense.Plan.ONE_YEAR, plan, PhoneLinkCopy.SOFTWARE_TITLE, PhoneLinkCopy.PLAN_1Y, PhoneLinkCopy.SAVE_YEARLY, "kl-gn-plan-1y", onPlan)
+    PlanOption(PhoneLinkLicense.Plan.MONTHLY, plan, PhoneLinkCopy.MONTHLY_TITLE, PhoneLinkCopy.PLAN_1M, null, "kl-gn-plan-1m", onPlan)
     PhoneLinkPitchCard()
     if (linkError) Text(PhoneLinkCopy.GN_ERR_CODE, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-gn-link-error"))
     if (opened) Text(PhoneLinkCopy.GN_PAY_KEYLINE_WAIT, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-pay-keyline-wait"))
-    Primary(if (opened) PhoneLinkCopy.GN_PAY_KEYLINE_AGAIN else if (plan == PhoneLinkLicense.Plan.MONTHLY) PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA else PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA_1Y,
-        "kl-gn-pay-keyline-go") { opened = true; onPay(plan) }
+    val cta = when {
+        opened -> PhoneLinkCopy.GN_PAY_KEYLINE_AGAIN
+        tel.pretty.isNotBlank() -> PhoneLinkCopy.unlockClaimCta(tel.pretty)
+        plan == PhoneLinkLicense.Plan.MONTHLY -> PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA
+        else -> PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA_1Y
+    }
+    Primary(cta, "kl-gn-pay-keyline-go") { opened = true; onPay(plan) }
     if (!codeOpen) TextButton({ codeOpen = true }, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-have-code")) {
         Text(PhoneLinkCopy.GN_HAVE_CODE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
     } else {

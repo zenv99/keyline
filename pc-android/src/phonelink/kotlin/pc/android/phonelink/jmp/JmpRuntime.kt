@@ -37,6 +37,7 @@ object JmpRuntime {
     @Volatile private var lastNet: JmpNet = JmpNet()
     @Volatile private var lastNotify: ((String, String) -> Unit)? = null
     @Volatile private var lastRing: ((String?) -> Unit)? = null
+    @Volatile private var appCtx: Context? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private const val ACTION_PING = "pc.android.phonelink.jmp.KEEPALIVE"
     private const val ALARM_REQ = 0x4A4D50
@@ -68,6 +69,8 @@ object JmpRuntime {
 
     fun lines(ctx: Context): List<JmpLine> = vault(ctx).lines()
 
+    fun lineFor(ctx: Context, lineId: String): JmpLine? = vault(ctx).lines().firstOrNull { it.id == lineId }
+
     fun activeLineId(ctx: Context): String {
         val v = vault(ctx)
         val saved = v.activeLineId()
@@ -85,8 +88,13 @@ object JmpRuntime {
         return c
     }
 
-    fun addLine(ctx: Context, account: JmpAccount, number: String = "", label: String = ""): JmpLine {
-        val line = vault(ctx).addLine(account, number, label)
+    fun addLine(ctx: Context, account: JmpAccount, number: String = "", label: String = "", replaceExisting: Boolean = true): JmpLine {
+        if (!replaceExisting) {
+            // 2.2.31 HOSS B1: refuse to replace a saved line's sign-in; keep its stored credentials and do not re-login it.
+            val existing = vault(ctx).lines().firstOrNull { it.account.bareJid.equals(account.bareJid, ignoreCase = true) }
+            if (existing != null) return existing
+        }
+        val line = vault(ctx).addLine(account, number, label, replaceExisting)
         val c = selectLine(ctx, line.id)
         c.signIn(account)
         c.start(lastNet)
@@ -132,6 +140,12 @@ object JmpRuntime {
             c.calls.listener = pc.android.phonelink.jmp.call.JmpCallListener { call, prev ->
                 if (call != null && call.state == JmpCall.State.INCOMING && prev?.sid != call.sid) {
                     activeId = lineId
+                    // 2.2.31 (PC-181): brief partial wake lock so Doze cannot suspend CPU before ring/full-screen alert starts.
+                    runCatching {
+                        appCtx?.getSystemService(PowerManager::class.java)
+                            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "keyline:jmp-ring")
+                            ?.acquire(pc.android.phonelink.PhoneLinkRingPolicy.WAKE_LOCK_RING_MS)
+                    }
                     ring(call.number)
                 } else if (prev?.state == JmpCall.State.INCOMING && call?.state != JmpCall.State.INCOMING) {
                     ring(null)
@@ -146,6 +160,7 @@ object JmpRuntime {
      * Service started: connect all saved lines (if unlocked) with KeyLine's proxy and SMP keepalive, watch the network.
      */
     fun onServiceStart(ctx: Context, socks: Pair<String, Int>?, smpKeepIdleSec: Int, notify: (String, String) -> Unit, ring: (String?) -> Unit = {}) {
+        appCtx = ctx.applicationContext
         lastNotify = notify
         lastRing = ring
         lastNet = JmpNet(socks?.first, socks?.second ?: 0, smpKeepIdleSec)

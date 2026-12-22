@@ -57,10 +57,10 @@ object PhoneLinkCopy {
     const val SETUP_INTRO = "Call and text regular phones from KeyLine, using a phone line you get from JMP."
     const val STEP1_TITLE = "Tap to unlock Phone Link"
     const val STEP1_SUB = "Turns on regular phone calling and texting inside KeyLine. Starts at $2.00/month (app upgrade only)."   // changed for 14.1 (Owner 6:35/6:40/6:45 PM prices)
-    const val STEP2_TITLE = "Choose the phone number you want"
-    const val STEP2_SUB = "Pick a new number or bring one you have. We set up the phone account for you automatically (phone service is $4.99/month, billed separately by JMP)."
+    const val STEP2_TITLE = "Get or bring a number"
+    const val STEP2_SUB = "Pick a new number or bring one you have. Setup runs inside KeyLine ($4.99/month, billed separately by JMP)."
     const val ALREADY_HAVE_JMP = "Already have a JMP account? Sign in"
-    const val ACTIVE_NUMBERS = "Active phone numbers"
+    const val ACTIVE_NUMBERS = "Phone numbers"
     const val ADD_ANOTHER_NUMBER = "Add another number"
     const val LINE_TAP_HINT = "Tap a number to open texts and calls."
     const val STEP3_TITLE = "Already have a JMP account? Sign in here"
@@ -346,15 +346,51 @@ object PhoneLinkCopy {
     const val GN_DEAL_PORT = "• Free port-in: bring a US or Canada number later, no extra JMP fee (replaces the starter number in 1–2 weeks)"
     const val GN_DEAL_KEYLINE = "KeyLine Phone Link is separate: $2/mo or $17.99/yr."
     val GN_DEAL_LINES = listOf(GN_DEAL_TEXTS, GN_DEAL_MINUTES, GN_DEAL_EXTRA, GN_DEAL_VOICEMAIL, GN_DEAL_SIM, GN_DEAL_NO911, GN_DEAL_PORT)
-    /** 2.2.30: optional NumberBarn marketplace card in the number picker. */
-    const val GN_BARN_TITLE = "More numbers (NumberBarn)"
-    const val GN_BARN_BODY = "Separate number store — prices shown per number (starting at $9.95, no $20 deposit, free 30-day Port Away). Free to port into JMP after setup (1–2 weeks)."
-    const val GN_BARN_BUTTON = "Browse NumberBarn"
-    /** 2.2.30 HOSS: NumberBarn opens in a Custom Tab / browser, which does not use KeyLine's Tor proxy. */
-    const val GN_BARN_OUTSIDE_TOR = "Opens in browser (outside Tor)."
-    /** 2.2.30: Number Lock (JMP port-out PIN) in Phone Link settings. */
+    /** 2.2.31: Phone Link unlock screen conversion copy & visual preview labels. */
+    const val UNLOCK_SOLVED = "Complex setup handled — built right into KeyLine."
+    const val UNLOCK_PREVIEW_PICK_TITLE = "Pick a number"
+    const val UNLOCK_PREVIEW_PICK_SUB = "Search US & Canada numbers"
+    const val UNLOCK_PREVIEW_CALLS_TITLE = "Calls & texts in KeyLine"
+    const val UNLOCK_PREVIEW_CALLS_SUB = "No separate XMPP or SIP app"
+    const val UNLOCK_PREVIEW_LOCK_TITLE = "Number Lock"
+    const val UNLOCK_PREVIEW_LOCK_SUB = "One-tap port-out PIN"
+    fun unlockClaimCta(prettyNumber: String): String = "Unlock to claim ${prettyNumber.trim()}"
+    /** 2.2.31: JMP Refer a friend (XEP-0050 "referral codes"). */
+    const val REFER_TITLE = "Refer a friend"
+    const val REFER_SUB = "Give a friend 1 month of credit after they sign up and pay. Get 1 month credit too."
+    const val REFER_BUTTON = "Get invite code"
+    /** 2.2.31: JMP Additional line / Subaccount (XEP-0050 "subaccount", $2.45/mo USD). */
+    const val ADD_LINE_TITLE = "Add a 2nd line"
+    const val ADD_LINE_SUB = "$2.45/mo from the same JMP balance. Gets a code for a 2nd line."
+    const val ADD_LINE_BUTTON = "Get 2nd line code"
+    /** 2.2.31: Shared Phone Link line (business / team line inside KeyLine). */
+    const val SHARE_LINE_TITLE = "Share this line"
+    const val SHARE_LINE_SUB = "Let a teammate answer calls and texts on this number in KeyLine."
+    const val SHARE_LINE_WARN = "This code includes this line's password. Anyone with it can answer calls and send texts on this line. To cut off access, change the line's password."
+    const val SHARE_LINE_COPY = "Copy share code"
+    const val SHARE_LINE_SEND = "Share…"
+    const val SHARE_LINE_COPIED = "Share code copied."
+    const val JOIN_SHARED_LINE = "Join a shared line"
+    const val JOIN_SHARED_HINT = "Paste a KeyLine shared-line code from a teammate."
+    const val JOIN_SHARED_LABEL = "Shared line code"
+    const val JOIN_SHARED_BUTTON = "Join line"
+    const val JOIN_SHARED_BAD = "That shared line code isn't valid."
+    const val JOIN_SHARED_ADDED = "Shared line added."
+    const val JOIN_SHARED_REVIEW_TITLE = "Check this shared line"
+    const val JOIN_SHARED_REVIEW_JID = "Jabber ID"
+    const val JOIN_SHARED_REVIEW_SERVER = "Server"
+    const val JOIN_SHARED_REVIEW_NUMBER = "Number"
+    const val JOIN_SHARED_REVIEW_LABEL = "Label"
+    const val JOIN_SHARED_CONFIRM = "Confirm join"
+    const val JOIN_SHARED_REPLACE = "Replace saved sign-in"
+    const val JOIN_SHARED_CANCEL = "Cancel"
+    const val JOIN_SHARED_EXISTS = "This line is already saved on this phone. Its sign-in was not changed."
+    fun joinSharedForeign(domain: String) = "Warning: this line uses the server $domain, which is not one of KeyLine's servers. Its texts and calls would go through that server."
+    fun joinSharedForeignCheck(domain: String) = "I trust the server $domain"
+    fun joinSharedReplace(jid: String) = "Replace the saved sign-in for $jid?"
+    /** 2.2.30 / 2.2.31: Number Lock (JMP port-out PIN) in Phone Link settings. */
     const val NUMLOCK_TITLE = "Number Lock"
-    const val NUMLOCK_SUB_OFF = "Block SIM-swap & port-outs with a random PIN."
+    const val NUMLOCK_SUB_OFF = "Protect against SIM-swap & port-outs with a random PIN."
     const val NUMLOCK_SUB_ON = "Locked. Port-out transfers need your PIN."
     const val NUMLOCK_WORKING = "Setting Number Lock on JMP…"
     const val NUMLOCK_SHOW = "Show"
@@ -397,6 +433,7 @@ object PhoneLinkCopy {
     const val GN_HELD_NOTE = "JMP keeps it up to 30 days. Picking another number will not replace it."
     const val GN_ERR_TAKEN = "That number is no longer available. Pick another."
     const val REG_PICK_GONE = "That number is no longer available. Pick another."
+    const val REG_CLEAR_SAVED = "Clear saved details"
     const val REG_NAME_NOTE = "For a new number, use any name or alias and an email that works. No ID check. To move a number, the details must match what your current carrier has."
     const val GN_ERR_SETUP = "Setup with JMP didn't finish."
     const val GN_ERR_NOT_PAID = "JMP hasn't seen your payment yet."
@@ -443,6 +480,14 @@ object PhoneLinkCopy {
         FORM_BACK, FORM_CANCEL, FORM_CLOSE, FORM_OPEN_LINK, FORM_REQUIRED, FORM_ERROR, FORM_CONNECTING, FORM_OFFLINE, FORM_TIMEOUT, FORM_RETRY, FORM_LOADING, PAY_ON_JMP, MOVE_START, MOVE_SIGNIN_FIRST,
         NO_911_SHORT, UNLOCK_PHONE_LINK_CTA, UNLOCK_PHONE_LINK_CTA_1Y, PITCH_HEADLINE, PITCH_SUB, PITCH_COL_FREE, PITCH_COL_PL, PITCH_TOTAL,
         PORT_NEEDS_LINE, REG_PICK_GONE, REG_NAME_NOTE,
+        UNLOCK_SOLVED, UNLOCK_PREVIEW_PICK_TITLE, UNLOCK_PREVIEW_PICK_SUB, UNLOCK_PREVIEW_CALLS_TITLE, UNLOCK_PREVIEW_CALLS_SUB,
+        UNLOCK_PREVIEW_LOCK_TITLE, UNLOCK_PREVIEW_LOCK_SUB,
+        REFER_TITLE, REFER_SUB, REFER_BUTTON, ADD_LINE_TITLE, ADD_LINE_SUB, ADD_LINE_BUTTON,
+        SHARE_LINE_TITLE, SHARE_LINE_SUB, SHARE_LINE_WARN, SHARE_LINE_COPY, SHARE_LINE_SEND, SHARE_LINE_COPIED,
+        JOIN_SHARED_LINE, JOIN_SHARED_HINT, JOIN_SHARED_LABEL, JOIN_SHARED_BUTTON, JOIN_SHARED_BAD, JOIN_SHARED_ADDED,
+        JOIN_SHARED_REVIEW_TITLE, JOIN_SHARED_REVIEW_JID, JOIN_SHARED_REVIEW_SERVER, JOIN_SHARED_REVIEW_NUMBER, JOIN_SHARED_REVIEW_LABEL,
+        JOIN_SHARED_CONFIRM, JOIN_SHARED_REPLACE, JOIN_SHARED_CANCEL, JOIN_SHARED_EXISTS,
+        NUMLOCK_TITLE, NUMLOCK_SUB_OFF, NUMLOCK_SUB_ON,
     ) + FEATURES + PITCH_BULLETS + PITCH_TABLE_ROWS.flatMap { listOf(it.first, it.second, it.third) } + COST_ROWS.flatMap { listOf(it.first, it.second) }
 
     /** All customer-visible Phone Link strings (approved + new). */

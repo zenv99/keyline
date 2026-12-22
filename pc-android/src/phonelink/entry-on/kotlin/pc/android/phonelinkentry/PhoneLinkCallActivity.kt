@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.Ringtone
@@ -121,8 +122,15 @@ class PhoneLinkCallActivity : ComponentActivity() {
     /** Ring while incoming (the notification rings when KeyLine is in the background); call audio mode and speaker while in a call. */
     private fun route(c: JmpCall?) {
         val ringing = c?.state == JmpCall.State.INCOMING
-        if (ringing && ringtone == null) runCatching {
-            ringtone = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))?.also { if (Build.VERSION.SDK_INT >= 28) it.isLooping = true; it.play() }
+        if (ringing && ringtone == null && pc.android.phonelink.PhoneLinkRingPolicy.shouldPlayRingtoneSound(audio.ringerMode)) runCatching {
+            ringtone = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))?.also {
+                it.audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                if (Build.VERSION.SDK_INT >= 28) it.isLooping = true
+                it.play()
+            }
         } else if (!ringing) { runCatching { ringtone?.stop() }; ringtone = null }
         val inCall = c != null && c.live && !ringing && c.sid == calls.call.value?.sid
         if (inCall && !ownsMode) { audio.mode = AudioManager.MODE_IN_COMMUNICATION; ownsMode = true }

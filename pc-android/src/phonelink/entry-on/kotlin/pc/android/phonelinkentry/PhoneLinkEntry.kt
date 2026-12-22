@@ -119,6 +119,11 @@ object PhoneLinkEntry {
      * Never logged.
      */
     fun handleLink(raw: String): Boolean {
+        if (pc.android.phonelink.jmp.JmpSharedLine.isShareLineLink(raw)) {
+            pendingShareLine.value = raw.trim()
+            openRequest.value = true
+            return true
+        }
         if (!PhoneLinkUnlockLink.isUnlockLink(raw)) return false
         pendingUnlock.value = PhoneLinkUnlockLink.code(raw) ?: ""
         openRequest.value = true
@@ -126,6 +131,8 @@ object PhoneLinkEntry {
     }
     /** A code from [handleLink] waiting for the My Number screen. */
     val pendingUnlock = MutableStateFlow<String?>(null)
+    /** A shared-line invite link from [handleLink] waiting for the Phone Link screen. */
+    val pendingShareLine = MutableStateFlow<String?>(null)
     /** Home opens My Number when this turns true (and sets it back to false). */
     val openRequest = MutableStateFlow(false)
 
@@ -160,7 +167,13 @@ object PhoneLinkEntry {
         // 2.2.22: number-list browse state lives above the screen switch, so Back from a picked number returns to the same spot.
         val gnBrowse = remember { pc.android.phonelink.GnBrowseState() }
         // 2.2.22 vc458: one-screen registration state. Email only in memory.
-        var regEmail by remember { mutableStateOf("") }
+        val profileStore = remember { pc.android.phonelink.PhoneLinkProfileStore(File(ctx.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1")) }
+        val savedProfile = remember { runCatching { profileStore.load() }.getOrDefault(pc.android.phonelink.PhoneLinkProfile()) }
+        LaunchedEffect(savedProfile) {
+            if (pc.android.phonelink.GnRegMemory.name.isBlank() && savedProfile.name.isNotBlank()) pc.android.phonelink.GnRegMemory.name = savedProfile.name
+            if (pc.android.phonelink.GnRegMemory.email.isBlank() && savedProfile.email.isNotBlank()) pc.android.phonelink.GnRegMemory.email = savedProfile.email
+        }
+        var regEmail by remember { mutableStateOf(savedProfile.email.ifBlank { pc.android.phonelink.GnRegMemory.email }) }
         var regSubmitted by remember { mutableStateOf(false) }
         var regBusy by remember { mutableStateOf(false) }
         var regError by remember { mutableStateOf<String?>(null) }
@@ -177,6 +190,8 @@ object PhoneLinkEntry {
         var pickedPlace by rememberSaveable { mutableStateOf("") }
         if (!valid && screen != 1 && screen != 10) screen = 10
         if (valid) DisposableEffect(Unit) { jmp.start(); onDispose { } }
+        // HOSS B1: leaving Phone Link drops any pending shared-line invite link so it never re-fills the join box later.
+        DisposableEffect(Unit) { onDispose { pendingShareLine.value = null } }
         BackHandler { when {
             screen == 0 || screen == 1 && !valid -> onBack()
             screen == 10 -> when (GetNumberResume.step(gn, valid)) {
@@ -261,8 +276,14 @@ object PhoneLinkEntry {
         val contactNames = pc.android.phonelink.rememberContactNames(namesVersion)
         androidx.compose.runtime.CompositionLocalProvider(pc.android.phonelink.LocalContactNames provides contactNames) {
         when (screen) {
-            1 -> PhoneLinkCheckoutScreen(license, onUnlock = { code -> store.unlock(code).also { if (it is PhoneLinkLicense.Result.Valid) { license = runCatching { store.current() }.getOrNull(); screen = 0; jmp.start() } } },
-                    onBack = { if (valid) screen = 0 else onBack() })
+            1 -> {
+                val claim = gn.pretty.takeIf { it.isNotBlank() }
+                    ?: pickedPretty.takeIf { it.isNotBlank() }
+                    ?: favorites.firstOrNull()?.tel?.pretty
+                PhoneLinkCheckoutScreen(license, onUnlock = { code -> store.unlock(code).also { if (it is PhoneLinkLicense.Result.Valid) { license = runCatching { store.current() }.getOrNull(); screen = 0; jmp.start() } } },
+                    onBack = { if (valid) screen = 0 else onBack() },
+                    claimNumber = claim)
+            }
             2 -> MoveNumberScreen(onBack = { screen = 0 }, onStartMove = { runCmd(JmpNodes.PORT_IN, pc.android.phonelink.PhoneLinkCopy.PORT_IN, 2) },
                     canStartMove = status == JmpClient.Status.ONLINE, onGetNumber = { screen = 10 })
             3 -> JmpTextsScreen(texts, status, onOpen = { thread = it; screen = 4 }, onBack = { screen = 0 },
@@ -295,7 +316,8 @@ object PhoneLinkEntry {
                 }
                 JmpMenuScreen(onRun = { n, t -> runCmd(n, t, 5) }, loadList = { jmp.commandList() }, onBack = { screen = 0 },
                     onGetNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
-                    numberLock = lockUi)
+                    numberLock = lockUi,
+                    shareLineCode = activeLine?.let { pc.android.phonelink.jmp.JmpSharedLine.encode(it) })
             }
             6 -> if (cmdNode == JmpNodes.REGISTER) {
                 // 2.2.28 B2-a: a restored raw register screen goes to KeyLine's picker + automated setup instead.
@@ -336,6 +358,7 @@ object PhoneLinkEntry {
                     onBack = { screen = 0 },
                     favorites = favorites,
                     onToggleFavorite = { t -> favorites = runCatching { favStore.toggle(t) }.getOrDefault(favorites) },
+                    onCheckSaved = { checkedFavs.clear(); favCheckTick++ },
                     browse = pickBrowse)
             }
             8 -> JmpConfirmNumberScreen(pc.android.phonelink.jmp.JmpTel(pickedE164, pickedPretty, pickedPlace),
@@ -346,7 +369,25 @@ object PhoneLinkEntry {
             10 -> {
                 val tel = pc.android.phonelink.jmp.JmpTel(gn.e164, gn.pretty, gn.place, gn.extra)
                 when (gnStep) {
-                    GetNumberStep.PICK -> GnPickScreen(
+                    GetNumberStep.PICK -> {
+                    // 2.2.31: hoisted out of LazyColumn extraBottom so Saved re-check runs immediately even before scrolling.
+                    LaunchedEffect(favorites.map { it.tel.e164 }, favCheckTick) {
+                        val current = favorites
+                        if (current.isEmpty()) return@LaunchedEffect
+                        val gone = withContext(Dispatchers.IO) {
+                            pc.android.phonelink.jmp.JmpFavorites.findUnavailable(current, checkedFavs) { e164 ->
+                                pc.android.phonelink.jmp.JmpTels.stillListed(e164, jmp.net)
+                            }
+                        }
+                        if (gone.isNotEmpty()) {
+                            var updated = favorites
+                            gone.forEach { e164 ->
+                                updated = runCatching { favStore.remove(e164) }.getOrElse { pc.android.phonelink.jmp.JmpFavorites.remove(updated, e164) }
+                            }
+                            favorites = updated
+                        }
+                    }
+                    GnPickScreen(
                         search = { q -> withContext(Dispatchers.IO) { pc.android.phonelink.jmp.JmpTels.fetch(q, jmp.net) } },
                         country = gn.country, region = gn.region, areaCode = gn.areaCode,
                         onPlace = { c, r, a -> saveGn(gn.copy(country = c, region = r, areaCode = a)) },
@@ -367,22 +408,6 @@ object PhoneLinkEntry {
                         extraTop = { pc.android.phonelink.GnRegModeToggle(pc.android.phonelink.GnRegMemory.move) { pc.android.phonelink.GnRegMemory.move = it } },
                         extraBottom = {
                             LaunchedEffect(gn.hasNumber) { if (gn.hasNumber) runCatching { gnBrowse.listState.scrollToItem(0) } }
-                            LaunchedEffect(favorites.map { it.tel.e164 }, favCheckTick) {
-                                val current = favorites
-                                if (current.isEmpty()) return@LaunchedEffect
-                                val gone = withContext(Dispatchers.IO) {
-                                    pc.android.phonelink.jmp.JmpFavorites.findUnavailable(current, checkedFavs) { e164 ->
-                                        pc.android.phonelink.jmp.JmpTels.stillListed(e164, jmp.net)
-                                    }
-                                }
-                                if (gone.isNotEmpty()) {
-                                    var updated = favorites
-                                    gone.forEach { e164 ->
-                                        updated = runCatching { favStore.remove(e164) }.getOrElse { pc.android.phonelink.jmp.JmpFavorites.remove(updated, e164) }
-                                    }
-                                    favorites = updated
-                                }
-                            }
                             var checkedSavedE164 by rememberSaveable { mutableStateOf("") }
                             LaunchedEffect(gn.e164, pc.android.phonelink.GnRegMemory.move) {
                                 if (!pc.android.phonelink.GnRegMemory.move && gn.hasNumber && checkedSavedE164 != gn.e164) {
@@ -406,7 +431,20 @@ object PhoneLinkEntry {
                                 errorCode = onb.takeIf { it.phase == JmpSignupState.Phase.FAILED }?.errorCode,
                                 submitted = regSubmitted,
                                 email = regEmail,
-                                onEmail = { regEmail = it },
+                                onEmail = {
+                                    regEmail = it
+                                    pc.android.phonelink.GnRegMemory.email = it
+                                    runCatching { profileStore.save(pc.android.phonelink.PhoneLinkProfile(pc.android.phonelink.GnRegMemory.name, it)) }
+                                },
+                                onName = {
+                                    runCatching { profileStore.save(pc.android.phonelink.PhoneLinkProfile(it, regEmail)) }
+                                },
+                                onClearSaved = {
+                                    pc.android.phonelink.GnRegMemory.name = ""
+                                    pc.android.phonelink.GnRegMemory.email = ""
+                                    regEmail = ""
+                                    runCatching { profileStore.clear() }
+                                },
                                 onSubmit = {
                                     regError = null
                                     regBusy = true
@@ -439,6 +477,7 @@ object PhoneLinkEntry {
                             )
                             }
                         })
+                    }
                     GetNumberStep.COSTS -> GnCostsScreen(tel, valid, liveDeposit = gn.jmpDeposit,
                         onContinue = { saveGn(gn.copy(step = GetNumberResume.afterCosts(valid))) },
                         onChange = { saveGn(gn.copy(step = GetNumberStep.PICK)) },
@@ -516,7 +555,25 @@ object PhoneLinkEntry {
                             onBring = { if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else startFlow(2) },
                             onShareLog = shareLogHook)),
                     lines = lineUis,
-                    onAddNumber = { clearGn(); screen = 10 })
+                    onAddNumber = { clearGn(); screen = 10 },
+                    onJoinSharedLine = { invite, replaceExisting ->
+                        // HOSS B1: only reached from the explicit confirmation step. A saved line with the same JID is
+                        // replaced only when the user confirmed "Replace the saved sign-in for <jid>?".
+                        val exists = JmpRuntime.lines(ctx).any { it.account.bareJid.equals(invite.bareJid, ignoreCase = true) }
+                        pendingShareLine.value = null
+                        if (exists && !replaceExisting) {
+                            false
+                        } else {
+                            val added = JmpRuntime.addLine(ctx, invite.toAccount(), invite.number, invite.label, replaceExisting = replaceExisting)
+                            activeLineId = added.id
+                            account = added.account.bareJid
+                            linesVersion++
+                            true
+                        }
+                    },
+                    initialShareCode = pendingShareLine.collectAsState().value.orEmpty(),
+                    savedLineJids = savedLines.map { it.account.bareJid },
+                    onShareLineDismissed = { if (pendingShareLine.value != null) pendingShareLine.value = null })
             }
         }
         }

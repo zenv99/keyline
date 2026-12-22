@@ -393,18 +393,74 @@ data class NumberLockUi(
 )
 
 @Composable
+fun ShareLineCard(shareCode: String) {
+    val ctx = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    PlCard("kl-jmp-share-card", KeylineColors.Outline.copy(alpha = 0.6f)) {
+        Text(PhoneLinkCopy.SHARE_LINE_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-share-title"))
+        Small(PhoneLinkCopy.SHARE_LINE_SUB, "kl-jmp-share-sub")
+        Text(PhoneLinkCopy.SHARE_LINE_WARN, color = KeylineColors.Amber, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-share-warn"))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Secondary(PhoneLinkCopy.SHARE_LINE_COPY, "kl-jmp-share-copy") {
+                val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                if (cm != null) {
+                    val clip = android.content.ClipData.newPlainText("KeyLine Shared Line", shareCode)
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        clip.description.extras = android.os.PersistableBundle().apply {
+                            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                        }
+                    }
+                    cm.setPrimaryClip(clip)
+                    copied = true
+                }
+            }
+        }
+        TextButton({
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(android.content.Intent.EXTRA_TEXT, shareCode)
+            }
+            runCatching { ctx.startActivity(android.content.Intent.createChooser(send, PhoneLinkCopy.SHARE_LINE_TITLE)) }
+        }, Modifier.testTag("kl-jmp-share-send")) {
+            Text(PhoneLinkCopy.SHARE_LINE_SEND, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (copied) Text(PhoneLinkCopy.SHARE_LINE_COPIED, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-share-copied"))
+    }
+}
+
+@Composable
 fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<Pair<String, String>>, onBack: () -> Unit, opener: LinkOpener = rememberJmpBrowser(),
     /** 2.2.28 B2-a: "Get a number" opens KeyLine's picker + automated setup, never the raw JMP register form. */
     onGetNumber: () -> Unit = {},
     /** 2.2.30: Number Lock toggle for the active JMP line. */
-    numberLock: NumberLockUi? = null) {
+    numberLock: NumberLockUi? = null,
+    /** 2.2.31: Share code for the active line (business / team line). Never logged. */
+    shareLineCode: String? = null) {
     var all by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { loadList() }.onSuccess { all = it }.onFailure { failed = true } }
+    val availableNodes = remember(all) { all?.map { it.first }?.toSet() ?: emptySet() }
+    val hasRefer = JmpNodes.REFERRAL_CODES in availableNodes
+    val hasSubaccount = JmpNodes.SUBACCOUNT in availableNodes
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-menu-screen"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         JmpTop(PhoneLinkCopy.JMP_MENU, "kl-jmp-menu", onBack)
         Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-provider"))
         if (numberLock != null) NumberLockCard(numberLock)
+        if (shareLineCode != null) ShareLineCard(shareLineCode)
+        if (hasRefer) {
+            PlCard("kl-jmp-refer-card", KeylineColors.Outline.copy(alpha = 0.6f)) {
+                Text(PhoneLinkCopy.REFER_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-refer-title"))
+                Small(PhoneLinkCopy.REFER_SUB, "kl-jmp-refer-sub")
+                Secondary(PhoneLinkCopy.REFER_BUTTON, "kl-jmp-refer-btn") { onRun(JmpNodes.REFERRAL_CODES, PhoneLinkCopy.REFER_TITLE) }
+            }
+        }
+        if (hasSubaccount) {
+            PlCard("kl-jmp-subaccount-card", KeylineColors.Outline.copy(alpha = 0.6f)) {
+                Text(PhoneLinkCopy.ADD_LINE_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-subaccount-title"))
+                Small(PhoneLinkCopy.ADD_LINE_SUB, "kl-jmp-subaccount-sub")
+                Secondary(PhoneLinkCopy.ADD_LINE_BUTTON, "kl-jmp-subaccount-btn") { onRun(JmpNodes.SUBACCOUNT, PhoneLinkCopy.ADD_LINE_TITLE) }
+            }
+        }
         Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-run-register") { onGetNumber() }
         Secondary(PhoneLinkCopy.PORT_IN, "kl-jmp-run-lnp") { onRun(JmpNodes.PORT_IN, PhoneLinkCopy.PORT_IN) }
         Secondary(PhoneLinkCopy.CALL_SETTINGS, "kl-jmp-run-calls") { onRun(JmpNodes.CALL_SETTINGS, PhoneLinkCopy.CALL_SETTINGS) }
@@ -412,8 +468,12 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
         when {
             failed -> Small(PhoneLinkCopy.FORM_ERROR, "kl-jmp-list-error")
             all == null -> Small(PhoneLinkCopy.FORM_LOADING)
-            // 2.2.30 HOSS N-L1: hide the raw "Port-out PIN" command when Number Lock is shown, so a PIN set there cannot desync it.
-            else -> JmpMenuLabels.items(all!!).filter { numberLock == null || it.first != pc.android.phonelink.jmp.JmpNodes.PORT_OUT_PIN }.forEach { (node, label) ->
+            // 2.2.30 / 2.2.31: hide commands already surfaced as dedicated cards so they aren't duplicated or desynced.
+            else -> JmpMenuLabels.items(all!!).filter { (node, _) ->
+                (numberLock == null || node != pc.android.phonelink.jmp.JmpNodes.PORT_OUT_PIN) &&
+                    (!hasRefer || node != pc.android.phonelink.jmp.JmpNodes.REFERRAL_CODES) &&
+                    (!hasSubaccount || node != pc.android.phonelink.jmp.JmpNodes.SUBACCOUNT)
+            }.forEach { (node, label) ->
                 Text(label, color = KeylineColors.Accent, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable { onRun(node, label) }.padding(vertical = 8.dp).testTag("kl-jmp-cmd-${node}"))
             }
         }
@@ -651,6 +711,8 @@ object JmpMenuLabels {
         "info" to "Account Info",
         "cdrs" to "Call Log",
         "set-port-out-pin" to "Port-out PIN",
+        "referral codes" to "Refer a friend",
+        "subaccount" to "Add a 2nd line",
         "migrate billing" to "Switch Billing",
         "terminate account" to "Cancel Account",
     )

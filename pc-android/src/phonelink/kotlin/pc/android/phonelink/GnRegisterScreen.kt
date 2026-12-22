@@ -34,14 +34,19 @@ const val REG_PICK_FIRST = "Pick a number first."
 const val REG_EMAIL_BAD = "Enter your email."
 const val REG_MOVE_BAD = "Enter the number to move and the Transfer PIN."
 
-/** In-memory only details for a move, read by JMP's port-in form to fill it in. Cleared when the flow ends. */
+/**
+ * Registration details. Carrier transfer secrets (moveTel, pin, accountNo) stay in memory only and clear when
+ * the move flow ends. Name and email persist encrypted on-device via [PhoneLinkProfileStore] so the user only
+ * has to type them once.
+ */
 object GnRegMemory {
     var move by mutableStateOf(false)
     var moveTel by mutableStateOf("")
     var pin by mutableStateOf("")
     var accountNo by mutableStateOf("")
     var name by mutableStateOf("")
-    fun clear() { move = false; moveTel = ""; pin = ""; accountNo = ""; name = "" }
+    var email by mutableStateOf("")
+    fun clear() { move = false; moveTel = ""; pin = ""; accountNo = "" }
 }
 
 fun regEmailOk(email: String): Boolean {
@@ -72,6 +77,8 @@ object GnPortPrefill {
                 "account_number" -> GnRegMemory.accountNo.trim()
                 "first_name" -> first
                 "last_name" -> last
+                "name" -> GnRegMemory.name.trim()
+                "email" -> GnRegMemory.email.trim()
                 else -> ""
             }
             if (fill.isNotBlank()) values[v] = listOf(fill)
@@ -118,8 +125,11 @@ fun GnRegForm(
     onShareLog: (() -> Unit)?,
     /** 2.2.24: "Change" next to the selected number clears it so the user can pick another. */
     onChangeNumber: (() -> Unit)? = null,
+    /** 2.2.31: persists typed name to encrypted local profile store. */
+    onName: ((String) -> Unit)? = null,
+    /** 2.2.31 HOSS note: forgets the saved name and email (PhoneLinkProfileStore.clear). Shown only when something is saved. */
+    onClearSaved: (() -> Unit)? = null,
 ) = Column(Modifier.fillMaxWidth().testTag("kl-reg-form"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    var name by GnRegMemory::name.let { remember { mutableStateOf(GnRegMemory.name) } }
     var localError by remember { mutableStateOf<String?>(null) }
     if (move) {
         Small(REG_PIN_HELP, "kl-reg-pin-help")
@@ -138,9 +148,14 @@ fun GnRegForm(
             }
         }
     }
-    RegField("Name", name, { name = it.take(60); GnRegMemory.name = name }, "kl-reg-name")
+    RegField("Name", GnRegMemory.name, { val v = it.take(60); GnRegMemory.name = v; onName?.invoke(v) }, "kl-reg-name")
     RegField("Email", email, { onEmail(it.take(120)); localError = null }, "kl-reg-email", KeyboardType.Email)
     Small(PhoneLinkCopy.REG_NAME_NOTE, "kl-reg-name-note")
+    if (onClearSaved != null && (GnRegMemory.name.isNotBlank() || email.isNotBlank())) {
+        TextButton({ GnRegMemory.name = ""; onClearSaved() }, Modifier.testTag("kl-reg-clear-saved")) {
+            Text(PhoneLinkCopy.REG_CLEAR_SAVED, color = KeylineColors.Muted, fontWeight = FontWeight.SemiBold)
+        }
+    }
     Small(REG_PRICE_CAPTION, "kl-reg-price")
     if (working) Text(PhoneLinkCopy.ONB_WORKING, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-reg-working"))
     (localError ?: error)?.let { Text(it, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-reg-error")) }

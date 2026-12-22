@@ -1,0 +1,6 @@
+KeyLine 2.2.31:
+- Visual Phone Link UI previews and streamlined unlock screen
+- Refer a friend and Add a 2nd line options inside Phone Link
+- Shared team phone lines (unique per-device XMPP resource + share/join flow)
+- Hardened incoming call ringtone audio routing and lock-screen notification reliability
+- Cleaner Phone Link setup layout and native-only number picker

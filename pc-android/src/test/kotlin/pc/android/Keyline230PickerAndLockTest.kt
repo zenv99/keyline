@@ -14,7 +14,6 @@ import org.robolectric.annotation.GraphicsMode
 import pc.android.home.KeylineTheme
 import pc.android.phonelink.GnPickScreen
 import pc.android.phonelink.LinkOpener
-import pc.android.phonelink.NumberBarnLinks
 import pc.android.phonelink.NumberLockCard
 import pc.android.phonelink.NumberLockUi
 import pc.android.phonelink.PhoneLinkCopy
@@ -201,26 +200,18 @@ class Keyline230PickerAndLockTest {
         rule.onNodeWithTag("kl-numlock-note").assertExists()
     }
 
-    // ---- 5. NumberBarn card & verified search URL ----
-    @Test fun numberbarn_url_and_picker_card() {
-        assertEquals("https://www.numberbarn.com/search?type=local&npa=305", NumberBarnLinks.searchUrl("305"))
-        assertEquals("https://www.numberbarn.com/search", NumberBarnLinks.searchUrl(""))
-        assertEquals("https://www.numberbarn.com/search", NumberBarnLinks.searchUrl(null))
-        assertEquals("https://www.numberbarn.com/search", NumberBarnLinks.searchUrl("TX"))
-
-        val opened = mutableListOf<String>()
+    // ---- 5. 2.2.31: Native-only picker (no external NumberBarn website redirect) ----
+    @Test fun picker_has_no_external_numberbarn_redirect() {
         rule.setContent {
             KeylineTheme {
                 GnPickScreen(
                     search = { emptyList() }, country = "US", region = "FL", areaCode = "305",
                     onPlace = { _, _, _ -> }, onPick = {}, onBring = {}, onHaveCode = null, onBack = {},
-                    payOpener = LinkOpener { opened.add(it) },
                 )
             }
         }
-        rule.waitUntil(5_000L) { rule.onAllNodesWithTag("kl-gn-numberbarn").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("kl-gn-numberbarn-open").performClick()
-        assertEquals(listOf("https://www.numberbarn.com/search?type=local&npa=305"), opened)
+        rule.waitUntil(5_000L) { rule.onAllNodesWithTag("kl-gn-none").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("kl-gn-numberbarn").assertDoesNotExist()
     }
 
     // ---- 6. Improved number search (state names/codes, ~ vanity, keypad refine, ending digits, Standard-only, clear ×) ----
@@ -400,18 +391,8 @@ class Keyline230PickerAndLockTest {
         rule.onNodeWithTag("kl-numlock-card").assertExists()
     }
 
-    @Test fun copy_fixes_numberbarn_price_deal_line_and_outside_tor_note() {
-        assertTrue(PhoneLinkCopy.GN_BARN_BODY.contains("starting at $9.95"))
-        assertFalse(PhoneLinkCopy.GN_BARN_BODY.contains("$5"))
+    @Test fun copy_fixes_deal_line_and_numlock_off_text() {
         assertEquals("• No SIM. Optional Number Lock (port-out PIN).", PhoneLinkCopy.GN_DEAL_SIM)
-        assertEquals("Opens in browser (outside Tor).", PhoneLinkCopy.GN_BARN_OUTSIDE_TOR)
-        rule.setContent {
-            KeylineTheme {
-                GnPickScreen(search = { emptyList() }, country = "US", region = "FL", areaCode = "305",
-                    onPlace = { _, _, _ -> }, onPick = {}, onBring = {}, onHaveCode = null, onBack = {}, payOpener = LinkOpener {})
-            }
-        }
-        rule.waitUntil(5_000L) { rule.onAllNodesWithTag("kl-gn-numberbarn").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("kl-gn-numberbarn-outside-tor").assertTextEquals("Opens in browser (outside Tor).")
+        assertEquals("Protect against SIM-swap & port-outs with a random PIN.", PhoneLinkCopy.NUMLOCK_SUB_OFF)
     }
 }

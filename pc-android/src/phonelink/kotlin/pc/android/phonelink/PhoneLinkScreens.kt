@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -127,6 +128,70 @@ internal fun PhoneLinkPitchCard(compact: Boolean = false) = PlCard("kl-pl-pitch"
 }
 
 /**
+ * 2.2.31: Horizontal strip of 3 Compose-rendered mini UI preview cards matching KeyLine's obsidian + accent theme.
+ * Crisp at all DPIs, zero APK bloat, fits 320dp+ screens cleanly.
+ */
+@Composable
+internal fun PhoneLinkPreviewStrip() = Row(
+    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("kl-pl-preview-strip"),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+) {
+    PreviewCard(PhoneLinkCopy.UNLOCK_PREVIEW_PICK_TITLE, PhoneLinkCopy.UNLOCK_PREVIEW_PICK_SUB, "kl-pl-preview-pick") {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(KeylineColors.Obsidian).padding(horizontal = 8.dp, vertical = 5.dp)) {
+            Text("305 · Miami", color = KeylineColors.Muted, fontSize = 11.sp)
+        }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(KeylineColors.SurfaceHigh).border(1.dp, KeylineColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("(305) 555-0199", color = KeylineColors.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("★", color = KeylineColors.Accent, fontSize = 12.sp)
+        }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(KeylineColors.SurfaceHigh).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("(305) 555-0142", color = KeylineColors.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text("$4.99", color = KeylineColors.Muted, fontSize = 10.sp)
+        }
+    }
+    PreviewCard(PhoneLinkCopy.UNLOCK_PREVIEW_CALLS_TITLE, PhoneLinkCopy.UNLOCK_PREVIEW_CALLS_SUB, "kl-pl-preview-calls") {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(KeylineColors.Accent.copy(alpha = 0.16f)).padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
+                Text("Call", color = KeylineColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(KeylineColors.SurfaceHigh).padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
+                Text("Text", color = KeylineColors.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(KeylineColors.Obsidian).padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Text("Regular phone calls & SMS right here.", color = KeylineColors.Muted, fontSize = 11.sp, lineHeight = 14.sp)
+        }
+    }
+    PreviewCard(PhoneLinkCopy.UNLOCK_PREVIEW_LOCK_TITLE, PhoneLinkCopy.UNLOCK_PREVIEW_LOCK_SUB, "kl-pl-preview-lock") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Port-out PIN", color = KeylineColors.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Box(Modifier.clip(CircleShape).background(KeylineColors.Accent).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                Text("ON", color = KeylineColors.AccentInk, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(KeylineColors.Obsidian).padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Text("PIN: ••••••••", color = KeylineColors.Accent, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        }
+    }
+}
+
+@Composable
+private fun PreviewCard(title: String, sub: String, tag: String, content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier
+        .width(214.dp)
+        .clip(RoundedCornerShape(16.dp))
+        .background(KeylineColors.Surface)
+        .border(1.dp, KeylineColors.Outline.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+        .padding(12.dp)
+        .testTag(tag),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    Text(title, color = KeylineColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(sub, color = KeylineColors.Muted, fontSize = 11.sp, lineHeight = 14.sp)
+    content()
+}
+
+/**
  * Phone Link upgrade (checkout). Monthly $2.00 (default, headline) or yearly $17.99 one payment ("Save 25%").
  * Pay opens the payment page (placeholder until a live link is set) in the system browser. Unlock codes (owner,
  * Dec 16, 2026): after paying, the user gets a signed unlock code and enters it here. Checked offline. No account.
@@ -143,14 +208,20 @@ fun PhoneLinkCheckoutScreen(
     /** Featured cross-promo slot (house ads). null = no slot (tests opt in). */
     promoSource: pc.android.phonelink.promo.AdSource? = null,
     promoSession: pc.android.phonelink.promo.PromoSession? = null,
+    /** 2.2.31: picked or starred number shown in the dynamic unlock CTA ("Unlock to claim (XXX) XXX-XXXX"). */
+    claimNumber: String? = null,
 ) {
     var result by remember { mutableStateOf(state) }
-    var planName by rememberSaveable { mutableStateOf(PhoneLinkLicense.Plan.MONTHLY.name) }
+    var planName by rememberSaveable { mutableStateOf(PhoneLinkLicense.Plan.ONE_YEAR.name) }
     val plan = PhoneLinkLicense.Plan.valueOf(planName)
     val payButton: @Composable (PhoneLinkLicense.Plan) -> Unit = { p ->
         // Never a Stripe TEST link, whatever is passed in.
         val url = payUrlFor(p)?.takeIf { !PhoneLinkPayment.isTestLink(it) }
-        val cta = if (p == PhoneLinkLicense.Plan.MONTHLY) PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA else PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA_1Y
+        val cta = when {
+            !claimNumber.isNullOrBlank() -> PhoneLinkCopy.unlockClaimCta(claimNumber)
+            p == PhoneLinkLicense.Plan.MONTHLY -> PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA
+            else -> PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA_1Y
+        }
         if (url != null) Primary(cta, "kl-pl-pay") { opener.open(url) }
         else Text(PhoneLinkCopy.NEW_COMING_SOON, color = KeylineColors.Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-pay-soon"))
     }
@@ -197,9 +268,12 @@ fun PhoneLinkCheckoutScreen(
             jmpOnce()
             return@Column
         }
-        // Owner 6:35 PM: $2.00/mo (Owner 6:45 PM) is the headline price, first and selected; $17.99/yr is a tap-to-choose option ("Save 25%").
-        PlanOption(PhoneLinkLicense.Plan.MONTHLY, plan, PhoneLinkCopy.MONTHLY_TITLE, PhoneLinkCopy.PLAN_1M, null, "kl-pl-plan-1m") { planName = it.name }
+        // 2.2.31: visual Phone Link UI previews + short value & thank-you copy; $17.99/yr ("Save 25%") recommended default.
+        PhoneLinkPreviewStrip()
+        Body(PhoneLinkCopy.UNLOCK_SOLVED, "kl-pl-solved")
+        Small(PhoneLinkCopy.THANKS, "kl-pl-thanks")
         PlanOption(PhoneLinkLicense.Plan.ONE_YEAR, plan, PhoneLinkCopy.SOFTWARE_TITLE, PhoneLinkCopy.PLAN_1Y, PhoneLinkCopy.SAVE_YEARLY, "kl-pl-plan-1y") { planName = it.name }
+        PlanOption(PhoneLinkLicense.Plan.MONTHLY, plan, PhoneLinkCopy.MONTHLY_TITLE, PhoneLinkCopy.PLAN_1M, null, "kl-pl-plan-1m") { planName = it.name }
         if (UsOnePricePath.ENABLED) PlCard("kl-pl-us-one-price") {
             Text(UsOnePricePath.TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Small(UsOnePricePath.PRICE_PLACEHOLDER)
@@ -287,25 +361,24 @@ fun JmpActivateScreen(
     lines: List<JmpLineUi> = emptyList(),
     /** 2.2.23: add another phone number without replacing existing ones. */
     onAddNumber: (() -> Unit)? = null,
+    /** 2.2.31: join a teammate's shared Phone Link line via a share code. */
+    /** 2.2.31 HOSS B1: called only from the explicit confirmation step. Second arg = user confirmed replacing a saved line with the same JID. Returns false if refused. */
+    onJoinSharedLine: ((pc.android.phonelink.jmp.SharedLineInvite, Boolean) -> Boolean)? = null,
+    initialShareCode: String = "",
+    /** 2.2.31 HOSS B1: bare JIDs of lines already saved on this phone (same-JID replacement check). */
+    savedLineJids: List<String> = emptyList(),
+    /** 2.2.31 HOSS B1: the join box was closed, cancelled, confirmed or left; clear any pending invite link. */
+    onShareLineDismissed: () -> Unit = {},
 ) {
     val active = license as? PhoneLinkLicense.Result.Valid
+    val hasActiveLines = active != null && lines.isNotEmpty()
     Column(
         Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-pl-setup"),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Header(PhoneLinkCopy.SETUP_TITLE, "kl-pl-setup", onBack)
-        Body(PhoneLinkCopy.SETUP_INTRO, "kl-pl-setup-intro")
-        if (active == null) PhoneLinkPitchCard(compact = true)
-        StepCard(1, PhoneLinkCopy.STEP1_TITLE, PhoneLinkCopy.STEP1_SUB, "kl-pl-step1", done = active != null) {
-            if (active != null) Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
-            else Primary(PhoneLinkCopy.GET_PHONE_LINK, "kl-pl-get", onClick = onGetPhoneLink)
-        }
-        StepCard(2, PhoneLinkCopy.STEP2_TITLE, PhoneLinkCopy.STEP2_SUB, "kl-pl-step2") {
-            Secondary(PhoneLinkCopy.GET_NUMBER, "kl-pl-go-jmp", onClick = onGetNumber)
-            Secondary(PhoneLinkCopy.NEW_MOVE_BUTTON, "kl-pl-move", onMoveNumber)
-        }
-        // 2.2.23: Active phone numbers (multi-number support). Tapping any number opens its dedicated texting & calling window.
-        if (active != null && lines.isNotEmpty()) {
+        if (hasActiveLines && active != null) {
+            // 2.2.31: Already set up — show active lines at the top with no redundant Step 1 / Step 2 above them.
             PlCard("kl-pl-lines", KeylineColors.Accent) {
                 Text(PhoneLinkCopy.ACTIVE_NUMBERS, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Small(PhoneLinkCopy.LINE_TAP_HINT)
@@ -351,6 +424,142 @@ fun JmpActivateScreen(
                 }
                 if (onAddNumber != null) {
                     Secondary(PhoneLinkCopy.ADD_ANOTHER_NUMBER, "kl-pl-add-number", onClick = onAddNumber)
+                }
+                Secondary(PhoneLinkCopy.NEW_MOVE_BUTTON, "kl-pl-move", onMoveNumber)
+                Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
+            }
+        } else {
+            Body(PhoneLinkCopy.SETUP_INTRO, "kl-pl-setup-intro")
+            if (active == null) PhoneLinkPitchCard(compact = true)
+            StepCard(1, PhoneLinkCopy.STEP1_TITLE, PhoneLinkCopy.STEP1_SUB, "kl-pl-step1", done = active != null) {
+                if (active != null) Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
+                else Primary(PhoneLinkCopy.GET_PHONE_LINK, "kl-pl-get", onClick = onGetPhoneLink)
+            }
+            StepCard(2, PhoneLinkCopy.STEP2_TITLE, PhoneLinkCopy.STEP2_SUB, "kl-pl-step2") {
+                Secondary(PhoneLinkCopy.GET_NUMBER, "kl-pl-go-jmp", onClick = onGetNumber)
+                Secondary(PhoneLinkCopy.NEW_MOVE_BUTTON, "kl-pl-move", onMoveNumber)
+            }
+        }
+        // 2.2.31: Join a teammate's shared Phone Link line (business / team line).
+        // HOSS B1: an invite (pasted or from a keyline://share-line link) is only pre-filled. Joining always needs an
+        // explicit confirmation that shows the JID, XMPP server and number/label, plus extra confirmations for an
+        // unknown server or for replacing a saved line with the same JID. HOSS S2: the password-bearing code is held
+        // in plain remember, never rememberSaveable (which would write it into Activity saved state).
+        if (active != null && onJoinSharedLine != null) {
+            var showJoin by remember(initialShareCode) { mutableStateOf(initialShareCode.isNotBlank()) }
+            var shareInput by remember(initialShareCode) { mutableStateOf(initialShareCode) }
+            var shareErr by remember { mutableStateOf<String?>(null) }
+            var shareOk by remember { mutableStateOf<String?>(null) }
+            var review by remember(initialShareCode) { mutableStateOf<pc.android.phonelink.jmp.SharedLineInvite?>(null) }
+            var foreignOk by remember { mutableStateOf(false) }
+            var replaceOk by remember { mutableStateOf(false) }
+            fun closeJoin() {
+                showJoin = false
+                shareInput = ""
+                review = null
+                shareErr = null
+                foreignOk = false
+                replaceOk = false
+                onShareLineDismissed()
+            }
+            DisposableEffect(Unit) { onDispose { onShareLineDismissed() } }
+            Text(
+                PhoneLinkCopy.JOIN_SHARED_LINE,
+                color = KeylineColors.Accent,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { if (showJoin) closeJoin() else { showJoin = true; shareOk = null } }.padding(vertical = 4.dp).testTag("kl-pl-join-shared-toggle"),
+            )
+            if (showJoin) {
+                PlCard("kl-pl-join-shared-card", KeylineColors.Outline.copy(alpha = 0.6f)) {
+                    val pending = review
+                    if (pending == null) {
+                        Small(PhoneLinkCopy.JOIN_SHARED_HINT)
+                        OutlinedTextField(
+                            value = shareInput,
+                            onValueChange = { shareInput = it; shareErr = null; shareOk = null },
+                            label = { Text(PhoneLinkCopy.JOIN_SHARED_LABEL) },
+                            singleLine = false,
+                            maxLines = 4,
+                            isError = shareErr != null,
+                            supportingText = shareErr?.let { e -> { Text(e, modifier = Modifier.testTag("kl-pl-join-shared-error")) } },
+                            modifier = Modifier.fillMaxWidth().testTag("kl-pl-join-shared-input"),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = KeylineColors.Accent,
+                                unfocusedBorderColor = KeylineColors.Outline,
+                                focusedLabelColor = KeylineColors.Accent,
+                                unfocusedLabelColor = KeylineColors.Muted,
+                                focusedTextColor = KeylineColors.Text,
+                                unfocusedTextColor = KeylineColors.Text,
+                                cursorColor = KeylineColors.Accent,
+                                errorSupportingTextColor = KeylineColors.Red,
+                            ),
+                        )
+                        shareOk?.let { Text(it, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-join-shared-ok")) }
+                        Primary(PhoneLinkCopy.JOIN_SHARED_BUTTON, "kl-pl-join-shared-go") {
+                            val invite = pc.android.phonelink.jmp.JmpSharedLine.decode(shareInput)
+                            if (invite == null) {
+                                shareErr = PhoneLinkCopy.JOIN_SHARED_BAD
+                            } else {
+                                // Decode and show the review step only. Never join here.
+                                review = invite
+                                foreignOk = false
+                                replaceOk = false
+                                shareErr = null
+                                shareOk = null
+                            }
+                        }
+                        TextButton({ closeJoin() }, Modifier.testTag("kl-pl-join-shared-close")) {
+                            Text(PhoneLinkCopy.JOIN_SHARED_CANCEL, color = KeylineColors.Muted, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        val domain = pc.android.phonelink.jmp.JmpSharedLineJoin.domainOf(pending.bareJid)
+                        val known = pc.android.phonelink.jmp.JmpSharedLineJoin.isKnownDomain(pending.bareJid)
+                        val exists = savedLineJids.any { it.equals(pending.bareJid, ignoreCase = true) }
+                        Column(Modifier.fillMaxWidth().testTag("kl-pl-join-shared-review"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(PhoneLinkCopy.JOIN_SHARED_REVIEW_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text(PhoneLinkCopy.JOIN_SHARED_REVIEW_JID + ": " + pending.bareJid, color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.testTag("kl-pl-join-shared-review-jid"))
+                            Text(PhoneLinkCopy.JOIN_SHARED_REVIEW_SERVER + ": " + domain, color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.testTag("kl-pl-join-shared-review-server"))
+                            if (pending.number.isNotBlank()) Text(PhoneLinkCopy.JOIN_SHARED_REVIEW_NUMBER + ": " + pc.android.phonelink.jmp.JmpAddress.pretty(pending.number), color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.testTag("kl-pl-join-shared-review-number"))
+                            if (pending.label.isNotBlank()) Text(PhoneLinkCopy.JOIN_SHARED_REVIEW_LABEL + ": " + pending.label, color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.testTag("kl-pl-join-shared-review-label"))
+                            if (!known) {
+                                Text(PhoneLinkCopy.joinSharedForeign(domain), color = KeylineColors.Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-join-shared-foreign-warn"))
+                                Row(Modifier.fillMaxWidth().clickable { foreignOk = !foreignOk }.testTag("kl-pl-join-shared-foreign-check"), verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = foreignOk, onCheckedChange = { foreignOk = it }, colors = CheckboxDefaults.colors(checkedColor = KeylineColors.Accent))
+                                    Text(PhoneLinkCopy.joinSharedForeignCheck(domain), color = KeylineColors.Text, fontSize = 13.sp)
+                                }
+                            }
+                            if (exists) {
+                                Text(PhoneLinkCopy.joinSharedReplace(pending.bareJid), color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-join-shared-replace-warn"))
+                                Row(Modifier.fillMaxWidth().clickable { replaceOk = !replaceOk }.testTag("kl-pl-join-shared-replace-check"), verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = replaceOk, onCheckedChange = { replaceOk = it }, colors = CheckboxDefaults.colors(checkedColor = KeylineColors.Accent))
+                                    Text(PhoneLinkCopy.JOIN_SHARED_REPLACE, color = KeylineColors.Text, fontSize = 13.sp)
+                                }
+                            }
+                            val allowed = pc.android.phonelink.jmp.JmpSharedLineJoin.canJoin(pending, exists, confirmed = true, foreignConfirmed = foreignOk, replaceConfirmed = replaceOk)
+                            Primary(if (exists) PhoneLinkCopy.JOIN_SHARED_REPLACE else PhoneLinkCopy.JOIN_SHARED_CONFIRM, "kl-pl-join-shared-confirm", enabled = allowed) {
+                                if (allowed) {
+                                    val ok = onJoinSharedLine(pending, exists && replaceOk)
+                                    shareOk = if (ok) PhoneLinkCopy.JOIN_SHARED_ADDED else PhoneLinkCopy.JOIN_SHARED_EXISTS
+                                    shareInput = ""
+                                    review = null
+                                    foreignOk = false
+                                    replaceOk = false
+                                    onShareLineDismissed()
+                                }
+                            }
+                            TextButton({
+                                review = null
+                                foreignOk = false
+                                replaceOk = false
+                                shareInput = ""
+                                onShareLineDismissed()
+                            }, Modifier.testTag("kl-pl-join-shared-cancel")) {
+                                Text(PhoneLinkCopy.JOIN_SHARED_CANCEL, color = KeylineColors.Muted, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                 }
             }
         }

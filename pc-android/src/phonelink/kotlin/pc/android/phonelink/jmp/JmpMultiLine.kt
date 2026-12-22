@@ -88,9 +88,12 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
     }
 
     @Synchronized
-    fun addLine(account: JmpAccount, number: String = "", label: String = ""): JmpLine {
+    fun addLine(account: JmpAccount, number: String = "", label: String = "", replaceExisting: Boolean = true): JmpLine {
         val cur = lines().toMutableList()
         val existingIdx = cur.indexOfFirst { it.account.bareJid.equals(account.bareJid, ignoreCase = true) }
+        // 2.2.31 HOSS B1: shared-line invites pass replaceExisting = false, so a saved line's stored sign-in
+        // (password, number, label) is never overwritten unless the user explicitly confirmed the replacement.
+        if (existingIdx >= 0 && !replaceExisting) return cur[existingIdx]
         if (existingIdx >= 0) {
             val prev = cur[existingIdx]
             val updated = prev.copy(

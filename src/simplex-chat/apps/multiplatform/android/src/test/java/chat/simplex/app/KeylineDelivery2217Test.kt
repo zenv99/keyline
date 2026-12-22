@@ -41,7 +41,8 @@ class KeylineDelivery2217Test {
 
   @Test fun logging_wired_on_every_alert_path() {
     val na = src("android/src/main/java/chat/simplex/app/model/NtfManager.android.kt")
-    assertEquals(3, Regex("keylinePost\\(\"").findAll(na).count())
+    // 2.2.31 (PC-181): incoming call and JMP call posts are logged too, so 3 message paths + 2 call paths = 5.
+    assertEquals(5, Regex("keylinePost\\(\"").findAll(na).count())
     assertTrue(na.contains("catch (e: Throwable)"))
     assertTrue(src("common/src/commonMain/kotlin/chat/simplex/common/platform/NtfManager.kt").contains("KeylineDeliveryLog.log(\"ntf\", \"skip \$ref"))
     val s = src("android/src/main/java/chat/simplex/app/SimplexService.kt")

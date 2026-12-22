@@ -50,6 +50,8 @@ fun JmpPickNumberScreen(
     onToggleFavorite: ((JmpTel) -> Unit)? = null,
     /** 2.2.22: kept by the parent flow, so Back from the confirm screen returns to the same spot. */
     browse: JmpPickBrowseState? = null,
+    /** 2.2.31: re-checks saved numbers for live availability when Saved view opens. */
+    onCheckSaved: (() -> Unit)? = null,
 ) {
     val localBrowse = remember { JmpPickBrowseState(initialQuery) }
     val browse = browse ?: localBrowse
@@ -93,7 +95,7 @@ fun JmpPickNumberScreen(
         if (failed) Text(PhoneLinkCopy.PICK_ERROR, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-pick-error"))
         // 2.2.22: "★ Saved (N)" while searching, so starred numbers stay reachable.
         if (favorites.isNotEmpty() && JmpTels.searchable(query)) {
-            SavedPickChip(favorites.size, browse.savedOnlyState.value) { browse.savedOnlyState.value = !browse.savedOnlyState.value }
+            SavedPickChip(favorites.size, browse.savedOnlyState.value) { val next = !browse.savedOnlyState.value; browse.savedOnlyState.value = next; if (next) onCheckSaved?.invoke() }
         }
         if (browse.savedOnlyState.value && favorites.isNotEmpty() && JmpTels.searchable(query)) {
             favorites.forEach { f ->

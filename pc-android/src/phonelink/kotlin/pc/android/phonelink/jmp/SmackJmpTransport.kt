@@ -69,7 +69,7 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
 
     private fun configure(b: XMPPTCPConnectionConfiguration.Builder, account: JmpAccount) {
         b.setXmppAddressAndPassword(account.bareJid, account.password)
-            .setResource("keyline")
+            .setResource(JmpDeviceResource.forContext(androidContext))
             .setSendPresence(true)                                            // JMP rings only signed-in clients
     }
 
