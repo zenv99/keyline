@@ -627,6 +627,8 @@ fun GnJmpSignupScreen(
     onDeposit: (String) -> Unit = {},
     /** 2.2.33 HOSS P0-2: "Back to numbers" on the timeout card; keeps the picked number. */
     onBackToNumbers: (() -> Unit)? = null,
+    /** 2.2.35: "Other ways to pay" on Pay JMP went back to JMP's payment-method choice: forget the saved pay page. */
+    onPayReset: () -> Unit = {},
 ) {
     val phoneOnline = rememberPhoneOnline()
     val phoneOnlineNow by rememberUpdatedState(phoneOnline)
@@ -686,6 +688,18 @@ fun GnJmpSignupScreen(
                 step?.takeIf { !it.done && previewStep == null }?.let { open -> scope.launch { runCatching { run(open, CmdAction.CANCEL, emptyMap()) } } }
             }
             busy = false
+        }
+    }
+    // 2.2.35: "Other ways to pay" -> back to JMP's payment-method choice, keeping the picked number. JMP's Previous action returns to
+    // the choice in the same session; with no live session (restored Pay JMP page) the command restarts, as "I've paid" does.
+    fun payOther() {
+        val s0 = step
+        notPaid = false; error = null
+        onPayReset()
+        if (s0 != null && !s0.done && CmdAction.PREV in s0.actions) go(CmdAction.PREV)
+        else {
+            s0?.takeIf { !it.done && previewStep == null }?.let { open -> scope.launch { runCatching { run(open, CmdAction.CANCEL, emptyMap()) } } }
+            step = null; qi = 0; started = true; go(null)
         }
     }
     // After a restart on "Pay JMP" the saved page stays up; "I've paid" asks JMP again (JMP finishes if it has the payment).
@@ -755,7 +769,7 @@ fun GnJmpSignupScreen(
                 Text(if (waiting || !currentReady) PhoneLinkCopy.CONNECTING_JMP else PhoneLinkCopy.SETTING_UP, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-jmp-working"))
             }
             payUrl != null -> PayJmp(s, payUrl, GetNumberCosts.shown(liveDeposit, tel.extra), tel.extra, payOpened || notPaid, notPaid, onOpen = { payOpener.open(payUrl); onPayOpened() },
-                onPaid = { if (s != null) go(s.primary ?: CmdAction.NEXT) else { started = true; go(null) } }, opener = opener)
+                onPaid = { if (s != null) go(s.primary ?: CmdAction.NEXT) else { started = true; go(null) } }, opener = opener, onOther = { payOther() })
             s != null && s.done -> GnError(s.notes.firstOrNull { it.type == "error" }?.text ?: PhoneLinkCopy.GN_ERR_SETUP, "kl-gn-jmp-failed",
                 onRetry = { step = null; go(null) }, onShareLog = onShareLog.takeIf { debugBuild() })
             // 2.2.28: never show JMP's search / number list / provider forms raw after a number was picked.
@@ -827,7 +841,7 @@ private fun Question(f: FormField, values: MutableMap<String, List<String>>, onA
 
 /** Step 5: JMP's own payment page in a Custom Tab, then "I've paid" (JMP checks the payment itself). */
 @Composable
-private fun ColumnScope.PayJmp(s: CommandStep?, url: String, fallbackDeposit: String, extra: String, opened: Boolean, notPaid: Boolean, onOpen: () -> Unit, onPaid: () -> Unit, opener: LinkOpener) {
+private fun ColumnScope.PayJmp(s: CommandStep?, url: String, fallbackDeposit: String, extra: String, opened: Boolean, notPaid: Boolean, onOpen: () -> Unit, onPaid: () -> Unit, opener: LinkOpener, onOther: () -> Unit = {}) {
     // JMP's live amount on this step wins; else the live amount captured earlier; else $20.00 (+ premium).
     val deposit = JmpGuide.depositIn(s) ?: fallbackDeposit
     PlCard("kl-gn-payjmp-amount", KeylineColors.Accent.copy(alpha = 0.6f)) {
@@ -843,6 +857,10 @@ private fun ColumnScope.PayJmp(s: CommandStep?, url: String, fallbackDeposit: St
         TextButton(onOpen, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-payjmp-again")) {
             Text(PhoneLinkCopy.GN_PAY_JMP_AGAIN, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
         }
+    }
+    Small(PhoneLinkCopy.GN_PAY_JMP_OTHER_NOTE, "kl-gn-payjmp-other-note")
+    TextButton(onOther, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-payjmp-other")) {
+        Text(PhoneLinkCopy.GN_PAY_JMP_OTHER_BTN, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
     }
     Small(PhoneLinkCopy.GN_FUP_NOTE, "kl-gn-payjmp-fup")
     Small(PhoneLinkCopy.GN_PAY_JMP_NOTE, "kl-gn-payjmp-note")

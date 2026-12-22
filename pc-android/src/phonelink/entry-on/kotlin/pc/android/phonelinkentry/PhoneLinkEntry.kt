@@ -530,6 +530,7 @@ object PhoneLinkEntry {
                         savedPayUrl = gn.jmpPayUrl, payOpened = gn.jmpPayOpened,
                         onPayUrl = { u -> if (u != gn.jmpPayUrl) saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayUrl = u)) },
                         savedDeposit = gn.jmpDeposit,
+                        onPayReset = { saveGn(gn.copy(step = GetNumberStep.JMP_SETUP, jmpPayUrl = "", jmpPayOpened = false)) },
                         onDeposit = { d -> if (d != gn.jmpDeposit) saveGn(gn.copy(jmpDeposit = d)) },
                         onPayOpened = { saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayOpened = true)) },
                         onDone = {

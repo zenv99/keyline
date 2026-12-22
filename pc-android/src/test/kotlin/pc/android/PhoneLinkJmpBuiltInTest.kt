@@ -95,7 +95,8 @@ class PhoneLinkJmpBuiltInTest {
             calls += action
             JmpXml.parseCommand(stream.iq("cheogram.com", "set", if (prev == null) JmpXml.commandRequest(JmpNodes.REGISTER, action = CmdAction.EXECUTE) else JmpXml.commandRequest(JmpNodes.REGISTER, prev.sessionId, action, prev.form, values)))
         }
-        rule.setContent { KeylineTheme { JmpCommandScreen(PhoneLinkCopy.GET_NUMBER, JmpNodes.REGISTER, run, {}, opener) } }
+        val linkOpened = mutableListOf<String>()
+        rule.setContent { KeylineTheme { JmpCommandScreen(PhoneLinkCopy.GET_NUMBER, JmpNodes.REGISTER, run, {}, opener, linkOpener = { linkOpened += it }) } }
         rule.waitForIdle()
         // 2.2.33 HOSS P0-4: KeyLine title, not JMP's raw form title.
         rule.onNodeWithText("Search Telephone Numbers").assertDoesNotExist(); rule.onNodeWithText(PhoneLinkCopy.GET_NUMBER).assertExists()
@@ -114,10 +115,12 @@ class PhoneLinkJmpBuiltInTest {
         rule.onNodeWithTag("kl-jmp-primary").performScrollTo().performClick(); rule.waitForIdle()
         assertEquals(listOf("+13055550177"), stream.lastSubmit["tel"])
         rule.onNodeWithTag("kl-jmp-open-link").performScrollTo().performClick()
-        // 2.2.33 HOSS P0-3: JMP's page opens in KeyLine's in-app sheet, not the system browser or the test opener.
+        // 2.2.35: the link goes to linkOpener (production: PayTab Custom Tab, so browser autofill works; PayTab itself falls back to
+        // the in-app sheet when no Custom Tab browser exists). It no longer opens the embedded in-app sheet directly (2.2.33), and the
+        // legal-link opener stays untouched. This assertion replaced the old InAppPages.url check on purpose.
         assertEquals(emptyList<String>(), opened)
-        assertEquals("https://pay.jmp.chat/example-session", pc.android.phonelink.InAppPages.url.value)
-        pc.android.phonelink.InAppPages.close()
+        assertEquals(listOf("https://pay.jmp.chat/example-session"), linkOpened)
+        assertNull(pc.android.phonelink.InAppPages.url.value)
         rule.onNodeWithTag("kl-jmp-primary").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithText("Your JMP account is set up.").assertExists(); rule.onNodeWithTag("kl-jmp-close").assertExists()
         assertEquals(listOf(null, CmdAction.NEXT, CmdAction.NEXT, CmdAction.NEXT), calls)

@@ -699,7 +699,7 @@ fun MoveNumberScreen(onBack: () -> Unit, initialFrom: MoveFrom = MoveFrom.DEFAUL
                 Text("${i + 1}", color = KeylineColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Body(s)
-                    if (i == 0) Body(PhoneLinkCopy.MOVE_AFTER, "kl-pl-move-after")
+                    if (i == 0) { Body(PhoneLinkCopy.MOVE_AFTER, "kl-pl-move-after"); Body(PhoneLinkCopy.MOVE_REPLACES, "kl-pl-move-replaces") }
                     // 2.2.33 HOSS P0-3: no external help links; the steps are inline.
                     if (i == 2 && onGetNumber != null) Secondary(PhoneLinkCopy.GET_NUMBER, "kl-pl-move-go-jmp", onClick = onGetNumber)
                     if (i == 3 && onStartMove != null) {

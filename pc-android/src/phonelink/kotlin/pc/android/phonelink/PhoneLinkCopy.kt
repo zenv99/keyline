@@ -122,6 +122,8 @@ object PhoneLinkCopy {
     const val MOVE_GOOGLE_VOICE = "Google Voice: unlock it in Settings (Google charges $3). Account = the number, PIN = voicemail PIN."
     /** Shared by all three sources, shown right under the "Keep the old line active" step (14.1, Dec 1, 2026). */
     const val MOVE_AFTER = "After the move, the number works with JMP, not with the old service."
+    /** 2.2.35: shown under MOVE_AFTER on Move my number. */
+    const val MOVE_REPLACES = "Moving a number replaces the starter number on this line. To keep both, add a second line (\$2.45/mo on JMP)."
     const val MOVE_CARRIER = "Get the account number and transfer PIN from the carrier's app, website or support."
     const val MOVE_OTHER = "Ask your provider for the account number and transfer PIN, and whether the number can be moved."   // new for 14.1 (Owner 6:24 PM, "Other")
     const val FROM_OTHER = "Other"   // new for 14.1
@@ -473,6 +475,9 @@ object PhoneLinkCopy {
     const val GN_PAY_JMP_GO = "Pay JMP"
     const val GN_PAY_JMP_PAID = "I've paid"
     const val GN_PAY_JMP_AGAIN = "Open JMP's page again"
+    /** 2.2.35: "Other ways to pay" helper on Pay JMP. */
+    const val GN_PAY_JMP_OTHER_NOTE = "JMP also takes Bitcoin, Interac e-Transfer (Canada), or mail-in payment."
+    const val GN_PAY_JMP_OTHER_BTN = "Other ways to pay"
     const val GN_PAY_JMP_NOTE = "On JMP's page. KeyLine never sees your card."
     const val GN_TEXT = "Send a text"
     const val GN_CALL = "Call"
@@ -520,7 +525,7 @@ object PhoneLinkCopy {
     val NEW_STRINGS: List<String> get() = CALL_STRINGS + ONB_STRINGS + listOf(
         MONTHLY_TITLE, PLAN_1M, SAVE_YEARLY, NEW_RENEW, ROW_PHONE_LINK_PRICE_MONTH, COSTS_TITLE,
         CODE_LABEL, CODE_UNLOCK, CODE_BAD, CODE_EXPIRED, PAY_NOTE, NO_911_NOTICE, NEW_HAVE_KEY, NEW_KEY_LABEL, NEW_UNLOCK, NEW_KEY_BAD, NEW_KEY_ENDED, NEW_TEST_MODE, NEW_COMING_SOON, NEW_MOVE_BUTTON, NEW_AD_FREE,
-        MOVE_INTRO, MOVE_WHERE, MOVE_KEEP, MOVE_AFTER, MOVE_TEXTNOW, MOVE_GOOGLE_VOICE, MOVE_CARRIER, MOVE_OTHER, MOVE_SIGN_UP, MOVE_LNP, MOVE_TIME,
+        MOVE_INTRO, MOVE_WHERE, MOVE_KEEP, MOVE_AFTER, MOVE_REPLACES, GN_PAY_JMP_OTHER_NOTE, GN_PAY_JMP_OTHER_BTN, MOVE_TEXTNOW, MOVE_GOOGLE_VOICE, MOVE_CARRIER, MOVE_OTHER, MOVE_SIGN_UP, MOVE_LNP, MOVE_TIME,
         MOVE_BANKS, MOVE_PRIVATE, OPEN_TEXTNOW_HELP, OPEN_GOOGLE_VOICE, "TextNow", "Google Voice", "Mobile carrier", FROM_OTHER,
         TAGLINE, SOFTWARE_TITLE, NO_MINUTES, INTL_TITLE, ROW_PHONE_LINK, ROW_PHONE_LINK_PRICE, ROW_JMP, ROW_JMP_PRICE, JMP_TEXTS,
         JMP_MINUTES, JMP_TOPUPS, JMP_RATE, ROLLOVER, NO_911, CODES_MAY_FAIL, GET_PHONE_LINK, GET_NUMBER_JMP, FOOTER,

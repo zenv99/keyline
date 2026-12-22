@@ -608,6 +608,8 @@ fun JmpCommandScreen(
     onNeedsRegister: (() -> Unit)? = null,
     /** 2.2.33: gentle reconnect repeated while waiting to come online (conflict rotates the resource). */
     onReconnect: (() -> Unit)? = null,
+    /** 2.2.35: JMP payment / form links open in a Custom Tab (browser saved cards and password-manager autofill work); PayTab falls back to the in-app sheet. */
+    linkOpener: LinkOpener = rememberPayTab(),
 ) {
     val phoneOnline = pc.android.phonelink.rememberPhoneOnline()
     val phoneOnlineNow by rememberUpdatedState(phoneOnline)
@@ -695,7 +697,7 @@ fun JmpCommandScreen(
             s.links.forEach { l ->
                 PlCard("kl-jmp-link", KeylineColors.Accent.copy(alpha = 0.6f)) {
                     l.desc?.let { Text(it, color = KeylineColors.Text, fontSize = 14.sp) }
-                    Secondary(PhoneLinkCopy.FORM_OPEN_LINK, "kl-jmp-open-link") { InAppPages.show(l.url) }   // 2.2.33: in-app sheet
+                    Secondary(PhoneLinkCopy.FORM_OPEN_LINK, "kl-jmp-open-link") { linkOpener.open(l.url) }   // 2.2.35: Custom Tab (browser autofill); PayTab falls back to the in-app sheet
                     Small(PhoneLinkCopy.PAY_ON_JMP)
                 }
             }
