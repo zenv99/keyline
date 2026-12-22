@@ -118,7 +118,7 @@ class PhoneLink224FixTest {
         rule.waitForIdle()
         assertEquals(1, connects)
         assertEquals(0, calls)
-        rule.onNodeWithTag("kl-jmp-connecting").assertTextEquals(PhoneLinkCopy.FORM_CONNECTING)
+        rule.onNodeWithTag("kl-jmp-connecting", useUnmergedTree = true).assertTextEquals(PhoneLinkCopy.CONNECTING_JMP)
         ready = true
         rule.waitUntil(5_000L) { calls == 1 }
         rule.onNodeWithTag("kl-jmp-instructions").assertExists()
@@ -139,7 +139,9 @@ class PhoneLink224FixTest {
         }
         org.robolectric.shadows.ShadowLooper.idleMainLooper(300L, java.util.concurrent.TimeUnit.MILLISECONDS); rule.waitForIdle()
         rule.waitUntil(5_000L) { rule.onAllNodesWithTag("kl-jmp-error").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("kl-jmp-error").assertTextEquals(PhoneLinkCopy.FORM_OFFLINE)
+        // 2.2.33 HOSS P0-2: plain timeout card; "offline" wording when the phone has no network.
+        assertTrue("timeout card", (rule.onAllNodesWithText(PhoneLinkCopy.FORM_OFFLINE).fetchSemanticsNodes().isNotEmpty() ||
+            rule.onAllNodesWithText(PhoneLinkCopy.OFFLINE_PHONE).fetchSemanticsNodes().isNotEmpty() ))
         assertEquals(0, calls)
         assertTrue(connects >= 1)
         val before = connects
@@ -153,7 +155,8 @@ class PhoneLink224FixTest {
     }
 
     @Test fun command_error_maps_real_reasons() {
-        assertTrue(jmpCommandError(JmpIqException("service-unavailable", "down")).contains("service-unavailable"))
+        // 2.2.33 HOSS P1-12: no raw condition in customer errors.
+        assertEquals("JMP couldn't finish. Try again.", jmpCommandError(JmpIqException("service-unavailable", "dropped")))
         assertEquals(PhoneLinkCopy.FORM_TIMEOUT, jmpCommandError(java.net.SocketTimeoutException("read timed out")))
         assertEquals(PhoneLinkCopy.FORM_OFFLINE, jmpCommandError(java.io.IOException("broken pipe")))
         assertEquals(PhoneLinkCopy.ST_LOCKED, jmpCommandError(IllegalStateException("locked")))

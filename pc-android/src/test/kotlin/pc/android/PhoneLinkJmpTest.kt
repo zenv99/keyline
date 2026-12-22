@@ -151,15 +151,13 @@ class PhoneLinkCopyTest {
     @Test fun banned_words_and_promises_are_absent() {
         val banned = listOf(Regex("your number", RegexOption.IGNORE_CASE), Regex("\\bown\\b", RegexOption.IGNORE_CASE), Regex("lifetime", RegexOption.IGNORE_CASE),
             Regex("works (for|with) (bank|2fa|verification)", RegexOption.IGNORE_CASE), Regex("end-to-end encrypted", RegexOption.IGNORE_CASE),
-            Regex("donation|tax-deductible", RegexOption.IGNORE_CASE), Regex("SimpleX"), Regex("referral|earn", RegexOption.IGNORE_CASE))
-        // Owner's 5:40 PM copy uses "your number" in the tagline and the JMP button: exempt by name, flagged to 14.1.
-        val zenExempt = setOf(PhoneLinkCopy.TAGLINE, PhoneLinkCopy.GET_NUMBER_JMP)
+            Regex("donation|tax-deductible", RegexOption.IGNORE_CASE), Regex("SimpleX"), Regex("Cheo" + "gram", RegexOption.IGNORE_CASE), Regex("Number" + "Barn", RegexOption.IGNORE_CASE), Regex("referral|earn", RegexOption.IGNORE_CASE))
+        // 2.2.33 HOSS P0-1: no exemptions; every string is checked.
         // 14.1 (Dec 16, 2026) requires "... are not end-to-end encrypted." exactly: exempt from the E2E check only.
         // Allowlist: the exact 14.1 notice strings (never reworded to pass this test).
         val legal141 = setOf(PhoneLinkCopy.JMP_PROVIDER, PhoneLinkCopy.JMP_CONSENT, PhoneLinkCopy.JMP_NOT_E2E, PhoneLinkCopy.UNLOCK_SOFTWARE_ONLY, PhoneLinkCopy.SETUP_FINE_PRINT)
         assertTrue(PhoneLinkCopy.JMP_NOT_E2E.contains("not end-to-end encrypted"))
-        PhoneLinkCopy.ALL.filterNot { it in zenExempt }.forEach { s -> banned.forEach { b -> if (!(s in legal141 && b.pattern == "end-to-end encrypted")) assertFalse("'$s' matches $b", b.containsMatchIn(s)) } }
-        zenExempt.forEach { s -> banned.drop(1).forEach { b -> assertFalse("'$s' matches $b", b.containsMatchIn(s)) } }
+        PhoneLinkCopy.ALL.forEach { s -> banned.forEach { b -> if (!(s in legal141 && b.pattern == "end-to-end encrypted")) assertFalse("'$s' matches $b", b.containsMatchIn(s)) } }
     }
     @Test fun checkout_math_and_zen_copy() {
         // Owner 6:27 PM: no "about", exact JMP figures from jmp.chat/pricing; first-year total removed.
@@ -169,7 +167,7 @@ class PhoneLinkCopyTest {
         PhoneLinkCopy.ALL.forEach { assertFalse("'$it' says about", Regex("\\babout\\b", RegexOption.IGNORE_CASE).containsMatchIn(it)) }
         PhoneLinkCopy.ALL.forEach { assertFalse("'$it' has a first-year total", it.contains("69.87") || it.contains("First-year")) }
         assertEquals("$17.99/yr", PhoneLinkCopy.ROW_PHONE_LINK_PRICE); assertEquals("$4.99/mo", PhoneLinkCopy.ROW_JMP_PRICE)
-        assertEquals("one app, your number, works anywhere you have data", PhoneLinkCopy.TAGLINE)
+        assertEquals("one app, a phone line, works anywhere you have data", PhoneLinkCopy.TAGLINE)
         assertEquals("Minutes and texts: none included in Phone Link", PhoneLinkCopy.NO_MINUTES)
         assertEquals("Number provider fee (JMP.chat), paid directly to JMP and not collected or kept by Archon", PhoneLinkCopy.ROW_JMP)
         assertEquals("Phone Link is software by KeyLine. Phone service is provided and billed by JMP.chat.", PhoneLinkCopy.FOOTER)
@@ -189,10 +187,10 @@ class PhoneLinkCopyTest {
     @Test fun move_guide_keeps_old_line_first_then_details_then_jmp_lnp() {
         MoveFrom.entries.forEach { f ->
             val s = MoveNumberGuide.steps(f)
-            assertEquals(PhoneLinkCopy.MOVE_KEEP, s[0]); assertTrue(s[1].contains("account number", ignoreCase = true)); assertTrue(s[1].contains("PIN"))
+            assertEquals(PhoneLinkCopy.MOVE_KEEP, s[0]); assertTrue(s[1], s[1].contains("account", ignoreCase = true)); assertTrue(s[1], s[1].contains("PIN", ignoreCase = true))
             assertEquals(PhoneLinkCopy.MOVE_SIGN_UP, s[2]); assertEquals(PhoneLinkCopy.MOVE_LNP, s[3]); assertFalse(s[3].contains("lnp")); assertTrue(s[4].contains("1–2 weeks")) // 2.2.22: no raw command
         }
-        assertTrue(MoveNumberGuide.getDetailsStep(MoveFrom.GOOGLE_VOICE).contains("Unlock"))
+        assertTrue(MoveNumberGuide.getDetailsStep(MoveFrom.GOOGLE_VOICE).contains("unlock"))
         assertTrue(MoveNumberGuide.getDetailsStep(MoveFrom.TEXTNOW).contains("TextNow support"))
         assertNull(MoveNumberGuide.helpLink(MoveFrom.CARRIER))
         assertNull(MoveNumberGuide.helpLink(MoveFrom.OTHER))
@@ -201,7 +199,7 @@ class PhoneLinkCopyTest {
         assertEquals("Other", MoveFrom.OTHER.label)
         assertEquals("Ask your provider for the account number and transfer PIN, and whether the number can be moved.", MoveNumberGuide.getDetailsStep(MoveFrom.OTHER))
         assertEquals(listOf(PhoneLinkCopy.MOVE_KEEP, PhoneLinkCopy.MOVE_OTHER, PhoneLinkCopy.MOVE_SIGN_UP, PhoneLinkCopy.MOVE_LNP, PhoneLinkCopy.MOVE_TIME), MoveNumberGuide.steps(MoveFrom.OTHER))
-        assertEquals("Bring a number you already have to JMP. JMP accepts most US and Canadian numbers, not numbers from other countries.", PhoneLinkCopy.MOVE_INTRO)
+        assertEquals("Move a US or Canadian number to JMP.", PhoneLinkCopy.MOVE_INTRO)
         assertFalse(PhoneLinkCopy.MOVE_GOOGLE_VOICE.contains("Moving it ends"))
         assertEquals("After the move, the number works with JMP, not with the old service.", PhoneLinkCopy.MOVE_AFTER)
     }
@@ -270,11 +268,12 @@ class PhoneLinkScreensTest {
         val store = PhoneLinkStore(File(rule.activity.noBackupFilesDir, "pl" + System.nanoTime()), SoftWrapper(), { PL_NOW }, plPub)
         rule.setContent { KeylineTheme { PhoneLinkCheckoutScreen(null, { store.unlock(it) }, {}, release = false, opener = opener) } }
         // 2.2.31: $17.99/yr ("Save 25%") is recommended default; $2.00/mo is right below it.
-        rule.onNodeWithTag("kl-pl-pay").performScrollTo().assertTextEquals(PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA_1Y).performClick()
-        assertEquals(listOf(PhoneLinkPayment.LIVE_PAY_URL), opened)
-        rule.onNodeWithTag("kl-pl-plan-1m-row").performScrollTo().performClick()
+        // 2.2.33 HOSS P1-1: monthly is the default plan.
         rule.onNodeWithTag("kl-pl-pay").performScrollTo().assertTextEquals(PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA).performClick()
-        assertEquals(listOf(PhoneLinkPayment.LIVE_PAY_URL, PhoneLinkPayment.LIVE_PAY_URL_MONTHLY), opened)
+        assertEquals(listOf(PhoneLinkPayment.LIVE_PAY_URL_MONTHLY), opened)
+        rule.onNodeWithTag("kl-pl-plan-1y-row").performScrollTo().performClick()
+        rule.onNodeWithTag("kl-pl-pay").performScrollTo().assertTextEquals(PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA_1Y).performClick()
+        assertEquals(listOf(PhoneLinkPayment.LIVE_PAY_URL_MONTHLY, PhoneLinkPayment.LIVE_PAY_URL), opened)
         rule.onNodeWithTag("kl-pl-test-mode").assertDoesNotExist()
         rule.onNodeWithTag("kl-pl-have-key").assertDoesNotExist()                 // no key to enter
         rule.onNodeWithTag("kl-pl-no-911").assertExists()
@@ -303,13 +302,15 @@ class PhoneLinkScreensTest {
         fun b(t: String) = rule.onNodeWithTag(t).fetchSemanticsNode().boundsInRoot
         fun y(t: String) = rule.onNodeWithTag(t).fetchSemanticsNode().positionInRoot.y
         // 2.2.24: compact 1-line 911 notice + pitch card total line ("Total with JMP: $6.99/mo.") + JMP one-liner.
-        rule.onAllNodesWithText("JMP", substring = true).assertCountEquals(2)
+        // 2.2.33 HOSS P1-1: pitch moved under Details, so only the JMP one-liner names JMP here.
+        rule.onAllNodesWithText("JMP", substring = true).assertCountEquals(1)
         rule.onNodeWithTag("kl-pl-no-911-text").assertTextEquals(PhoneLinkCopy.NO_911_SHORT)
         rule.onNodeWithTag("kl-pl-jmp-once-text").assertTextEquals(PhoneLinkCopy.JMP_ONE_LINE)
         listOf("kl-pl-costs", "kl-pl-footer", "kl-pl-tagline", "kl-pl-get-number-jmp").forEach { rule.onNodeWithTag(it).assertDoesNotExist() }
         // 2.2.31: Yearly ($17.99/yr, "Save 25%") first and selected by default; monthly ($2.00/mo) is right below it.
-        assertTrue(b("kl-pl-plan-1y").bottom <= b("kl-pl-plan-1m").top)
-        rule.onNodeWithTag("kl-pl-plan-1y-radio").assertIsSelected(); rule.onNodeWithTag("kl-pl-plan-1m-radio").assertIsNotSelected()
+        assertTrue(b("kl-pl-plan-1m").bottom <= b("kl-pl-plan-1y").top)   // 2.2.33 HOSS N6: monthly (default) listed first
+        // 2.2.33 HOSS P1-1: monthly is the default plan.
+        rule.onNodeWithTag("kl-pl-plan-1y-radio").assertIsNotSelected(); rule.onNodeWithTag("kl-pl-plan-1m-radio").assertIsSelected()
         rule.onNodeWithTag("kl-pl-plan-1y-badge", useUnmergedTree = true).assertTextEquals("Save 25%")
         rule.onNodeWithTag("kl-pl-plan-1m-row").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-plan-1m-radio").assertIsSelected()
@@ -390,13 +391,14 @@ class PhoneLinkScreensTest {
         rule.onNodeWithTag("kl-pl-from-google_voice").performClick()
         rule.onNodeWithText(PhoneLinkCopy.MOVE_GOOGLE_VOICE).assertExists()
         afterLineSitsUnderKeepStep()
-        rule.onNodeWithTag("kl-pl-move-help").performClick()
+        // 2.2.33 HOSS P0-3: no external help links on Move my number.
+        rule.onNodeWithTag("kl-pl-move-help").assertDoesNotExist()
         rule.onNodeWithTag("kl-pl-from-other").performScrollTo().performClick()
         rule.onNodeWithText(PhoneLinkCopy.MOVE_OTHER).assertExists()
         afterLineSitsUnderKeepStep()
         rule.onNodeWithTag("kl-pl-move-help").assertDoesNotExist()
         rule.onNodeWithTag("kl-pl-move-go-jmp").assertDoesNotExist()
-        assertEquals(listOf(PhoneLinkCopy.GOOGLE_VOICE_SETTINGS_URL), opened)
+        assertEquals(emptyList<String>(), opened)
     }
 }
 

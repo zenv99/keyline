@@ -44,14 +44,12 @@ class Keyline231UpgradesTest {
                 )
             }
         }
-        rule.onNodeWithTag("kl-pl-preview-strip").assertExists()
-        rule.onNodeWithTag("kl-pl-preview-pick").assertExists()
-        rule.onNodeWithTag("kl-pl-preview-calls").assertExists()
-        rule.onNodeWithTag("kl-pl-preview-lock").assertExists()
-        rule.onNodeWithTag("kl-pl-solved").assertTextEquals(PhoneLinkCopy.UNLOCK_SOLVED)
-        rule.onNodeWithTag("kl-pl-thanks").assertTextEquals(PhoneLinkCopy.THANKS)
-        rule.onNodeWithTag("kl-pl-plan-1y-radio").assertIsSelected()
-        rule.onNodeWithTag("kl-pl-plan-1m-radio").assertIsNotSelected()
+        // 2.2.33 HOSS P1-1: preview strip moved under Details; the solved / thanks lines are removed; monthly is default.
+        rule.onNodeWithTag("kl-pl-preview-strip").assertDoesNotExist()
+        rule.onNodeWithTag("kl-pl-solved").assertDoesNotExist()
+        rule.onNodeWithTag("kl-pl-thanks").assertDoesNotExist()
+        rule.onNodeWithTag("kl-pl-plan-1y-radio").assertIsNotSelected()
+        rule.onNodeWithTag("kl-pl-plan-1m-radio").assertIsSelected()
         rule.onNodeWithTag("kl-pl-pay").performScrollTo().assertTextEquals("Unlock to claim (305) 555-0199")
     }
 
@@ -136,7 +134,9 @@ class Keyline231UpgradesTest {
         rule.onNodeWithTag("kl-pl-join-shared-go").performScrollTo().performClick()
         // HOSS B1: "Join line" only opens the review step; nothing is joined until explicit confirmation.
         assertTrue(joined.isEmpty())
-        rule.onNodeWithTag("kl-pl-join-shared-review-jid").performScrollTo().assertTextEquals("Jabber ID: desk@yax.im")
+        // 2.2.33 HOSS P0-4: no raw account ID on the review.
+        rule.onNodeWithTag("kl-pl-join-shared-review-jid").assertDoesNotExist()
+        rule.onNodeWithText(PhoneLinkCopy.JOIN_SHARED_REVIEW_TITLE).assertExists()
         rule.onNodeWithTag("kl-pl-join-shared-confirm").performScrollTo().performClick()
         assertEquals(1, joined.size)
         assertEquals("desk@yax.im", joined.first().bareJid)
@@ -242,7 +242,7 @@ class Keyline231UpgradesTest {
         rule.onNodeWithTag("kl-pl-join-shared-toggle").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-join-shared-input").performScrollTo().performTextInput(code)
         rule.onNodeWithTag("kl-pl-join-shared-go").performScrollTo().performClick()
-        rule.onNodeWithTag("kl-pl-join-shared-replace-warn").performScrollTo().assertTextEquals("Replace the saved sign-in for desk@yax.im?")
+        rule.onNodeWithTag("kl-pl-join-shared-replace-warn").performScrollTo().assertTextEquals("Replace the saved sign-in for this line?")
         rule.onNodeWithTag("kl-pl-join-shared-confirm").performScrollTo().assertIsNotEnabled()
         assertTrue(calls.isEmpty())
         rule.onNodeWithTag("kl-pl-join-shared-replace-check").performScrollTo().performClick()
@@ -282,7 +282,8 @@ class Keyline231UpgradesTest {
         rule.onNodeWithTag("kl-pl-join-shared-toggle").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-join-shared-input").performScrollTo().performTextInput(code)
         rule.onNodeWithTag("kl-pl-join-shared-go").performScrollTo().performClick()
-        rule.onNodeWithTag("kl-pl-join-shared-review-server").performScrollTo().assertTextEquals("Server: evil.example")
+        // 2.2.33 HOSS P0-4: server line hidden; the unknown-server warning stays.
+        rule.onNodeWithTag("kl-pl-join-shared-review-server").assertDoesNotExist()
         rule.onNodeWithTag("kl-pl-join-shared-foreign-warn").performScrollTo().assertTextEquals(PhoneLinkCopy.joinSharedForeign("evil.example"))
         rule.onNodeWithTag("kl-pl-join-shared-confirm").performScrollTo().assertIsNotEnabled()
         assertTrue("foreign-domain invite must not join without confirmation", joined.isEmpty())
@@ -327,8 +328,8 @@ class Keyline231UpgradesTest {
     private fun hasAnyText(t: String) = androidx.compose.ui.test.hasText(t, substring = true)
 
     @Test fun hoss_s1_s2_share_warning_mentions_password_and_revoke_and_code_is_not_saveable() {
-        assertTrue(PhoneLinkCopy.SHARE_LINE_WARN.contains("password"))
-        assertTrue(PhoneLinkCopy.SHARE_LINE_WARN.contains("change the line's password"))
+        // 2.2.33 HOSS P1-8: shorter warning, plus the note to send the code privately.
+        assertEquals("Anyone with this code can use this line. Send it privately.", PhoneLinkCopy.SHARE_LINE_WARN)
         val src = listOf(File("src/phonelink/kotlin/pc/android/phonelink/PhoneLinkScreens.kt"), File("../pc-android/src/phonelink/kotlin/pc/android/phonelink/PhoneLinkScreens.kt")).first { it.exists() }.readText()
         assertFalse(src.contains("var shareInput by rememberSaveable"))
         assertTrue(src.contains("var shareInput by remember(initialShareCode)"))

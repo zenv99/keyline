@@ -1,0 +1,7 @@
+KeyLine 2.2.33:
+- Incoming calls ring sooner when the phone is idle
+- Calls recover faster after switching Wi-Fi or mobile data
+- Speaker and headset routing fixed on Android 8 to 11
+- Invite to KeyLine from the text thread menu
+- Refer a friend on the Phone Link screen
+- Clearer My Number and Phone Link screens

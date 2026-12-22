@@ -48,6 +48,22 @@ object JmpDeviceResource {
     }
 
     internal fun resetCacheForTest() { cached = null }
+
+    /**
+     * 2.2.33: after a stream error "conflict" (another connection with the same resource took over, or a stale session
+     * with this resource is still held by the server), pick a new random resource for this phone and save it.
+     */
+    fun rotate(ctx: Context?): String = synchronized(this) {
+        val dir = ctx?.applicationContext?.let { File(it.noBackupFilesDir, "jmp") }
+        val file = dir?.let { File(it, FILE) }
+        val generated = generate()
+        if (file != null) runCatching {
+            file.parentFile?.mkdirs()
+            file.writeText(generated, Charsets.UTF_8)
+        }
+        cached = generated
+        generated
+    }
 }
 
 /**

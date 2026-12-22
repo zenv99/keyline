@@ -361,7 +361,7 @@ class PhoneLinkJmpCallTest {
     }
 
     @Test fun call_strings_are_plain_and_name_jmp() {
-        assertTrue(pc.android.phonelink.PhoneLinkCopy.CALL_TITLE.contains("JMP"))
+        assertEquals("Phone Link call", pc.android.phonelink.PhoneLinkCopy.CALL_TITLE)
         assertTrue(pc.android.phonelink.PhoneLinkCopy.JMP_NOT_E2E.contains("can call 911"))
         pc.android.phonelink.PhoneLinkCopy.CALL_STRINGS.forEach { s -> listOf("donation", "Archon", "Ba" + "li").forEach { assertFalse(s, s.contains(it, true)) } }
     }

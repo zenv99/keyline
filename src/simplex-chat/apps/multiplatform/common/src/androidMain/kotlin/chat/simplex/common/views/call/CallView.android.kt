@@ -147,7 +147,18 @@ class ActiveCallState: Closeable {
   var wasConnected = false
   var outgoing = false
   val callAudioDeviceManager = CallAudioDeviceManagerInterface.new()
+  private val networkWatch = KeylineCallNetwork().also { it.start() } // 2.2.33
   private var closed = false
+
+  // 2.2.33: hold audio focus for the call, so other apps' music / video pause instead of playing over the call, and
+  // release it when the call ends so they can resume. Nothing else changes if the request is refused.
+  private val audioFocus: AudioFocusRequest? = runCatching {
+    val am = androidAppContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+      .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+      .build()
+      .also { am.requestAudioFocus(it) }
+  }.getOrNull()
 
   init {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -158,11 +169,13 @@ class ActiveCallState: Closeable {
   override fun close() {
     if (closed) return
     closed = true
+    networkWatch.stop() // 2.2.33
     CallSoundsPlayer.stop()
     if (wasConnected) {
       CallSoundsPlayer.vibrate()
     }
     callAudioDeviceManager.stop()
+    audioFocus?.let { req -> runCatching { (androidAppContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(req) } } // 2.2.33
     dropAudioManagerOverrides()
     if (proximityLock?.isHeld == true) {
       proximityLock.release()

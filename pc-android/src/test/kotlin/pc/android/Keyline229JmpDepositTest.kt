@@ -181,19 +181,14 @@ class Keyline229JmpDepositTest {
     private fun dealShown(tag: String) {
         assertTrue(shown(tag))
         assertTrue(anyText("What JMP includes for $4.99/mo"))
-        assertTrue(anyText("Unlimited SMS & MMS"))
-        assertTrue(anyText("~120 voice minutes/mo, US & Canada"))
-        assertTrue(anyText("~$1 per ~115 min, off by default"))
-        assertTrue(anyText("Voicemail: audio + text transcription"))
-        assertTrue(anyText("No SIM. Optional Number Lock (port-out PIN)."))
-        assertTrue(anyText("Free port-in: bring a US or Canada number later, no extra JMP fee"))
+        // 2.2.33 HOSS P1-3: three short lines.
+        assertTrue(anyText("Unlimited texts"))
+        assertTrue(anyText("~120 min/mo"))
+        assertTrue(anyText("No 911"))
     }
 
     @Test fun deal_lines_are_exact_and_clean() {
-        assertEquals(listOf("• Unlimited SMS & MMS (texts + pictures)", "• ~120 voice minutes/mo, US & Canada",
-            "• Extra minutes: ~$1 per ~115 min, off by default", "• Voicemail: audio + text transcription",
-            "• No SIM. Optional Number Lock (port-out PIN).", "• No 911 or emergency calls",
-            "• Free port-in: bring a US or Canada number later, no extra JMP fee (replaces the starter number in 1–2 weeks)"), PhoneLinkCopy.GN_DEAL_LINES)
+        assertEquals(listOf("Unlimited texts", "~120 min/mo", "No 911"), PhoneLinkCopy.GN_DEAL_LINES)
         assertEquals("KeyLine Phone Link is separate: $2/mo or $17.99/yr.", PhoneLinkCopy.GN_DEAL_KEYLINE)
         val banned = Regex("(?i)your number|\\bown\\b|lifetime|cheogram|https?://")
         (PhoneLinkCopy.GN_DEAL_LINES + PhoneLinkCopy.GN_DEAL_TITLE + PhoneLinkCopy.GN_DEAL_KEYLINE).forEach { assertFalse("'$it'", banned.containsMatchIn(it)) }

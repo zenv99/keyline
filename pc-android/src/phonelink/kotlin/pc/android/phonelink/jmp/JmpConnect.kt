@@ -29,6 +29,23 @@ object JmpConnect {
     /** Sanitized log sink: step + exception class names only, never a JID, password or message text. */
     @Volatile var log: (String) -> Unit = { s -> runCatching { android.util.Log.w("KeyLineJmp", s) } }
 
+    /**
+     * 2.2.33: the XMPP stream error condition (conflict, system-shutdown, not-authorized, ...) in [e] or its causes,
+     * as the protocol name with '-' (e.g. "system-shutdown"). Null when [e] is not a stream error. Never includes text.
+     */
+    fun streamErrorCondition(e: Throwable?): String? {
+        for (t in generateSequence(e) { it.cause }.take(6)) {
+            if (t is org.jivesoftware.smack.XMPPException.StreamErrorException) {
+                val c = t.streamError?.condition?.toString() ?: return "unknown"
+                return c.replace('_', '-').filter { it.isLetterOrDigit() || it == '-' }.take(40).ifEmpty { "unknown" }
+            }
+        }
+        return null
+    }
+
+    /** [tag] plus " stream=<condition>" when a stream error is involved. */
+    fun tagWithStream(e: Throwable): String = tag(e) + (streamErrorCondition(e)?.let { " stream=$it" } ?: "")
+
     fun tag(e: Throwable): String {
         val root = generateSequence(e) { it.cause }.take(4).last()
         return if (root === e) shortName(e) else shortName(e) + " / " + shortName(root)

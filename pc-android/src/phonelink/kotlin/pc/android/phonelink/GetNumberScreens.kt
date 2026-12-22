@@ -89,7 +89,9 @@ object PayTab {
             else ctx.startActivity(intent(url, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             true
         }.getOrDefault(false)
-        return ok || AffiliateLinks.openInSystemBrowser(ctx, url)
+        // 2.2.33 HOSS P0-3: no system-browser fallback; show the page in KeyLine's in-app sheet.
+        if (!ok) InAppPages.show(url)
+        return true
     }
 }
 
@@ -158,6 +160,9 @@ fun GnError(
     retryLabel: String = PhoneLinkCopy.GN_TRY_AGAIN,
     errorCode: String? = null,
     onShareLog: (() -> Unit)? = null,
+    /** 2.2.33: optional second action under Try again. */
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
 ) =
     PlCard(tag, KeylineColors.Amber.copy(alpha = 0.7f)) {
         Text(message, color = KeylineColors.Text, fontSize = 15.sp, modifier = Modifier.testTag("$tag-text"))
@@ -167,6 +172,9 @@ fun GnError(
         Primary(retryLabel, "$tag-retry", onClick = onRetry)
         if (onShareLog != null) {
             Secondary(PhoneLinkCopy.ONB_SHARE_LOG, "$tag-share-log", onClick = onShareLog)
+        }
+        if (secondaryLabel != null && onSecondary != null) {
+            Secondary(secondaryLabel, "$tag-secondary", onClick = onSecondary)
         }
     }
 
@@ -238,6 +246,14 @@ fun GnPickScreen(
     }
     val prefixes = remember(list) { if (list == null) emptyList() else JmpNumberFilter.prefixes(list) }
     val showList = q != null
+    // 2.2.33 HOSS P1-4: unstarring a saved number offers Undo.
+    var removedSaved by remember { mutableStateOf<JmpTel?>(null) }
+    val toggleSaved: ((JmpTel) -> Unit)? = onToggleFavorite?.let { toggle ->
+        { t: JmpTel ->
+            removedSaved = if (favorites.any { it.tel.e164 == t.e164 }) t else null
+            toggle(t)
+        }
+    }
     Box(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().testTag("kl-gn-pick")) {
         LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 16.dp).testTag("kl-gn-pick-list"),
@@ -250,6 +266,16 @@ fun GnPickScreen(
                     by = PhoneLinkCopy.GN_NUMBERS_BY)
             }
             if (extraTop != null) item("extra-top") { extraTop() }
+            removedSaved?.let { gone ->
+                item("undo-removed") {
+                    Row(Modifier.fillMaxWidth().testTag("kl-gn-undo-removed"), verticalAlignment = Alignment.CenterVertically) {
+                        Text(PhoneLinkCopy.REMOVED_UNDO + " " + gone.pretty, color = KeylineColors.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        TextButton({ toggleSaved?.invoke(gone); removedSaved = null }, Modifier.heightIn(min = 48.dp).testTag("kl-gn-undo-removed-btn")) {
+                            Text(PhoneLinkCopy.UNDO, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
             if (!hideBrowse) {
             item("crumbs") {
                 // Breadcrumb: Country > State > Area code. Each part goes back to that list.
@@ -267,7 +293,7 @@ fun GnPickScreen(
             // 2.2.22: on the state screen (area codes, no number list yet) show Saved too, so starred numbers are never hidden.
             if (r != null && ac == null && favorites.isNotEmpty() && !(showList && list != null && list.isNotEmpty() && !failed)) {
                 item("saved-state") { SavedChip(favorites.size, browse.savedOnlyState.value) { val next = !browse.savedOnlyState.value; browse.savedOnlyState.value = next; if (next) onCheckSaved?.invoke() } }
-                if (browse.savedOnlyState.value) savedItems(favorites, onToggleFavorite, onPick)
+                if (browse.savedOnlyState.value) savedItems(favorites, toggleSaved, onPick)
             }
             if (r == null) {
                 if (favorites.isNotEmpty() && q == null) {
@@ -282,7 +308,7 @@ fun GnPickScreen(
                             "kl-gn-saved-" + t.e164,
                             subColor = KeylineColors.Muted, price = JmpPrefill.priceLabel(t.extra),
                             big = true, starred = true, starTag = "kl-gn-saved-star-" + t.e164,
-                            onToggleStar = { onToggleFavorite?.invoke(t) },
+                            onToggleStar = { toggleSaved?.invoke(t) },
                         ) { onPick(t) }
                     }
                 }
@@ -357,7 +383,7 @@ fun GnPickScreen(
                             }
                         }
                         if (savedOnly) {
-                            savedItems(favorites, onToggleFavorite, onPick)
+                            savedItems(favorites, toggleSaved, onPick)
                         } else {
                         item("count") { Small(JmpNumberFilter.showingLabel(minOf(shownCount, filtered.size), filtered.size), "kl-gn-count") }
                         if (filtered.isEmpty()) item("refine-none") { Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-refine-none") }
@@ -371,7 +397,7 @@ fun GnPickScreen(
                                 big = true,
                                 starred = isFav,
                                 starTag = "kl-gn-star-" + t.e164,
-                                onToggleStar = { onToggleFavorite?.invoke(t) },
+                                onToggleStar = { toggleSaved?.invoke(t) },
                             ) { onPick(t) }
                         }
                         if (filtered.size > shownCount) item("more") {
@@ -516,8 +542,6 @@ fun GnPayKeylineScreen(
     Header(PhoneLinkCopy.GN_PAY_KEYLINE_TITLE, "kl-gn-pay-keyline", onBack)
     Small(tel.pretty + (if (tel.place.isNotBlank()) " · " + tel.place else ""), "kl-gn-pay-keyline-number")
     PhoneLinkPreviewStrip()
-    Body(PhoneLinkCopy.UNLOCK_SOLVED, "kl-gn-pay-solved")
-    Small(PhoneLinkCopy.THANKS, "kl-gn-pay-thanks")
     PlanOption(PhoneLinkLicense.Plan.ONE_YEAR, plan, PhoneLinkCopy.SOFTWARE_TITLE, PhoneLinkCopy.PLAN_1Y, PhoneLinkCopy.SAVE_YEARLY, "kl-gn-plan-1y", onPlan)
     PlanOption(PhoneLinkLicense.Plan.MONTHLY, plan, PhoneLinkCopy.MONTHLY_TITLE, PhoneLinkCopy.PLAN_1M, null, "kl-gn-plan-1m", onPlan)
     PhoneLinkPitchCard()
@@ -577,13 +601,19 @@ fun GnJmpSignupScreen(
     onShareLog: (() -> Unit)? = null,
     /** 2.2.25: reconnect XMPP on open and on Try again when not ONLINE yet. */
     onConnect: (() -> Unit)? = null,
-    waitTimeoutMs: Long = 35_000L,
+    waitTimeoutMs: Long = 60_000L,
+    /** 2.2.33: gentle reconnect repeated while waiting (does not interrupt a reconnect in progress). */
+    onReconnect: (() -> Unit)? = null,
     /** 2.2.28 B1: user chose to continue with the number JMP is already holding ("+1" + 10 digits). */
     onUseHeld: ((String) -> Unit)? = null,
     /** 2.2.29: JMP's live deposit amount saved for this number (survives a restart on "Pay JMP"). */
     savedDeposit: String = "",
     onDeposit: (String) -> Unit = {},
+    /** 2.2.33 HOSS P0-2: "Back to numbers" on the timeout card; keeps the picked number. */
+    onBackToNumbers: (() -> Unit)? = null,
 ) {
+    val phoneOnline = rememberPhoneOnline()
+    val phoneOnlineNow by rememberUpdatedState(phoneOnline)
     var step by remember(tel.e164) { mutableStateOf(previewStep) }
     val values = remember(tel.e164) { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) } } }
     var busy by remember(tel.e164) { mutableStateOf(false) }
@@ -650,11 +680,17 @@ fun GnJmpSignupScreen(
         } else if (!preparing && prepareError == null && savedPayUrl.isBlank() && previewStep == null && onConnect != null) {
             waiting = true; error = null
             onConnect.invoke()
-            delay(waitTimeoutMs)
+            // 2.2.33: keep asking for a reconnect while waiting (e.g. after a stream error), instead of one try only.
+            var waited = 0L
+            while (waited < waitTimeoutMs && !currentReady) {
+                delay(minOf(GN_RECONNECT_EVERY_MS, waitTimeoutMs - waited))
+                waited += GN_RECONNECT_EVERY_MS
+                if (!currentReady && waited < waitTimeoutMs) (onReconnect ?: onConnect)?.invoke()
+            }
             if (!currentReady) {
                 waiting = false
                 pc.android.phonelink.jmp.JmpConnect.log("gn_jmp err=not_online")
-                error = PhoneLinkCopy.FORM_OFFLINE
+                error = if (!phoneOnlineNow) PhoneLinkCopy.OFFLINE_PHONE else PhoneLinkCopy.FORM_OFFLINE
             }
         }
     }
@@ -669,7 +705,7 @@ fun GnJmpSignupScreen(
         val err = error
         when {
             prepareError != null -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                GnError(prepareError, "kl-gn-prepare-error", onRetryPrepare, errorCode = prepareErrorCode, onShareLog = onShareLog)
+                GnError(prepareError, "kl-gn-prepare-error", onRetryPrepare, errorCode = prepareErrorCode.takeIf { debugBuild() }, onShareLog = onShareLog.takeIf { debugBuild() })
             }
             held != null -> held!!.let { h ->
                 val heldPretty = pc.android.phonelink.jmp.JmpChosenRegister.pretty10(h.held)
@@ -695,15 +731,17 @@ fun GnJmpSignupScreen(
             err != null -> GnError(err, "kl-gn-jmp-error", onRetry = {
                 if (!currentReady && onConnect != null) { error = null; waiting = true; onConnect.invoke(); connectTries++ }
                 else go(if (s == null) null else s.primary)
-            }, onShareLog = onShareLog)
+            }, onShareLog = onShareLog.takeIf { debugBuild() },
+                secondaryLabel = PhoneLinkCopy.BACK_TO_NUMBERS.takeIf { err == PhoneLinkCopy.FORM_OFFLINE || err == PhoneLinkCopy.OFFLINE_PHONE },
+                onSecondary = { (onBackToNumbers ?: onPickAnother)() })
             (s == null && payUrl == null) || busy || preparing || waiting -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp)
-                Text(PhoneLinkCopy.GN_JMP_WORKING, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-jmp-working"))
+                Text(if (waiting || !currentReady) PhoneLinkCopy.CONNECTING_JMP else PhoneLinkCopy.SETTING_UP, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-jmp-working"))
             }
             payUrl != null -> PayJmp(s, payUrl, GetNumberCosts.shown(liveDeposit, tel.extra), tel.extra, payOpened || notPaid, notPaid, onOpen = { payOpener.open(payUrl); onPayOpened() },
                 onPaid = { if (s != null) go(s.primary ?: CmdAction.NEXT) else { started = true; go(null) } }, opener = opener)
             s != null && s.done -> GnError(s.notes.firstOrNull { it.type == "error" }?.text ?: PhoneLinkCopy.GN_ERR_SETUP, "kl-gn-jmp-failed",
-                onRetry = { step = null; go(null) }, onShareLog = onShareLog)
+                onRetry = { step = null; go(null) }, onShareLog = onShareLog.takeIf { debugBuild() })
             // 2.2.28: never show JMP's search / number list / provider forms raw after a number was picked.
             s != null && pc.android.phonelink.jmp.JmpChosenRegister.isIntermediate(s) ->
             GnError(PhoneLinkCopy.GN_ERR_TAKEN, "kl-gn-taken", onPickAnother, PhoneLinkCopy.CONFIRM_CHANGE)
@@ -806,7 +844,7 @@ private fun PlainForm(s: CommandStep, values: MutableMap<String, List<String>>, 
         if (s.form?.missing(values)?.isNotEmpty() == true) missing = true else go(a) } }
 }
 
-/** Step 6: "Your number is ready", then Send a text / Call. */
+/** Step 6: "Ready to use", then Send a text / Call. */
 @Composable
 fun GnDoneScreen(number: String, onText: () -> Unit, onCall: () -> Unit, onClose: () -> Unit) = GnScreen("kl-gn-done") {
     GnTop(PhoneLinkCopy.MY_NUMBER, "kl-gn-done", onClose)
@@ -862,6 +900,7 @@ private fun SavedChip(n: Int, on: Boolean, onClick: () -> Unit) =
 private fun androidx.compose.foundation.lazy.LazyListScope.savedItems(
     favorites: List<JmpFavorite>, onToggleFavorite: ((JmpTel) -> Unit)?, onPick: (JmpTel) -> Unit,
 ) {
+    val toggleSaved = onToggleFavorite
     items(favorites, key = { "savedlist-" + it.tel.e164 }) { f ->
         val t = f.tel
         RowItem(
@@ -870,7 +909,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.savedItems(
             "kl-gn-savedlist-" + t.e164,
             subColor = KeylineColors.Muted, price = JmpPrefill.priceLabel(t.extra),
             big = true, starred = true, starTag = "kl-gn-savedlist-star-" + t.e164,
-            onToggleStar = { onToggleFavorite?.invoke(t) },
+            onToggleStar = { toggleSaved?.invoke(t) },
         ) { onPick(t) }
     }
 }
+
+/** 2.2.33: while Get a number waits for JMP to come online, ask for a reconnect this often. */
+internal const val GN_RECONNECT_EVERY_MS = 5_000L

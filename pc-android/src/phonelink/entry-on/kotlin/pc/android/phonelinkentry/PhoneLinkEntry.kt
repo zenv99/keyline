@@ -280,6 +280,7 @@ object PhoneLinkEntry {
         var namesVersion by remember { mutableStateOf(0) }
         val contactNames = pc.android.phonelink.rememberContactNames(namesVersion)
         androidx.compose.runtime.CompositionLocalProvider(pc.android.phonelink.LocalContactNames provides contactNames) {
+        pc.android.phonelink.InAppWebHost()   // 2.2.33 HOSS P0-3: pages open inside KeyLine
         when (screen) {
             1 -> {
                 val claim = gn.pretty.takeIf { it.isNotBlank() }
@@ -289,8 +290,14 @@ object PhoneLinkEntry {
                     onBack = { if (valid) screen = 0 else onBack() },
                     claimNumber = claim)
             }
-            2 -> MoveNumberScreen(onBack = { screen = 0 }, onStartMove = { runCmd(JmpNodes.PORT_IN, pc.android.phonelink.PhoneLinkCopy.PORT_IN, 2) },
-                    canStartMove = status == JmpClient.Status.ONLINE, onGetNumber = { screen = 10 })
+            2 -> MoveNumberScreen(onBack = { screen = 0 }, onStartMove = {
+                        // 2.2.33 HOSS P1-5: one move path. With a JMP number, JMP's move form; otherwise the one-screen move form.
+                        if (savedLines.any { JmpRuntime.hasPhoneNumber(ctx, it.id) }) runCmd(JmpNodes.PORT_IN, pc.android.phonelink.PhoneLinkCopy.PORT_IN, 2)
+                        else startFlow(2)
+                    },
+                    canStartMove = status == JmpClient.Status.ONLINE, onGetNumber = { screen = 10 },
+                    moveConnecting = status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN,
+                    onRetryConnect = { jmp.ensureConnecting() })
             3 -> JmpTextsScreen(texts, status, onOpen = { thread = it; screen = 4 }, onBack = { screen = 0 },
                 onCall = { n -> ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n)) },
                 noNumber = activeLine?.let { !JmpRuntime.hasPhoneNumber(ctx, it.id) } == true,
@@ -303,7 +310,15 @@ object PhoneLinkEntry {
                     onCall = { ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, thread)) },
                     noNumber = activeLine?.let { !JmpRuntime.hasPhoneNumber(ctx, it.id) } == true,
                     onPickNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
-                    lineLabel = activeLine?.let { l -> if (l.number.isNotBlank()) pc.android.phonelink.jmp.JmpAddress.pretty(l.number) else l.label.ifBlank { null } })
+                    lineLabel = activeLine?.let { l -> if (l.number.isNotBlank()) pc.android.phonelink.jmp.JmpAddress.pretty(l.number) else l.label.ifBlank { null } },
+                    // 2.2.33: share sheet with the KeyLine invite link. Never sends a text.
+                    onInviteKeyline = {
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_TEXT, pc.android.phonelink.PhoneLinkCopy.INVITE_KEYLINE_TEXT)
+                        }
+                        runCatching { ctx.startActivity(android.content.Intent.createChooser(send, pc.android.phonelink.PhoneLinkCopy.INVITE_KEYLINE)) }
+                    })
             }
             5 -> {
                 val activeJid = account
@@ -327,7 +342,13 @@ object PhoneLinkEntry {
                     onGetNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
                     numberLock = lockUi,
                     shareLineCode = activeLine?.let { pc.android.phonelink.jmp.JmpSharedLine.encode(it) },
-                    lineJid = activeLine?.account?.bareJid)
+                    lineJid = activeLine?.account?.bareJid,
+                    onMoveNumber = { screen = 2 },
+                    onRemoveLine = activeLine?.let { l -> {
+                        JmpRuntime.removeLine(ctx, l.id); linesVersion++
+                        activeLineId = JmpRuntime.activeLineId(ctx); account = JmpRuntime.lines(ctx).firstOrNull()?.account?.bareJid
+                        screen = 0
+                    } })
             }
             6 -> if (cmdNode == JmpNodes.REGISTER) {
                 // 2.2.28 B2-a: a restored raw register screen goes to KeyLine's picker + automated setup instead.
@@ -337,6 +358,7 @@ object PhoneLinkEntry {
                 portPrefill = cmdNode == JmpNodes.PORT_IN,
                 ready = status == JmpClient.Status.ONLINE,
                 onConnect = { jmp.start(); jmp.onNetworkAvailable() },
+                onReconnect = { jmp.ensureConnecting() },
                 onNeedsRegister = { bringAfter = true; pickedE164 = ""; pc.android.phonelink.GnRegMemory.move = true; saveGn(gn.copy(step = GetNumberStep.PICK)); screen = 10 },
                 onFinished = { st ->
                     val ok = cmdNode == JmpNodes.REGISTER && st.status == CmdStatus.COMPLETED && st.notes.none { it.type == "error" }
@@ -431,8 +453,8 @@ object PhoneLinkEntry {
                                 }
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (!valid) pc.android.phonelink.PhoneLinkPitchCard()
-                            pc.android.phonelink.GnRegForm(
+                            // 2.2.33 HOSS P1-3: results first; the name / email form shows once a number is picked (or when moving).
+                            if (gn.hasNumber || pc.android.phonelink.GnRegMemory.move) pc.android.phonelink.GnRegForm(
                                 move = pc.android.phonelink.GnRegMemory.move,
                                 picked = if (gn.hasNumber) tel else null,
                                 unlocked = valid,
@@ -524,16 +546,17 @@ object PhoneLinkEntry {
                         },
                         onPickAnother = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = "")) },
                         onBack = { saveGn(gn.copy(step = GetNumberStep.COSTS)) },
+                        onBackToNumbers = { saveGn(gn.copy(step = GetNumberStep.PICK)) },
                         payOpener = pc.android.phonelink.LinkOpener { PayTab.open(actCtx, it) },
                         onRemoveFavorite = if (pc.android.phonelink.jmp.JmpFavorites.isFavorite(favorites, tel.e164)) {
                             { favorites = runCatching { favStore.remove(tel.e164) }.getOrDefault(favorites) }
                         } else null,
                         prepareErrorCode = onb.takeIf { it.phase == JmpSignupState.Phase.FAILED }?.errorCode,
                         onShareLog = shareLogHook,
-                        onConnect = { jmp.start(); jmp.onNetworkAvailable() })
+                        onConnect = { jmp.start(); jmp.onNetworkAvailable() }, onReconnect = { jmp.ensureConnecting() })
                     GetNumberStep.DONE -> GnDoneScreen(gn.pretty,
                         onText = { clearGn(); screen = 3 },
-                        onCall = { clearGn(); screen = 3 },
+                        onCall = { val n = gn.e164; clearGn(); screen = 0; ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n)) },
                         onClose = { clearGn(); screen = 0 })
                 }
             }
@@ -593,7 +616,18 @@ object PhoneLinkEntry {
                     },
                     initialShareCode = pendingShareLine.collectAsState().value.orEmpty(),
                     savedLineJids = savedLines.map { it.account.bareJid },
-                    onShareLineDismissed = { if (pendingShareLine.value != null) pendingShareLine.value = null })
+                    onShareLineDismissed = { if (pendingShareLine.value != null) pendingShareLine.value = null },
+                    // 2.2.33: Refer a friend from the active Phone Link screen; Back returns here.
+                    onRefer = {
+                        val numbered = savedLines.filter { JmpRuntime.hasPhoneNumber(ctx, it.id) }
+                        val target = numbered.firstOrNull { it.id == activeLineId } ?: numbered.firstOrNull()
+                        if (target != null) {
+                            activeLineId = target.id
+                            JmpRuntime.selectLine(ctx, target.id)
+                            account = target.account.bareJid
+                        }
+                        runCmd(JmpNodes.REFERRAL_CODES, pc.android.phonelink.PhoneLinkCopy.REFER_TITLE, 0)
+                    })
             }
         }
         }

@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import pc.android.home.KeylineTheme
 import pc.android.phonelink.JmpCallScreen
 import pc.android.phonelink.PhoneLinkCopy
@@ -92,7 +94,8 @@ class PhoneLinkCallActivity : ComponentActivity() {
                         onMute = { calls.setMuted(it) },
                         onSpeaker = { calls.setSpeaker(it) },
                         onDigit = { calls.dtmf(it) },
-                        onClose = { localError = null; calls.dismiss(); finish() })
+                        onClose = { localError = null; calls.dismiss(); finish() },
+                        onCallAgain = if (c?.sid == "offline") ({ localError = null; handle(Intent(this@PhoneLinkCallActivity, PhoneLinkCallActivity::class.java).setAction(ACTION_DIAL).putExtra(EXTRA_NUMBER, c.number)) }) else null)
                 } }
             } } }
         }
@@ -109,7 +112,23 @@ class PhoneLinkCallActivity : ComponentActivity() {
                 // 2.2.32: no phone number on this line: refuse the call instead of pretending to call.
                 val lineId = JmpRuntime.activeLineId(this)
                 if (!JmpRuntime.hasPhoneNumber(this, lineId)) { localError = JmpCall("nonumber", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.NEED_NUMBER); return }
-                if (client.status.value != JmpClient.Status.ONLINE) { localError = JmpCall("offline", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.CALL_OFFLINE); return }
+                if (client.status.value != JmpClient.Status.ONLINE) {
+                    // 2.2.33 HOSS P0-5.4: show "Connecting…" and wait up to 15 s instead of failing at once.
+                    localError = JmpCall("connecting", n, true, JmpCall.State.CONNECTING, error = PhoneLinkCopy.CALL_WAIT_CONNECTING)
+                    client.ensureConnecting()
+                    lifecycleScope.launch {
+                        var waited = 0L
+                        while (waited < 15_000L && client.status.value != JmpClient.Status.ONLINE) { delay(250); waited += 250 }
+                        if (localError?.sid != "connecting") return@launch
+                        if (client.status.value == JmpClient.Status.ONLINE) {
+                            localError = null
+                            withMic { if (calls.dial(n) == null && calls.call.value?.live != true) localError = JmpCall("bad", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.BAD_NUMBER) }
+                        } else {
+                            localError = JmpCall("offline", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.CALL_OFFLINE)
+                        }
+                    }
+                    return
+                }
                 withMic { if (calls.dial(n) == null && calls.call.value?.live != true) localError = JmpCall("bad", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.BAD_NUMBER) }
             }
             ACTION_ANSWER -> { i.action = null; withMic { calls.accept() } }

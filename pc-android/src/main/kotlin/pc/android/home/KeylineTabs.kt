@@ -162,7 +162,7 @@ fun PortYourNumberScreen(onBack: () -> Unit, store: MemoryPortStore? = null) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-port-form"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text) }
-            Text("Port your number", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text)
+            Text("Move a number", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = KeylineColors.Text)
         }
         NotPrivateBanner()
         if (stage != PortStage.CONFIRMATION) {

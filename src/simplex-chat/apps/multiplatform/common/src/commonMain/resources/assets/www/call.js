@@ -269,6 +269,7 @@ const processCommand = (function () {
             receiveRestartSession,
             goDirect,
             goRelay,
+            networkChanged,
         };
         localOrPeerMediaSourcesChanged(call);
         await setupMediaStreams(call);
@@ -400,6 +401,26 @@ const processCommand = (function () {
             }
             catch (e) {
                 console.log("ICE restart error", e);
+            }
+        }
+        // KeyLine 2.2.33: the phone's network changed (Wi-Fi <-> mobile data). If this call was connected before and the
+        // connection has dropped, start reconnecting right away (status "reconnecting", restart ICE now) rather than waiting
+        // for WebRTC to report the drop. If ICE is already reconnecting, send the next restart offer now rather than waiting
+        // for the 10 s timer. A healthy connection is left alone. Only the side that restarts ICE sends an offer.
+        function networkChanged() {
+            var _a;
+            if (activeCall !== call || !wasConnected || !canReconnect)
+                return;
+            let state = (_a = pc.connectionState) !== null && _a !== void 0 ? _a : pc.iceConnectionState;
+            if (state == "connected" || state == "completed")
+                return;
+            if (reconnectingTimeout === undefined) {
+                connectionHandler();
+                return;
+            }
+            if (isIceRestarter()) {
+                clearTimeout(iceRestartTimeout);
+                restartIce();
             }
         }
         async function receiveRestartSession(session, iceCandidates) {
@@ -821,6 +842,12 @@ const processCommand = (function () {
                     else {
                         resp = { type: "klDirect", ok: false, reason: "no call" };
                     }
+                    break;
+                case "klNetwork":
+                    // KeyLine 2.2.33: network changed; recover a dropped call now (see networkChanged)
+                    if (activeCall && activeCall.networkChanged)
+                        activeCall.networkChanged();
+                    resp = { type: "ok" };
                     break;
                 case "klRelay":
                     // 2.2.4: this-call relay (reverse of goDirect). Result comes later as "klRelay".

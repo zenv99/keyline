@@ -61,7 +61,7 @@ private val mainHandler by lazy { android.os.Handler(Looper.getMainLooper()) }
 /**
  * Which AudioDeviceInfo type the speaker button must switch to, or null when there is nothing to switch to.
  * KeyLine 2.2.10: upstream only switched to the speaker when the current device was exactly the earpiece, so with no
- * known current device (or a headset) the button did nothing.
+ * current device (or a headset) the button did nothing.
  */
 fun speakerToggleTargetType(currentType0: Int?, availableTypes0: List<Int>): Int? {
   val currentType = currentType0?.let(::normalizeSpeakerType)
@@ -167,21 +167,45 @@ class PreSCallAudioDeviceManager: CallAudioDeviceManagerInterface {
     override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
       Log.d(TAG, "Added audio devices: ${addedDevices.map { it.type }}")
       super.onAudioDevicesAdded(addedDevices)
-      devices.value = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.hasSupportedType() }.excludeSameType().excludeEarpieceIfWired()
+      devices.value = readOutputs() // 2.2.33
       selectLastExternalDeviceOrDefault(chatModel.activeCall.value?.hasVideo == true, false)
     }
 
     override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
       Log.d(TAG, "Removed audio devices: ${removedDevices.map { it.type }}")
       super.onAudioDevicesRemoved(removedDevices)
-      devices.value = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.hasSupportedType() }.excludeSameType().excludeEarpieceIfWired()
+      devices.value = readOutputs() // 2.2.33
       selectLastExternalDeviceOrDefault(chatModel.activeCall.value?.hasVideo == true, true)
     }
+  }
+
+  // 2.2.33: the outputs as last read. devices (Compose state) is written on the main thread, so background callers
+  // (selectLastExternalDeviceOrDefault runs from withBGApi) read this copy instead of a not-yet-applied state.
+  @Volatile private var cachedOutputs: List<AudioDeviceInfo> = emptyList()
+
+  private fun readOutputs(): List<AudioDeviceInfo> =
+    am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.hasSupportedType() }.excludeSameType().excludeEarpieceIfWired()
+      .also { cachedOutputs = it }
+
+  private fun publishOutputs() {
+    val list = readOutputs()
+    onMain { devices.value = list }
   }
 
   override fun start() {
     am.mode = AudioManager.MODE_IN_COMMUNICATION
     am.registerAudioDeviceCallback(audioCallback, null)
+    // 2.2.33 (Android 8-11): read the outputs now, so the list and current route never depend on a later device change.
+    // If the list was empty, the speaker button found nothing to switch to and did nothing.
+    publishOutputs()
+    selectLastExternalDeviceOrDefault(chatModel.activeCall.value?.hasVideo == true, true)
+    if (currentDevice.value == null) {
+      val list = cachedOutputs
+      val guess = if (am.isBluetoothScoOn) list.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+        else if (am.isSpeakerphoneOn) list.firstOrNull { isSpeakerType(it.type) }
+        else list.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE } ?: list.firstOrNull { !isInternalAudioType(it.type) }
+      if (guess != null) onMain { if (currentDevice.value == null) currentDevice.value = guess }
+    }
   }
 
   override fun stop() {
@@ -192,7 +216,8 @@ class PreSCallAudioDeviceManager: CallAudioDeviceManagerInterface {
   override fun selectLastExternalDeviceOrDefault(speaker: Boolean, keepAnyExternal: Boolean) {
     Log.d(TAG, "selectLastExternalDeviceOrDefault: set audio mode, speaker enabled: $speaker")
     val preferredInternalDevice = if (speaker) AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-    val externalDevice = devices.value.lastOrNull { it.type != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE && it.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+    val outputs = cachedOutputs.ifEmpty { readOutputs() } // 2.2.33: never an empty list just because the state write is pending
+    val externalDevice = outputs.lastOrNull { it.type != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE && it.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
     if (externalDevice != null) {
       selectDevice(externalDevice.id)
     } else {
@@ -200,13 +225,13 @@ class PreSCallAudioDeviceManager: CallAudioDeviceManagerInterface {
       am.isWiredHeadsetOn = false
       am.isSpeakerphoneOn = preferredInternalDevice == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
       am.isBluetoothScoOn = false
-      val newCurrentDevice = devices.value.firstOrNull { it.type == preferredInternalDevice }
+      val newCurrentDevice = outputs.firstOrNull { it.type == preferredInternalDevice }
       adaptToCurrentlyActiveDevice(newCurrentDevice)
     }
   }
 
   override fun selectDevice(id: Int) {
-    val device = devices.value.lastOrNull { it.id == id }
+    val device = devices.value.lastOrNull { it.id == id } ?: cachedOutputs.lastOrNull { it.id == id } // 2.2.33
     val isExternalDevice = device != null && device.type != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE && device.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
     if (isExternalDevice) {
       am.isSpeakerphoneOn = false

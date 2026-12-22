@@ -66,7 +66,7 @@ class PhoneLinkDemoTest {
         rule.onNodeWithText("See you at 7").assertExists()                     // chat row preview updated
         back(); rule.onNodeWithTag("kl-demo-received").assertExists()
         tap("kl-demo-upgrade"); rule.onNodeWithTag("kl-pl-checkout").assertExists()
-        rule.onNodeWithTag("kl-promo-slot").performScrollTo(); capture("demo-06-upgrade-free-with-banner")
+        rule.onNodeWithTag("kl-promo-slot").assertDoesNotExist(); capture("demo-06-upgrade-free-with-banner")   // 2.2.33: hidden
         rule.onNodeWithTag("kl-pl-unlock", useUnmergedTree = true).performScrollTo().assertExists()
         tap("kl-pl-pay"); capture("demo-07-stripe-test-mock")
         tap("kl-demo-stripe-pay")

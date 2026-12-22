@@ -162,7 +162,10 @@ class Keyline232PhoneLinkUxTest {
 
     @Test fun line_settings_show_the_jabber_id() {
         rule.setContent { KeylineTheme { JmpMenuScreen({ _, _ -> }, { emptyList() }, {}, lineJid = "alex@example.com") } }
-        rule.onNodeWithTag("kl-jmp-line-jid").assertTextEquals("alex@example.com")
+        // 2.2.33 HOSS P0-4 / P1-11: the account ID is behind Details.
+        rule.onNodeWithTag("kl-jmp-line-jid").assertDoesNotExist()
+        rule.onNodeWithTag("kl-jmp-menu-details").performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-jmp-line-jid").assertTextEquals(PhoneLinkCopy.ACCOUNT_ID + ": alex@example.com")
     }
 
     // ---- fake-sent guard ----

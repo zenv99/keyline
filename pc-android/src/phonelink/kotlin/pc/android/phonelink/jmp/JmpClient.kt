@@ -213,6 +213,18 @@ class JmpClient(
     /** Phone network came back: try now instead of waiting out the backoff. */
     fun onNetworkAvailable() { synchronized(lock) { if (wanted && !transport.connected) { loop?.cancel(); attempts = 0; connectLoop() } } }
 
+    /**
+     * 2.2.33: make sure a reconnect is running, without interrupting one already in progress (unlike [onNetworkAvailable]).
+     * A stale ONLINE (status ONLINE but the stream is gone) is cleared first. Used while Get a number waits for JMP.
+     */
+    fun ensureConnecting() {
+        if (!licensed()) return
+        if (_status.value == Status.ONLINE && !transport.connected) _status.value = Status.OFFLINE
+        if (transport.connected) return
+        start()
+        synchronized(lock) { if (wanted && !transport.connected && loop?.isActive != true) { attempts = 0; connectLoop() } }
+    }
+
     fun setForeground(fg: Boolean) { if (transport.connected) scope.launch(io) { runCatching { transport.setActive(fg) } } }
 
     private fun connectLoop() {
@@ -221,9 +233,17 @@ class JmpClient(
                 val acc = vault.account() ?: run { _status.value = Status.SIGNED_OUT; return@launch }
                 if (!licensed()) { _status.value = Status.LOCKED; return@launch }
                 _status.value = Status.CONNECTING
-                try { transport.connect(acc, net); return@launch }   // onConnected does the rest
+                try {
+                    transport.connect(acc, net)
+                    // 2.2.33: connect returned without a stream error but the stream is not signed in: retry, never sit idle.
+                    if (transport.connected) return@launch
+                    _status.value = Status.OFFLINE
+                }
                 catch (e: JmpAuthException) { _status.value = Status.BAD_LOGIN; wanted = false; return@launch }
-                catch (e: Exception) { _status.value = Status.OFFLINE }
+                catch (e: Exception) {
+                    _status.value = Status.OFFLINE
+                    JmpConnect.streamErrorCondition(e)?.let { JmpConnect.log("stream connect error condition=$it retry=1") }   // 2.2.33
+                }
                 sleep(JmpBackoff.delayMs(attempts++))
             }
         }
@@ -236,6 +256,8 @@ class JmpClient(
     }
 
     override fun onDisconnected(error: Throwable?) {
+        // 2.2.33: record why the stream dropped (condition only, no account data).
+        if (error != null) JmpConnect.streamErrorCondition(error)?.let { JmpConnect.log("stream closed condition=$it") }
         pinger?.cancel()
         calls.onStreamLost()
         if (!wanted) return
@@ -336,7 +358,9 @@ class JmpClient(
 
     /** 2.2.24: ensures XMPP is connecting and waits up to [timeoutMs] for ONLINE (stops early on auth/locked/signed-out). */
     suspend fun awaitOnline(timeoutMs: Long = 35_000L): Boolean {
-        if (_status.value == Status.ONLINE) return true
+        // 2.2.33: a stale ONLINE (stream dropped without notice) is treated as offline, so a reconnect really runs.
+        if (_status.value == Status.ONLINE && transport.connected) return true
+        if (_status.value == Status.ONLINE) { _status.value = Status.OFFLINE; runCatching { transport.disconnect() } }
         start()
         onNetworkAvailable()
         withTimeoutOrNull(timeoutMs) {
@@ -361,7 +385,22 @@ class JmpClient(
             } catch (e: Exception) {
                 // 2.2.27: only re-send the idempotent first request (prev == null). Re-sending a form submission could
                 // repeat a step that JMP already processed.
-                if (prev == null && isTimeout(e) && !runCatching { transport.ping() }.getOrDefault(false)) {
+                // 2.2.33: the stream dropped (stream error / not connected) while a command ran: reconnect and retry once.
+                val dropped = !transport.connected || JmpConnect.streamErrorCondition(e) != null ||
+                    generateSequence<Throwable>(e) { it.cause }.take(6).any { it is org.jivesoftware.smack.SmackException.NotConnectedException }
+                if (prev == null && dropped && licensed()) {
+                    JmpConnect.log("jmp_cmd node=$node stream_dropped reconnect=1" + (JmpConnect.streamErrorCondition(e)?.let { " condition=$it" } ?: ""))
+                    runCatching { transport.disconnect() }
+                    _status.value = Status.CONNECTING
+                    if (awaitOnline(RECONNECT_ONLINE_MS)) {
+                        try {
+                            return@withContext JmpXml.parseCommand(transport.iq(to, "set", req, COMMAND_IQ_TIMEOUT_MS)).also { lastTrafficMs = clock() }
+                        } catch (retryErr: Exception) {
+                            JmpConnect.log("jmp_cmd node=$node retry_err=" + JmpConnect.tagWithStream(retryErr))
+                            throw retryErr
+                        }
+                    }
+                } else if (prev == null && isTimeout(e) && !runCatching { transport.ping() }.getOrDefault(false)) {
                     JmpConnect.log("jmp_cmd node=$node stale_socket reconnect=1")
                     runCatching { transport.disconnect() }
                     _status.value = Status.CONNECTING
@@ -374,7 +413,7 @@ class JmpClient(
                         }
                     }
                 }
-                JmpConnect.log("jmp_cmd node=$node status=" + _status.value + " err=" + JmpConnect.tag(e))
+                JmpConnect.log("jmp_cmd node=$node status=" + _status.value + " err=" + JmpConnect.tagWithStream(e))   // 2.2.33
                 throw e
             }
         }

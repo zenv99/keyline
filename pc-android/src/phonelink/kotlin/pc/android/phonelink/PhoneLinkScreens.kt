@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -39,7 +41,8 @@ import pc.android.net.AffiliateLinks
 fun interface LinkOpener { fun open(url: String) }
 
 @Composable
-private fun rememberBrowser(): LinkOpener { val ctx = LocalContext.current; return LinkOpener { AffiliateLinks.openInSystemBrowser(ctx, it) } }
+// 2.2.33 HOSS P0-3: pages open in KeyLine's in-app sheet, never the system browser.
+private fun rememberBrowser(): LinkOpener = rememberInAppOpener()
 
 @Composable
 internal fun Header(title: String, tag: String, onBack: () -> Unit) {
@@ -204,7 +207,7 @@ fun PhoneLinkCheckoutScreen(
     release: Boolean = !pc.android.BuildConfig.DEBUG,
     /** Pay link per plan. Owner 6:35 PM: monthly first and default, yearly is a choice. */
     payUrlFor: (PhoneLinkLicense.Plan) -> String? = { PhoneLinkPayment.payUrlFor(it) },
-    opener: LinkOpener = rememberBrowser(),
+    opener: LinkOpener = rememberPayTab(),   // 2.2.33: payment stays in a sheet on top of KeyLine
     /** Featured cross-promo slot (house ads). null = no slot (tests opt in). */
     promoSource: pc.android.phonelink.promo.AdSource? = null,
     promoSession: pc.android.phonelink.promo.PromoSession? = null,
@@ -212,7 +215,7 @@ fun PhoneLinkCheckoutScreen(
     claimNumber: String? = null,
 ) {
     var result by remember { mutableStateOf(state) }
-    var planName by rememberSaveable { mutableStateOf(PhoneLinkLicense.Plan.ONE_YEAR.name) }
+    var planName by rememberSaveable { mutableStateOf(PhoneLinkLicense.Plan.MONTHLY.name) }
     val plan = PhoneLinkLicense.Plan.valueOf(planName)
     val payButton: @Composable (PhoneLinkLicense.Plan) -> Unit = { p ->
         // Never a Stripe TEST link, whatever is passed in.
@@ -269,22 +272,19 @@ fun PhoneLinkCheckoutScreen(
             return@Column
         }
         // 2.2.31: visual Phone Link UI previews + short value & thank-you copy; $17.99/yr ("Save 25%") recommended default.
-        PhoneLinkPreviewStrip()
-        Body(PhoneLinkCopy.UNLOCK_SOLVED, "kl-pl-solved")
-        Small(PhoneLinkCopy.THANKS, "kl-pl-thanks")
-        PlanOption(PhoneLinkLicense.Plan.ONE_YEAR, plan, PhoneLinkCopy.SOFTWARE_TITLE, PhoneLinkCopy.PLAN_1Y, PhoneLinkCopy.SAVE_YEARLY, "kl-pl-plan-1y") { planName = it.name }
+        // 2.2.33 HOSS P1-1: preview strip and pitch live under Details.
+        // 2.2.33 HOSS N6: the default plan (monthly) is listed first.
         PlanOption(PhoneLinkLicense.Plan.MONTHLY, plan, PhoneLinkCopy.MONTHLY_TITLE, PhoneLinkCopy.PLAN_1M, null, "kl-pl-plan-1m") { planName = it.name }
+        PlanOption(PhoneLinkLicense.Plan.ONE_YEAR, plan, PhoneLinkCopy.SOFTWARE_TITLE, PhoneLinkCopy.PLAN_1Y, PhoneLinkCopy.SAVE_YEARLY, "kl-pl-plan-1y") { planName = it.name }
         if (UsOnePricePath.ENABLED) PlCard("kl-pl-us-one-price") {
             Text(UsOnePricePath.TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Small(UsOnePricePath.PRICE_PLACEHOLDER)
         }
-        PhoneLinkPitchCard()
         payButton(plan)
         codeBox()
         Small(PhoneLinkCopy.PAY_NOTE, "kl-pl-pay-note")
         jmpOnce()
-        if (promoSource != null && promoSession != null)
-            pc.android.phonelink.promo.PromoSlot(pc.android.phonelink.promo.PromoScreen.PHONE_LINK_UPGRADE, promoSource, promoSession, onOpen = { opener.open(it) })
+        // 2.2.33 HOSS P0-3: Featured promo slot hidden on Phone Link (its links left KeyLine).
     }
 }
 
@@ -306,6 +306,9 @@ fun PhoneLinkDetailsScreen(onBack: () -> Unit, opener: LinkOpener = rememberBrow
 ) {
     Header(PhoneLinkCopy.DETAILS, "kl-pl-details", onBack)
     ByJmp()
+    // 2.2.33 HOSS P1-1: preview and pitch moved here from the unlock screen.
+    PhoneLinkPreviewStrip()
+    PhoneLinkPitchCard()
     CostTable()
     Small(PhoneLinkCopy.CODES_MAY_FAIL, "kl-pl-codes-may-fail")
     PlCard("kl-pl-d-provider") { Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.testTag("kl-jmp-provider")) }
@@ -316,7 +319,7 @@ fun PhoneLinkDetailsScreen(onBack: () -> Unit, opener: LinkOpener = rememberBrow
         Text(PhoneLinkCopy.NOT_AFFILIATED, color = KeylineColors.Text, fontSize = 13.sp, modifier = Modifier.testTag("kl-pl-not-affiliated"))
         Text(PhoneLinkCopy.PERSONAL_USE, color = KeylineColors.Text, fontSize = 13.sp)
     }
-    // 2.2.22: no "Get your number at JMP.chat" button (it opened jmp.chat in the browser).
+    // 2.2.22: no JMP.chat button (it opened jmp.chat in the browser).
     Small(PhoneLinkCopy.TERMS_LINE, "kl-pl-terms")
 }
 
@@ -373,6 +376,8 @@ fun JmpActivateScreen(
     savedLineJids: List<String> = emptyList(),
     /** 2.2.31 HOSS B1: the join box was closed, cancelled, confirmed or left; clear any pending invite link. */
     onShareLineDismissed: () -> Unit = {},
+    /** 2.2.33: open JMP's Refer a friend (1 free month credit) for an active line. null = hidden. */
+    onRefer: (() -> Unit)? = null,
 ) {
     val active = license as? PhoneLinkLicense.Result.Valid
     // 2.2.32: only lines with a real phone number are active phone lines.
@@ -387,7 +392,7 @@ fun JmpActivateScreen(
             // 2.2.31: Already set up — show active lines at the top with no redundant Step 1 / Step 2 above them.
             PlCard("kl-pl-lines", KeylineColors.Accent) {
                 Text(PhoneLinkCopy.ACTIVE_NUMBERS, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Small(PhoneLinkCopy.LINE_TAP_HINT)
+                // 2.2.33 HOSS P1-6: tap hint removed (the row already shows it).
                 shownLines.forEach { line ->
                     val dotColor = when (line.status) {
                         pc.android.phonelink.jmp.JmpClient.Status.ONLINE -> KeylineColors.Accent
@@ -426,8 +431,11 @@ fun JmpActivateScreen(
                                 .testTag("kl-pl-line-texts-" + line.id),
                         )
                         line.onSettings?.let { go ->
-                            Text("⋯", color = KeylineColors.Muted, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable(onClick = go).padding(horizontal = 6.dp).testTag("kl-pl-line-settings-" + line.id))
+                            // 2.2.33 HOSS P2-1: 48 dp touch target with a content description.
+                            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = go).testTag("kl-pl-line-settings-" + line.id), contentAlignment = Alignment.Center) {
+                                Text("⋯", color = KeylineColors.Muted, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.semantics { contentDescription = PhoneLinkCopy.LINE_SETTINGS })
+                            }
                         }
                         if (line.unread > 0) {
                             Text(
@@ -442,18 +450,22 @@ fun JmpActivateScreen(
                                     .testTag("kl-pl-line-unread-${line.id}"),
                             )
                         }
-                        Text("›", color = KeylineColors.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        // 2.2.33 HOSS P1-6: "›" removed (pill and row tap already open texts).
                     }
                 }
                 if (onAddNumber != null) {
                     Secondary(PhoneLinkCopy.ADD_ANOTHER_NUMBER, "kl-pl-add-number", onClick = onAddNumber)
                 }
-                Secondary(PhoneLinkCopy.NEW_MOVE_BUTTON, "kl-pl-move", onMoveNumber)
+                // 2.2.33 HOSS P1-6: Move my number lives in line settings now.
                 Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
+                // 2.2.33: Refer a friend right on the active Phone Link screen, not buried in line settings.
+                if (onRefer != null) TextButton(onRefer, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp).testTag("kl-pl-refer")) {
+                    Text(PhoneLinkCopy.REFER_HOME_BUTTON, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+                }
             }
         } else {
             Body(PhoneLinkCopy.SETUP_INTRO, "kl-pl-setup-intro")
-            if (active == null) PhoneLinkPitchCard(compact = true)
+            // 2.2.33 HOSS P1-2: pitch only on the unlock screen.
             StepCard(1, PhoneLinkCopy.STEP1_TITLE, PhoneLinkCopy.STEP1_SUB, "kl-pl-step1", done = active != null) {
                 if (active != null) Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
                 else Primary(PhoneLinkCopy.GET_PHONE_LINK, "kl-pl-get", onClick = onGetPhoneLink)
@@ -491,7 +503,7 @@ fun JmpActivateScreen(
                 color = KeylineColors.Accent,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { if (showJoin) closeJoin() else { showJoin = true; shareOk = null } }.padding(vertical = 4.dp).testTag("kl-pl-join-shared-toggle"),
+                modifier = Modifier.clickable { if (showJoin) closeJoin() else { showJoin = true; shareOk = null } }.heightIn(min = 48.dp).wrapContentHeight().padding(vertical = 4.dp).testTag("kl-pl-join-shared-toggle"),
             )
             if (showJoin) {
                 PlCard("kl-pl-join-shared-card", KeylineColors.Outline.copy(alpha = 0.6f)) {
@@ -542,8 +554,7 @@ fun JmpActivateScreen(
                         val exists = savedLineJids.any { it.equals(pending.bareJid, ignoreCase = true) }
                         Column(Modifier.fillMaxWidth().testTag("kl-pl-join-shared-review"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(PhoneLinkCopy.JOIN_SHARED_REVIEW_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            Text(PhoneLinkCopy.JOIN_SHARED_REVIEW_JID + ": " + pending.bareJid, color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.testTag("kl-pl-join-shared-review-jid"))
-                            Text(PhoneLinkCopy.JOIN_SHARED_REVIEW_SERVER + ": " + domain, color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.testTag("kl-pl-join-shared-review-server"))
+                            // 2.2.33 HOSS P0-4: no raw account ID or server on the review; an unknown server keeps its warning below.
                             if (pending.number.isNotBlank()) Text(PhoneLinkCopy.JOIN_SHARED_REVIEW_NUMBER + ": " + pc.android.phonelink.jmp.JmpAddress.pretty(pending.number), color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.testTag("kl-pl-join-shared-review-number"))
                             if (pending.label.isNotBlank()) Text(PhoneLinkCopy.JOIN_SHARED_REVIEW_LABEL + ": " + pending.label, color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.testTag("kl-pl-join-shared-review-label"))
                             if (!known) {
@@ -594,7 +605,7 @@ fun JmpActivateScreen(
             // 2.2.32 HOSS B2: ask before removing the saved sign-in.
             var confirmSignOut by remember { mutableStateOf(false) }
             TextButton({ confirmSignOut = true }, Modifier.testTag("kl-pl-pending-signout")) {
-                Text(PhoneLinkCopy.SIGN_OUT, color = KeylineColors.Muted, fontSize = 13.sp)
+                Text(PhoneLinkCopy.REMOVE_PENDING, color = KeylineColors.Muted, fontSize = 13.sp)
             }
             if (confirmSignOut) AlertDialog(
                 onDismissRequest = { confirmSignOut = false },
@@ -626,7 +637,7 @@ fun JmpActivateScreen(
                 PhoneLinkCopy.ALREADY_HAVE_JMP,
                 color = KeylineColors.Muted,
                 fontSize = 13.sp,
-                modifier = Modifier.clickable { showSignIn = !showSignIn }.padding(vertical = 4.dp).testTag("kl-jmp-signin-toggle"),
+                modifier = Modifier.clickable { showSignIn = !showSignIn }.heightIn(min = 48.dp).wrapContentHeight().padding(vertical = 4.dp).testTag("kl-jmp-signin-toggle"),
             )
             if (showSignIn) {
                 PlCard("kl-jmp-signin-card", KeylineColors.Outline.copy(alpha = 0.6f)) {
@@ -668,7 +679,10 @@ fun MoveNumberScreen(onBack: () -> Unit, initialFrom: MoveFrom = MoveFrom.DEFAUL
     /** Opens JMP's lnp form in KeyLine (built-in JMP). null = guide only; false-y [canStartMove] shows "sign in first". */
     onStartMove: (() -> Unit)? = null, canStartMove: Boolean = false,
     /** 2.2.22: "Sign up with JMP" step opens KeyLine's own Get a number flow (never jmp.chat in the browser). */
-    onGetNumber: (() -> Unit)? = null) {
+    onGetNumber: (() -> Unit)? = null,
+    /** 2.2.33 HOSS P0-5.1: true while the line is still signing in; false + can't start = not connected. */
+    moveConnecting: Boolean = false,
+    onRetryConnect: (() -> Unit)? = null) {
     var fromName by rememberSaveable { mutableStateOf(initialFrom.name) }
     val from = MoveFrom.valueOf(fromName)
     Column(
@@ -686,15 +700,19 @@ fun MoveNumberScreen(onBack: () -> Unit, initialFrom: MoveFrom = MoveFrom.DEFAUL
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Body(s)
                     if (i == 0) Body(PhoneLinkCopy.MOVE_AFTER, "kl-pl-move-after")
-                    if (i == 1) MoveNumberGuide.helpLink(from)?.let { (label, url) ->
-                        TextButton({ opener.open(url) }, Modifier.testTag("kl-pl-move-help"), contentPadding = PaddingValues(0.dp)) {
-                            Text(label, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+                    // 2.2.33 HOSS P0-3: no external help links; the steps are inline.
                     if (i == 2 && onGetNumber != null) Secondary(PhoneLinkCopy.GET_NUMBER, "kl-pl-move-go-jmp", onClick = onGetNumber)
                     if (i == 3 && onStartMove != null) {
                         if (canStartMove) Primary(PhoneLinkCopy.MOVE_START, "kl-pl-move-start", onClick = onStartMove)
-                        else Small(PhoneLinkCopy.MOVE_SIGNIN_FIRST, "kl-pl-move-signin-first")
+                        else if (moveConnecting) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp)
+                            Text(PhoneLinkCopy.CONNECTING_SHORT, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-move-connecting"))
+                        } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // 2.2.33 HOSS P0-5.1: no stale "step 3" text.
+                            Small(PhoneLinkCopy.PORT_NEEDS_LINE, "kl-pl-move-needs-line")
+                            if (onGetNumber != null) Primary(PhoneLinkCopy.GET_NUMBER, "kl-pl-move-get-number", onClick = onGetNumber)
+                            if (onRetryConnect != null) Secondary(PhoneLinkCopy.GN_TRY_AGAIN, "kl-pl-move-retry", onClick = onRetryConnect)
+                        }
                     }
                 }
             }

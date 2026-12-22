@@ -72,7 +72,8 @@ class PhoneLinkJmpBuiltInTest {
         val texts = listOf(JmpText("a", "+13055550142", false, "Hi there", 1_000, JmpText.State.RECEIVED), JmpText("b", "+13055550142", true, "Hello", 2_000, JmpText.State.FAILED))
         rule.setContent { KeylineTheme { JmpTextsScreen(texts, JmpClient.Status.ONLINE, { openedThread = it }, {}) } }
         rule.onNodeWithTag("kl-jmp-by").assertTextEquals("By JMP")
-        rule.onNodeWithTag("kl-jmp-texts-notice").assertTextEquals(PhoneLinkCopy.JMP_NOT_E2E)
+        // 2.2.33 HOSS P1-7
+        rule.onNodeWithTag("kl-jmp-texts-notice").assertTextEquals(PhoneLinkCopy.NO_911_SHORT)
         rule.onNodeWithText("+1 305-555-0142").assertExists(); rule.onNodeWithText("You: Hello").assertExists()
         rule.onNodeWithTag("kl-jmp-new-number").performTextInput("12")
         rule.onNodeWithTag("kl-jmp-new").performClick(); rule.onNodeWithTag("kl-jmp-new-number-error", useUnmergedTree = true).assertExists()
@@ -96,8 +97,10 @@ class PhoneLinkJmpBuiltInTest {
         }
         rule.setContent { KeylineTheme { JmpCommandScreen(PhoneLinkCopy.GET_NUMBER, JmpNodes.REGISTER, run, {}, opener) } }
         rule.waitForIdle()
-        rule.onNodeWithText("Search Telephone Numbers").assertExists()
-        rule.onNodeWithTag("kl-jmp-by").assertExists(); rule.onNodeWithTag("kl-jmp-provider").assertTextEquals(PhoneLinkCopy.JMP_PROVIDER)
+        // 2.2.33 HOSS P0-4: KeyLine title, not JMP's raw form title.
+        rule.onNodeWithText("Search Telephone Numbers").assertDoesNotExist(); rule.onNodeWithText(PhoneLinkCopy.GET_NUMBER).assertExists()
+        // 2.2.33 HOSS P1-11: provider line is not on command screens.
+        rule.onNodeWithTag("kl-jmp-by").assertExists(); rule.onNodeWithTag("kl-jmp-provider").assertDoesNotExist()
         rule.onNodeWithTag("kl-jmp-consent").performScrollTo().assertExists()
         rule.onNodeWithText("Numbers are from JMP.").assertExists()
         assertEquals(1, calls.size)                                       // nothing submitted without a tap
@@ -111,7 +114,10 @@ class PhoneLinkJmpBuiltInTest {
         rule.onNodeWithTag("kl-jmp-primary").performScrollTo().performClick(); rule.waitForIdle()
         assertEquals(listOf("+13055550177"), stream.lastSubmit["tel"])
         rule.onNodeWithTag("kl-jmp-open-link").performScrollTo().performClick()
-        assertEquals(listOf("https://pay.jmp.chat/example-session"), opened)   // payment stays on JMP's page
+        // 2.2.33 HOSS P0-3: JMP's page opens in KeyLine's in-app sheet, not the system browser or the test opener.
+        assertEquals(emptyList<String>(), opened)
+        assertEquals("https://pay.jmp.chat/example-session", pc.android.phonelink.InAppPages.url.value)
+        pc.android.phonelink.InAppPages.close()
         rule.onNodeWithTag("kl-jmp-primary").performScrollTo().performClick(); rule.waitForIdle()
         rule.onNodeWithText("Your JMP account is set up.").assertExists(); rule.onNodeWithTag("kl-jmp-close").assertExists()
         assertEquals(listOf(null, CmdAction.NEXT, CmdAction.NEXT, CmdAction.NEXT), calls)

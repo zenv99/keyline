@@ -63,7 +63,7 @@ enum class CommMode(
         label = "Number", shortBadge = "Number",
         caption = "Number · Carrier network · Metadata visible to carrier",
         privacyNotice = "Regular call/SMS over your phone number. Your carrier can see who you contact, when, and for how long.",
-        composerHint = "SMS via your number (not end-to-end encrypted)",
+        composerHint = "SMS via phone number (not end-to-end encrypted)",
         callCta = "Call via number",
         icon = CommModeIcon.PHONE_SIM, colorArgb = 0xFFFF9F43, // warm amber/orange
         isEncrypted = false, carrierMetadataVisible = true, usesPhoneNumber = true,

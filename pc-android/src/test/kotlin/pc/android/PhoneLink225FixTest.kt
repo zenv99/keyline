@@ -48,7 +48,8 @@ class PhoneLink225FixTest {
         assertFalse(msg.contains("feature-not-implemented", ignoreCase = true))
 
         // Non-port commands keep normal IQ error formatting.
-        assertTrue(jmpCommandError(e, JmpNodes.CALL_SETTINGS).contains("feature-not-implemented"))
+        // 2.2.33 HOSS P1-12: no raw condition.
+        assertFalse(jmpCommandError(e, JmpNodes.CALL_SETTINGS).contains("feature-not-implemented"))
     }
 
     @Test fun port_in_screen_shows_get_temp_number_button_on_feature_not_implemented() {
@@ -154,7 +155,8 @@ class PhoneLink225FixTest {
         }
         rule.waitUntil(5_000L) { rule.onAllNodesWithTag("kl-gn-jmp-error-text").fetchSemanticsNodes().isNotEmpty() }
         // Must surface the real JMP error instead of blindly showing "Can't reach JMP. Check your connection."
-        rule.onNodeWithTag("kl-gn-jmp-error-text").assertTextContains("service-unavailable", substring = true)
+        // 2.2.33 HOSS P1-12: plain error, no raw condition.
+        rule.onNodeWithTag("kl-gn-jmp-error-text").assertTextEquals("JMP couldn't finish. Try again.")
     }
 
     @Test fun gn_jmp_signup_waits_for_online_and_reconnects_on_retry() {
@@ -183,7 +185,9 @@ class PhoneLink225FixTest {
         rule.waitUntil(5_000L) { rule.onAllNodesWithTag("kl-gn-jmp-error-text").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(connectCalls >= 1)
         val before = connectCalls
-        rule.onNodeWithTag("kl-gn-jmp-error-text").assertTextEquals(PhoneLinkCopy.FORM_OFFLINE)
+        // 2.2.33 HOSS P0-2: plain timeout card; "offline" wording when the phone has no network.
+        assertTrue("timeout card", (rule.onAllNodesWithText(PhoneLinkCopy.FORM_OFFLINE).fetchSemanticsNodes().isNotEmpty() ||
+            rule.onAllNodesWithText(PhoneLinkCopy.OFFLINE_PHONE).fetchSemanticsNodes().isNotEmpty() ))
         rule.onNodeWithTag("kl-gn-jmp-error-retry").performClick()
         rule.waitUntil(5_000L) { connectCalls > before }
         assertTrue(connectCalls > before)

@@ -71,6 +71,8 @@ fun JmpCallScreen(
     onAccept: () -> Unit, onDecline: () -> Unit, onHangUp: () -> Unit,
     onMute: (Boolean) -> Unit, onSpeaker: (Boolean) -> Unit, onDigit: (Char) -> Unit, onClose: () -> Unit,
     startWithKeypad: Boolean = false, nowMs: () -> Long = { System.currentTimeMillis() },
+    /** 2.2.33 HOSS P0-5.4: "Call again" after a connect failure. */
+    onCallAgain: (() -> Unit)? = null,
 ) {
     var keypad by remember(call.sid) { mutableStateOf(startWithKeypad) }
     var typed by remember(call.sid) { mutableStateOf("") }
@@ -119,6 +121,13 @@ fun JmpCallScreen(
                 Text(call.error, color = KeylineColors.Text, fontSize = 14.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x33FF6B78)).border(1.dp, KeylineColors.Red, RoundedCornerShape(14.dp))
                         .padding(12.dp).testTag("kl-jmp-call-error"))
+            }
+            if (onCallAgain != null && call.state == JmpCall.State.FAILED) {
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).background(KeylineColors.Accent).clickable(onClick = onCallAgain)
+                    .padding(horizontal = 24.dp, vertical = 12.dp).testTag("kl-jmp-call-again"), contentAlignment = Alignment.Center) {
+                    Text(PhoneLinkCopy.CALL_AGAIN, color = KeylineColors.AccentInk, fontWeight = FontWeight.Bold)
+                }
             }
             Spacer(Modifier.weight(1f))
         }

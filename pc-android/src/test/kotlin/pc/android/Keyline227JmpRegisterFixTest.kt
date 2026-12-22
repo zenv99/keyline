@@ -73,11 +73,12 @@ class Keyline227JmpRegisterFixTest {
 
     // ---- 2. port-in copy ----
     @Test fun port_in_copy_says_temporary_number_is_replaced() {
-        for (s in listOf(PhoneLinkCopy.PORT_NEEDS_LINE, PhoneLinkCopy.ONB_BRING_NOTE)) {
+        // 2.2.33 HOSS P1-5: short copy.
+        assertEquals("Get a temporary number first, then move.", PhoneLinkCopy.PORT_NEEDS_LINE)
+        for (s in listOf(PhoneLinkCopy.ONB_BRING_NOTE)) {
             assertTrue(s, s.lowercase().contains("temporary jmp number"))
             assertTrue(s, s.contains("1–2 weeks"))
             assertTrue(s, s.contains("replaces it"))
-            if (s == PhoneLinkCopy.PORT_NEEDS_LINE) assertTrue(s, s.contains("don't keep both"))
             assertFalse(s, Regex("(?i)your number|\\bown\\b|lifetime").containsMatchIn(s))
         }
     }

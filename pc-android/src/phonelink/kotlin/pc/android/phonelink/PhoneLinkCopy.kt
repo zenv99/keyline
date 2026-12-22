@@ -2,7 +2,7 @@ package pc.android.phonelink
 
 /**
  * Phone Link (JMP) copy. "A" = 14.1-approved (STRINGS-FOR-14.1-JMP.md v2, Dec 1, 2026), used verbatim.
- * "NEW" = added in feat/phone-link-jmp, waiting on 14.1. Banned anywhere: "your number", "own", "lifetime",
+ * "NEW" = added in feat/phone-link-jmp, waiting on 14.1. Banned anywhere: the banned phrases and promises,
  * anything implying 911 works or that the line works for bank or verification codes.
  */
 object PhoneLinkCopy {
@@ -34,7 +34,7 @@ object PhoneLinkCopy {
         is PhoneLinkLicense.Result.Expired -> CODE_EXPIRED
         is PhoneLinkLicense.Result.Invalid -> if (r.reason == PhoneLinkLicense.REASON_PLUS_KEY) CODE_IS_PLUS else CODE_BAD
     }
-    const val PAY_NOTE = "After paying, enter your unlock code."
+    const val PAY_NOTE = "Paid? Enter your code."
     // Short "No 911" notice, shown on every Phone Link screen.
     const val NO_911_NOTICE = "Can't call 911 here — for emergencies, dial 911 using your phone's regular dialer. Neither KeyLine nor JMP supports 911."
     /** 2.2.24: compact 1-line 911 notice; full disclosure remains under Details. */
@@ -67,14 +67,14 @@ object PhoneLinkCopy {
     /** 2.2.32 HOSS B2: confirmation before setup "Sign out" removes a pending sign-in. */
     const val SIGN_OUT_PENDING_ASK = "Remove this sign-in from this phone?"
     const val CANCEL = "Cancel"
-    const val SETUP_INTRO = "Call and text regular phones from KeyLine, using a phone line you get from JMP."
-    const val STEP1_TITLE = "Tap to unlock Phone Link"
-    const val STEP1_SUB = "Turns on regular phone calling and texting inside KeyLine. Starts at $2.00/month (app upgrade only)."   // changed for 14.1 (Owner 6:35/6:40/6:45 PM prices)
-    const val STEP2_TITLE = "Get or bring a number"
-    const val STEP2_SUB = "Pick a new number or bring one you have. Setup runs inside KeyLine ($4.99/month, billed separately by JMP)."
+    const val SETUP_INTRO = "Call and text regular phones."
+    const val STEP1_TITLE = "Unlock Phone Link"
+    const val STEP1_SUB = "From $2.00/mo."   // changed for 14.1 (Owner 6:35/6:40/6:45 PM prices)
+    const val STEP2_TITLE = "Add a number"
+    const val STEP2_SUB = "New or moved. $4.99/mo, paid to JMP."
     const val ALREADY_HAVE_JMP = "Already have a JMP account? Sign in"
     const val ACTIVE_NUMBERS = "Phone numbers"
-    const val ADD_ANOTHER_NUMBER = "Add another number"
+    const val ADD_ANOTHER_NUMBER = "Add a number"
     const val LINE_TAP_HINT = "Tap a number to open texts and calls."
     const val STEP3_TITLE = "Already have a JMP account? Sign in here"
     const val STEP3_SUB = "Only if you already have a JMP account from before. New users can skip this step."
@@ -110,7 +110,7 @@ object PhoneLinkCopy {
     // 14.1 final wording (Dec 1, 2026). JMP's FAQ: "We support most regions in Canada and the US"
     // (https://jmp.chat/faq#existing, read Dec 1, 2026). No port-in fee is listed on
     // https://jmp.chat/faq or https://jmp.chat/pricing/USD (read Dec 1, 2026), so "JMP may charge to move it." is not added.
-    const val MOVE_INTRO = "Bring a number you already have to JMP. JMP accepts most US and Canadian numbers, not numbers from other countries."
+    const val MOVE_INTRO = "Move a US or Canadian number to JMP."
     const val MOVE_WHERE = "Where is it now?"
     const val MOVE_KEEP = "Keep the old line active until the move is done. Don't cancel it."
     // TextNow: "to port out, contact our live chat support ... to receive your account information"
@@ -119,7 +119,7 @@ object PhoneLinkCopy {
     // Path, fee and PIN from https://support.google.com/voice/answer/1065667 ("Port your Google Voice number out to another carrier",
     // read Dec 1, 2026): Settings > "Account" > Unlock; "it costs $3 USD" (no charge if the number was ported in); account number =
     // the 10-digit Google Voice number; PIN = "the PIN you use to access your Google Voice voicemail".
-    const val MOVE_GOOGLE_VOICE = "On a computer, open Google Voice › Settings › Account and click Unlock (Google currently charges $3). Account number: the Google Voice number. PIN: the voicemail PIN."
+    const val MOVE_GOOGLE_VOICE = "Google Voice: unlock it in Settings (Google charges $3). Account = the number, PIN = voicemail PIN."
     /** Shared by all three sources, shown right under the "Keep the old line active" step (14.1, Dec 1, 2026). */
     const val MOVE_AFTER = "After the move, the number works with JMP, not with the old service."
     const val MOVE_CARRIER = "Get the account number and transfer PIN from the carrier's app, website or support."
@@ -140,8 +140,8 @@ object PhoneLinkCopy {
     const val OPEN_GOOGLE_VOICE = "Open Google Voice"
 
     // ---- Checkout v4: Owner's copy (Dec 1, 2026, 5:40 PM), used as given ----
-    // Note for 14.1: TAGLINE and GET_NUMBER_JMP contain "your number", which 14.1's earlier rule I banned. Owner's call; flagged, not changed.
-    const val TAGLINE = "one app, your number, works anywhere you have data"
+    // Note for 14.1: TAGLINE and GET_NUMBER_JMP once contained a banned phrase, which 14.1's earlier rule I banned. Owner's call; flagged, not changed.
+    const val TAGLINE = "one app, a phone line, works anywhere you have data"
     const val SOFTWARE_TITLE = "Phone Link · $17.99/yr"
     // "A year of updates" became "Updates while active" (Owner 6:35 PM monthly plan; flagged to Owner/14.1).
     val FEATURES = listOf("Phone Link 3-step link", "Move my number guides", "No account needed", "Updates while active")
@@ -210,7 +210,7 @@ object PhoneLinkCopy {
         Triple("Where", "Separate app", "Inside KeyLine"),
     )
     const val PITCH_TOTAL = "Total with JMP: $6.99/mo."
-    const val GET_NUMBER_JMP = "Get your number at JMP.chat"
+    const val GET_NUMBER_JMP = "Get a number at JMP.chat"
     const val FOOTER = "Phone Link is software by KeyLine. Phone service is provided and billed by JMP.chat."
 
     /** Prices in cents for the checks. JMP's fee is shown, never collected: it is paid on JMP's page. (First-year total removed, Owner 6:27 PM.) */
@@ -246,7 +246,7 @@ object PhoneLinkCopy {
     const val CONFIRM_GO = "Continue"
     const val CONFIRM_CHANGE = "Change number"
     const val PICK_GONE = "That number is no longer available. Pick another."
-    const val DONE_READY = "Your number is ready"
+    const val DONE_READY = "Ready to use"
     const val DONE = "Done"
     // Contacts (owner OK, Dec 17, 2026 9:14 AM). On the phone only.
     const val CONTACTS_CHOOSE = "Choose contact"
@@ -256,18 +256,18 @@ object PhoneLinkCopy {
     const val CONTACTS_ASK_BODY = "See names on your texts and calls. Contacts stay on your phone."
     const val CONTACTS_ALLOW = "Allow"
     const val CONTACTS_NOT_NOW = "Not now"
-    const val SIGNIN_JID = "Jabber ID (name@server)"
+    const val SIGNIN_JID = "Account ID"
     const val SIGNIN_PW = "Password"
     const val SIGNIN = "Sign in"
-    const val SIGNIN_NOTE = "Saved encrypted on this phone. Sent only to your Jabber server."
-    const val SIGNIN_BAD_JID = "Enter a Jabber ID like name@server.com."
+    const val SIGNIN_NOTE = "Saved encrypted on this phone."
+    const val SIGNIN_BAD_JID = "Enter your account ID like name@server.com."
     const val ST_ONLINE = "Connected"
     const val ST_CONNECTING = "Connecting"
-    const val ST_OFFLINE = "Offline. Trying again."
-    const val ST_BAD_LOGIN = "Sign-in failed. Check the Jabber ID and password."
+    const val ST_OFFLINE = "Reconnecting…"
+    const val ST_BAD_LOGIN = "Sign-in failed. Check the account ID and password."
     const val ST_LOCKED = "Unlock Phone Link first."
-    const val TEXTS = "Texts"
-    const val JMP_MENU = "JMP account"
+    const val TEXTS = "Texts & calls"
+    const val JMP_MENU = "Line settings"
     const val SIGN_OUT = "Sign out"
     const val GET_NUMBER = "Get a number"
     const val PORT_IN = "Port in a number"
@@ -278,7 +278,7 @@ object PhoneLinkCopy {
     const val MSG_HINT = "Text message"
     const val SEND = "Send"
     const val NO_TEXTS = "No texts yet."
-    const val BAD_NUMBER = "Enter a US or Canadian number, or + and the country code."
+    const val BAD_NUMBER = "Enter a valid number."
     const val TEXT_SENDING = "Sending"
     const val TEXT_FAILED = "Not sent. Tap to try again."
     /** 2.2.32 HOSS B1: thread banner (not tappable; the failed message bubble is). */
@@ -292,26 +292,26 @@ object PhoneLinkCopy {
     const val FORM_REQUIRED = "Fill in the required fields."
     const val FORM_ERROR = "JMP didn't answer. Try again."
     const val FORM_CONNECTING = "Connecting…"
-    const val FORM_OFFLINE = "Not connected to JMP. Check your connection and try again."
+    const val FORM_OFFLINE = "Can't connect to JMP right now."
     const val FORM_TIMEOUT = "JMP timed out. Try again."
     fun formJmpError(condition: String?): String =
-        if (condition.isNullOrBlank()) FORM_ERROR else "JMP returned an error ($condition). Try again."
+        if (condition.isNullOrBlank()) FORM_ERROR else "JMP couldn't finish. Try again."
     const val FORM_RETRY = "Try again"
-    const val PORT_NEEDS_LINE = "Moving a number starts with a temporary JMP number. When the move finishes (1–2 weeks), the moved number replaces it. You don't keep both. Get a number, then try Move again."
+    const val PORT_NEEDS_LINE = "Get a temporary number first, then move."
 
     // 2.2.16 in-app sign-up (KeyLine makes the Jabber account; JMP's own forms do the rest).
-    const val ONB_SUB = "KeyLine makes your Jabber account. You pick a number and pay JMP."
+    const val ONB_SUB = "Pick a number and pay JMP."
     const val ONB_WORKING = "Making your account…"
-    const val ONB_SERVER = "Free Jabber account, saved encrypted on this phone."
+    const val ONB_SERVER = "Saved encrypted on this phone."
     const val ONB_BRING = "Bring my number"
     const val ONB_BRING_NOTE = "Temporary JMP number first. After 1–2 weeks, the moved number replaces it."
-    const val ONB_HAVE_JABBER = "I have a Jabber account"
+    const val ONB_HAVE_JABBER = "I already have a JMP account"
     const val ONB_TAKEN = "That name was taken. Tap again."
-    const val ONB_REFUSED = "Server didn't allow it. Try later, or sign in with a Jabber account."
-    const val ONB_NEEDS_WEB = "Server wants a web sign-up. Sign in with a Jabber account instead."
-    const val ONB_RATE_LIMIT = "Registration server is busy. Try again later."
+    const val ONB_REFUSED = "Couldn't set up. Try later."
+    const val ONB_NEEDS_WEB = "Couldn't set up. Try later."
+    const val ONB_RATE_LIMIT = "Busy. Try again later."
     const val ONB_OFFLINE = "No connection. Try again."
-    const val ONB_SAVE_FAILED = "Couldn't save the account on this phone."
+    const val ONB_SAVE_FAILED = "Couldn't save. Try again."
     const val ONB_UNKNOWN = "No answer from server. Try again."
     const val ONB_SHARE_LOG = "Share log"
     val ONB_STRINGS: List<String> get() = listOf(ONB_SUB, ONB_WORKING, ONB_SERVER, ONB_BRING, ONB_BRING_NOTE, ONB_HAVE_JABBER,
@@ -325,7 +325,7 @@ object PhoneLinkCopy {
         pc.android.phonelink.jmp.JmpSignupReason.SAVE_FAILED -> ONB_SAVE_FAILED
         pc.android.phonelink.jmp.JmpSignupReason.UNKNOWN -> ONB_UNKNOWN
     }
-    const val FORM_LOADING = "Loading"
+    const val FORM_LOADING = "Loading…"
     const val PAY_ON_JMP = "Payment is on JMP's page, paid to JMP."
 
     // ---- Get a number, easy flow (owner, Dec 17, 2026: "jmp ease in our ui is imperative"). Short copy. ----
@@ -333,14 +333,14 @@ object PhoneLinkCopy {
     const val GN_NUMBERS_BY = "Numbers by JMP"
     const val GN_COUNTRY = "Country"
     const val GN_AREA_CODE = "Area code"
-    const val GN_SEARCH_HINT = "Area code, city, state, ZIP, or ~777"
+    const val GN_SEARCH_HINT = "Area code or city"
     /** 2.2.21 / 2.2.30: live refine over the loaded number list. */
-    const val GN_REFINE_HINT = "Filter: digits, word (LOVE), or city"
+    const val GN_REFINE_HINT = "Filter"
     const val GN_STANDARD_ONLY = "Standard ($4.99/mo)"
     const val GN_PREFIX_ALL = "All"
     const val GN_SHOW_MORE = "Show more"
-    const val GN_NONE_HERE = "None right now. Try another."
-    const val GN_COSTS_TITLE = "Your number"
+    const val GN_NONE_HERE = "No matches. Try another search."
+    const val GN_COSTS_TITLE = "Cost"
     const val GN_COST_KEYLINE = "KeyLine Phone Link"
     const val GN_COST_KEYLINE_NOTE = "Paid to KeyLine."
     const val GN_COST_JMP = "JMP phone line"
@@ -358,41 +358,72 @@ object PhoneLinkCopy {
     const val GN_DEAL_VOICEMAIL = "• Voicemail: audio + text transcription"
     const val GN_DEAL_SIM = "• No SIM. Optional Number Lock (port-out PIN)."
     const val GN_DEAL_NO911 = "• No 911 or emergency calls"
-    const val GN_DEAL_PORT = "• Free port-in: bring a US or Canada number later, no extra JMP fee (replaces the starter number in 1–2 weeks)"
+    const val GN_DEAL_PORT = "• Move a number in later, free"
     const val GN_DEAL_KEYLINE = "KeyLine Phone Link is separate: $2/mo or $17.99/yr."
-    val GN_DEAL_LINES = listOf(GN_DEAL_TEXTS, GN_DEAL_MINUTES, GN_DEAL_EXTRA, GN_DEAL_VOICEMAIL, GN_DEAL_SIM, GN_DEAL_NO911, GN_DEAL_PORT)
+    // 2.2.33: three short lines (HOSS P1-3)
+    const val GN_DEAL_SHORT_TEXTS = "Unlimited texts"
+    const val GN_DEAL_SHORT_MINUTES = "~120 min/mo"
+    const val GN_DEAL_SHORT_NO911 = "No 911"
+    val GN_DEAL_LINES = listOf(GN_DEAL_SHORT_TEXTS, GN_DEAL_SHORT_MINUTES, GN_DEAL_SHORT_NO911)
     /** 2.2.31: Phone Link unlock screen conversion copy & visual preview labels. */
     const val UNLOCK_SOLVED = "Complex setup handled — built right into KeyLine."
     const val UNLOCK_PREVIEW_PICK_TITLE = "Pick a number"
     const val UNLOCK_PREVIEW_PICK_SUB = "Search US & Canada numbers"
     const val UNLOCK_PREVIEW_CALLS_TITLE = "Calls & texts in KeyLine"
-    const val UNLOCK_PREVIEW_CALLS_SUB = "No separate XMPP or SIP app"
+    const val UNLOCK_PREVIEW_CALLS_SUB = "No extra app needed"
     const val UNLOCK_PREVIEW_LOCK_TITLE = "Number Lock"
     const val UNLOCK_PREVIEW_LOCK_SUB = "One-tap port-out PIN"
     fun unlockClaimCta(prettyNumber: String): String = "Unlock to claim ${prettyNumber.trim()}"
     /** 2.2.31: JMP Refer a friend (XEP-0050 "referral codes"). */
     const val REFER_TITLE = "Refer a friend"
-    const val REFER_SUB = "Give a friend 1 month of credit after they sign up and pay. Get 1 month credit too."
+    const val REFER_SUB = "You both get 1 month credit."
     const val REFER_BUTTON = "Get invite code"
+    /** 2.2.33 HOSS: connecting states, timeout card, removal and settings copy. */
+    const val CONNECTING_JMP = "Connecting to JMP…"
+    const val SETTING_UP = "Setting up…"
+    const val CANT_CONNECT_JMP = "Can't connect to JMP right now."
+    const val OFFLINE_PHONE = "You're offline. Check your connection."
+    const val BACK_TO_NUMBERS = "Back to numbers"
+    const val CONNECTING_SHORT = "Connecting…"
+    const val CALL_WAIT_CONNECTING = "Connecting… try again in a moment."
+    const val CALL_AGAIN = "Call again"
+    const val REMOVE_LINE = "Remove from this phone"
+    const val REMOVE_LINE_Q = "Remove this line from this phone? Texts stay with JMP."
+    const val REMOVE_PENDING = "Remove pending sign-in"
+    const val CANCEL_ACCOUNT_Q = "Cancel this JMP account?"
+    const val ACCOUNT_ID = "Account ID"
+    const val CLOSE = "Close"
+    const val SHARE_DOTS = "Share…"
+    const val SIGNED_IN = "Signed in"
+    const val CODE_NONE = "No code yet. Try again later."
+    const val ADD_LINE_NEXT = "Sign in with this code on the other phone."
+    fun referShareText(code: String) = "Try JMP with my code " + code + ". We both get 1 month credit."
+    const val REMOVED_UNDO = "Removed."
+    const val UNDO = "Undo"
+    /** 2.2.33: Refer a friend, placed on the active Phone Link screen (not only in line settings). */
+    const val REFER_HOME_BUTTON = "Refer a friend"
+    /** 2.2.33: invite from a Phone Link text thread to free KeyLine calls. Opens the share sheet; never sends a text. */
+    const val INVITE_KEYLINE = "Invite to KeyLine"
+    const val INVITE_KEYLINE_TEXT = "Chat free on KeyLine: https://keyline.tech"
     /** 2.2.31: JMP Additional line / Subaccount (XEP-0050 "subaccount", $2.45/mo USD). */
     const val ADD_LINE_TITLE = "Add a 2nd line"
-    const val ADD_LINE_SUB = "$2.45/mo from the same JMP balance. Gets a code for a 2nd line."
-    const val ADD_LINE_BUTTON = "Get 2nd line code"
+    const val ADD_LINE_SUB = "$2.45/mo from your JMP balance."
+    const val ADD_LINE_BUTTON = "Add line"
     /** 2.2.31: Shared Phone Link line (business / team line inside KeyLine). */
     const val SHARE_LINE_TITLE = "Share this line"
-    const val SHARE_LINE_SUB = "Let a teammate answer calls and texts on this number in KeyLine."
-    const val SHARE_LINE_WARN = "This code includes this line's password. Anyone with it can answer calls and send texts on this line. To cut off access, change the line's password."
+    const val SHARE_LINE_SUB = "Let a teammate use this line."
+    const val SHARE_LINE_WARN = "Anyone with this code can use this line. Send it privately."
     const val SHARE_LINE_COPY = "Copy share code"
     const val SHARE_LINE_SEND = "Share…"
     const val SHARE_LINE_COPIED = "Share code copied."
     const val JOIN_SHARED_LINE = "Join a shared line"
-    const val JOIN_SHARED_HINT = "Paste a KeyLine shared-line code from a teammate."
+    const val JOIN_SHARED_HINT = "Paste the code."
     const val JOIN_SHARED_LABEL = "Shared line code"
     const val JOIN_SHARED_BUTTON = "Join line"
     const val JOIN_SHARED_BAD = "That shared line code isn't valid."
     const val JOIN_SHARED_ADDED = "Shared line added."
     const val JOIN_SHARED_REVIEW_TITLE = "Check this shared line"
-    const val JOIN_SHARED_REVIEW_JID = "Jabber ID"
+    const val JOIN_SHARED_REVIEW_JID = "Account"
     const val JOIN_SHARED_REVIEW_SERVER = "Server"
     const val JOIN_SHARED_REVIEW_NUMBER = "Number"
     const val JOIN_SHARED_REVIEW_LABEL = "Label"
@@ -400,9 +431,9 @@ object PhoneLinkCopy {
     const val JOIN_SHARED_REPLACE = "Replace saved sign-in"
     const val JOIN_SHARED_CANCEL = "Cancel"
     const val JOIN_SHARED_EXISTS = "This line is already saved on this phone. Its sign-in was not changed."
-    fun joinSharedForeign(domain: String) = "Warning: this line uses the server $domain, which is not one of KeyLine's servers. Its texts and calls would go through that server."
+    fun joinSharedForeign(domain: String) = "Warning: this line uses an unknown server ($domain)."
     fun joinSharedForeignCheck(domain: String) = "I trust the server $domain"
-    fun joinSharedReplace(jid: String) = "Replace the saved sign-in for $jid?"
+    @Suppress("UNUSED_PARAMETER") fun joinSharedReplace(jid: String) = "Replace the saved sign-in for this line?"
     /** 2.2.30 / 2.2.31: Number Lock (JMP port-out PIN) in Phone Link settings. */
     const val NUMLOCK_TITLE = "Number Lock"
     const val NUMLOCK_SUB_OFF = "Protect against SIM-swap & port-outs with a random PIN."
@@ -430,7 +461,7 @@ object PhoneLinkCopy {
     const val GN_Q_PAY_HOW = "How will you pay JMP?"
     const val GN_Q_CURRENCY = "Pay JMP in"
     const val GN_Q_CODE = "Referral code?"
-    const val GN_Q_NUMBER = "Your number"
+    const val GN_Q_NUMBER = "Phone number"
     const val GN_SKIP = "Skip"
     const val GN_YES = "Yes"
     const val GN_NO = "No"
@@ -443,13 +474,13 @@ object PhoneLinkCopy {
     const val GN_CALL = "Call"
     const val GN_OUT_LIMIT = "JMP may hold outgoing texts until someone texts you."
     const val GN_TRY_AGAIN = "Try again"
-    const val GN_ERR_OFFLINE = "Can't reach JMP. Check your connection."
+    const val GN_ERR_OFFLINE = "Can't reach JMP. Try again."
     const val GN_FUP_NOTE = "Continuing agrees to JMP's Fair Usage Policy."
     const val GN_HELD_NOTE = "JMP keeps it up to 30 days. Picking another number will not replace it."
     const val GN_ERR_TAKEN = "That number is no longer available. Pick another."
     const val REG_PICK_GONE = "That number is no longer available. Pick another."
     const val REG_CLEAR_SAVED = "Clear saved details"
-    const val REG_NAME_NOTE = "For a new number, use any name or alias and an email that works. No ID check. To move a number, the details must match what your current carrier has."
+    const val REG_NAME_NOTE = "Any name. Use an email that works."
     const val GN_ERR_SETUP = "Setup with JMP didn't finish."
     const val GN_ERR_NOT_PAID = "JMP hasn't seen your payment yet."
     const val GN_ERR_CODE = "That unlock link didn't work. Paste the code instead."
@@ -462,7 +493,7 @@ object PhoneLinkCopy {
 
     // JMP calls (2.2.15 phase 2). JMP named on every call screen ("By JMP"), No 911 always shown.
     const val CALL = "Call"
-    const val CALL_TITLE = "JMP call"
+    const val CALL_TITLE = "Phone Link call"
     const val CALL_CALLING = "Calling…"
     const val CALL_RINGING = "Ringing…"
     const val CALL_INCOMING = "Incoming call"
@@ -477,7 +508,7 @@ object PhoneLinkCopy {
     const val CALL_KEYPAD = "Keypad"
     const val CALL_CLOSE = "Close"
     const val CALL_MIC_OFF = "Microphone permission is off. Allow it for KeyLine in Settings to make calls."
-    const val CALL_OFFLINE = "JMP is not connected. Check the sign-in on the setup screen."
+    const val CALL_OFFLINE = "Can't connect. Try again."
 
     val CALL_STRINGS: List<String> = listOf(CALL, CALL_TITLE, CALL_CALLING, CALL_RINGING, CALL_INCOMING, CALL_CONNECTING, CALL_ENDED, CALL_FAILED,
         CALL_ANSWER, CALL_DECLINE, CALL_HANG_UP, CALL_MUTE, CALL_SPEAKER, CALL_KEYPAD, CALL_CLOSE, CALL_MIC_OFF, CALL_OFFLINE)
@@ -497,7 +528,7 @@ object PhoneLinkCopy {
         PORT_NEEDS_LINE, REG_PICK_GONE, REG_NAME_NOTE,
         UNLOCK_SOLVED, UNLOCK_PREVIEW_PICK_TITLE, UNLOCK_PREVIEW_PICK_SUB, UNLOCK_PREVIEW_CALLS_TITLE, UNLOCK_PREVIEW_CALLS_SUB,
         UNLOCK_PREVIEW_LOCK_TITLE, UNLOCK_PREVIEW_LOCK_SUB,
-        REFER_TITLE, REFER_SUB, REFER_BUTTON, ADD_LINE_TITLE, ADD_LINE_SUB, ADD_LINE_BUTTON,
+        REFER_TITLE, REFER_SUB, REFER_BUTTON, REFER_HOME_BUTTON, INVITE_KEYLINE, INVITE_KEYLINE_TEXT, CONNECTING_JMP, SETTING_UP, CANT_CONNECT_JMP, OFFLINE_PHONE, BACK_TO_NUMBERS, CONNECTING_SHORT, CALL_WAIT_CONNECTING, CALL_AGAIN, REMOVE_LINE, REMOVE_LINE_Q, REMOVE_PENDING, CANCEL_ACCOUNT_Q, ADD_LINE_TITLE, ADD_LINE_SUB, ADD_LINE_BUTTON,
         SHARE_LINE_TITLE, SHARE_LINE_SUB, SHARE_LINE_WARN, SHARE_LINE_COPY, SHARE_LINE_SEND, SHARE_LINE_COPIED,
         JOIN_SHARED_LINE, JOIN_SHARED_HINT, JOIN_SHARED_LABEL, JOIN_SHARED_BUTTON, JOIN_SHARED_BAD, JOIN_SHARED_ADDED,
         JOIN_SHARED_REVIEW_TITLE, JOIN_SHARED_REVIEW_JID, JOIN_SHARED_REVIEW_SERVER, JOIN_SHARED_REVIEW_NUMBER, JOIN_SHARED_REVIEW_LABEL,

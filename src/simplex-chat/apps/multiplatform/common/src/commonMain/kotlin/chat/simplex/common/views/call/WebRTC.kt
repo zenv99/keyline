@@ -103,6 +103,8 @@ sealed class WCallCommand {
   @Serializable @SerialName("klDirect") object KlDirect: WCallCommand()
   /** 2.2.4: this call only, ICE relay + ICE restart (call.js goRelay). Reverse of klDirect. */
   @Serializable @SerialName("klRelay") object KlRelay: WCallCommand()
+  /** 2.2.33: the phone's default network changed; call.js restarts ICE now if the call dropped (call.js networkChanged). */
+  @Serializable @SerialName("klNetwork") object KlNetwork: WCallCommand()
 }
 
 @Serializable

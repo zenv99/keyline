@@ -24,12 +24,12 @@ import pc.android.phonelink.jmp.JmpTel
  * never sent to a KeyLine server, never logged.
  */
 
-const val REG_PRICE_CAPTION = "KeyLine Phone Link starts at $2.00/mo; JMP phone service is $4.99/mo billed separately."
+const val REG_PRICE_CAPTION = "$2.00/mo KeyLine + $4.99/mo JMP"
 const val REG_MODE_NEW = "Get a new number"
 const val REG_MODE_MOVE = "Move my number"
-const val REG_PIN_HELP = "Find your Transfer PIN in your current carrier's app under Account → Transfer/Port Out, or ask your carrier's support."
+const val REG_PIN_HELP = "Transfer PIN: in your carrier's app, or ask support."
 const val REG_SUBMIT = "Continue"
-const val REG_AFTER_PAY = "After you pay, your unlock code is shown on the payment page. Paste it here."
+const val REG_AFTER_PAY = "Paste the code from the payment page."
 const val REG_PICK_FIRST = "Pick a number first."
 const val REG_EMAIL_BAD = "Enter your email."
 const val REG_MOVE_BAD = "Enter the number to move and the Transfer PIN."
@@ -136,7 +136,7 @@ fun GnRegForm(
         RegField("Number to move", GnRegMemory.moveTel, { GnRegMemory.moveTel = regOneLine(it).take(20); localError = null }, "kl-reg-move-tel", KeyboardType.Phone,
             imeAction = ImeAction.Done)
         RegField("Transfer PIN", GnRegMemory.pin, { GnRegMemory.pin = it.take(30); localError = null }, "kl-reg-pin", KeyboardType.NumberPassword, secret = true)
-        RegField("Carrier account number (if you have one)", GnRegMemory.accountNo, { GnRegMemory.accountNo = it.take(40) }, "kl-reg-account")
+        RegField("Account number (optional)", GnRegMemory.accountNo, { GnRegMemory.accountNo = it.take(40) }, "kl-reg-account")
         Text(picked?.let { "Temporary number: " + it.pretty } ?: REG_PICK_FIRST, color = if (picked != null) KeylineColors.Accent else KeylineColors.Muted,
             fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-reg-selected-temp"))
     } else {
@@ -159,8 +159,8 @@ fun GnRegForm(
     Small(REG_PRICE_CAPTION, "kl-reg-price")
     if (working) Text(PhoneLinkCopy.ONB_WORKING, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-reg-working"))
     (localError ?: error)?.let { Text(it, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-reg-error")) }
-    if (error != null && errorCode != null) Text("Code: " + errorCode, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-reg-code"))
-    if (error != null && onShareLog != null) TextButton(onShareLog, Modifier.testTag("kl-reg-share-log")) { Text(PhoneLinkCopy.ONB_SHARE_LOG, color = KeylineColors.Accent) }
+    if (error != null && errorCode != null && debugBuild()) Text("Code: " + errorCode, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-reg-code"))
+    if (error != null && onShareLog != null && debugBuild()) TextButton(onShareLog, Modifier.testTag("kl-reg-share-log")) { Text(PhoneLinkCopy.ONB_SHARE_LOG, color = KeylineColors.Accent) }
     Primary(REG_SUBMIT, "kl-reg-submit", enabled = !working) {
         localError = when {
             move && (GnRegMemory.moveTel.count { it.isDigit() } < 10 || GnRegMemory.pin.isBlank()) -> REG_MOVE_BAD

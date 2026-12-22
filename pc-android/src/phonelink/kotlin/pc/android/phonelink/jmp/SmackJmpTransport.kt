@@ -46,8 +46,26 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
 
     override val connected: Boolean get() = conn?.isAuthenticated == true
 
+    /** 2.2.33: set after a "conflict" stream error; the next connect builds a fresh connection with a new resource. */
+    @Volatile private var rotateResource = false
+
+    private fun noteStreamError(e: Throwable, where: String): String? {
+        val cond = JmpConnect.streamErrorCondition(e) ?: return null
+        JmpConnect.log("$where stream error condition=$cond")
+        if (cond == "conflict") rotateResource = true
+        return cond
+    }
+
     override fun connect(account: JmpAccount, net: JmpNet) {
         var c = conn
+        // 2.2.33 HOSS B1: rotate even when the conflict happened at login/connect and left conn == null.
+        if (rotateResource) {
+            rotateResource = false
+            runCatching { c?.instantShutdown() }
+            conn = null; c = null
+            JmpDeviceResource.rotate(androidContext)
+            JmpConnect.log("stream resource rotated after conflict")
+        }
         if (c == null || key != account to net || !(c.isDisconnectedButSmResumptionPossible)) {
             runCatching { c?.instantShutdown() }
             c = build(account, net); conn = c; key = account to net
@@ -57,7 +75,8 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
                 try { c.connect() } catch (e: Exception) {
                     // 2.2.21: Smack's own DNS lookup failed or the SRV host did not answer: retry straight to host:5222 via system DNS.
                     if (net.viaTor || c.isDisconnectedButSmResumptionPossible) throw e
-                    JmpConnect.log("stream connect failed: " + JmpConnect.tag(e))
+                    JmpConnect.log("stream connect failed: " + JmpConnect.tagWithStream(e))   // 2.2.33: + stream condition
+                    noteStreamError(e, "stream connect")
                     runCatching { c.instantShutdown() }
                     c = JmpConnect.connect("stream", account.domain, net) { configure(it, account) }
                     conn = c
@@ -65,6 +84,11 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
             }
             if (!c.isAuthenticated) c.login()
         } catch (e: SASLErrorException) { runCatching { c.disconnect() }; throw JmpAuthException("sign-in refused") }
+        catch (e: Exception) {
+            // 2.2.33: log the stream error condition and drop a failed connection so the retry starts clean.
+            if (noteStreamError(e, "stream login") != null) { runCatching { c.instantShutdown() }; if (conn === c) conn = null }
+            throw e
+        }
     }
 
     private fun configure(b: XMPPTCPConnectionConfiguration.Builder, account: JmpAccount) {
@@ -80,7 +104,10 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
         c.setUseStreamManagement(true); c.setUseStreamManagementResumption(true); c.setPreferredResumptionTime(600)
         c.addConnectionListener(object : ConnectionListener {
             override fun authenticated(connection: XMPPConnection, resumed: Boolean) { listener?.onConnected(resumed) }
-            override fun connectionClosedOnError(e: Exception) { listener?.onDisconnected(e) }
+            override fun connectionClosedOnError(e: Exception) {
+                noteStreamError(e, "stream closed")   // 2.2.33
+                listener?.onDisconnected(e)
+            }
         })
         c.addAsyncStanzaListener({ st ->
             val m = st as Message

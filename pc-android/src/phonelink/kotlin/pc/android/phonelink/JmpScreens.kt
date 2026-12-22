@@ -45,7 +45,8 @@ import java.util.Locale
  */
 
 @Composable
-internal fun rememberJmpBrowser(): LinkOpener { val ctx = LocalContext.current; return LinkOpener { AffiliateLinks.openInSystemBrowser(ctx, it) } }
+// 2.2.33 HOSS P0-3: pages open in KeyLine's in-app sheet, never the system browser.
+internal fun rememberJmpBrowser(): LinkOpener = rememberInAppOpener()
 
 private val SentBubble = Color(0xFF0F3B28)   // KeylineScheme.primaryContainer (sent messages)
 
@@ -134,7 +135,7 @@ fun JmpConnectCard(
             if (!JmpAccount.isValidJid(jid)) err = PhoneLinkCopy.SIGNIN_BAD_JID else { onSignIn(jid.trim(), pw); pw = "" }
         }
     } else {
-        Text(signedInAs, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-signed-in"))
+        Text(PhoneLinkCopy.SIGNED_IN, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-signed-in"))   // 2.2.33 HOSS P0-4: no raw account ID
         StatusLine(status)
         Primary(PhoneLinkCopy.TEXTS, "kl-jmp-texts", onClick = onTexts)
         Secondary(PhoneLinkCopy.JMP_MENU, "kl-jmp-menu", onMenu)
@@ -173,10 +174,10 @@ fun JmpOnboardCard(jmp: JmpStepUi, ui: JmpOnboardUi) = Column(verticalArrangemen
         if (working) Text(PhoneLinkCopy.ONB_WORKING, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-onb-working"))
         ui.state.reason?.takeIf { ui.state.phase == pc.android.phonelink.jmp.JmpSignupState.Phase.FAILED }?.let {
             Text(PhoneLinkCopy.onboardError(it), color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-onb-error"))
-            ui.state.errorCode?.let { code ->
+            ui.state.errorCode?.takeIf { pc.android.BuildConfig.DEBUG }?.let { code ->
                 Text("Code: $code", color = KeylineColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-onb-code"))
             }
-            ui.onShareLog?.let { share ->
+            ui.onShareLog?.takeIf { pc.android.BuildConfig.DEBUG }?.let { share ->
                 TextButton(share, Modifier.testTag("kl-jmp-onb-share-log")) {
                     Text(PhoneLinkCopy.ONB_SHARE_LOG, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -230,7 +231,8 @@ fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (Stri
         if (!lineLabel.isNullOrBlank()) {
             Text(lineLabel, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-line-label"))
         }
-        Text(PhoneLinkCopy.JMP_NOT_E2E, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-texts-notice"))
+        // 2.2.33 HOSS P1-7: one short line; the full notice is under Details.
+        Text(PhoneLinkCopy.NO_911_SHORT, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-texts-notice"))
         if (noNumber) NeedNumberBanner(onPickNumber)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { field(number, { number = it; err = null }, PhoneLinkCopy.NEW_TEXT_HINT, "kl-jmp-new-number", error = err, keyboard = KeyboardType.Phone) }
@@ -266,7 +268,9 @@ fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (Stri
 @Composable
 fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Status, onSend: (String) -> Unit, onRetry: (String) -> Unit, onBack: () -> Unit, onCall: (() -> Unit)? = null, lineLabel: String? = null,
     /** 2.2.32: this line has no phone number yet: sending and calling are refused, never a fake "sent". */
-    noNumber: Boolean = false, onPickNumber: (() -> Unit)? = null) {
+    noNumber: Boolean = false, onPickNumber: (() -> Unit)? = null,
+    /** 2.2.33: opens the share sheet with the KeyLine invite. Never sends a text. */
+    onInviteKeyline: (() -> Unit)? = null) {
     val list = remember(texts, thread) { texts.filter { it.thread == thread }.sortedBy { it.atMs } }
     var msg by rememberSaveable { mutableStateOf("") }
     val state = rememberLazyListState()
@@ -279,9 +283,27 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                     Text(lineLabel, color = KeylineColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-line-label"))
                 }
             }
-            if (onCall != null && !noNumber && thread != JmpAddress.SERVICE_THREAD) Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
-                .clickable(onClick = onCall).testTag("kl-jmp-call"), contentAlignment = Alignment.Center) {
-                Icon(CallIcons.Call, PhoneLinkCopy.CALL, tint = KeylineColors.Accent, modifier = Modifier.size(24.dp))
+            if (thread != JmpAddress.SERVICE_THREAD) Row(Modifier.align(Alignment.TopEnd), verticalAlignment = Alignment.CenterVertically) {
+                if (onCall != null && !noNumber) Box(Modifier.size(48.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
+                    .clickable(onClick = onCall).testTag("kl-jmp-call"), contentAlignment = Alignment.Center) {
+                    Icon(CallIcons.Call, PhoneLinkCopy.CALL, tint = KeylineColors.Accent, modifier = Modifier.size(24.dp))
+                }
+                if (onInviteKeyline != null) {
+                    // 2.2.33 HOSS P0-5.5: overflow with "Invite to KeyLine" (share sheet; never sends a text).
+                    var more by remember { mutableStateOf(false) }
+                    Box {
+                        Box(Modifier.size(48.dp).clip(CircleShape).clickable { more = true }.testTag("kl-jmp-thread-more"), contentAlignment = Alignment.Center) {
+                            Text("⋯", color = KeylineColors.Muted, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        }
+                        androidx.compose.material3.DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(PhoneLinkCopy.INVITE_KEYLINE) },
+                                onClick = { more = false; onInviteKeyline() },
+                                modifier = Modifier.testTag("kl-jmp-invite-keyline"),
+                            )
+                        }
+                    }
+                }
             }
         }
         if (noNumber) NeedNumberBanner(onPickNumber)
@@ -301,6 +323,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                 }
             }
         }
+        // 2.2.33 HOSS P0-5.5: the invite moved out of the thread into the header overflow (see below).
         if (thread != JmpAddress.SERVICE_THREAD && !noNumber) Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { field(msg, { msg = it }, PhoneLinkCopy.MSG_HINT, "kl-jmp-msg-input", singleLine = false) }
             IconButton({ if (msg.isNotBlank()) { onSend(msg); msg = "" } }, Modifier.testTag("kl-jmp-send"), enabled = msg.isNotBlank()) {
@@ -454,7 +477,14 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
     /** 2.2.31: Share code for the active line (business / team line). Never logged. */
     shareLineCode: String? = null,
     /** 2.2.32: the line's Jabber ID, shown here in line settings instead of on the main line card. */
-    lineJid: String? = null) {
+    lineJid: String? = null,
+    /** 2.2.33 HOSS P0-5.2: remove this line from this phone (after confirmation). null = hidden. */
+    onRemoveLine: (() -> Unit)? = null,
+    /** 2.2.33 HOSS P1-6: Move my number, moved here from the active lines card. */
+    onMoveNumber: (() -> Unit)? = null) {
+    var confirmRemove by remember { mutableStateOf(false) }
+    var confirmCancel by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var details by remember { mutableStateOf(false) }
     var all by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { loadList() }.onSuccess { all = it }.onFailure { failed = true } }
@@ -463,8 +493,14 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
     val hasSubaccount = JmpNodes.SUBACCOUNT in availableNodes
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-menu-screen"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         JmpTop(PhoneLinkCopy.JMP_MENU, "kl-jmp-menu", onBack)
-        Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-provider"))
-        if (!lineJid.isNullOrBlank()) Text(lineJid, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-line-jid"))
+        // 2.2.33 HOSS P1-11: legal line and account ID live under Details.
+        TextButton({ details = !details }, Modifier.heightIn(min = 48.dp).testTag("kl-jmp-menu-details")) {
+            Text(PhoneLinkCopy.DETAILS, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (details) {
+            Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-provider"))
+            if (!lineJid.isNullOrBlank()) Text(PhoneLinkCopy.ACCOUNT_ID + ": " + lineJid, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-line-jid"))
+        }
         if (numberLock != null) NumberLockCard(numberLock)
         if (shareLineCode != null) ShareLineCard(shareLineCode)
         if (hasRefer) {
@@ -482,22 +518,48 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
             }
         }
         Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-run-register") { onGetNumber() }
-        Secondary(PhoneLinkCopy.PORT_IN, "kl-jmp-run-lnp") { onRun(JmpNodes.PORT_IN, PhoneLinkCopy.PORT_IN) }
+        Secondary(PhoneLinkCopy.PORT_IN, "kl-jmp-run-lnp") { if (onMoveNumber != null) onMoveNumber() else onRun(JmpNodes.PORT_IN, PhoneLinkCopy.PORT_IN) }
         Secondary(PhoneLinkCopy.CALL_SETTINGS, "kl-jmp-run-calls") { onRun(JmpNodes.CALL_SETTINGS, PhoneLinkCopy.CALL_SETTINGS) }
         // 2.2.22: plain-English menu (Billing, Voicemail, ...). JMP's own names and raw command names are never shown.
         when {
             failed -> Small(PhoneLinkCopy.FORM_ERROR, "kl-jmp-list-error")
-            all == null -> Small(PhoneLinkCopy.FORM_LOADING)
+            all == null -> SpinnerLine(PhoneLinkCopy.FORM_LOADING, "kl-jmp-menu-loading")
             // 2.2.30 / 2.2.31: hide commands already surfaced as dedicated cards so they aren't duplicated or desynced.
             else -> JmpMenuLabels.items(all!!).filter { (node, _) ->
                 (numberLock == null || node != pc.android.phonelink.jmp.JmpNodes.PORT_OUT_PIN) &&
                     (!hasRefer || node != pc.android.phonelink.jmp.JmpNodes.REFERRAL_CODES) &&
                     (!hasSubaccount || node != pc.android.phonelink.jmp.JmpNodes.SUBACCOUNT)
             }.forEach { (node, label) ->
-                Text(label, color = KeylineColors.Accent, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().clickable { onRun(node, label) }.padding(vertical = 8.dp).testTag("kl-jmp-cmd-${node}"))
+                val cancel = node == "terminate account"
+                Text(if (cancel) label + "…" else label, color = if (cancel) KeylineColors.Red else KeylineColors.Accent, fontSize = 15.sp,
+                    modifier = Modifier.fillMaxWidth().clickable { if (cancel) confirmCancel = node to label else onRun(node, label) }.heightIn(min = 48.dp).padding(vertical = 12.dp).testTag("kl-jmp-cmd-${node}"))
             }
         }
         Small(PhoneLinkCopy.PAY_ON_JMP)
+        if (onRemoveLine != null) {
+            // 2.2.33 HOSS P0-5.2: remove the line from this phone. Does not cancel the JMP account.
+            TextButton({ confirmRemove = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("kl-jmp-remove-line")) {
+                Text(PhoneLinkCopy.REMOVE_LINE, color = KeylineColors.Red, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+    if (confirmRemove && onRemoveLine != null) AlertDialog(
+        onDismissRequest = { confirmRemove = false },
+        containerColor = KeylineColors.Surface, titleContentColor = KeylineColors.Text, textContentColor = KeylineColors.Text,
+        modifier = Modifier.testTag("kl-jmp-remove-line-confirm"),
+        text = { Text(PhoneLinkCopy.REMOVE_LINE_Q) },
+        confirmButton = { TextButton({ confirmRemove = false; onRemoveLine() }, Modifier.testTag("kl-jmp-remove-line-yes")) { Text(PhoneLinkCopy.REMOVE_LINE, color = KeylineColors.Red, fontWeight = FontWeight.SemiBold) } },
+        dismissButton = { TextButton({ confirmRemove = false }, Modifier.testTag("kl-jmp-remove-line-no")) { Text(PhoneLinkCopy.CANCEL, color = KeylineColors.Muted) } },
+    )
+    confirmCancel?.let { (node, label) ->
+        AlertDialog(
+            onDismissRequest = { confirmCancel = null },
+            containerColor = KeylineColors.Surface, titleContentColor = KeylineColors.Text, textContentColor = KeylineColors.Text,
+            modifier = Modifier.testTag("kl-jmp-cancel-account-confirm"),
+            text = { Text(PhoneLinkCopy.CANCEL_ACCOUNT_Q) },
+            confirmButton = { TextButton({ confirmCancel = null; onRun(node, label) }, Modifier.testTag("kl-jmp-cancel-account-yes")) { Text(PhoneLinkCopy.GN_CONTINUE, color = KeylineColors.Red, fontWeight = FontWeight.SemiBold) } },
+            dismissButton = { TextButton({ confirmCancel = null }, Modifier.testTag("kl-jmp-cancel-account-no")) { Text(PhoneLinkCopy.CANCEL, color = KeylineColors.Muted) } },
+        )
     }
 }
 
@@ -541,10 +603,14 @@ fun JmpCommandScreen(
     /** 2.2.24: wait for XMPP ONLINE before sending; reconnect on open and on Try again. */
     ready: Boolean = true,
     onConnect: (() -> Unit)? = null,
-    waitTimeoutMs: Long = 35_000L,
+    waitTimeoutMs: Long = 60_000L,
     /** 2.2.25: called when port-in (lnp) hits feature-not-implemented because no temporary JMP number is registered yet. */
     onNeedsRegister: (() -> Unit)? = null,
+    /** 2.2.33: gentle reconnect repeated while waiting to come online (conflict rotates the resource). */
+    onReconnect: (() -> Unit)? = null,
 ) {
+    val phoneOnline = pc.android.phonelink.rememberPhoneOnline()
+    val phoneOnlineNow by rememberUpdatedState(phoneOnline)
     var step by remember(node) { mutableStateOf<CommandStep?>(null) }
     val values = remember(node) { mutableStateMapOf<String, List<String>>() }
     var busy by remember { mutableStateOf(true) }
@@ -593,22 +659,32 @@ fun JmpCommandScreen(
         } else {
             waiting = true; busy = true; error = null
             onConnect?.invoke()
-            delay(waitTimeoutMs)
+            var waited = 0L
+            while (waited < waitTimeoutMs && !currentReady) {
+                delay(minOf(5_000L, waitTimeoutMs - waited))
+                waited += 5_000L
+                if (!currentReady && waited < waitTimeoutMs) (onReconnect ?: onConnect)?.invoke()
+            }
             if (!currentReady) {
                 waiting = false; busy = false
                 pc.android.phonelink.jmp.JmpConnect.log("jmp_cmd node=$node err=not_online")
-                error = PhoneLinkCopy.FORM_OFFLINE
+                error = if (!phoneOnlineNow) PhoneLinkCopy.OFFLINE_PHONE else PhoneLinkCopy.FORM_OFFLINE
             }
         }
     }
     val close = { val s = step; if (s != null && !s.done) scope.launch { runCatching { run(s, CmdAction.CANCEL, emptyMap()) } }; onBack() }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-cmd-screen"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        JmpTop(step?.form?.title?.takeIf { it.isNotBlank() } ?: title, "kl-jmp-cmd", { close() })
-        Text(PhoneLinkCopy.JMP_PROVIDER, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-provider"))
+        // 2.2.33 HOSS P0-4: KeyLine's plain title, never JMP's raw form title.
+        JmpTop(title, "kl-jmp-cmd", { close() })
         val s = step
-        if (waiting) Small(PhoneLinkCopy.FORM_CONNECTING, "kl-jmp-connecting")
-        else if (s == null && busy) Small(PhoneLinkCopy.FORM_LOADING, "kl-jmp-loading")
-        if (s != null) {
+        val native = s != null && JmpCodeExtract.isCodeCommand(node)
+        if (waiting) SpinnerLine(PhoneLinkCopy.CONNECTING_JMP, "kl-jmp-connecting")
+        else if (s == null && busy) SpinnerLine(PhoneLinkCopy.FORM_LOADING, "kl-jmp-loading")
+        if (s != null && native) {
+            // 2.2.33 HOSS P1-9 / P1-10: native cards, no raw JMP form text.
+            if (node == JmpNodes.REFERRAL_CODES) ReferFriendCard(JmpCodeExtract.referralCodes(s)) else AddLineCard(JmpCodeExtract.lineCode(s))
+            Primary(PhoneLinkCopy.FORM_CLOSE, "kl-jmp-native-close", onClick = close)
+        } else if (s != null) {
             s.notes.forEach { n -> PlCard("kl-jmp-note", if (n.type == "info") KeylineColors.Outline.copy(alpha = 0.6f) else KeylineColors.Amber.copy(alpha = 0.7f)) {
                 Text(n.text, color = if (n.type == "error") KeylineColors.Red else KeylineColors.Text, fontSize = 14.sp) } }
             s.form?.let { f ->
@@ -619,7 +695,7 @@ fun JmpCommandScreen(
             s.links.forEach { l ->
                 PlCard("kl-jmp-link", KeylineColors.Accent.copy(alpha = 0.6f)) {
                     l.desc?.let { Text(it, color = KeylineColors.Text, fontSize = 14.sp) }
-                    Secondary(PhoneLinkCopy.FORM_OPEN_LINK, "kl-jmp-open-link") { opener.open(l.url) }
+                    Secondary(PhoneLinkCopy.FORM_OPEN_LINK, "kl-jmp-open-link") { InAppPages.show(l.url) }   // 2.2.33: in-app sheet
                     Small(PhoneLinkCopy.PAY_ON_JMP)
                 }
             }
@@ -650,7 +726,8 @@ fun JmpCommandScreen(
 @Composable
 internal fun FormFieldView(f: FormField, values: MutableMap<String, List<String>>, showMissing: Boolean) {
     val name = f.name
-    val label = f.title + if (f.required) " *" else ""
+    // 2.2.33 HOSS P0-4: plain labels for known JMP fields.
+    val label = plainFieldLabel(f) + if (f.required) " *" else ""
     val tag = "kl-jmp-f-${name ?: "fixed"}"
     val cur = name?.let { values[it] } ?: f.values
     val err = if (showMissing && f.required && cur.none { it.isNotBlank() } && f.type !in setOf(FieldType.FIXED, FieldType.HIDDEN, FieldType.BOOLEAN)) PhoneLinkCopy.FORM_REQUIRED else null
@@ -748,4 +825,14 @@ object JmpMenuLabels {
 internal fun jmpPhoneField(f: FormField): Boolean {
     val key = ((f.name ?: "") + " " + f.title).lowercase()
     return f.type != FieldType.JID_SINGLE && f.type != FieldType.JID_MULTI && Regex("\\b(tel|telephone|phone|number)\\b").containsMatchIn(key)
+}
+
+/** 2.2.33 HOSS P0-4: plain-English labels for known JMP form fields; otherwise JMP's label. */
+internal fun plainFieldLabel(f: pc.android.phonelink.jmp.FormField): String {
+    val key = ((f.name ?: "") + " " + (f.label ?: "")).lowercase()
+    return when {
+        "jabber" in key || key.trim() == "jid" -> PhoneLinkCopy.ACCOUNT_ID
+        "pin" in key.split(' ', '_', '-') -> "Transfer PIN"
+        else -> f.title
+    }
 }

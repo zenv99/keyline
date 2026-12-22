@@ -65,13 +65,13 @@ class PhoneLinkJmpRender {
         val s = pc.android.phonelink.promo.PromoSession(MapPromoPrefs(), "render-a")
         show { PhoneLinkCheckoutScreen(null, { _: String -> PhoneLinkLicense.Result.Invalid("x") }, {}, release = false, opener = noop,
             promoSource = pc.android.phonelink.promo.HouseAdSource(null), promoSession = s) }
-        rule.onNodeWithTag("kl-promo-slot").performScrollTo(); capture("pl-08-upgrade-promo-slot")
+        rule.onNodeWithTag("kl-promo-slot").assertDoesNotExist(); capture("pl-08-upgrade-promo-slot")   // 2.2.33: hidden
     }
     @Test fun r9_upgrade_promo_dismissed() {
         val s = pc.android.phonelink.promo.PromoSession(MapPromoPrefs(), "render-b")
         show { PhoneLinkCheckoutScreen(null, { _: String -> PhoneLinkLicense.Result.Invalid("x") }, {}, release = false, opener = noop,
             promoSource = pc.android.phonelink.promo.HouseAdSource(null), promoSession = s) }
-        rule.onNodeWithTag("kl-promo-dismiss", useUnmergedTree = true).performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-promo-dismiss", useUnmergedTree = true).assertDoesNotExist()   // 2.2.33: hidden
         rule.onNodeWithTag("kl-pl-details-link").performScrollTo(); capture("pl-09-upgrade-promo-dismissed")
     }
     @Test fun r1e_checkout_yearly_chosen() {

@@ -51,7 +51,7 @@ fun NumberOrdersCard(orders: List<NumberOrder>, onBurn: (String) -> Unit, onAdd:
             if (orders.isEmpty()) {
                 Text("You don't have a number on this account yet. A number is optional — KeyLine-to-KeyLine calls never need one.", color = KeylineColors.Muted, fontSize = 14.sp)
             } else {
-                SectionCard("Your numbers", Icons.Default.Phone) {
+                SectionCard("Numbers", Icons.Default.Phone) {
                     orders.forEach { o -> NumberRow(o, onBurnRequest = { pendingBurn = o }, onHelpInstall = onHelpInstall) }
                 }
             }

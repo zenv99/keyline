@@ -273,7 +273,7 @@ class JmpCallManager(
                 ct.transport.candidates.forEach { cand -> onEngine { it.addRemoteCandidate(cand.toSdp(ufrag), ct.name) } }
             }
             "session-terminate" -> end(if (j.reason == null || j.reason == "success" || j.reason == "decline" || j.reason == "cancel" || j.reason == "busy" || c.state == JmpCall.State.ACTIVE) JmpCall.State.ENDED else JmpCall.State.FAILED,
-                when (j.reason) { "busy" -> "Busy"; "decline" -> "Call declined"; "success", "cancel", null -> null; else -> j.reasonText ?: "Call ended (" + j.reason + ")" })
+                when (j.reason) { "busy" -> "Busy"; "decline" -> "Call declined"; "success", "cancel", null -> null; else -> "Call ended" })
             "session-info" -> {}
             else -> return false
         }

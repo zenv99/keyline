@@ -87,9 +87,10 @@ class PhoneLinkPromoLogicTest {
         val phonelink = File("src/phonelink"); assertTrue(phonelink.isDirectory)
         val calls = phonelink.walk().filter { it.extension == "kt" && it.name != "PromoSlot.kt" }
             .sumOf { Regex("\\bPromoSlot\\(").findAll(it.readText()).count() }
-        assertEquals(1, calls)
+        // 2.2.33 HOSS P0-3: Featured promo slot hidden on Phone Link (no call sites left).
+        assertEquals(0, calls)
         val screens = File("src/phonelink/kotlin/pc/android/phonelink/PhoneLinkScreens.kt").readText()
-        assertTrue(screens.contains("PromoSlot(pc.android.phonelink.promo.PromoScreen.PHONE_LINK_UPGRADE"))
+        assertTrue(!screens.contains("PromoSlot(pc.android.phonelink.promo.PromoScreen.PHONE_LINK_UPGRADE"))
         listOf(File("src/main"), File("../src/simplex-chat/apps/multiplatform/common/src")).filter { it.isDirectory }.forEach { root ->
             root.walk().filter { it.extension == "kt" }.forEach { f ->
                 val t = f.readText(); assertFalse("${f.path} uses the promo slot", t.contains("PromoSlot") || t.contains("phonelink.promo"))
@@ -149,22 +150,18 @@ class PhoneLinkPromoUiTest {
     } }
 
     @Test fun upgrade_screen_shows_a_plus_social_first_and_opens_a_plain_link() {
+        // 2.2.33 HOSS P0-3: promo slot hidden on Phone Link even when a source is passed.
         val s = PromoSession(MapPromoPrefs(), "ui1"); checkout(s)
-        rule.onAllNodesWithTag("kl-promo-slot").assertCountEquals(1)
-        rule.onNodeWithTag("kl-promo-slot").performScrollTo()
-        rule.onNodeWithTag("kl-promo-title", useUnmergedTree = true).assertTextEquals("A+ Social")
-        rule.onNodeWithTag("kl-promo-placeholder", useUnmergedTree = true).assertExists()
-        assertEquals(1, s.impressions)
-        rule.onNodeWithTag("kl-promo-slot").performClick()
-        assertEquals(listOf("https://aplussocial.tech"), opened)
-        rule.waitForIdle(); assertEquals(1, s.impressions)                        // one rotation per view, no recount on recomposition
+        rule.onAllNodesWithTag("kl-promo-slot").assertCountEquals(0)
+        assertEquals(0, s.impressions)
+        assertTrue(opened.isEmpty())
     }
 
     @Test fun x_dismisses_for_the_session() {
+        // 2.2.33 HOSS P0-3: promo slot hidden on Phone Link.
         val s = PromoSession(MapPromoPrefs(), "ui2"); checkout(s)
-        rule.onNodeWithTag("kl-promo-dismiss", useUnmergedTree = true).performScrollTo().performClick()
         rule.onNodeWithTag("kl-promo-slot").assertDoesNotExist()
-        assertTrue(s.dismissed); assertTrue(opened.isEmpty())
+        assertTrue(opened.isEmpty())
     }
 
     @Test fun capped_session_shows_no_slot() {

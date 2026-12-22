@@ -178,7 +178,7 @@ fun JmpConfirmNumberScreen(
     JmpLegalDetails(opener)
 }
 
-/** Step 3 (owner, Dec 17, 2026): only the number, "Your number is ready" and one Done button. */
+/** Step 3 (owner, Dec 17, 2026): only the number, "Ready to use" and one Done button. */
 @Composable
 fun JmpDoneScreen(number: String, onDone: () -> Unit) = Column(
     Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-done"),

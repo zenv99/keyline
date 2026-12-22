@@ -249,6 +249,25 @@ object NtfManager {
   private fun keylineFullScreenAllowed(): Boolean =
     android.os.Build.VERSION.SDK_INT < 34 || runCatching { manager.canUseFullScreenIntent() }.getOrDefault(true)
 
+  // 2.2.33: short partial wake lock while a KeyLine call rings, so Doze cannot suspend the CPU before the ring and the
+  // lock-screen call screen start (same approach as Phone Link calls, 2.2.31). Times out automatically; also released as
+  // soon as the call notification is cancelled (answered, declined, missed or ended).
+  const val CALL_RING_WAKE_MS: Long = 20_000L
+  private var callRingWakeLock: android.os.PowerManager.WakeLock? = null
+
+  private fun holdCallRingWakeLock() {
+    runCatching {
+      val pm = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+      val wl = callRingWakeLock ?: pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "keyline:call-ring")
+        .also { it.setReferenceCounted(false); callRingWakeLock = it }
+      wl.acquire(CALL_RING_WAKE_MS)
+    }
+  }
+
+  private fun releaseCallRingWakeLock() {
+    runCatching { callRingWakeLock?.let { if (it.isHeld) it.release() } }
+  }
+
   fun notifyCallInvitation(invitation: RcvCallInvitation): Boolean {
     if (chat.simplex.common.PcBranding.KEYLINE && KeylineBlocked.isBlocked(invitation.contact.id)) return false
     ensureCallChannel()
@@ -261,6 +280,7 @@ object NtfManager {
           "onForeground ${isAppOnForeground}, fullScreenAllowed ${keylineFullScreenAllowed()}"
     )
     if (isAppOnForeground) return false
+    if (chat.simplex.common.PcBranding.KEYLINE) holdCallRingWakeLock() // 2.2.33
     val contactId = invitation.contact.id
     Log.d(TAG, "notifyCallInvitation $contactId")
     val image = invitation.contact.image
@@ -440,9 +460,11 @@ object NtfManager {
 
   fun cancelCallNotification() {
     manager.cancel(CallNotificationId)
+    releaseCallRingWakeLock() // 2.2.33
   }
 
   fun cancelAllNotifications() {
+    releaseCallRingWakeLock()   // 2.2.33 HOSS N3
     ntfCount.resetAll()
     manager.cancelAll()
   }
