@@ -188,6 +188,7 @@ object PhoneLinkEntry {
             if (valid && status == JmpClient.Status.ONLINE) runCatching { JmpRuntime.refreshPhoneNumbers(ctx) }
         }
         val texts by jmp.texts.collectAsState()
+        val failReasons by jmp.failReasons.collectAsState()
         var account by remember { mutableStateOf(jmp.account?.bareJid) }
         // Screens: 0 setup, 1 unlock, 2 move, 3 texts, 4 thread, 5 JMP account, 6 command, 7 pick a number, 8 confirm, 9 done,
         // 10 get a number (easy flow, GetNumberFlow.kt). Locked users may use 1 and 10 (browsing numbers is free); JMP's
@@ -347,6 +348,7 @@ object PhoneLinkEntry {
                 DisposableEffect(thread, activeLineId) { jmp.openThread = thread; onDispose { jmp.openThread = null } }
                 JmpThreadScreen(thread, texts, status, onSend = { jmp.send(thread, it) }, onRetry = { jmp.retry(it) }, onBack = { screen = 0 },
                     onCall = { ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, thread, activeLine?.id)) },
+                    failReasons = failReasons,
                     noNumber = activeLine?.let { !JmpRuntime.hasPhoneNumber(ctx, it.id) } == true,
                     onPickNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
                     lineLabel = activeLine?.let { l -> if (l.number.isNotBlank()) pc.android.phonelink.jmp.JmpAddress.pretty(l.number) else l.label.ifBlank { null } },
@@ -395,6 +397,7 @@ object PhoneLinkEntry {
             } else JmpCommandScreen(cmdTitle, cmdNode, run = { prev, action, values -> jmp.command(cmdNode, prev, action, values) }, onBack = { if (cmdNode == JmpNodes.REGISTER) bringAfter = false; screen = cmdBack },
                 prefillTel = pickedE164.takeIf { it.isNotEmpty() },
                 portPrefill = cmdNode == JmpNodes.PORT_IN,
+                lineNew = !pc.android.phonelink.jmp.JmpLinePhone.receivedFromPhone(texts),
                 ready = status == JmpClient.Status.ONLINE,
                 onConnect = { jmp.start(); jmp.onNetworkAvailable() },
                 onReconnect = { jmp.ensureConnecting() },
@@ -566,6 +569,12 @@ object PhoneLinkEntry {
                             ?: pc.android.phonelink.PhoneLinkCopy.GN_ERR_SETUP.takeIf { status == JmpClient.Status.BAD_LOGIN },
                         onRetryPrepare = { signup.reset(); gnPrepare() },
                         run = { prev, action, values -> jmp.command(JmpNodes.REGISTER, prev, action, values) },
+                        // 2.2.38: "Invite friends first" only if JMP returns a reusable code for this account; sharing leaves the saved order untouched.
+                        loadInviteCode = { pc.android.phonelink.JmpCodeExtract.reusableCode(jmp.command(JmpNodes.REFERRAL_CODES)) },
+                        onInvite = { code ->
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, pc.android.phonelink.PhoneLinkCopy.referShareText(code)) }
+                            runCatching { ctx.startActivity(android.content.Intent.createChooser(send, pc.android.phonelink.PhoneLinkCopy.REFER_TITLE)) }
+                        },
                         savedPayUrl = gn.jmpPayUrl, payOpened = gn.jmpPayOpened,
                         onPayUrl = { u -> if (u != gn.jmpPayUrl) saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayUrl = u)) },
                         savedDeposit = gn.jmpDeposit,

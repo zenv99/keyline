@@ -133,6 +133,8 @@ class PhoneLinkJmpBuiltInTest {
         var started = false
         rule.setContent { KeylineTheme { MoveNumberScreen({}, opener = opener, onStartMove = { started = true }, canStartMove = true) } }
         rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
-        rule.onNodeWithTag("kl-pl-move-start").performScrollTo().performClick(); assertTrue(started)
+        // 2.2.38: Start the move first shows the two choices; nothing is started (nothing goes to JMP) until Replace this number.
+        rule.onNodeWithTag("kl-pl-move-start").performScrollTo().performClick(); assertFalse(started)
+        rule.onNodeWithTag("kl-pl-move-replace-go").performScrollTo().performClick(); assertTrue(started)
     }
 }

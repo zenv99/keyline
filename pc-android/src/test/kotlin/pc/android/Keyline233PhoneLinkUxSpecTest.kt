@@ -184,14 +184,14 @@ class Keyline233PhoneLinkUxSpecTest {
     }
 
     @Test fun referral_and_add_line_codes_are_extracted_for_native_cards() {
-        val form = DataForm("result", "Referral", listOf("Share your referral code: AB12CD with friends"),
-            listOf(FormField("code", FieldType.FIXED, "Referral code", values = listOf("AB12CD"))))
-        val step = CommandStep(JmpNodes.REFERRAL_CODES, "s", CmdStatus.COMPLETED, form, emptyList(), emptySet(), null, emptyList())
-        assertTrue(JmpCodeExtract.referralCodes(step).contains("AB12CD"))
+        // 2.2.38: codes are only taken in JMP's real shapes (the old test used a made-up "AB12CD" in a fixed field, which was the guess).
+        val step = CommandStep(JmpNodes.REFERRAL_CODES, "s", CmdStatus.COMPLETED, null,
+            listOf(CmdNote("info", "This code will provide credit equivalent to one month of service to anyone after they sign up and pay: BQ2WXYZA")), emptySet(), null, emptyList())
+        assertEquals(listOf("BQ2WXYZA"), JmpCodeExtract.referralCodes(step))
         assertTrue(JmpCodeExtract.isCodeCommand(JmpNodes.SUBACCOUNT))
         assertFalse(JmpCodeExtract.isCodeCommand(JmpNodes.PORT_IN))
-        rule.setContent { KeylineTheme { ReferFriendCard(listOf("AB12CD")) } }
-        rule.onNodeWithTag("kl-jmp-refer-code-0").assertTextEquals("AB12CD")
+        rule.setContent { KeylineTheme { ReferFriendCard("BQ2WXYZA") } }
+        rule.onNodeWithTag("kl-jmp-refer-code-0").assertTextEquals("BQ2WXYZA")
         rule.onNodeWithTag("kl-jmp-refer-copy-0").assertExists()
         rule.onNodeWithTag("kl-jmp-refer-share-0").assertExists()
     }

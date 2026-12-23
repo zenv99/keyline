@@ -232,15 +232,16 @@ class Keyline238TabsTest {
 
     @Test fun refer_copy_is_the_new_wording_and_never_says_free_number() {
         assertEquals("Standard number included. You both get 1 month credit after your friend pays.", PhoneLinkCopy.REFER_SUB)
-        assertEquals("Try JMP with my code ABC123. Standard number included. We both get 1 month credit after you pay.", PhoneLinkCopy.referShareText("ABC123"))
-        listOf(PhoneLinkCopy.REFER_SUB, PhoneLinkCopy.referShareText("ABC123"), PhoneLinkCopy.REFER_TITLE).forEach {
+        // 2.2.38: replaced by the new invite text (see Keyline238InviteTest for the exact words).
+        assertTrue(PhoneLinkCopy.referShareText("BQ2WXYZA").contains("Enter my code BQ2WXYZA when you sign up for a number. We both get a month free after you pay."))
+        listOf(PhoneLinkCopy.REFER_SUB, PhoneLinkCopy.referShareText("BQ2WXYZA"), PhoneLinkCopy.REFER_TITLE).forEach {
             assertFalse(it, it.contains("free number", ignoreCase = true)); assertFalse(it, it.contains("your number", ignoreCase = true)); assertFalse(it, Regex("\\bown\\b|lifetime", RegexOption.IGNORE_CASE).containsMatchIn(it))
         }
         assertEquals("Refer a friend", PhoneLinkCopy.REFER_TITLE)
     }
 
     @Test fun refer_card_shows_the_new_line_and_the_page_title_and_button_stay() {
-        rule.setContent { KeylineTheme { ReferFriendCard(listOf("ABC123")) } }
+        rule.setContent { KeylineTheme { ReferFriendCard("BQ2WXYZA") } }
         rule.onNodeWithText(PhoneLinkCopy.REFER_TITLE).assertIsDisplayed()
         rule.onNodeWithTag("kl-jmp-refer-native-sub").assertTextEquals(PhoneLinkCopy.REFER_SUB)
         rule.onNodeWithTag("kl-jmp-refer-share-0").assertExists()
@@ -248,7 +249,7 @@ class Keyline238TabsTest {
 
     @Test fun every_new_string_passes_the_copy_rules() {
         listOf(PhoneLinkCopy.CARD_CHARGES_NOTE, PhoneLinkCopy.TAB_CALLS, PhoneLinkCopy.TAB_TEXTS, PhoneLinkCopy.TAB_SETUP, PhoneLinkCopy.SEARCH_HINT, PhoneLinkCopy.NOT_PRIVATE_SHORT,
-            PhoneLinkCopy.RECENT, PhoneLinkCopy.NO_CALLS, PhoneLinkCopy.REFER_SUB, PhoneLinkCopy.referShareText("X1")).forEach { s ->
+            PhoneLinkCopy.RECENT, PhoneLinkCopy.NO_CALLS, PhoneLinkCopy.REFER_SUB).forEach { s ->
             assertTrue(s, s.length <= 220)
             assertFalse(s, Regex("your number|\\bown\\b|lifetime|cheogram|numberbarn|simplex|end-to-end", RegexOption.IGNORE_CASE).containsMatchIn(s))
             assertFalse(s, s.contains("jmp.chat/") || s.contains("numberbarn.com"))
@@ -262,7 +263,7 @@ class Keyline238TabsTest {
     fun refer_line_wraps_inside_the_card_at_320dp_with_large_font() {
         rule.setContent {
             val d = androidx.compose.ui.platform.LocalDensity.current
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 2.0f)) { KeylineTheme { ReferFriendCard(listOf("ABC123")) } }
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 2.0f)) { KeylineTheme { ReferFriendCard("BQ2WXYZA") } }
         }
         val node = rule.onNodeWithTag("kl-jmp-refer-native-sub"); node.assertIsDisplayed()
         val results = mutableListOf<TextLayoutResult>()

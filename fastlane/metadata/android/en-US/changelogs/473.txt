@@ -2,6 +2,12 @@ KeyLine 2.2.38:
 - Phone Link has tabs: Calls, Texts, Setup
 - Opens on Texts once set up, on Setup before
 - Missed calls and unread texts are counted for every line
-- Tapping a notification opens that line
-- Texts sent from another phone on a shared line show here
+- Tapping a text or missed call notification opens that line
+- Tapping a stack of phone notifications opens My Number
+- A text JMP will not send now says why
+- Referral codes show only real codes
+- New invite text with Copy invite and Share
+- The sign-up code step shows a visible code you can change or remove
+- Invite friends first before you pay
+- Port in a number is now Move a number here
 - Card charges note on the JMP card step

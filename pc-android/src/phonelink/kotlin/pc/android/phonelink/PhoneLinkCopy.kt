@@ -272,7 +272,7 @@ object PhoneLinkCopy {
     const val JMP_MENU = "Line settings"
     const val SIGN_OUT = "Sign out"
     const val GET_NUMBER = "Get a number"
-    const val PORT_IN = "Port in a number"
+    const val PORT_IN = "Move a number here"
     const val CALL_SETTINGS = "Call settings"
     const val ALL_COMMANDS = "All JMP commands"
     const val NEW_TEXT = "New text"
@@ -403,7 +403,12 @@ object PhoneLinkCopy {
     const val SIGNED_IN = "Signed in"
     const val CODE_NONE = "No code yet. Try again later."
     const val ADD_LINE_NEXT = "Sign in with this code on the other phone."
-    fun referShareText(code: String) = "Try JMP with my code " + code + ". Standard number included. We both get 1 month credit after you pay."
+    /** 2.2.38: the one invite text (Copy invite and Share). Wording lives only here. Says nothing about Phone Link calls or texts being private. */
+    fun referShareText(code: String) = "Take back your privacy. I'm using KeyLine for private, encrypted chats and calls, and you can get a US or Canada phone number in the app too.\n\n" +
+        "It's Android only for now, no iPhone yet. Best setup: a Pixel 10a with GrapheneOS.\n\n" +
+        "Get it here: https://github.com/zenv99/keyline/releases/latest\n" +
+        "Enter my code " + code + " when you sign up for a number. We both get a month free after you pay.\n\n" +
+        "Why it matters: https://x.com/iluminatibot/status/2135555255341613531"
     const val REMOVED_UNDO = "Removed."
     const val UNDO = "Undo"
     /** 2.2.33: Refer a friend, placed on the active Phone Link screen (not only in line settings). */
@@ -540,10 +545,43 @@ object PhoneLinkCopy {
     const val CALL_MIC_OFF = "Microphone permission is off. Allow it for KeyLine in Settings to make calls."
     const val CALL_OFFLINE = "Can't connect. Try again."
 
+    // --- 2.2.38 round 2 copy ---
+    /** JMP refused a text because this line is new: it must first get one text from a person. */
+    const val TEXT_BLOCKED_NEW = "JMP won't send yet. This line must first get one text from a person's normal phone. Then try again."
+    const val TEXT_BLOCKED_LIMIT = "JMP stopped this text. Try again later, or text JMP support."
+    const val TEXT_BLOCKED_EXPIRED = "JMP says this line has expired. Top up, then try again."
+    const val TEXT_BLOCKED_OTHER = "JMP says:"
+    fun blockedText(r: pc.android.phonelink.jmp.JmpSendFail.Reason): String = when (r.kind) {
+        pc.android.phonelink.jmp.JmpSendFail.Kind.NEW_NUMBER -> TEXT_BLOCKED_NEW
+        pc.android.phonelink.jmp.JmpSendFail.Kind.LIMIT -> TEXT_BLOCKED_LIMIT
+        pc.android.phonelink.jmp.JmpSendFail.Kind.EXPIRED -> TEXT_BLOCKED_EXPIRED
+        pc.android.phonelink.jmp.JmpSendFail.Kind.OTHER -> r.jmpText?.let { "$TEXT_BLOCKED_OTHER $it" } ?: TEXT_FAILED_BANNER
+    }
+    const val REFER_COPY_INVITE = "Copy invite"
+    const val REFER_SHARE = "Share"
+    const val REFER_ONE_TIME = "Single-use codes"
+    /** A new line has to get one text from a person before JMP lets it text or add a line. */
+    const val CODE_NEW_LINE_STEP = "First get one text from a person's normal phone on this line."
+    const val GN_CODE_OWNER_NOTE = "KeyLine's owner also gets credit."
+    const val GN_CODE_REMOVE = "Remove code"
+    const val GN_INVITE_FIRST = "Invite friends first"
+    const val GN_INVITE_FIRST_NOTE = "Invite a friend, get a month free after they pay."
+    /** 2.2.38 Move a number here: two choices before any JMP form. Nothing goes to JMP until the choice and the form. */
+    const val MOVE_KEEP_BOTH = "Keep both"
+    const val MOVE_KEEP_BOTH_SUB = "Adds a second line, \$2.45/month."
+    const val MOVE_REPLACE = "Replace this number"
+    const val MOVE_REPLACE_SUB = "Takes 1–2 weeks."
+    const val MOVE_FACT_BOTH_WORK = "Both numbers work during the move."
+    const val MOVE_FACT_SWITCH = "At the switch, calls and texts are missed for 15–45 minutes."
+    // @@COPY238@@
+    val V238_STRINGS: List<String> get() = listOf(TEXT_BLOCKED_NEW, TEXT_BLOCKED_LIMIT, TEXT_BLOCKED_EXPIRED, TEXT_BLOCKED_OTHER, REFER_COPY_INVITE, REFER_SHARE, REFER_ONE_TIME, CODE_NEW_LINE_STEP, MOVE_KEEP_BOTH, MOVE_KEEP_BOTH_SUB, MOVE_REPLACE, MOVE_REPLACE_SUB, MOVE_FACT_BOTH_WORK, MOVE_FACT_SWITCH, GN_CODE_OWNER_NOTE, GN_CODE_REMOVE, GN_INVITE_FIRST, GN_INVITE_FIRST_NOTE
+        // @@LIST238@@
+    )
+
     val CALL_STRINGS: List<String> = listOf(CALL, CALL_TITLE, CALL_CALLING, CALL_RINGING, CALL_INCOMING, CALL_CONNECTING, CALL_ENDED, CALL_FAILED,
         CALL_ANSWER, CALL_DECLINE, CALL_HANG_UP, CALL_MUTE, CALL_SPEAKER, CALL_KEYPAD, CALL_CLOSE, CALL_MIC_OFF, CALL_OFFLINE)
 
-    val NEW_STRINGS: List<String> get() = CALL_STRINGS + ONB_STRINGS + TABS_STRINGS + listOf(
+    val NEW_STRINGS: List<String> get() = CALL_STRINGS + ONB_STRINGS + TABS_STRINGS + V238_STRINGS + listOf(
         MONTHLY_TITLE, PLAN_1M, SAVE_YEARLY, NEW_RENEW, ROW_PHONE_LINK_PRICE_MONTH, COSTS_TITLE,
         CODE_LABEL, CODE_UNLOCK, CODE_BAD, CODE_EXPIRED, PAY_NOTE, NO_911_NOTICE, NEW_HAVE_KEY, NEW_KEY_LABEL, NEW_UNLOCK, NEW_KEY_BAD, NEW_KEY_ENDED, NEW_TEST_MODE, NEW_COMING_SOON, NEW_MOVE_BUTTON, NEW_AD_FREE,
         MOVE_INTRO, MOVE_WHERE, MOVE_KEEP, MOVE_AFTER, MOVE_REPLACES, GN_PAY_JMP_OTHER_NOTE, GN_PAY_JMP_OTHER_BTN, MOVE_TEXTNOW, MOVE_GOOGLE_VOICE, MOVE_CARRIER, MOVE_OTHER, MOVE_SIGN_UP, MOVE_LNP, MOVE_TIME,

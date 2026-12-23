@@ -24,11 +24,13 @@ class Keyline2212BadgeBackTest {
     // every message builder, the public version and the cancel filters use the same (new) channel constant
     assertEquals(0, Regex("Builder\\(context, \"chat\\.simplex").findAll(s).count())
     assertTrue(s.contains("pcPublicVersion(MessageChannel,"))
-    assertEquals(1, Regex("fun messageSummary\\(count: Int\\)").findAll(s).count())
+    assertEquals(1, Regex("fun messageSummary\\(count: Int, target:").findAll(s).count())   // 2.2.38: the summary also takes its tap target
     // the summary and (2.2.14) each message notification carry the count
     assertEquals(2, Regex("\\.setNumber\\(count\\)").findAll(s).count())
     // 2.2.15: built-in JMP texts (displayJmpText) update the same summary: message, showMessage, JMP text
-    assertEquals(3, Regex("notify\\(0, messageSummary\\(activeMessageCount\\(\\)\\.coerceAtLeast\\(1\\)\\)\\)").findAll(s).count())
+    // 2.2.38: all three go through postSummary, which counts what is on screen and sets the stack's tap target
+    assertEquals(3, Regex("postSummary\\(pc\\.android\\.phonelinkentry\\.PhoneLineTaps\\.Live\\(").findAll(s).count())
+    assertEquals(1, Regex("manager\\.notify\\(0, messageSummary\\(live\\.size\\.coerceAtLeast\\(1\\), ").findAll(s).count())
     // the channel is restored if it is missing when a message arrives
     assertTrue(s.contains("ensureMessageChannel()"))
     // the foreground-service channel is the only one with the dot off

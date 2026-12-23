@@ -145,6 +145,26 @@ object JmpGuide {
     fun guided(form: DataForm?, filled: Map<String, List<String>>, pickedE164: String?): Boolean =
         questions(form, filled, pickedE164).all { it.name in KNOWN && it.type in ONE_AT_A_TIME && (it.type != FieldType.LIST_SINGLE || it.options.isNotEmpty()) }
 
+    /**
+     * 2.2.38: the code KeyLine's owner gets credit for. JMP's "Optional referral code" step (field "code", not required) starts with it
+     * only when there is no other code. It is visible and editable, never submitted hidden. Same shape as JMP's reusable codes.
+     */
+    const val OWNER_CODE = "BRWZXGIQ"
+    private val REUSABLE_SHAPE = Regex("^B[A-Z2-7]{7}$")
+    fun isReusableCode(s: String?): Boolean = s != null && REUSABLE_SHAPE.matches(s)
+
+    /**
+     * Puts [OWNER_CODE] in the optional "code" field when it is empty and the user has not removed it. Any code already there
+     * (a friend's code, an extra-line code, or one the user typed) is never changed. The required "Your referral code" step of
+     * JMP's pay-with-a-code path is never touched: a reusable code does not work there.
+     */
+    fun applyOwnerCode(form: DataForm?, values: MutableMap<String, List<String>>, removed: Boolean) {
+        val f = form?.fields?.firstOrNull { it.name == "code" } ?: return
+        if (f.required || f.type != FieldType.TEXT_SINGLE || removed) return
+        if (values["code"].orEmpty().any { it.isNotBlank() }) return
+        values["code"] = listOf(OWNER_CODE)
+    }
+
     /** Plain-words question for a known field; JMP's own label otherwise. */
     fun question(f: FormField): String = when (f.name) {
         "activation_method" -> PhoneLinkCopy.GN_Q_PAY_HOW

@@ -270,7 +270,9 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     /** 2.2.32: this line has no phone number yet: sending and calling are refused, never a fake "sent". */
     noNumber: Boolean = false, onPickNumber: (() -> Unit)? = null,
     /** 2.2.33: opens the share sheet with the KeyLine invite. Never sends a text. */
-    onInviteKeyline: (() -> Unit)? = null) {
+    onInviteKeyline: (() -> Unit)? = null,
+    /** 2.2.38: why JMP refused each failed text (text id to reason), shown in plain words. */
+    failReasons: Map<String, pc.android.phonelink.jmp.JmpSendFail.Reason> = emptyMap()) {
     val list = remember(texts, thread) { texts.filter { it.thread == thread }.sortedBy { it.atMs } }
     var msg by rememberSaveable { mutableStateOf("") }
     val state = rememberLazyListState()
@@ -308,7 +310,9 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
         }
         if (noNumber) NeedNumberBanner(onPickNumber)
         else if (list.any { it.out && it.state == JmpText.State.FAILED }) {
-            Text(PhoneLinkCopy.TEXT_FAILED_BANNER, color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-send-failed"))
+            // 2.2.38: the newest refused text's reason replaces the generic banner.
+            val why = list.lastOrNull { it.out && it.state == JmpText.State.FAILED && failReasons[it.id] != null }?.let { failReasons[it.id] }
+            Text(why?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED_BANNER, color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-send-failed"))
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(list, key = { (if (it.out) "o" else "i") + it.id }) { t ->
@@ -319,6 +323,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                         Text(t.body, color = KeylineColors.Text, fontSize = 15.sp)
                         Text(when (t.state) { JmpText.State.SENDING -> PhoneLinkCopy.TEXT_SENDING; JmpText.State.FAILED -> PhoneLinkCopy.TEXT_FAILED; else -> timeOf(t.atMs) },
                             color = if (t.state == JmpText.State.FAILED) KeylineColors.Red else KeylineColors.Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.End))
+                        if (t.state == JmpText.State.FAILED) failReasons[t.id]?.let { Text(PhoneLinkCopy.blockedText(it), color = KeylineColors.Red, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-fail-reason-${t.id}")) }
                     }
                 }
             }
@@ -610,6 +615,8 @@ fun JmpCommandScreen(
     onReconnect: (() -> Unit)? = null,
     /** 2.2.35: JMP payment / form links open in a Custom Tab (browser saved cards and password-manager autofill work); PayTab falls back to the in-app sheet. */
     linkOpener: LinkOpener = rememberPayTab(),
+    /** 2.2.38: this line has not received a text from a person yet (JMP will not let a new line add a line or text out until it does). */
+    lineNew: Boolean = false,
 ) {
     val phoneOnline = pc.android.phonelink.rememberPhoneOnline()
     val phoneOnlineNow by rememberUpdatedState(phoneOnline)
@@ -684,13 +691,16 @@ fun JmpCommandScreen(
         else if (s == null && busy) SpinnerLine(PhoneLinkCopy.FORM_LOADING, "kl-jmp-loading")
         if (s != null && native) {
             // 2.2.33 HOSS P1-9 / P1-10: native cards, no raw JMP form text.
-            if (node == JmpNodes.REFERRAL_CODES) ReferFriendCard(JmpCodeExtract.referralCodes(s)) else AddLineCard(JmpCodeExtract.lineCode(s))
+            if (node == JmpNodes.REFERRAL_CODES) JmpCodeExtract.referral(s).let { ReferFriendCard(it.reusable, it.oneTime, it.message, lineNew) }
+            else AddLineCard(JmpCodeExtract.lineCode(s), JmpCodeExtract.lineMessage(s), lineNew)
             Primary(PhoneLinkCopy.FORM_CLOSE, "kl-jmp-native-close", onClick = close)
         } else if (s != null) {
             s.notes.forEach { n -> PlCard("kl-jmp-note", if (n.type == "info") KeylineColors.Outline.copy(alpha = 0.6f) else KeylineColors.Amber.copy(alpha = 0.7f)) {
                 Text(n.text, color = if (n.type == "error") KeylineColors.Red else KeylineColors.Text, fontSize = 14.sp) } }
             s.form?.let { f ->
-                f.instructions.forEach { Body(it, "kl-jmp-instructions") }
+                // 2.2.38: JMP's long move text is replaced by two short facts (the choice was made on the screen before).
+                if (node == JmpNodes.PORT_IN) { Small(PhoneLinkCopy.MOVE_FACT_BOTH_WORK, "kl-jmp-move-fact-both"); Small(PhoneLinkCopy.MOVE_FACT_SWITCH, "kl-jmp-move-fact-switch") }
+                else f.instructions.forEach { Body(it, "kl-jmp-instructions") }
                 f.fields.forEach { fld -> FormFieldView(fld, values, missing) }
                 if (f.reported.isNotEmpty() || f.items.isNotEmpty()) FormItems(f)
             }

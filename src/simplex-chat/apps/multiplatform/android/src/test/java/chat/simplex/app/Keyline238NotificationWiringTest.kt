@@ -33,9 +33,10 @@ class Keyline238NotificationWiringTest {
 
   @Test fun tapping_opens_the_thread_or_calls_tab_on_that_line_not_just_the_chat_list() {
     val s = ntf
-    assertTrue(s.contains(".setContentIntent(phoneLinePendingIntent(note.lineId, note.thread, note.missedCall))"))
-    assertTrue(s.contains("putExtra(PhoneLineKey, lineId)") && s.contains("putExtra(PhoneThreadKey, thread)") && s.contains("putExtra(PhoneCallsKey, calls)"))
-    assertTrue(s.contains("PhoneLineNoteIds.tapCode(lineId, thread, calls)"))
+    assertTrue(s.contains(".setContentIntent(phoneLinePendingIntent(target, pc.android.phonelinkentry.PhoneLineNoteIds.tapCode(note.lineId, note.thread, note.missedCall)))"))
+    assertTrue("the intent is built by PhoneLineTaps (ids only), the same code the behaviour tests fire", s.contains("PhoneLineTaps.pendingIntent(context, MainActivity::class.java, target, requestCode)"))
+    val taps = pc("src/main/kotlin/pc/android/phonelinkentry/PhoneLineNote.kt")
+    assertTrue(taps.contains(".putExtra(LINE, t.lineId)") && taps.contains(".putExtra(THREAD, t.thread.orEmpty())") && taps.contains(".putExtra(CALLS, t.calls)"))
     val jmp = s.substringAfter("fun displayJmpText(").substringBefore("fun cancelJmpText")
     assertFalse("no longer the chat-list shortcut", jmp.contains("chatPendingIntent(ShowChatsAction"))
   }
@@ -50,7 +51,7 @@ class Keyline238NotificationWiringTest {
 
   @Test fun reading_a_thread_clears_its_notification() {
     assertTrue(ntf.contains("fun cancelJmpText(lineId: String, thread: String)"))
-    assertTrue(ntf.contains("manager.cancel(pc.android.phonelinkentry.PhoneLineNoteIds.textId(lineId, thread))"))
+    assertTrue(ntf.contains("runCatching { manager.cancel(id) }") && ntf.contains("pruneSummary(setOf(id))"))
     val svc = src("android/src/main/java/chat/simplex/app/SimplexService.kt")
     assertTrue(svc.contains("read = { lineId, thread -> NtfManager.cancelJmpText(lineId, thread) }"))
     assertTrue(svc.contains("notify = { note -> NtfManager.displayJmpText(note) }"))

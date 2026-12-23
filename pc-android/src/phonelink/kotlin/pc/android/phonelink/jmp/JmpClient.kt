@@ -28,7 +28,7 @@ interface JmpTransport {
         /** A message we sent came back as an error. */
         fun onSendError(stanzaId: String, condition: String?)
         /** 2.2.32: same, with the sender, so an error without a matching id can still be tied to its text. */
-        fun onSendErrorFrom(stanzaId: String?, condition: String?, fromJid: String?) { if (!stanzaId.isNullOrEmpty()) onSendError(stanzaId, condition) }
+        fun onSendErrorFrom(stanzaId: String?, condition: String?, fromJid: String?, text: String? = null) { if (!stanzaId.isNullOrEmpty()) onSendError(stanzaId, condition) }
         /** A Jingle Message Initiation element (XEP-0353) in a message from [fromJid] (calls). */
         fun onJmi(fromJid: String, childXml: String) {}
         /** A Jingle IQ set (XEP-0166). False: unknown session, answered item-not-found. */
@@ -105,9 +105,15 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         val p = l.split('|'); if (p.size != 6 || p[0] != "C1") return@mapNotNull null
         runCatching { JmpCallEntry(un64(p[1]), un64(p[2]), JmpCallEntry.Dir.valueOf(p[3]), p[4].toLong(), p[5].toInt()) }.getOrNull()
     }?.toList() ?: emptyList()
+    /** 2.2.38: why JMP refused a text (text id, kind, JMP's words). A separate file, so the saved texts keep their old format. */
+    fun saveFailReasons(m: Map<String, JmpSendFail.Reason>) = write(FAIL, m.entries.joinToString("\n") { (k, v) -> "X1|" + b64(k) + "|" + v.kind.name + "|" + b64(v.jmpText ?: "") }.toByteArray(Charsets.US_ASCII))
+    fun failReasons(): Map<String, JmpSendFail.Reason> = read(FAIL)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
+        val p = l.split('|'); if (p.size != 4 || p[0] != "X1") return@mapNotNull null
+        runCatching { un64(p[1]) to JmpSendFail.Reason(JmpSendFail.Kind.valueOf(p[2]), un64(p[3]).ifEmpty { null }) }.getOrNull()
+    }?.toMap() ?: emptyMap()
     /** Sign out: removes the sign-in and the texts from this phone. */
-    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete(); File(dir, PENDING).delete(); File(dir, READ).delete(); File(dir, CALLS).delete() }
-    companion object { const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1"; const val PENDING = "jmp-pending.v1"; const val READ = "jmp-read.v1"; const val CALLS = "jmp-calls.v1" }
+    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete(); File(dir, PENDING).delete(); File(dir, READ).delete(); File(dir, CALLS).delete(); File(dir, FAIL).delete() }
+    companion object { const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1"; const val PENDING = "jmp-pending.v1"; const val READ = "jmp-read.v1"; const val CALLS = "jmp-calls.v1"; const val FAIL = "jmp-fail.v1" }
 }
 
 fun interface JmpNotifier { fun onText(thread: String, body: String) }
@@ -390,7 +396,23 @@ class JmpClient(
     }
 
     override fun onAcked(stanzaId: String) = update(stanzaId) { if (it.state == JmpText.State.SENDING) it.copy(state = JmpText.State.SENT) else it }
-    override fun onSendError(stanzaId: String, condition: String?) = update(stanzaId) { it.copy(state = JmpText.State.FAILED) }
+    override fun onSendError(stanzaId: String, condition: String?) = markFailed(stanzaId, condition, null)
+
+    /** 2.2.38: marks a text FAILED and keeps JMP's reason (see [JmpSendFail]) so the thread can show it in plain words. */
+    private fun markFailed(id: String, condition: String?, text: String?) {
+        update(id) { it.copy(state = JmpText.State.FAILED) }
+        val t = _texts.value.firstOrNull { it.id == id && it.out } ?: return
+        if (t.thread == JmpAddress.SERVICE_THREAD) return   // JMP support is never "blocked"
+        JmpSendFail.classify(condition, text, JmpLinePhone.receivedFromPhone(_texts.value))?.let { r -> setReason(id, r) }
+    }
+    private val _failReasons = MutableStateFlow(vault.failReasons())
+    /** Why each failed text was refused (text id to reason). Kept across restarts. */
+    val failReasons: StateFlow<Map<String, JmpSendFail.Reason>> = _failReasons
+    private fun setReason(id: String, r: JmpSendFail.Reason?) = synchronized(lock) {
+        val live = _texts.value.map { it.id }.toSet()
+        val m = (_failReasons.value.filterKeys { it in live && it != id } + (if (r != null) mapOf(id to r) else emptyMap()))
+        if (m != _failReasons.value) { _failReasons.value = m; runCatching { vault.saveFailReasons(m) } }
+    }
 
     /**
      * 2.2.32 (HOSS B1): XMPP error bounce. Only JMP's gateway (cheogram.com or +NUMBER@cheogram.com) may mark a text
@@ -399,10 +421,10 @@ class JmpClient(
      * sender's matching phone thread is marked FAILED. A bounce from the gateway itself (no thread) is used only when exactly
      * one thread has such a recent text, so a delivered text on another thread is never flipped.
      */
-    override fun onSendErrorFrom(stanzaId: String?, condition: String?, fromJid: String?) {
+    override fun onSendErrorFrom(stanzaId: String?, condition: String?, fromJid: String?, text: String?) {
         val thread = fromJid?.let { JmpAddress.threadFor(it) } ?: return   // not the gateway: ignore
         val known = !stanzaId.isNullOrEmpty() && _texts.value.any { it.out && it.id == stanzaId }
-        if (known) { onSendError(stanzaId!!, condition); return }
+        if (known) { markFailed(stanzaId!!, condition, text); return }
         val now = clock()
         val recent = _texts.value.filter {
             it.out && it.state != JmpText.State.FAILED && it.thread != JmpAddress.SERVICE_THREAD &&
@@ -412,7 +434,7 @@ class JmpClient(
         else if (recent.map { it.thread }.distinct().size == 1) recent.maxByOrNull { it.atMs }
         else null
         cand ?: return
-        update(cand.id) { it.copy(state = JmpText.State.FAILED) }
+        markFailed(cand.id, condition, text)
     }
 
     /** Queues a text to [number] (E.164). Sent now if online, else when the stream is back. */
@@ -430,6 +452,7 @@ class JmpClient(
     fun retry(id: String) {
         if (!phoneNumberOk()) { update(id) { it.copy(state = JmpText.State.FAILED) }; return }
         val t = _texts.value.firstOrNull { it.id == id && it.state == JmpText.State.FAILED } ?: return
+        setReason(id, null)
         update(id) { it.copy(state = JmpText.State.SENDING) }; if (transport.connected) scope.launch(io) { sendNow(t) } }
 
     private fun sendNow(t: JmpText) {

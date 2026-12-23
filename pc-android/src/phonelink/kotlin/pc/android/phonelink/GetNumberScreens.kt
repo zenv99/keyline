@@ -629,11 +629,16 @@ fun GnJmpSignupScreen(
     onBackToNumbers: (() -> Unit)? = null,
     /** 2.2.35: "Other ways to pay" on Pay JMP went back to JMP's payment-method choice: forget the saved pay page. */
     onPayReset: () -> Unit = {},
+    /** 2.2.38: asks JMP for this account's reusable referral code; null or an invalid answer hides "Invite friends first". */
+    loadInviteCode: (suspend () -> String?)? = null,
+    /** 2.2.38: opens the share sheet with the invite text. The order stays saved. */
+    onInvite: (String) -> Unit = {},
 ) {
     val phoneOnline = rememberPhoneOnline()
     val phoneOnlineNow by rememberUpdatedState(phoneOnline)
     var step by remember(tel.e164) { mutableStateOf(previewStep) }
-    val values = remember(tel.e164) { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) } } }
+    var codeRemoved by remember(tel.e164) { mutableStateOf(false) }
+    val values = remember(tel.e164) { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) }; JmpGuide.applyOwnerCode(previewStep?.form, this, false) } }
     var busy by remember(tel.e164) { mutableStateOf(false) }
     var waiting by remember(tel.e164) { mutableStateOf(!ready && previewStep == null && savedPayUrl.isBlank()) }
     var connectTries by remember(tel.e164) { mutableStateOf(0) }
@@ -651,7 +656,7 @@ fun GnJmpSignupScreen(
         JmpGuide.depositIn(step)?.let { d -> if (d != liveDeposit) { liveDeposit = d; onDepositNow(d) } }
     }
     val scope = rememberCoroutineScope()
-    fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values) }
+    fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values); JmpGuide.applyOwnerCode(s.form, values, codeRemoved) }
     fun go(action: CmdAction?) {
         val prev = step
         busy = true; error = null
@@ -729,6 +734,11 @@ fun GnJmpSignupScreen(
     val questions = JmpGuide.questions(s?.form, values, tel.e164)
     BackHandler(enabled = qi > 0) { qi-- }
     val payUrl = JmpGuide.payLink(s) ?: savedPayUrl.takeIf { s == null && it.isNotBlank() }
+    // 2.2.38: only a reusable code that JMP itself returned for this account turns on "Invite friends first".
+    var inviteCode by remember(tel.e164) { mutableStateOf<String?>(null) }
+    LaunchedEffect(payUrl != null, loadInviteCode != null) {
+        if (payUrl != null && loadInviteCode != null && inviteCode == null) inviteCode = runCatching { loadInviteCode() }.getOrNull()?.takeIf { JmpGuide.isReusableCode(it) }
+    }
     GnScreen("kl-gn-jmp") {
         GnTop(if (payUrl != null) PhoneLinkCopy.GN_PAY_JMP_TITLE else (questions.getOrNull(qi)?.let { JmpGuide.question(it) } ?: PhoneLinkCopy.GN_TITLE), "kl-gn-jmp", { cancel() })
         Small(tel.pretty, "kl-gn-jmp-number")
@@ -769,7 +779,8 @@ fun GnJmpSignupScreen(
                 Text(if (waiting || !currentReady) PhoneLinkCopy.CONNECTING_JMP else PhoneLinkCopy.SETTING_UP, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-jmp-working"))
             }
             payUrl != null -> PayJmp(s, payUrl, GetNumberCosts.shown(liveDeposit, tel.extra), tel.extra, payOpened || notPaid, notPaid, onOpen = { payOpener.open(payUrl); onPayOpened() },
-                onPaid = { if (s != null) go(s.primary ?: CmdAction.NEXT) else { started = true; go(null) } }, opener = opener, onOther = { payOther() })
+                onPaid = { if (s != null) go(s.primary ?: CmdAction.NEXT) else { started = true; go(null) } }, opener = opener, onOther = { payOther() },
+                inviteCode = inviteCode, onInvite = onInvite)
             s != null && s.done -> GnError(s.notes.firstOrNull { it.type == "error" }?.text ?: PhoneLinkCopy.GN_ERR_SETUP, "kl-gn-jmp-failed",
                 onRetry = { step = null; go(null) }, onShareLog = onShareLog.takeIf { debugBuild() })
             // 2.2.28: never show JMP's search / number list / provider forms raw after a number was picked.
@@ -793,7 +804,7 @@ fun GnJmpSignupScreen(
                     GetNumberCosts.depositLines(deposit, tel.extra).forEach { Small(it) }
                 }
                 if (f.name == "activation_method") JmpDealCard("kl-gn-jmp-deal", unlocked = true)
-                Question(f, values) {
+                Question(f, values, onCodeRemoved = { codeRemoved = true }) {
                     if (qi < questions.lastIndex) qi++ else s.primary?.let { a -> if (s.form?.missing(values)?.isEmpty() != false) go(a) }
                 }
                 Small("${qi + 1} / ${questions.size}", "kl-gn-jmp-count")
@@ -805,7 +816,7 @@ fun GnJmpSignupScreen(
 
 /** One JMP question: big buttons for choices, a box for text, Yes / No for a switch. */
 @Composable
-private fun Question(f: FormField, values: MutableMap<String, List<String>>, onAnswered: () -> Unit) {
+private fun Question(f: FormField, values: MutableMap<String, List<String>>, onCodeRemoved: () -> Unit = {}, onAnswered: () -> Unit) {
     val name = f.name ?: return
     f.desc?.let { Small(it) }
     when (f.type) {
@@ -833,8 +844,13 @@ private fun Question(f: FormField, values: MutableMap<String, List<String>>, onA
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
                     focusedLabelColor = KeylineColors.Accent, unfocusedLabelColor = KeylineColors.Muted, focusedTextColor = KeylineColors.Text,
                     unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent))
+            // 2.2.38: KeyLine's own code is visible here with a plain note, and can be changed or removed.
+            if (name == "code" && text == JmpGuide.OWNER_CODE) Small(PhoneLinkCopy.GN_CODE_OWNER_NOTE, "kl-gn-q-code-note")
+            if (name == "code" && text.isNotBlank() && !f.required) TextButton({ text = ""; values[name] = emptyList(); onCodeRemoved() }, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-q-code-remove")) {
+                Text(PhoneLinkCopy.GN_CODE_REMOVE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+            }
             Primary(PhoneLinkCopy.GN_CONTINUE, "kl-gn-q-next", enabled = !f.required || text.isNotBlank(), onClick = onAnswered)
-            if (!f.required) TextButton({ values[name] = emptyList(); onAnswered() }, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-q-skip")) {
+            if (!f.required) TextButton({ values[name] = emptyList(); if (name == "code") onCodeRemoved(); onAnswered() }, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-q-skip")) {
                 Text(PhoneLinkCopy.GN_SKIP, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -843,7 +859,7 @@ private fun Question(f: FormField, values: MutableMap<String, List<String>>, onA
 
 /** Step 5: JMP's own payment page in a Custom Tab, then "I've paid" (JMP checks the payment itself). */
 @Composable
-private fun ColumnScope.PayJmp(s: CommandStep?, url: String, fallbackDeposit: String, extra: String, opened: Boolean, notPaid: Boolean, onOpen: () -> Unit, onPaid: () -> Unit, opener: LinkOpener, onOther: () -> Unit = {}) {
+private fun ColumnScope.PayJmp(s: CommandStep?, url: String, fallbackDeposit: String, extra: String, opened: Boolean, notPaid: Boolean, onOpen: () -> Unit, onPaid: () -> Unit, opener: LinkOpener, onOther: () -> Unit = {}, inviteCode: String? = null, onInvite: (String) -> Unit = {}) {
     // JMP's live amount on this step wins; else the live amount captured earlier; else $20.00 (+ premium).
     val deposit = JmpGuide.depositIn(s) ?: fallbackDeposit
     PlCard("kl-gn-payjmp-amount", KeylineColors.Accent.copy(alpha = 0.6f)) {
@@ -861,6 +877,11 @@ private fun ColumnScope.PayJmp(s: CommandStep?, url: String, fallbackDeposit: St
         TextButton(onOpen, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-payjmp-again")) {
             Text(PhoneLinkCopy.GN_PAY_JMP_AGAIN, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
         }
+    }
+    // 2.2.38: shown only when JMP returned a valid reusable code for this account. Never promises a free line.
+    if (inviteCode != null) {
+        Secondary(PhoneLinkCopy.GN_INVITE_FIRST, "kl-gn-payjmp-invite") { onInvite(inviteCode) }
+        Small(PhoneLinkCopy.GN_INVITE_FIRST_NOTE, "kl-gn-payjmp-invite-note")
     }
     Small(PhoneLinkCopy.GN_PAY_JMP_OTHER_NOTE, "kl-gn-payjmp-other-note")
     TextButton(onOther, Modifier.align(Alignment.CenterHorizontally).testTag("kl-gn-payjmp-other")) {

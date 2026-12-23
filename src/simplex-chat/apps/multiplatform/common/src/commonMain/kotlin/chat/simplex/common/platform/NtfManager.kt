@@ -90,7 +90,7 @@ abstract class NtfManager {
     }
   }
 
-  fun showChatsAction(userId: Long?) {
+  open fun showChatsAction(userId: Long?) {
     withLongRunningApi {
       awaitChatStartedIfNeeded(chatModel)
       if (userId != null && userId != chatModel.currentUser.value?.userId && chatModel.currentUser.value != null) {

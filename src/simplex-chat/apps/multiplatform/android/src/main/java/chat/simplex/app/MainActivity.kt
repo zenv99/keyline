@@ -147,8 +147,8 @@ class MainActivity: FragmentActivity() {
   }
 }
 
-fun processNotificationIntent(intent: Intent?) {
-  val userId = getUserIdFromIntent(intent)
+fun processNotificationIntent(intent: Intent?, userIdOf: (Intent?) -> Long? = { getUserIdFromIntent(it) }) {
+  val userId = userIdOf(intent)
   when (intent?.action) {
     NtfManager.OpenChatAction -> {
       val chatId = intent.getStringExtra("chatId")

@@ -706,6 +706,9 @@ fun MoveNumberScreen(onBack: () -> Unit, initialFrom: MoveFrom = MoveFrom.DEFAUL
     onRetryConnect: (() -> Unit)? = null) {
     var fromName by rememberSaveable { mutableStateOf(initialFrom.name) }
     val from = MoveFrom.valueOf(fromName)
+    // 2.2.38: "Start the move" first shows the two choices. Nothing goes to JMP until a choice is made and JMP's form is sent.
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    if (choosing && onStartMove != null) { MoveChoiceScreen(onBack = { choosing = false }, onReplace = onStartMove); return }
     Column(
         Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-pl-move-screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -724,7 +727,7 @@ fun MoveNumberScreen(onBack: () -> Unit, initialFrom: MoveFrom = MoveFrom.DEFAUL
                     // 2.2.33 HOSS P0-3: no external help links; the steps are inline.
                     if (i == 2 && onGetNumber != null) Secondary(PhoneLinkCopy.GET_NUMBER, "kl-pl-move-go-jmp", onClick = onGetNumber)
                     if (i == 3 && onStartMove != null) {
-                        if (canStartMove) Primary(PhoneLinkCopy.MOVE_START, "kl-pl-move-start", onClick = onStartMove)
+                        if (canStartMove) Primary(PhoneLinkCopy.MOVE_START, "kl-pl-move-start", onClick = { choosing = true })
                         else if (moveConnecting) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp)
                             Text(PhoneLinkCopy.CONNECTING_SHORT, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-move-connecting"))
@@ -744,6 +747,34 @@ fun MoveNumberScreen(onBack: () -> Unit, initialFrom: MoveFrom = MoveFrom.DEFAUL
         }
         Small(PhoneLinkCopy.MOVE_PRIVATE, "kl-pl-move-private")
         Small(PhoneLinkCopy.NOT_AFFILIATED)
+    }
+}
+
+/**
+ * 2.2.38: Move a number here, step before JMP's form. Replace this number is the working path (JMP's lnp command, which moves the
+ * number onto the account that sends it, replacing that account's current number). Keep both is NOT built: JMP's code allows a
+ * port-in from any account, but nothing in it (or in KeyLine) proves a number can be moved onto a second line, and KeyLine cannot
+ * create the second line's account itself yet. It is shown as coming soon and cannot be tapped.
+ */
+@Composable
+fun MoveChoiceScreen(onBack: () -> Unit, onReplace: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-pl-move-choice"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Header(PhoneLinkCopy.PORT_IN, "kl-pl-move-choice", onBack)
+        PlCard("kl-pl-move-keep-both", KeylineColors.Outline.copy(alpha = 0.6f)) {
+            Text(PhoneLinkCopy.MOVE_KEEP_BOTH, color = KeylineColors.Muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Small(PhoneLinkCopy.MOVE_KEEP_BOTH_SUB, "kl-pl-move-keep-both-sub")
+            Small(PhoneLinkCopy.NEW_COMING_SOON, "kl-pl-move-keep-both-soon")
+        }
+        PlCard("kl-pl-move-replace", KeylineColors.Accent.copy(alpha = 0.6f)) {
+            Text(PhoneLinkCopy.MOVE_REPLACE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Small(PhoneLinkCopy.MOVE_REPLACE_SUB, "kl-pl-move-replace-sub")
+            Primary(PhoneLinkCopy.MOVE_REPLACE, "kl-pl-move-replace-go", onClick = onReplace)
+        }
+        Small(PhoneLinkCopy.MOVE_FACT_BOTH_WORK, "kl-pl-move-fact-both")
+        Small(PhoneLinkCopy.MOVE_FACT_SWITCH, "kl-pl-move-fact-switch")
     }
 }
 

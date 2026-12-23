@@ -104,7 +104,7 @@ class Keyline238ReferRender {
             val d = androidx.compose.ui.platform.LocalDensity.current
             CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, font)) {
                 PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
-                    Column(Modifier.padding(16.dp)) { ReferFriendCard(listOf("ABC123")) }
+                    Column(Modifier.padding(16.dp)) { ReferFriendCard("BQ2WXYZA") }
                 } } }
             }
         }

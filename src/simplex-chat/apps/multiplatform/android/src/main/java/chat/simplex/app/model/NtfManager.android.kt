@@ -36,10 +36,10 @@ object NtfManager {
   const val OpenChatAction: String = "chat.simplex.app.OPEN_CHAT"
   const val ShowChatsAction: String = "chat.simplex.app.SHOW_CHATS"
   /** KeyLine 2.2.38: tap on a phone-line text or missed-call notification: open that thread (or the Calls tab) on that line. */
-  const val OpenPhoneLineAction: String = "pc.android.phonelink.OPEN_LINE"
-  const val PhoneLineKey: String = "phoneLine"
-  const val PhoneThreadKey: String = "phoneThread"
-  const val PhoneCallsKey: String = "phoneCalls"
+  const val OpenPhoneLineAction: String = pc.android.phonelinkentry.PhoneLineTaps.ACTION
+  const val PhoneLineKey: String = pc.android.phonelinkentry.PhoneLineTaps.LINE
+  const val PhoneThreadKey: String = pc.android.phonelinkentry.PhoneLineTaps.THREAD
+  const val PhoneCallsKey: String = pc.android.phonelinkentry.PhoneLineTaps.CALLS
 
   // DO NOT change notification channel settings / names
   const val CallChannel: String = "chat.simplex.app.CALL_NOTIFICATION_2"
@@ -104,8 +104,27 @@ object NtfManager {
     return callChannel
   }
 
-  /** The group summary for the message notifications; its number is the launcher count. */
-  private fun messageSummary(count: Int) = NotificationCompat.Builder(context, MessageChannel)
+  /**
+   * 2.2.38: the message notifications on screen (not the summary), each with its phone-line target when it is one. [cancelling] are
+   * left out by id (the system applies a cancel a moment later) and [justPosted] is added, because a notification posted a moment ago
+   * may not be in the system's list yet.
+   */
+  private fun liveMessages(cancelling: Set<Int> = emptySet(), justPosted: pc.android.phonelinkentry.PhoneLineTaps.Live? = null): List<pc.android.phonelinkentry.PhoneLineTaps.Live> {
+    val fromSystem = runCatching {
+      manager.activeNotifications.filter { it.notification.channelId == MessageChannel && it.id != 0 && it.id !in cancelling }
+        .map { pc.android.phonelinkentry.PhoneLineTaps.Live(it.id, it.postTime, pc.android.phonelinkentry.PhoneLineTaps.fromExtras(it.notification.extras)) }
+    }.getOrDefault(emptyList())
+    return if (justPosted == null) fromSystem else fromSystem.filter { it.id != justPosted.id } + justPosted
+  }
+
+  /** 2.2.38: posts (or refreshes) the summary for what is on screen now, so its tap and its number always match the stack. */
+  private fun postSummary(justPosted: pc.android.phonelinkentry.PhoneLineTaps.Live?) {
+    val live = liveMessages(justPosted = justPosted)
+    manager.notify(0, messageSummary(live.size.coerceAtLeast(1), pc.android.phonelinkentry.PhoneLineTaps.summaryTarget(live)))
+  }
+
+  /** The group summary for the message notifications; its number is the launcher count. A stack of phone-line notifications opens My Number, any other stack the chat list. */
+  private fun messageSummary(count: Int, target: pc.android.phonelinkentry.PhoneLineTaps.Target? = null) = NotificationCompat.Builder(context, MessageChannel)
     .setSmallIcon(R.drawable.ntf_icon)
     .setColor(0x88FFFF)
     .setGroup(MessageGroup)
@@ -113,7 +132,7 @@ object NtfManager {
     .setGroupSummary(true)
     .setNumber(count) // launcher count; the dot itself needs only an active notification on a channel with the dot on
     .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
-    .setContentIntent(chatPendingIntent(ShowChatsAction, null))
+    .setContentIntent(if (target != null) phoneLinePendingIntent(target, pc.android.phonelinkentry.PhoneLineTaps.summaryCode(target)) else chatPendingIntent(ShowChatsAction, null))
     .build()
 
   /**
@@ -127,7 +146,8 @@ object NtfManager {
       manager.activeNotifications.filter { it.notification.channelId == MessageChannel }.map { it.id }
     }.getOrDefault(emptyList())
     val left = KeylineNtfSummary.messagesLeft(ids, cancelling)
-    if (left == 0) manager.cancel(0) else runCatching { if (ids.contains(0)) manager.notify(0, messageSummary(left)) }
+    // 2.2.38: the refreshed summary keeps pointing at what is left (phone-line only: My Number; otherwise the chat list).
+    if (left == 0) manager.cancel(0) else runCatching { if (ids.contains(0)) manager.notify(0, messageSummary(left, pc.android.phonelinkentry.PhoneLineTaps.summaryTarget(liveMessages(cancelling)))) }
   }
 
   fun cancelNotificationsForChat(chatId: String) {
@@ -224,7 +244,7 @@ object NtfManager {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
         keylinePost("message $ref") {
           notify(chatId.hashCode(), builder.build())
-          notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
+          postSummary(pc.android.phonelinkentry.PhoneLineTaps.Live(chatId.hashCode(), System.currentTimeMillis(), null))
         }
       } else keylineNoPermission("message $ref")
     }
@@ -384,7 +404,7 @@ object NtfManager {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
         keylinePost("text alert") {
           notify("MESSAGE".hashCode(), builder.build())
-          notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
+          postSummary(pc.android.phonelinkentry.PhoneLineTaps.Live("MESSAGE".hashCode(), System.currentTimeMillis(), null))
         }
       } else keylineNoPermission("text alert")
     }
@@ -399,6 +419,7 @@ object NtfManager {
     ensureMessageChannel()
     val previewMode = appPreferences.notificationPreviewMode.get()
     val hidden = previewMode == NotificationPreviewMode.HIDDEN.name
+    val target = pc.android.phonelinkentry.PhoneLineTaps.Target(note.lineId, note.thread, note.missedCall).let { if (note.missedCall) it.copy(thread = null) else it }
     val title = pc.android.phonelinkentry.PhoneLineNoteIds.title(note, hidden)
     val content = pc.android.phonelinkentry.PhoneLineNoteIds.body(note, hidden, previewMode == NotificationPreviewMode.MESSAGE.name)
     val builder = NotificationCompat.Builder(context, MessageChannel)
@@ -410,7 +431,8 @@ object NtfManager {
       .setSmallIcon(R.drawable.ntf_icon)
       .setColor(0x88FFFF)
       .setAutoCancel(true)
-      .setContentIntent(phoneLinePendingIntent(note.lineId, note.thread, note.missedCall))
+      .setContentIntent(phoneLinePendingIntent(target, pc.android.phonelinkentry.PhoneLineNoteIds.tapCode(note.lineId, note.thread, note.missedCall)))
+      .addExtras(pc.android.phonelinkentry.PhoneLineTaps.extras(target))   // ids only; the stack summary reads them
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setPublicVersion(pcPublicVersion(MessageChannel, if (note.missedCall) "Missed call" else "New text"))
     pc.android.phonelinkentry.PhoneLineNoteIds.lineSubtext(note, hidden)?.let { builder.setSubText(it) }
@@ -419,7 +441,7 @@ object NtfManager {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
         keylinePost("jmp text") {
           notify(id, builder.build())
-          notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
+          postSummary(pc.android.phonelinkentry.PhoneLineTaps.Live(id, System.currentTimeMillis(), target))
         }
       } else keylineNoPermission("jmp text")
     }
@@ -427,21 +449,14 @@ object NtfManager {
 
   /** 2.2.38: the thread was read (opened, or back on screen): its notification goes away. */
   fun cancelJmpText(lineId: String, thread: String) {
-    runCatching { manager.cancel(pc.android.phonelinkentry.PhoneLineNoteIds.textId(lineId, thread)) }
+    val id = pc.android.phonelinkentry.PhoneLineNoteIds.textId(lineId, thread)
+    runCatching { manager.cancel(id) }
+    pruneSummary(setOf(id))   // 2.2.38: the stack and the launcher dot follow what is left
   }
 
   /** 2.2.38: tap target for a phone-line notification. Extras are ids only, never a message. */
-  private fun phoneLinePendingIntent(lineId: String, thread: String, calls: Boolean): PendingIntent {
-    val intent = Intent(context, MainActivity::class.java)
-      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-      .setAction(OpenPhoneLineAction)
-      .putExtra(PhoneLineKey, lineId)
-      .putExtra(PhoneThreadKey, thread)
-      .putExtra(PhoneCallsKey, calls)
-    return TaskStackBuilder.create(context).run {
-      addNextIntentWithParentStack(intent)
-      getPendingIntent(pc.android.phonelinkentry.PhoneLineNoteIds.tapCode(lineId, thread, calls), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    }
+  private fun phoneLinePendingIntent(target: pc.android.phonelinkentry.PhoneLineTaps.Target, requestCode: Int): PendingIntent {
+    return pc.android.phonelinkentry.PhoneLineTaps.pendingIntent(context, MainActivity::class.java, target, requestCode)
   }
 
   /**

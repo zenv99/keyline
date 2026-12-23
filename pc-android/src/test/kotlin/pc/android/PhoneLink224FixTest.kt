@@ -104,12 +104,13 @@ class PhoneLink224FixTest {
         var ready by mutableStateOf(false)
         var connects = 0
         var calls = 0
-        val okStep = CommandStep(JmpNodes.PORT_IN, "s1", CmdStatus.EXECUTING,
+        // any command that shows JMP's own instructions (Move a number here replaces them on purpose, see Keyline238Round2Test)
+        val okStep = CommandStep("customer_info", "s1", CmdStatus.EXECUTING,
             DataForm("form", "Port in", listOf("Enter your number"), listOf(FormField("tel", FieldType.TEXT_SINGLE, "Phone number"))),
             emptyList(), setOf(CmdAction.NEXT), CmdAction.NEXT, emptyList())
         rule.setContent {
             PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
-                JmpCommandScreen("Move my number", JmpNodes.PORT_IN,
+                JmpCommandScreen("Account info", "customer_info",
                     run = { _, _, _ -> calls++; okStep },
                     onBack = {}, opener = LinkOpener {},
                     ready = ready, onConnect = { connects++ }, waitTimeoutMs = 5_000L)

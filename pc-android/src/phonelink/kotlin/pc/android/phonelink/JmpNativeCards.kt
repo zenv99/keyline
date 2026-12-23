@@ -20,45 +20,55 @@ import pc.android.phonelink.jmp.JmpNodes
 /**
  * KeyLine 2.2.33 (HOSS P1-9 / P1-10): native Refer a friend and Add line cards built from JMP's command result,
  * so JMP's raw form text is not shown.
+ *
+ * 2.2.38: a code is shown only when it has the exact shape JMP makes (read from sgx-jmp):
+ *  - Reusable referral code (invites_repo.rb find_or_create_group_code): Multibases base32upper of 4 random bytes, so
+ *    "B" and 7 characters A-Z or 2-7. It is found in JMP's sentence ("...after they sign up and pay: BXXXXXXX").
+ *  - One-time codes (forms/codes.rb): only the "code" column of JMP's table. JMP's database makes them; no other shape is assumed.
+ *  - Extra-line code (parent_code_repo.rb, forms/subaccount.rb): the form field "code", "p" and the same 8 characters.
+ * Nothing else is ever treated as a code. An error note means no code at all, and JMP's own words are shown instead.
  */
 object JmpCodeExtract {
-    private val TOKEN = Regex("""(?<![A-Za-z0-9_\-])[A-Za-z0-9][A-Za-z0-9_\-]{3,63}(?![A-Za-z0-9_\-])""")
-    private val STOP = setOf("your", "code", "codes", "referral", "refer", "friend", "friends", "invite", "share", "with", "this", "that", "from", "have",
-        "http", "https", "credit", "month", "months", "account", "sign", "signup", "here", "link", "line", "lines", "subaccount", "please", "enter",
-        "true", "false", "none", "null", "when", "they", "will", "give", "gets", "also", "each", "both", "after", "paid", "pays")
+    private val REUSABLE = Regex("""(?<![A-Za-z0-9])B[A-Z2-7]{7}(?![A-Za-z0-9])""")
+    private val EXTRA_LINE = Regex("""^pB[A-Z2-7]{7}$""")
+    private val ONE_TIME = Regex("""^[A-Za-z0-9_\-]{4,40}$""")
 
-    private fun texts(s: CommandStep): List<String> {
-        val f = s.form
-        val out = ArrayList<String>()
-        s.notes.forEach { out += it.text }
-        if (f != null) {
-            out += f.instructions
-            (f.fields + f.reported).forEach { fld -> fld.values.forEach { out += it } }
-            f.items.forEach { row -> row.forEach { fld -> fld.values.forEach { out += it } } }
-        }
-        s.links.forEach { out += it.url }
-        return out
+    /** What JMP's referral result holds: the reusable code (if any), single-use codes (if any), and JMP's own words. */
+    data class Referral(val reusable: String?, val oneTime: List<String>, val message: String?) {
+        val hasCode: Boolean get() = reusable != null || oneTime.isNotEmpty()
     }
 
-    private fun candidates(s: CommandStep): List<String> {
-        // Field values first (JMP usually puts codes in fields), then notes and instructions.
-        val f = s.form
-        val fieldVals = ArrayList<String>()
-        if (f != null) {
-            (f.fields + f.reported).forEach { fld -> fld.values.forEach { fieldVals += it } }
-            f.items.forEach { row -> row.forEach { fld -> fld.values.forEach { fieldVals += it } } }
-        }
-        val ordered = fieldVals + texts(s)
-        return ordered.flatMap { t -> TOKEN.findAll(t).map { it.value }.toList() }
-            .filter { it.lowercase() !in STOP && it.any { ch -> ch.isDigit() } || (it.length in 5..20 && it.lowercase() !in STOP && it.none { ch -> ch == '-' }) }
-            .distinct()
+    private fun isError(s: CommandStep) = s.notes.any { it.type == "error" }
+
+    /** JMP's sentences (notes and form instructions), without any code logic. */
+    private fun sentences(s: CommandStep): List<String> = s.notes.map { it.text } + (s.form?.instructions ?: emptyList())
+
+    /** JMP's message as plain words (no links), or null. */
+    fun message(s: CommandStep): String? = sentences(s).map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n").ifEmpty { null }
+
+    fun referral(s: CommandStep): Referral {
+        if (isError(s)) return Referral(null, emptyList(), message(s))
+        val reusable = sentences(s).firstNotNullOfOrNull { REUSABLE.find(it)?.value }
+        val rows = s.form?.items ?: emptyList()
+        val oneTime = rows.flatMap { row -> row.filter { it.name == "code" }.flatMap { it.values } }.map { it.trim() }
+            .filter { ONE_TIME.matches(it) && it != reusable }.distinct()
+        return Referral(reusable, oneTime, if (reusable != null || oneTime.isNotEmpty()) null else message(s))
     }
 
-    /** Referral codes found in JMP's referral result. */
-    fun referralCodes(s: CommandStep): List<String> = candidates(s).take(5)
+    /** All codes found (reusable first). */
+    fun referralCodes(s: CommandStep): List<String> = referral(s).let { listOfNotNull(it.reusable) + it.oneTime }
 
-    /** The code for a new line from JMP's subaccount result. */
-    fun lineCode(s: CommandStep): String? = candidates(s).firstOrNull()
+    /** The reusable referral code from JMP's referral result, else null. */
+    fun reusableCode(s: CommandStep): String? = referral(s).reusable
+
+    /** The code for a new line: only from the form field "code" of JMP's subaccount result, in JMP's exact shape. */
+    fun lineCode(s: CommandStep): String? {
+        if (isError(s)) return null
+        return s.form?.fields?.firstOrNull { it.name == "code" }?.values?.firstOrNull()?.trim()?.takeIf { EXTRA_LINE.matches(it) }
+    }
+
+    /** JMP's words for the subaccount result when there is no code (an error note, or no code field). */
+    fun lineMessage(s: CommandStep): String? = if (lineCode(s) != null) null else message(s)
 
     fun isCodeCommand(node: String): Boolean = node == JmpNodes.REFERRAL_CODES || node == JmpNodes.SUBACCOUNT
 }
@@ -74,30 +84,46 @@ private fun shareText(ctx: Context, text: String, title: String) {
 }
 
 @Composable
-fun ReferFriendCard(codes: List<String>) {
+fun ReferFriendCard(reusable: String?, oneTime: List<String> = emptyList(), message: String? = null, lineNew: Boolean = false) {
     val ctx = LocalContext.current
     PlCard("kl-jmp-refer-native", KeylineColors.Accent.copy(alpha = 0.6f)) {
         Text(PhoneLinkCopy.REFER_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Small(PhoneLinkCopy.REFER_SUB, "kl-jmp-refer-native-sub")
-        if (codes.isEmpty()) Text(PhoneLinkCopy.CODE_NONE, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.testTag("kl-jmp-refer-none"))
-        codes.forEachIndexed { i, code ->
-            Text(code, color = KeylineColors.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
-                modifier = Modifier.testTag("kl-jmp-refer-code-" + i))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Secondary(PhoneLinkCopy.NUMLOCK_COPY, "kl-jmp-refer-copy-" + i) { copyText(ctx, code) }
-                Secondary(PhoneLinkCopy.SHARE_DOTS, "kl-jmp-refer-share-" + i) { shareText(ctx, PhoneLinkCopy.referShareText(code), PhoneLinkCopy.REFER_TITLE) }
+        if (reusable != null) {
+            Small(PhoneLinkCopy.REFER_SUB, "kl-jmp-refer-native-sub")
+            Text(reusable, color = KeylineColors.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                modifier = Modifier.testTag("kl-jmp-refer-code-0"))
+            // 2.2.38: one invite text, the same for Copy and Share. Both exist only with a valid reusable code.
+            Primary(PhoneLinkCopy.REFER_COPY_INVITE, "kl-jmp-refer-copy-0") { copyText(ctx, PhoneLinkCopy.referShareText(reusable)) }
+            Secondary(PhoneLinkCopy.REFER_SHARE, "kl-jmp-refer-share-0") { shareText(ctx, PhoneLinkCopy.referShareText(reusable), PhoneLinkCopy.REFER_TITLE) }
+        }
+        if (oneTime.isNotEmpty()) {
+            Small(PhoneLinkCopy.REFER_ONE_TIME, "kl-jmp-refer-onetime-title")
+            oneTime.forEachIndexed { i, code ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(code, color = KeylineColors.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.weight(1f).testTag("kl-jmp-refer-onetime-" + i))
+                    Secondary(PhoneLinkCopy.NUMLOCK_COPY, "kl-jmp-refer-onetime-copy-" + i) { copyText(ctx, code) }
+                }
             }
+        }
+        if (reusable == null && oneTime.isEmpty()) {
+            // No valid code: JMP's own words, no Copy, no Share.
+            Text(message ?: PhoneLinkCopy.CODE_NONE, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.testTag("kl-jmp-refer-none"))
+            if (lineNew) Text(PhoneLinkCopy.CODE_NEW_LINE_STEP, color = KeylineColors.Amber, fontSize = 14.sp, modifier = Modifier.testTag("kl-jmp-refer-one-text"))
         }
     }
 }
 
 @Composable
-fun AddLineCard(code: String?) {
+fun AddLineCard(code: String?, message: String? = null, lineNew: Boolean = false) {
     val ctx = LocalContext.current
     PlCard("kl-jmp-addline-native", KeylineColors.Accent.copy(alpha = 0.6f)) {
         Text(PhoneLinkCopy.ADD_LINE_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        if (code == null) Text(PhoneLinkCopy.CODE_NONE, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.testTag("kl-jmp-addline-none"))
-        else {
+        if (code == null) {
+            // 2.2.38: no code field or an error note: JMP's message, no code, no Copy, no sign-in line. A still-new line gets the one-text step.
+            Text(message ?: PhoneLinkCopy.CODE_NONE, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.testTag("kl-jmp-addline-none"))
+            if (lineNew) Text(PhoneLinkCopy.CODE_NEW_LINE_STEP, color = KeylineColors.Amber, fontSize = 14.sp, modifier = Modifier.testTag("kl-jmp-addline-one-text"))
+        } else {
             Text(code, color = KeylineColors.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
                 modifier = Modifier.testTag("kl-jmp-addline-code"))
             Small(PhoneLinkCopy.ADD_LINE_NEXT, "kl-jmp-addline-next")
