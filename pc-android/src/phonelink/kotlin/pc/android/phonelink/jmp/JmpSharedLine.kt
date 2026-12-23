@@ -175,7 +175,7 @@ object JmpSharedLine {
         val pass = parts[1]   // never trimmed: a space at either end is part of the password
         val num = plain(parts[2]).trim().take(32)
         val lbl = plain(parts[3]).trim().take(48)
-        if (!BARE_JID.matches(jid) || jid.length > 256 || pass.isEmpty() || pass.length > 256 || jid.any { hidden(it) }) return null
+        if (!BARE_JID.matches(jid) || jid.length > 256 || pass.isEmpty() || pass.length > 256 || jid.any { hidden(it) } || '/' in jid) return null   // a "/resource" is not a line address: refused, never cut down
         return SharedLineInvite(jid, pass, num, lbl)
     }
 }

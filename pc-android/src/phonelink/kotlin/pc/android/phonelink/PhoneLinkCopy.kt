@@ -437,6 +437,7 @@ object PhoneLinkCopy {
     const val SHARE_LINE_COPIED = "Share code copied."
     const val STOP_SHARING = "Stop sharing"
     const val STOP_SHARING_Q = "This ends the old code. A phone that is online now may stay on a little while. You can share again with a new code."
+    const val STOP_SHARING_Q_UNKNOWN = "If someone else shared this line with you, this will lock them out."
     const val STOP_SHARING_BUSY = "Stopping…"
     const val STOP_SHARING_DONE = "Old code stopped."
     const val STOP_SHARING_OFFLINE = "No connection. Try again."
@@ -458,6 +459,7 @@ object PhoneLinkCopy {
     const val JOIN_SHARED_REPLACE = "Replace saved sign-in"
     const val JOIN_SHARED_CANCEL = "Cancel"
     const val JOIN_SHARED_EXISTS = "This line is already saved on this phone. Its sign-in was not changed."
+    const val JOIN_SHARED_NOT_REPLACED = "Not replaced. The saved sign-in was kept."
     fun joinSharedForeign(domain: String) = "Warning: this line uses an unknown server ($domain)."
     fun joinSharedForeignCheck(domain: String) = "I trust the server $domain"
     @Suppress("UNUSED_PARAMETER") fun joinSharedReplace(jid: String) = "Replace the saved sign-in for this line?"
@@ -623,10 +625,10 @@ object PhoneLinkCopy {
         UNLOCK_PREVIEW_LOCK_TITLE, UNLOCK_PREVIEW_LOCK_SUB,
         REFER_TITLE, REFER_SUB, REFER_BUTTON, REFER_HOME_BUTTON, INVITE_KEYLINE, INVITE_KEYLINE_TEXT, CONNECTING_JMP, SETTING_UP, CANT_CONNECT_JMP, OFFLINE_PHONE, BACK_TO_NUMBERS, CONNECTING_SHORT, CALL_WAIT_CONNECTING, CALL_AGAIN, REMOVE_LINE, REMOVE_LINE_Q, REMOVE_PENDING, CANCEL_ACCOUNT_Q, ADD_LINE_TITLE, ADD_LINE_SUB, ADD_LINE_BUTTON,
         SHARE_LINE_TITLE, SHARE_LINE_SUB, SHARE_LINE_WARN, SHARE_LINE_COPY, SHARE_LINE_SEND, SHARE_LINE_COPIED,
-        STOP_SHARING, STOP_SHARING_Q, STOP_SHARING_BUSY, STOP_SHARING_DONE, STOP_SHARING_OFFLINE, STOP_SHARING_REFUSED, STOP_SHARING_UNCHANGED, STOP_SHARING_PENDING,
+        STOP_SHARING, STOP_SHARING_Q, STOP_SHARING_Q_UNKNOWN, STOP_SHARING_BUSY, STOP_SHARING_DONE, STOP_SHARING_OFFLINE, STOP_SHARING_REFUSED, STOP_SHARING_UNCHANGED, STOP_SHARING_PENDING,
         JOIN_SHARED_LINE, JOIN_SHARED_HINT, JOIN_SHARED_LABEL, JOIN_SHARED_BUTTON, JOIN_SHARED_BAD, JOIN_SHARED_ADDED,
         JOIN_SHARED_REVIEW_TITLE, JOIN_SHARED_REVIEW_JID, JOIN_SHARED_REVIEW_SERVER, JOIN_SHARED_REVIEW_NUMBER, JOIN_SHARED_REVIEW_LABEL,
-        JOIN_SHARED_CONFIRM, JOIN_SHARED_REPLACE, JOIN_SHARED_CANCEL, JOIN_SHARED_EXISTS,
+        JOIN_SHARED_CONFIRM, JOIN_SHARED_REPLACE, JOIN_SHARED_CANCEL, JOIN_SHARED_EXISTS, JOIN_SHARED_NOT_REPLACED,
         ORDER_TITLE, ORDER_DONE_TITLE, ORDER_CONTINUE, ORDER_FINISH,
         NUMLOCK_TITLE, NUMLOCK_SUB_OFF, NUMLOCK_SUB_ON,
     ) + FEATURES + PITCH_BULLETS + PITCH_TABLE_ROWS.flatMap { listOf(it.first, it.second, it.third) } + COST_ROWS.flatMap { listOf(it.first, it.second) }

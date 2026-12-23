@@ -4,3 +4,4 @@ KeyLine 2.2.40:
 - Declining a call stops the ring on the other phone
 - Shared line codes are checked more strictly
 - Fixed a sign-in problem after a quick stop and start
+- Stop sharing warns if someone else shared the line

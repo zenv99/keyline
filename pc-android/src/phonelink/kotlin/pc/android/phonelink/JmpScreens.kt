@@ -449,7 +449,7 @@ data class NumberLockUi(
 )
 
 @Composable
-fun ShareLineCard(shareCode: String, onStopSharing: (suspend () -> JmpClient.PasswordChangeResult)? = null, stopPending: Boolean = false) {
+fun ShareLineCard(shareCode: String, onStopSharing: (suspend () -> JmpClient.PasswordChangeResult)? = null, stopPending: Boolean = false, originUnknown: Boolean = false) {
     val ctx = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
@@ -465,10 +465,9 @@ fun ShareLineCard(shareCode: String, onStopSharing: (suspend () -> JmpClient.Pas
                 val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                 if (cm != null) {
                     val clip = android.content.ClipData.newPlainText(ShareClipboard.LABEL, shareCode)
-                    if (android.os.Build.VERSION.SDK_INT >= 33) {
-                        clip.description.extras = android.os.PersistableBundle().apply {
-                            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
-                        }
+                    // Marked sensitive on every Android version: the constant exists from API 33, the same key name works as a plain string below it.
+                    clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean(if (android.os.Build.VERSION.SDK_INT >= 33) android.content.ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true)
                     }
                     cm.setPrimaryClip(clip)
                     ShareClipboard.scheduleClear(ctx, shareCode)
@@ -499,7 +498,13 @@ fun ShareLineCard(shareCode: String, onStopSharing: (suspend () -> JmpClient.Pas
         onDismissRequest = { confirmStop = false },
         containerColor = KeylineColors.Surface, titleContentColor = KeylineColors.Text, textContentColor = KeylineColors.Text,
         modifier = Modifier.testTag("kl-jmp-stop-confirm"),
-        text = { Text(PhoneLinkCopy.STOP_SHARING_Q) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(PhoneLinkCopy.STOP_SHARING_Q)
+                // Joined from a code, or added before 2.2.40 (origin not recorded): warn that this can lock out the person who shared it.
+                if (originUnknown) Text(PhoneLinkCopy.STOP_SHARING_Q_UNKNOWN, modifier = Modifier.testTag("kl-jmp-stop-origin-warn"))
+            }
+        },
         confirmButton = {
             TextButton({
                 confirmStop = false; stopBusy = true; stopMsg = null
@@ -531,6 +536,8 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
     /** Stop sharing (owner's phone only): changes the line's password so the old code and joined phones stop working. null = hidden. */
     onStopSharing: (suspend () -> JmpClient.PasswordChangeResult)? = null,
     stopSharingPending: Boolean = false,
+    /** Stop sharing asks with an extra warning: this line was joined from a code, or its origin is unknown (added before 2.2.40). */
+    stopSharingOriginUnknown: Boolean = false,
     /** 2.2.32: the line's Jabber ID, shown here in line settings instead of on the main line card. */
     lineJid: String? = null,
     /** 2.2.33 HOSS P0-5.2: remove this line from this phone (after confirmation). null = hidden. */
@@ -557,7 +564,7 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
             if (!lineJid.isNullOrBlank()) Text(PhoneLinkCopy.ACCOUNT_ID + ": " + lineJid, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-line-jid"))
         }
         if (numberLock != null) NumberLockCard(numberLock)
-        if (shareLineCode != null) ShareLineCard(shareLineCode, onStopSharing, stopSharingPending)
+        if (shareLineCode != null) ShareLineCard(shareLineCode, onStopSharing, stopSharingPending, stopSharingOriginUnknown)
         if (hasRefer) {
             PlCard("kl-jmp-refer-card", KeylineColors.Outline.copy(alpha = 0.6f)) {
                 Text(PhoneLinkCopy.REFER_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-refer-title"))

@@ -124,8 +124,12 @@ object JmpRuntime {
             val existing = vault(ctx).lines().firstOrNull { it.account.bareJid.equals(account.bareJid, ignoreCase = true) }
             if (existing != null) return existing
         }
-        val line = vault(ctx).addLine(account, number, label, replaceExisting)
-        if (joined) vault(ctx).setJoined(line.id, true)   // joined from a share code: only the owner's phone can stop sharing
+        val existed = vault(ctx).lines().any { it.account.bareJid.equals(account.bareJid, ignoreCase = true) }
+        // A saved line keeps its stored sign-in: the new one is only tried, and saved once it worked (JmpClient.signIn).
+        val line = vault(ctx).addLine(account, number, label, replaceExisting, keepSaved = true)
+        // An existing owner line never becomes joined. Only a line new to this phone records where it came from.
+        if (!existed && joined) vault(ctx).setJoined(line.id, true)   // joined from a share code: only the owner's phone can stop sharing
+        if (!existed) vault(ctx).setOriginIfUnknown(line.id, if (joined) JmpMultiVault.ORIGIN_JOINED else JmpMultiVault.ORIGIN_CREATED)
         linesVersion.value = linesVersion.value + 1
         // 2.2.32: a brand-new account from in-app sign-up has no phone number until one is claimed: mark it pending ("P").
         if (pendingSignup && JmpLinePhone.validNumber(line.number) == null && vault(ctx).phoneMarks()[line.id] != JmpMultiVault.MARK_ACTIVE) {
@@ -136,6 +140,38 @@ object JmpRuntime {
         c.signIn(account)
         c.start(lastNet)
         return line
+    }
+
+    /** True if Stop sharing on [lineId] needs the extra warning: the line was joined from a code, or its origin is unknown (added before 2.2.40). */
+    fun stopSharingNeedsOriginWarning(ctx: Context, lineId: String): Boolean = vault(ctx).originNotCreated(lineId)
+
+    enum class ReplaceResult { REPLACED, SAME, REFUSED, NOT_CHECKED }
+
+    /**
+     * Replace the saved sign-in of a line already on this phone with the sign-in from a share code. The saved sign-in stays until the
+     * code's sign-in worked. If the server refuses it, or it cannot be checked (offline, timeout), the saved one stays.
+     * The line keeps its origin: an owner line never becomes joined. Blocking: call off the main thread.
+     */
+    fun replaceFromCode(ctx: Context, invite: SharedLineInvite, waitMs: Long = 30_000L): Boolean {
+        val line = vault(ctx).lines().firstOrNull { it.account.bareJid.equals(invite.bareJid, ignoreCase = true) } ?: return false
+        val c = selectLine(ctx, line.id)
+        val want = invite.toAccount()
+        val saved = vault(ctx).vaultFor(line.id).account()
+        if (saved != null && saved.password == want.password) { c.start(lastNet); return true }
+        c.signIn(want)
+        val end = System.currentTimeMillis() + waitMs
+        while (System.currentTimeMillis() < end) {
+            val st = c.status.value
+            val cand = vault(ctx).vaultFor(line.id).candidate()
+            if (st == JmpClient.Status.ONLINE && cand == null) {
+                linesVersion.value = linesVersion.value + 1
+                return vault(ctx).vaultFor(line.id).account()?.password == want.password
+            }
+            if (st == JmpClient.Status.BAD_LOGIN || st == JmpClient.Status.SIGNED_OUT || st == JmpClient.Status.LOCKED) break
+            Thread.sleep(100)
+        }
+        linesVersion.value = linesVersion.value + 1
+        return false
     }
 
     /** True if this phone joined [lineId] from a share code (it is not the owner's phone for that line). */

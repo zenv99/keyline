@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import pc.android.home.KeylineColors
 import pc.android.net.AffiliateLinks
 
@@ -597,15 +601,23 @@ fun JmpActivateScreen(
                                 }
                             }
                             val allowed = pc.android.phonelink.jmp.JmpSharedLineJoin.canJoin(pending, exists, confirmed = true, foreignConfirmed = foreignOk, replaceConfirmed = replaceOk)
-                            Primary(if (exists) PhoneLinkCopy.JOIN_SHARED_REPLACE else PhoneLinkCopy.JOIN_SHARED_CONFIRM, "kl-pl-join-shared-confirm", enabled = allowed) {
-                                if (allowed) {
-                                    val ok = onJoinSharedLine(pending, exists && replaceOk)
-                                    shareOk = if (ok) PhoneLinkCopy.JOIN_SHARED_ADDED else PhoneLinkCopy.JOIN_SHARED_EXISTS
+                            val joinScope = rememberCoroutineScope()
+                        var joinBusy by remember { mutableStateOf(false) }
+                        Primary(if (exists) PhoneLinkCopy.JOIN_SHARED_REPLACE else PhoneLinkCopy.JOIN_SHARED_CONFIRM, "kl-pl-join-shared-confirm", enabled = allowed && !joinBusy) {
+                                if (allowed && !joinBusy) {
+                                    joinBusy = true
+                                    val wasReplace = exists
+                                    joinScope.launch {
+                                    // A replace checks the code's sign-in first (off the main thread), so this can take a moment.
+                                    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { onJoinSharedLine(pending, exists && replaceOk) }
+                                    joinBusy = false
+                                    shareOk = if (ok) PhoneLinkCopy.JOIN_SHARED_ADDED else if (wasReplace) PhoneLinkCopy.JOIN_SHARED_NOT_REPLACED else PhoneLinkCopy.JOIN_SHARED_EXISTS
                                     shareInput = ""
                                     review = null
                                     foreignOk = false
                                     replaceOk = false
                                     onShareLineDismissed()
+                                    }
                                 }
                             }
                             TextButton({

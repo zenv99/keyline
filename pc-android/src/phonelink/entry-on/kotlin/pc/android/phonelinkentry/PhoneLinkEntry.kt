@@ -430,6 +430,7 @@ object PhoneLinkEntry {
                     numberLock = lockUi,
                     shareLineCode = activeLine?.let { JmpRuntime.shareCode(ctx, it) },
                     onStopSharing = activeLine?.takeIf { !JmpRuntime.isJoined(ctx, it.id) }?.let { l -> suspend { JmpRuntime.stopSharing(ctx, l.id).also { linesVersion++ } } },
+                    stopSharingOriginUnknown = activeLine?.let { JmpRuntime.stopSharingNeedsOriginWarning(ctx, it.id) } == true,
                     stopSharingPending = activeLine?.let { JmpRuntime.stopSharingPending(ctx, it.id) } == true,
                     lineJid = activeLine?.account?.bareJid,
                     onMoveNumber = { screen = 2 },
@@ -706,11 +707,19 @@ object PhoneLinkEntry {
                         if (exists && !replaceExisting) {
                             false
                         } else {
-                            val added = JmpRuntime.addLine(ctx, invite.toAccount(), invite.number, invite.label, replaceExisting = replaceExisting, joined = true)
-                            activeLineId = added.id
-                            account = added.account.bareJid
-                            linesVersion++
-                            true
+                            if (exists) {
+                                // Replace: the saved sign-in stays until the code's sign-in worked. Refused, offline or timed out: nothing changes.
+                                val ok = JmpRuntime.replaceFromCode(ctx, invite)
+                                activeLineId = JmpRuntime.activeLineId(ctx)
+                                linesVersion++
+                                ok
+                            } else {
+                                val added = JmpRuntime.addLine(ctx, invite.toAccount(), invite.number, invite.label, replaceExisting = replaceExisting, joined = true)
+                                activeLineId = added.id
+                                account = added.account.bareJid
+                                linesVersion++
+                                true
+                            }
                         }
                     },
                     initialShareCode = pendingShareLine.collectAsState().value.orEmpty(),

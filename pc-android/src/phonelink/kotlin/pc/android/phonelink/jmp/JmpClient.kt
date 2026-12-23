@@ -123,6 +123,17 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         }.getOrNull()
     }
     fun clearPasswordChange() { File(dir, PWCHANGE).delete() }
+    /**
+     * A sign-in typed or taken from a code for a line that already has a saved sign-in. It waits here, encrypted, until a sign-in
+     * proves it. The saved sign-in is replaced only by a password that worked, so a wrong, dead or unchecked one never destroys it.
+     */
+    fun saveCandidate(a: JmpAccount) = write(CANDIDATE, ("JA1|" + b64(a.jid) + "|" + b64(a.password)).toByteArray(Charsets.US_ASCII))
+    fun candidate(): JmpAccount? {
+        val p = read(CANDIDATE)?.toString(Charsets.US_ASCII)?.split('|') ?: return null
+        if (p.size != 3 || p[0] != "JA1") return null
+        return runCatching { JmpAccount(un64(p[1]), un64(p[2])) }.getOrNull()
+    }
+    fun clearCandidate() { File(dir, CANDIDATE).delete() }
     /** 2.2.18: when each thread was last read (for the My Number tab badge). Same encryption. null = never saved. */
     fun saveReadMarks(marks: Map<String, Long>) = write(READ, marks.entries.joinToString("\n") { (k, v) -> "R1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII))
     fun readMarks(): Map<String, Long>? = read(READ)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
@@ -144,8 +155,8 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         runCatching { un64(p[1]) to JmpSendFail.Reason(JmpSendFail.Kind.valueOf(p[2]), un64(p[3]).ifEmpty { null }) }.getOrNull()
     }?.toMap() ?: emptyMap()
     /** Sign out: removes the sign-in and the texts from this phone. */
-    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete(); File(dir, PENDING).delete(); File(dir, READ).delete(); File(dir, CALLS).delete(); File(dir, FAIL).delete(); File(dir, PWCHANGE).delete() }
-    companion object { const val PWCHANGE = "jmp-pwchange.v1"; const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1"; const val PENDING = "jmp-pending.v1"; const val READ = "jmp-read.v1"; const val CALLS = "jmp-calls.v1"; const val FAIL = "jmp-fail.v1" }
+    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete(); File(dir, PENDING).delete(); File(dir, READ).delete(); File(dir, CALLS).delete(); File(dir, FAIL).delete(); File(dir, PWCHANGE).delete(); File(dir, CANDIDATE).delete() }
+    companion object { const val CANDIDATE = "jmp-candidate.v1"; const val PWCHANGE = "jmp-pwchange.v1"; const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1"; const val PENDING = "jmp-pending.v1"; const val READ = "jmp-read.v1"; const val CALLS = "jmp-calls.v1"; const val FAIL = "jmp-fail.v1" }
 }
 
 fun interface JmpNotifier { fun onText(thread: String, body: String) }
@@ -295,10 +306,19 @@ class JmpClient(
         }
     }
 
-    /** Saves the sign-in (Keystore-encrypted) and connects. */
+    /**
+     * Saves the sign-in (Keystore-encrypted) and connects. A line with no saved sign-in yet takes it at once. A line that already has
+     * one keeps it: the new password waits as a candidate and becomes the saved sign-in only once a sign-in with it worked.
+     */
     fun signIn(account: JmpAccount) {
         require(JmpAccount.isValidJid(account.jid) && account.password.isNotEmpty())
-        stop(); vault.saveAccount(JmpAccount(account.jid.trim(), account.password)); attempts = 0; start()
+        val next = JmpAccount(account.jid.trim(), account.password)
+        stop()
+        val saved = vault.account()
+        if (saved == null || (saved.password == next.password && saved.bareJid.equals(next.bareJid, ignoreCase = true))) {
+            vault.saveAccount(next); vault.clearCandidate()
+        } else vault.saveCandidate(next)
+        attempts = 0; start()
     }
 
     fun signOut() { stop(); vault.clear(); _texts.value = emptyList(); _callLog.value = emptyList(); _readMarks.value = mapOf(JmpUnread.ALL to clock()); _status.value = Status.SIGNED_OUT }
@@ -338,19 +358,24 @@ class JmpClient(
                 // The saved (or just typed) sign-in goes first. Only if the server refuses it, the passwords of a Stop sharing that is not
                 // settled are tried: newest first, then the old one (a lost answer, a late change or a closed app can leave any of them).
                 val pc = vault.passwordChange()
-                val tries = triesFor(acc, pc, pendingFirst)
+                val cand = vault.candidate()?.takeIf { it.bareJid.equals(acc.bareJid, ignoreCase = true) && it.password != acc.password }
+                val tries = ((if (cand != null) listOf(cand) else emptyList()) + triesFor(acc, pc, pendingFirst)).distinctBy { it.password }
                 try {
                     var refused = 0
                     var done = false
-                    for (cand in tries) {
+                    for (candTry in tries) {
                         try {
-                            transport.connect(cand, net)
-                            if (transport.connected) { pendingFirst = false; if (pc != null) settlePasswordChange(pc, cand); return@launch }
+                            transport.connect(candTry, net)
+                            if (transport.connected) { pendingFirst = false; signedIn(acc, pc, cand, candTry); return@launch }
                             done = true   // 2.2.33: connect returned without a stream error but the stream is not signed in: retry, never sit idle.
                             break
                         } catch (e: JmpAuthException) { refused++ }
                     }
-                    if (!done && refused == tries.size) { _status.value = Status.BAD_LOGIN; wanted = false; return@launch }
+                    if (!done && refused == tries.size) {
+                        // Every password was refused, the candidate too: it is dropped, the saved sign-in stays as it was.
+                        if (cand != null) vault.clearCandidate()
+                        _status.value = Status.BAD_LOGIN; wanted = false; return@launch
+                    }
                     _status.value = Status.OFFLINE
                 }
                 catch (e: Exception) {
@@ -402,12 +427,31 @@ class JmpClient(
      * - a password typed by hand is live: it becomes the old one, the requests stay.
      * Fallbacks are dropped only 24 hours after the request, and only after a sign-in worked.
      */
+    /**
+     * A sign-in worked with [used] ([saved] was the saved sign-in, [cand] a waiting candidate). Only a password that worked is saved:
+     * - [used] is the candidate: it becomes the saved sign-in, and the line list follows;
+     * - the candidate was tried first and refused: it is dropped;
+     * - [used] is not the saved sign-in (a fallback of a Stop sharing, or a password typed earlier): it is saved back, and the list follows.
+     * Offline, a timeout or a killed app never gets here, so nothing unproven is ever written.
+     */
+    private fun signedIn(saved: JmpAccount, pc: JmpVault.PasswordChange?, cand: JmpAccount?, used: JmpAccount) {
+        if (cand != null && used.password == cand.password) {
+            vault.saveAccount(used); mirrorCommit(used); vault.clearCandidate()
+        } else {
+            if (cand != null) vault.clearCandidate()
+            // With a Stop sharing record, settlePasswordChange below saves the password that worked.
+            if (pc == null && (saved.password != used.password || !saved.bareJid.equals(used.bareJid, ignoreCase = true))) { vault.saveAccount(used); mirrorCommit(used) }
+        }
+        if (pc != null) settlePasswordChange(pc, used)
+    }
+
     private fun settlePasswordChange(pc: JmpVault.PasswordChange, used: JmpAccount) {
         val cands = pc.candidates
         val i = cands.indexOf(used.password)
         val oldIdx = cands.size - 1
         val requestedIsLive = i in 0 until oldIdx
-        if (requestedIsLive) {
+        if (requestedIsLive || vault.account()?.password != used.password) {
+            // The password that worked is saved, also when it is a fallback and the saved sign-in is something else.
             vault.saveAccount(used)
             mirrorCommit(used)
         }

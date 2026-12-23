@@ -88,12 +88,21 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
     }
 
     @Synchronized
-    fun addLine(account: JmpAccount, number: String = "", label: String = "", replaceExisting: Boolean = true): JmpLine {
+    fun addLine(account: JmpAccount, number: String = "", label: String = "", replaceExisting: Boolean = true): JmpLine =
+        addLine(account, number, label, replaceExisting, keepSaved = true)
+
+    /**
+     * [keepSaved]: a saved line with the same JID keeps its stored sign-in, number and label. The new sign-in is only a candidate
+     * (JmpClient.signIn) until it has worked. Used for every replace, so a dead or wrong code never overwrites a working sign-in.
+     */
+    @Synchronized
+    fun addLine(account: JmpAccount, number: String = "", label: String = "", replaceExisting: Boolean = true, keepSaved: Boolean = true): JmpLine {
         val cur = lines().toMutableList()
         val existingIdx = cur.indexOfFirst { it.account.bareJid.equals(account.bareJid, ignoreCase = true) }
         // 2.2.31 HOSS B1: shared-line invites pass replaceExisting = false, so a saved line's stored sign-in
         // (password, number, label) is never overwritten unless the user explicitly confirmed the replacement.
         if (existingIdx >= 0 && !replaceExisting) return cur[existingIdx]
+        if (existingIdx >= 0 && keepSaved) return cur[existingIdx]
         if (existingIdx >= 0) {
             val prev = cur[existingIdx]
             val updated = prev.copy(
@@ -132,6 +141,8 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
         // 2.2.32: a removed line's phone-number state never carries over to a later line with the same id.
         setPhoneMark(lineId, null)
         setJoined(lineId, false)
+        val og = origins()
+        if (lineId in og) write(ORIGIN, (og - lineId).entries.joinToString("\n") { (k, v) -> "O1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII))
         val dn = discoveredNumbers()
         if (lineId in dn) write(NUMS, (dn - lineId).entries.joinToString("\n") { (k, v) -> "N1|" + b64(k) + "|" + b64(v) }.toByteArray(Charsets.US_ASCII))
         if (activeLineId() == lineId) {
@@ -167,6 +178,29 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
             val p = l.split('|'); if (p.size != 2 || p[0] != "J1") return@mapNotNull null
             runCatching { un64(p[1]) }.getOrNull()
         }?.toSet() ?: emptySet()
+
+    /**
+     * Where each line came from, as recorded from 2.2.40 on: "C" = made, bought or signed in on this phone, "J" = joined from a
+     * share code. A line with no record (added by 2.2.39 or older) is of unknown origin. Separate file, same encryption.
+     */
+    @Synchronized
+    fun origins(): Map<String, String> =
+        read(ORIGIN)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
+            val p = l.split('|'); if (p.size != 3 || p[0] != "O1" || p[2] !in setOf(ORIGIN_CREATED, ORIGIN_JOINED)) return@mapNotNull null
+            runCatching { un64(p[1]) to p[2] }.getOrNull()
+        }?.toMap() ?: emptyMap()
+
+    /** Records the origin once. An origin already recorded is never changed. */
+    @Synchronized
+    fun setOriginIfUnknown(lineId: String, origin: String) {
+        val cur = origins()
+        if (lineId in cur || origin !in setOf(ORIGIN_CREATED, ORIGIN_JOINED)) return
+        write(ORIGIN, (cur + (lineId to origin)).entries.joinToString("\n") { (k, v) -> "O1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII))
+    }
+
+    /** True if [lineId] was not recorded as made on this phone: joined from a code, or of unknown origin (added before 2.2.40). */
+    @Synchronized
+    fun originNotCreated(lineId: String): Boolean = lineId in joinedLines() || origins()[lineId] != ORIGIN_CREATED
 
     @Synchronized
     fun setJoined(lineId: String, joined: Boolean) {
@@ -240,6 +274,9 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
         const val MARKS = "jmp-phone-marks.v1"
         const val NUMS = "jmp-phone-numbers.v1"
         const val JOINED = "jmp-joined-lines.v1"
+        const val ORIGIN = "jmp-line-origin.v1"
+        const val ORIGIN_CREATED = "C"
+        const val ORIGIN_JOINED = "J"
         const val MARK_ACTIVE = "A"
         const val MARK_PENDING = "P"
     }

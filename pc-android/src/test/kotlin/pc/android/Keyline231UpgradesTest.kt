@@ -138,6 +138,7 @@ class Keyline231UpgradesTest {
         rule.onNodeWithTag("kl-pl-join-shared-review-jid").assertDoesNotExist()
         rule.onNodeWithText(PhoneLinkCopy.JOIN_SHARED_REVIEW_TITLE).assertExists()
         rule.onNodeWithTag("kl-pl-join-shared-confirm").performScrollTo().performClick()
+        rule.waitUntil(5_000L) { joined.isNotEmpty() }   // the confirm now runs off the main thread
         assertEquals(1, joined.size)
         assertEquals("desk@yax.im", joined.first().bareJid)
         assertEquals("pw-1234", joined.first().password)
@@ -215,9 +216,11 @@ class Keyline231UpgradesTest {
             assertEquals("+13055550199", reloaded[0].number)
             assertEquals("Front Desk", reloaded[0].label)
             assertEquals("real-password", mv.vaultFor(reloaded[0].id).account()?.password)
-            // Explicit replacement confirmation allows the update.
+            // 2.2.40 round 3: even a confirmed replacement does not overwrite the saved sign-in here. The new sign-in is only a
+            // candidate until it has worked (JmpClient.signIn), so a dead or wrong code can never destroy the working one.
             mv.addLine(JmpAccount("desk@yax.im", "new-password"), replaceExisting = true)
-            assertEquals("new-password", JmpMultiVault(dir, w).lines()[0].account.password)
+            assertEquals("real-password", JmpMultiVault(dir, w).lines()[0].account.password)
+            assertEquals("real-password", mv.vaultFor(reloaded[0].id).account()?.password)
             // A new JID is still added normally with replaceExisting = false.
             mv.addLine(JmpAccount("ops@jabber.fr", "pw2"), replaceExisting = false)
             assertEquals(2, JmpMultiVault(dir, w).lines().size)
@@ -247,6 +250,7 @@ class Keyline231UpgradesTest {
         assertTrue(calls.isEmpty())
         rule.onNodeWithTag("kl-pl-join-shared-replace-check").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-join-shared-confirm").performScrollTo().assertIsEnabled().performClick()
+        rule.waitUntil(5_000L) { calls.isNotEmpty() }   // the confirm now runs off the main thread
         assertEquals(1, calls.size)
         assertTrue(calls[0].second)
     }
@@ -289,6 +293,7 @@ class Keyline231UpgradesTest {
         assertTrue("foreign-domain invite must not join without confirmation", joined.isEmpty())
         rule.onNodeWithTag("kl-pl-join-shared-foreign-check").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-join-shared-confirm").performScrollTo().assertIsEnabled().performClick()
+        rule.waitUntil(5_000L) { joined.isNotEmpty() }   // the confirm now runs off the main thread
         assertEquals(1, joined.size)
     }
 
