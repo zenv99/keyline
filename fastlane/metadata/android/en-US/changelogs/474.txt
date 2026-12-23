@@ -6,3 +6,4 @@ KeyLine 2.2.39:
 - Text or Call a contact with one tap
 - Call rows have a Text button
 - New button shows all contacts A to Z
+- Forms are only sent when you tap

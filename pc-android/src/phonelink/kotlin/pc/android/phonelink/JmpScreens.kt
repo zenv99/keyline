@@ -629,19 +629,21 @@ fun JmpCommandScreen(
     val phoneOnlineNow by rememberUpdatedState(phoneOnline)
     var step by remember(node) { mutableStateOf<CommandStep?>(null) }
     val values = remember(node) { mutableStateMapOf<String, List<String>>() }
-    var busy by remember { mutableStateOf(true) }
-    var waiting by remember { mutableStateOf(!ready) }
+    // 2.2.39: every state belongs to the command node, so switching node in place starts clean (no stuck request, no old reply).
+    var busy by remember(node) { mutableStateOf(true) }
+    var waiting by remember(node) { mutableStateOf(!ready) }
     var started by remember(node) { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember(node) { mutableStateOf<String?>(null) }
     // 2.2.38: a request is out (never send a second one), the error is only a lost connection (nothing was sent), a send may already be at JMP.
-    var inflight by remember { mutableStateOf(false) }
+    var inflight by remember(node) { mutableStateOf(false) }
     var connOnly by remember(node) { mutableStateOf(false) }
     var mayHaveSent by remember(node) { mutableStateOf(false) }
     var needsRegister by remember(node) { mutableStateOf(false) }
-    var missing by remember { mutableStateOf(false) }
+    var missing by remember(node) { mutableStateOf(false) }
     var connectTries by remember(node) { mutableStateOf(0) }
     val currentReady by rememberUpdatedState(ready)
     val scope = rememberCoroutineScope()
+    val nodeNow by rememberUpdatedState(node)
     fun go(action: CmdAction?) {
         if (inflight) return
         val prev = step
@@ -661,11 +663,13 @@ fun JmpCommandScreen(
                     }
                     s
                 }
-                .onSuccess { s -> step = s; mayHaveSent = false; values.clear(); s.form?.initialValues()?.let { values.putAll(it) }
+                .onSuccess { s -> if (nodeNow != node) return@onSuccess   // a reply for the command we switched away from
+                    step = s; mayHaveSent = false; values.clear(); s.form?.initialValues()?.let { values.putAll(it) }
                     if (node == JmpNodes.REGISTER) pc.android.phonelink.jmp.JmpPrefill.apply(s.form, prefillTel, values)
                     if (portPrefill) pc.android.phonelink.GnPortPrefill.apply(s.form, values)
                     if (s.done && action != CmdAction.CANCEL) onFinished?.invoke(s) }
                 .onFailure { e ->
+                    if (nodeNow != node) return@onFailure
                     pc.android.phonelink.jmp.JmpConnect.log("jmp_cmd node=$node err=" + pc.android.phonelink.jmp.JmpConnect.tag(e))
                     needsRegister = node == JmpNodes.PORT_IN && e is pc.android.phonelink.jmp.JmpIqException && isFeatureNotImplemented(e.condition)
                     error = jmpCommandError(e, node)

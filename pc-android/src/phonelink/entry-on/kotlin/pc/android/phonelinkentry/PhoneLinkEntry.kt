@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -394,7 +395,7 @@ object PhoneLinkEntry {
             6 -> if (cmdNode == JmpNodes.REGISTER) {
                 // 2.2.28 B2-a: a restored raw register screen goes to KeyLine's picker + automated setup instead.
                 LaunchedEffect(Unit) { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 }
-            } else JmpCommandScreen(cmdTitle, cmdNode, run = { prev, action, values -> jmp.command(cmdNode, prev, action, values) }, onBack = { if (cmdNode == JmpNodes.REGISTER) bringAfter = false; screen = cmdBack },
+            } else key(cmdNode) { JmpCommandScreen(cmdTitle, cmdNode, run = { prev, action, values -> jmp.command(cmdNode, prev, action, values) }, onBack = { if (cmdNode == JmpNodes.REGISTER) bringAfter = false; screen = cmdBack },
                 prefillTel = pickedE164.takeIf { it.isNotEmpty() },
                 portPrefill = cmdNode == JmpNodes.PORT_IN,
                 lineNew = !pc.android.phonelink.jmp.JmpLinePhone.receivedFromPhone(texts),
@@ -407,7 +408,7 @@ object PhoneLinkEntry {
                     if (bringAfter && ok) {
                         bringAfter = false; runCmd(JmpNodes.PORT_IN, pc.android.phonelink.PhoneLinkCopy.PORT_IN, 0)
                     } else if (ok && pickedE164.isNotEmpty()) screen = 9   // 2.2.18 Done screen
-                })
+                }) }
             7 -> {
                 LaunchedEffect(favorites.map { it.tel.e164 }, favCheckTick) {
                     val current = favorites
