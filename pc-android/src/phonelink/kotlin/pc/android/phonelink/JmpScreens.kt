@@ -594,6 +594,9 @@ internal fun jmpCommandError(e: Throwable, node: String = ""): String = when (e)
     }
 }
 
+/** 2.2.38: a failed send that JMP may still have received (lost connection, timeout). A JMP error reply means it was not accepted. */
+internal fun jmpMayHaveReceived(e: Throwable): Boolean = e !is pc.android.phonelink.jmp.JmpIqException && !(e is IllegalStateException && e.message == "locked")
+
 @Composable
 fun JmpCommandScreen(
     title: String, node: String,
@@ -626,15 +629,23 @@ fun JmpCommandScreen(
     var waiting by remember { mutableStateOf(!ready) }
     var started by remember(node) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // 2.2.38: a request is out (never send a second one), the error is only a lost connection (nothing was sent), a send may already be at JMP.
+    var inflight by remember { mutableStateOf(false) }
+    var connOnly by remember(node) { mutableStateOf(false) }
+    var mayHaveSent by remember(node) { mutableStateOf(false) }
     var needsRegister by remember(node) { mutableStateOf(false) }
     var missing by remember { mutableStateOf(false) }
     var connectTries by remember(node) { mutableStateOf(0) }
     val currentReady by rememberUpdatedState(ready)
     val scope = rememberCoroutineScope()
     fun go(action: CmdAction?) {
+        if (inflight) return
         val prev = step
         if (prev != null && action != CmdAction.PREV && action != CmdAction.CANCEL && prev.form != null && prev.form.missing(values).isNotEmpty()) { missing = true; return }
-        busy = true; error = null; needsRegister = false; missing = false
+        // 2.2.38: with a form loaded and no connection, a tap only reconnects; it never sends.
+        if (prev != null && !currentReady) { error = null; connOnly = false; onConnect?.invoke(); connectTries++; return }
+        val sending = prev != null && action != CmdAction.PREV && action != CmdAction.CANCEL
+        inflight = true; busy = true; error = null; connOnly = false; needsRegister = false; missing = false
         scope.launch {
             runCatching {
                     var s = run(prev, action, values.toMap())
@@ -646,7 +657,7 @@ fun JmpCommandScreen(
                     }
                     s
                 }
-                .onSuccess { s -> step = s; values.clear(); s.form?.initialValues()?.let { values.putAll(it) }
+                .onSuccess { s -> step = s; mayHaveSent = false; values.clear(); s.form?.initialValues()?.let { values.putAll(it) }
                     if (node == JmpNodes.REGISTER) pc.android.phonelink.jmp.JmpPrefill.apply(s.form, prefillTel, values)
                     if (portPrefill) pc.android.phonelink.GnPortPrefill.apply(s.form, values)
                     if (s.done && action != CmdAction.CANCEL) onFinished?.invoke(s) }
@@ -654,19 +665,24 @@ fun JmpCommandScreen(
                     pc.android.phonelink.jmp.JmpConnect.log("jmp_cmd node=$node err=" + pc.android.phonelink.jmp.JmpConnect.tag(e))
                     needsRegister = node == JmpNodes.PORT_IN && e is pc.android.phonelink.jmp.JmpIqException && isFeatureNotImplemented(e.condition)
                     error = jmpCommandError(e, node)
+                    if (sending && jmpMayHaveReceived(e)) mayHaveSent = true
                 }
-            busy = false
+            busy = false; inflight = false
         }
     }
     LaunchedEffect(node, ready, connectTries) {
         if (ready) {
             waiting = false
-            if (!started || error != null) {
-                started = true
-                go(if (step == null) null else step?.primary)
+            if (step == null) {
+                // 2.2.38: a reconnect only repeats the first load.
+                if (!started || error != null) { started = true; go(null) }
+            } else {
+                // A form is loaded: never send it from here. Clear a connection-only error, keep what was typed, wait for a tap.
+                if (connOnly) { error = null; connOnly = false }
+                busy = inflight
             }
         } else {
-            waiting = true; busy = true; error = null
+            waiting = true; busy = inflight || step == null; error = null; connOnly = false
             onConnect?.invoke()
             var waited = 0L
             while (waited < waitTimeoutMs && !currentReady) {
@@ -675,9 +691,10 @@ fun JmpCommandScreen(
                 if (!currentReady && waited < waitTimeoutMs) (onReconnect ?: onConnect)?.invoke()
             }
             if (!currentReady) {
-                waiting = false; busy = false
+                waiting = false; busy = inflight
                 pc.android.phonelink.jmp.JmpConnect.log("jmp_cmd node=$node err=not_online")
                 error = if (!phoneOnlineNow) PhoneLinkCopy.OFFLINE_PHONE else PhoneLinkCopy.FORM_OFFLINE
+                connOnly = true
             }
         }
     }
@@ -715,9 +732,10 @@ fun JmpCommandScreen(
             if (missing) Text(PhoneLinkCopy.FORM_REQUIRED, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-missing"))
             if (!s.done) {
                 if (node == JmpNodes.REGISTER || node == JmpNodes.PORT_IN) ConsentLine(opener)
-                s.primary?.let { a -> Primary(if (a == CmdAction.COMPLETE) PhoneLinkCopy.FORM_DONE else PhoneLinkCopy.FORM_NEXT, "kl-jmp-primary", enabled = !busy) { go(a) } }
+                if (mayHaveSent) Small(PhoneLinkCopy.SEND_MAYBE_SENT, "kl-jmp-may-have-sent")
+                s.primary?.let { a -> Primary(if (a == CmdAction.COMPLETE) PhoneLinkCopy.FORM_DONE else PhoneLinkCopy.FORM_NEXT, "kl-jmp-primary", enabled = !busy && !waiting) { go(a) } }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (CmdAction.PREV in s.actions) TextButton({ go(CmdAction.PREV) }, Modifier.testTag("kl-jmp-prev"), enabled = !busy) { Text(PhoneLinkCopy.FORM_BACK, color = KeylineColors.Text) }
+                    if (CmdAction.PREV in s.actions) TextButton({ go(CmdAction.PREV) }, Modifier.testTag("kl-jmp-prev"), enabled = !busy && !waiting) { Text(PhoneLinkCopy.FORM_BACK, color = KeylineColors.Text) }
                     TextButton({ close() }, Modifier.testTag("kl-jmp-cancel")) { Text(PhoneLinkCopy.FORM_CANCEL, color = KeylineColors.Muted) }
                 }
             } else Primary(PhoneLinkCopy.FORM_CLOSE, "kl-jmp-close", onClick = onBack)
@@ -728,8 +746,9 @@ fun JmpCommandScreen(
                 Primary(PhoneLinkCopy.GET_NUMBER, "kl-jmp-port-get-temp", onClick = onNeedsRegister)
             } else {
                 Secondary(PhoneLinkCopy.FORM_RETRY, "kl-jmp-retry") {
-                    if (!currentReady) { error = null; onConnect?.invoke(); connectTries++ }
-                    else go(if (step == null) null else step?.primary)
+                    if (!currentReady) { error = null; connOnly = false; onConnect?.invoke(); connectTries++ }
+                    else if (step == null) go(null)
+                    else { error = null; connOnly = false }   // 2.2.38: a loaded form is never sent from here; sending takes a tap on the button
                 }
             }
         }

@@ -649,6 +649,11 @@ fun GnJmpSignupScreen(
     var notPaid by remember(tel.e164) { mutableStateOf(false) }
     var qi by remember(tel.e164) { mutableStateOf(0) }
     var started by remember(tel.e164) { mutableStateOf(previewStep != null) }
+    // 2.2.38: a request is out; the error is only a lost connection; a send may already be at JMP; JMP answered an error and the session was closed.
+    var inflight by remember(tel.e164) { mutableStateOf(false) }
+    var connOnly by remember(tel.e164) { mutableStateOf(false) }
+    var mayHaveSent by remember(tel.e164) { mutableStateOf(false) }
+    var sessionCancelled by remember(tel.e164) { mutableStateOf(false) }
     // 2.2.29: JMP's exact live deposit, captured from JMP's activate step and kept for the payment screen.
     var liveDeposit by remember(tel.e164) { mutableStateOf(savedDeposit.ifBlank { JmpGuide.depositIn(previewStep).orEmpty() }) }
     val onDepositNow by rememberUpdatedState(onDeposit)
@@ -658,10 +663,15 @@ fun GnJmpSignupScreen(
     val scope = rememberCoroutineScope()
     fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values); JmpGuide.applyOwnerCode(s.form, values, codeRemoved) }
     fun go(action: CmdAction?) {
+        if (inflight) return
         val prev = step
-        busy = true; error = null
+        // 2.2.38: with a form loaded and no connection, a tap only reconnects; it never sends.
+        if (prev != null && previewStep == null && !currentReady && onConnect != null) { error = null; connOnly = false; waiting = true; onConnect.invoke(); connectTries++; return }
+        val sending = prev != null && action != CmdAction.PREV && action != CmdAction.CANCEL
+        inflight = true; busy = true; error = null; connOnly = false
         val wasPay = JmpGuide.payLink(prev) != null
         scope.launch {
+          try {
             runCatching {
                 var s = run(prev, action, values.toMap()); settle(s)
                 // 2.2.28: carry the picked number through Cheogram's provider choice, JMP's search ("Action") and JMP's
@@ -681,7 +691,7 @@ fun GnJmpSignupScreen(
                     }
                     is pc.android.phonelink.jmp.JmpChosenRegister.Result.Show -> { s = r.step; settle(s) }
                 }
-                taken = false
+                taken = false; mayHaveSent = false; sessionCancelled = false
                 notPaid = wasPay && JmpGuide.payLink(s) != null
                 JmpGuide.payLink(s)?.let(onPayUrl)
                 step = s; qi = 0
@@ -689,10 +699,13 @@ fun GnJmpSignupScreen(
             }.onFailure { e ->
                 pc.android.phonelink.jmp.JmpConnect.log("gn_register err=" + pc.android.phonelink.jmp.JmpConnect.tag(e))
                 error = jmpCommandError(e)
-                // N2: drop the half-finished JMP session in the background.
-                step?.takeIf { !it.done && previewStep == null }?.let { open -> scope.launch { runCatching { run(open, CmdAction.CANCEL, emptyMap()) } } }
+                val maybe = sending && jmpMayHaveReceived(e)
+                if (maybe) mayHaveSent = true
+                // N2: drop the half-finished JMP session in the background. Not after a send JMP may have received: it stays open for a deliberate second send.
+                step?.takeIf { !it.done && previewStep == null && !maybe }?.let { open -> sessionCancelled = true; scope.launch { runCatching { run(open, CmdAction.CANCEL, emptyMap()) } } }
             }
             busy = false
+          } finally { inflight = false }
         }
     }
     // 2.2.35: "Other ways to pay" -> back to JMP's payment-method choice, keeping the picked number. JMP's Previous action returns to
@@ -712,8 +725,9 @@ fun GnJmpSignupScreen(
         if (ready) {
             waiting = false
             if (!started && savedPayUrl.isBlank()) { started = true; go(null) }
+            else if (connOnly && step != null) { error = null; connOnly = false }   // 2.2.38: a reconnect never sends a loaded form
         } else if (!preparing && prepareError == null && savedPayUrl.isBlank() && previewStep == null && onConnect != null) {
-            waiting = true; error = null
+            waiting = true; error = null; connOnly = false
             onConnect.invoke()
             // 2.2.33: keep asking for a reconnect while waiting (e.g. after a stream error), instead of one try only.
             var waited = 0L
@@ -726,6 +740,7 @@ fun GnJmpSignupScreen(
                 waiting = false
                 pc.android.phonelink.jmp.JmpConnect.log("gn_jmp err=not_online")
                 error = if (!phoneOnlineNow) PhoneLinkCopy.OFFLINE_PHONE else PhoneLinkCopy.FORM_OFFLINE
+                connOnly = true
             }
         }
     }
@@ -742,6 +757,7 @@ fun GnJmpSignupScreen(
     GnScreen("kl-gn-jmp") {
         GnTop(if (payUrl != null) PhoneLinkCopy.GN_PAY_JMP_TITLE else (questions.getOrNull(qi)?.let { JmpGuide.question(it) } ?: PhoneLinkCopy.GN_TITLE), "kl-gn-jmp", { cancel() })
         Small(tel.pretty, "kl-gn-jmp-number")
+        if (mayHaveSent) Small(PhoneLinkCopy.SEND_MAYBE_SENT, "kl-gn-may-have-sent")
         val err = error
         when {
             prepareError != null -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -769,8 +785,12 @@ fun GnJmpSignupScreen(
                 }
             }
             err != null -> GnError(err, "kl-gn-jmp-error", onRetry = {
-                if (!currentReady && onConnect != null) { error = null; waiting = true; onConnect.invoke(); connectTries++ }
-                else go(if (s == null) null else s.primary)
+                if (!currentReady && onConnect != null) { error = null; connOnly = false; waiting = true; onConnect.invoke(); connectTries++ }
+                else if (s == null) go(null)
+                // JMP answered an error and the session was closed: reopen it (sends no answers).
+                else if (sessionCancelled) { step = null; qi = 0; sessionCancelled = false; go(null) }
+                // Otherwise go back to the form. Sending again takes a tap on its button.
+                else { error = null; connOnly = false }
             }, onShareLog = onShareLog.takeIf { debugBuild() },
                 secondaryLabel = PhoneLinkCopy.BACK_TO_NUMBERS.takeIf { err == PhoneLinkCopy.FORM_OFFLINE || err == PhoneLinkCopy.OFFLINE_PHONE },
                 onSecondary = { (onBackToNumbers ?: onPickAnother)() })
