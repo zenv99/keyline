@@ -56,6 +56,12 @@ class Keyline239LocalServerShareTest {
             mutableListOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
     }
 
+    private fun resetDefaultTrust(): Boolean = runCatching {
+        val p = Class.forName("org.conscrypt.SSLParametersImpl")
+        for (n in listOf("defaultX509TrustManager", "defaultParameters")) p.getDeclaredField(n).apply { isAccessible = true }.set(null, null)
+        true
+    }.getOrDefault(false)
+
     private fun serverUp(): Boolean = runCatching { java.net.Socket().use { it.connect(InetSocketAddress("127.0.0.1", 5222), 500); true } }.getOrDefault(false)
 
     @Before fun setUp() {
@@ -63,6 +69,8 @@ class Keyline239LocalServerShareTest {
         // TLS stays fully checked (certificate chain and the domain name). The local server's own certificate, which names every test domain,
         // is the only extra trust, given to the JVM's default trust store for this test only. No hook in the app's code.
         val trust = System.getProperty("kl.local.xmpp.trust") ?: System.getenv("KL_LOCAL_XMPP_TRUST") ?: "/workspace/keyline-share-test/certs/localtest-trust.p12"
+        // The Android TLS library (Conscrypt) keeps the first default trust store of the JVM; in a long run another test may already have set it. Forget it so ours is read.
+        assumeTrue("could not reset the JVM's default trust store; run this class on its own", resetDefaultTrust())
         savedProps = listOf("javax.net.ssl.trustStore", "javax.net.ssl.trustStoreType", "javax.net.ssl.trustStorePassword").associateWith { System.getProperty(it) }
         System.setProperty("javax.net.ssl.trustStore", trust); System.setProperty("javax.net.ssl.trustStoreType", "PKCS12"); System.setProperty("javax.net.ssl.trustStorePassword", "changeit")
         // Nothing may ever leave this machine: every name lookup (Smack's own and the app's fallback) answers with the loopback address.
@@ -90,6 +98,7 @@ class Keyline239LocalServerShareTest {
     @After fun tearDown() {
         closers.reversed().forEach { runCatching { it() } }
         savedProps.forEach { (k, v) -> if (v == null) System.clearProperty(k) else System.setProperty(k, v) }
+        resetDefaultTrust()   // later tests get the normal default again
         DNSUtil.setDNSResolver(savedDns)
         JmpConnect.systemResolve = { h -> InetAddress.getAllByName(h).toList() }
     }

@@ -391,7 +391,7 @@ class JmpClient(
 
     override fun onConnected(resumed: Boolean) {
         attempts = 0; lastTrafficMs = clock(); _status.value = Status.ONLINE
-        if (!resumed) { carbonsOn = false; scope.launch(io) { runCatching { enableCarbons() }.onFailure { JmpConnect.log("carbons failed: " + JmpConnect.tag(it)) } } }
+        if (!resumed) { carbonsOn = false; scope.launch(io) { runCatching { enableCarbons() } } }
         if (!resumed) flushOutbox()
         startPinger()
     }

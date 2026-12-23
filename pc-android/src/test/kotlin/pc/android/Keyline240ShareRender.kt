@@ -87,6 +87,18 @@ abstract class Keyline240ShareRenderBase(private val dark: Boolean) {
         rule.onNodeWithTag("kl-pl-join-shared-error", useUnmergedTree = true).performScrollTo().assertTextEquals(PhoneLinkCopy.JOIN_SHARED_BAD)
         capture("4-refused-code")
     }
+    @Test fun r5_join_review() {
+        val active = PhoneLinkLicense.Result.Valid(PhoneLinkLicense.License(PhoneLinkLicense.Plan.ONE_YEAR, 2_000_000_000L, ByteArray(8)))
+        show {
+            JmpActivateScreen(license = active, onGetPhoneLink = {}, onMoveNumber = {}, onBack = {},
+                lines = emptyList(), onAddNumber = {}, onJoinSharedLine = { _, _ -> true })
+        }
+        rule.onNodeWithTag("kl-pl-join-shared-toggle").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-pl-join-shared-input").performScrollTo().performTextInput(code)
+        rule.onNodeWithTag("kl-pl-join-shared-go").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-pl-join-shared-review").performScrollTo().assertExists()
+        capture("5-join-review")
+    }
 }
 class Keyline240ShareRenderDark : Keyline240ShareRenderBase(true)
 class Keyline240ShareRenderLight : Keyline240ShareRenderBase(false)
