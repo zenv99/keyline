@@ -101,7 +101,14 @@ abstract class Keyline240ShareRenderBase(private val tag: String, private val fo
         rule.onNodeWithTag("kl-pl-join-shared-review").performScrollTo().assertExists()
         capture("5-join-review")
     }
+    @Test fun r6_stop_sharing_confirmation_unknown_origin() {
+        show { JmpMenuScreen(onRun = { _, _ -> }, loadList = { emptyList() }, onBack = {}, shareLineCode = code, onStopSharing = { JmpClient.PasswordChangeResult.DONE }, stopSharingOriginUnknown = true) }
+        rule.onNodeWithTag("kl-jmp-stop-sharing").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-jmp-stop-origin-warn").assertTextEquals(PhoneLinkCopy.STOP_SHARING_Q_UNKNOWN)
+        capture("6-stop-sharing-confirm-unknown-origin")
+    }
 }
+
 @org.robolectric.annotation.Config(sdk = [34], qualifiers = "w360dp-h780dp-night-xxhdpi") class Keyline240ShareRenderDark : Keyline240ShareRenderBase("dark", 1.0f)
 @org.robolectric.annotation.Config(sdk = [34], qualifiers = "w360dp-h780dp-notnight-xxhdpi") class Keyline240ShareRenderLight : Keyline240ShareRenderBase("light", 1.0f, dark = false)
 @org.robolectric.annotation.Config(sdk = [34], qualifiers = "w320dp-h640dp-night-xhdpi") class Keyline240ShareRenderNarrowLarge : Keyline240ShareRenderBase("320-large", 1.5f)
