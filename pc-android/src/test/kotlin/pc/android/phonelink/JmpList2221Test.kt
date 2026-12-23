@@ -32,7 +32,7 @@ class JmpList2221Test {
     /** 487 numbers like JMP returns for one search: prefixes 210, 555, 777, 420 ... cities cycle. */
     private fun big(): List<JmpTel> {
         val pfx = listOf("210", "555", "777", "420", "310", "880", "123")
-        val cities = listOf("Dayton, OH", "Troy, OH", "Piqua, OH", "Akron, OH")
+        val cities = listOf("Dayton, OH", "Troy, OH", "Toledo, OH", "Akron, OH")
         return (0 until 487).map { i ->
             val p = pfx[i % pfx.size]
             val line = (1000 + i).toString().padStart(4, '0')

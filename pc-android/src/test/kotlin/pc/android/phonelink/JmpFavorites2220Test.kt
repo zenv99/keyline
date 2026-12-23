@@ -30,7 +30,7 @@ class JmpFavorites2220Test {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val t1 = JmpTel("+19375550101", "+1 (937) 555-0101", "Dayton, OH", "")
-    private val t2 = JmpTel("+19375550102", "+1 (937) 555-0102", "Piqua, OH", "")
+    private val t2 = JmpTel("+19375550102", "+1 (937) 555-0102", "Toledo, OH", "")
     private val t3 = JmpTel("+19375550103", "+1 (937) 555-0103", "Troy, OH", "")
 
     @Test
