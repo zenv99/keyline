@@ -1,2 +1,6 @@
 KeyLine 2.2.37:
-- Voice message: the cancel X and the send button are now the same size
+- Voice messages now work like WhatsApp: hold the mic to record, let go to send
+- Slide left to cancel. Slide up to lock and record hands-free
+- Hands-free: delete, pause, continue and send buttons (pause and continue are new and not yet tested on a phone)
+- A call or a locked screen keeps your recording as a draft
+- The cancel X and the send button are the same size

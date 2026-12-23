@@ -28,7 +28,7 @@ actual class RecorderNative: RecorderInterface {
   private var filePath: String? = null
   private var recStartedAt: Long? = null
 
-  override fun start(onProgressUpdate: (position: Int?, finished: Boolean) -> Unit): String {
+  override fun start(onProgressUpdate: (position: Int?, finished: Boolean) -> Unit, maxDurationMs: Int, priorLevels: List<Float>): String {
     VideoPlayerHolder.stopAll()
     AudioPlayer.stop()
     val fileToSave = File.createTempFile(generateNewFileName("voice", "${RecorderInterface.extension}_", tmpDir), ".tmp", tmpDir)

@@ -30,7 +30,7 @@ actual class RecorderNative: RecorderInterface {
       MediaRecorder()
     }
 
-  override fun start(onProgressUpdate: (position: Int?, finished: Boolean) -> Unit): String {
+  override fun start(onProgressUpdate: (position: Int?, finished: Boolean) -> Unit, maxDurationMs: Int, priorLevels: List<Float>): String {
     VideoPlayerHolder.stopAll()
     AudioPlayer.stop()
     val rec: MediaRecorder
@@ -42,7 +42,7 @@ actual class RecorderNative: RecorderInterface {
     rec.setAudioSamplingRate(16000)
     // Keyline 2.2.9: 24 kbps (was 32). Speech stays clear at 16 kHz mono AAC; notes up to ~21 s fit one 64 KB file chunk (was ~16 s).
     rec.setAudioEncodingBitRate(24000)
-    rec.setMaxDuration(MAX_VOICE_MILLIS_FOR_SENDING)
+    rec.setMaxDuration(maxDurationMs)
     val fileToSave = File.createTempFile(generateNewFileName("voice", "${RecorderInterface.extension}_", tmpDir), ".tmp", tmpDir)
     fileToSave.deleteOnExit()
     val path = fileToSave.absolutePath
@@ -52,9 +52,9 @@ actual class RecorderNative: RecorderInterface {
     rec.start()
     recStartedAt = System.currentTimeMillis()
     // KeyLine 2.2: live waveform. getMaxAmplitude() is the peak since the previous call; one level per two ticks (~100 ms).
-    VoiceRecordingLevels.levels.value = emptyList()
+    VoiceRecordingLevels.levels.value = priorLevels
     VoiceRecordingLevels.filePath.value = path
-    val levels = ArrayList<Float>()
+    val levels = ArrayList<Float>(priorLevels)
     var pendingPeak = 0
     var tick = 0
     progressJob = CoroutineScope(Dispatchers.Default).launch {

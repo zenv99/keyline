@@ -11,7 +11,15 @@ interface RecorderInterface {
     var stopRecording: (() -> Unit)? = null
     val extension: String = "m4a"
   }
-  fun start(onProgressUpdate: (position: Int?, finished: Boolean) -> Unit): String
+  /**
+   * Starts a recording and returns its file ("" if it could not start). [maxDurationMs]: the recorder ends the file by itself at this length.
+   * [priorLevels]: waveform levels of the voice message so far, when this file continues one (pause, then continue).
+   */
+  fun start(
+    onProgressUpdate: (position: Int?, finished: Boolean) -> Unit,
+    maxDurationMs: Int = chat.simplex.common.views.helpers.MAX_VOICE_MILLIS_FOR_SENDING,
+    priorLevels: List<Float> = emptyList()
+  ): String
   fun stop(): Int
 }
 

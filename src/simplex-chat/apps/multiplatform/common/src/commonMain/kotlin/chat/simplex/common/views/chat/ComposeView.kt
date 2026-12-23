@@ -917,6 +917,8 @@ fun ComposeView(
         is ComposePreview.VoicePreview -> {
           val tmpFile = File(preview.voice)
           AudioPlayer.stop(tmpFile.absolutePath)
+          // the clip is complete in this file: the pieces it was joined from are no longer needed
+          VoiceCapture.end(keep = tmpFile.absolutePath)
           if (remoteHost == null) {
             val actualFile = File(getAppFilePath(tmpFile.name.replaceAfter(RecorderInterface.extension, "")))
             val file = withContext(Dispatchers.IO) {
@@ -1136,6 +1138,8 @@ fun ComposeView(
 
   fun cancelVoice() {
     val filePath = recState.value.filePathNullable
+    // stops the recorder and deletes every segment and the joined clip of this voice message
+    VoiceCapture.cancelAll()
     recState.value = RecordingState.NotStarted
     composeState.value = composeState.value.copy(preview = ComposePreview.NoPreview)
     withBGApi {
@@ -1442,9 +1446,13 @@ fun ComposeView(
     } else if (!cs.empty) {
       if (cs.preview is ComposePreview.VoicePreview && !cs.preview.finished) {
         recState.value = RecordingState.NotStarted
+        // stops the recording and joins its segments; the draft is the joined clip
+        val d = VoiceCapture.active.value?.finish()
         RecorderInterface.stopRecording?.invoke()
-        composeState.value = cs.copy(preview = cs.preview.copy(finished = true))
+        composeState.value = cs.copy(preview = if (d != null) cs.preview.copy(voice = d.path, durationMs = d.ms, finished = true) else cs.preview.copy(finished = true))
       }
+      val voiceDraft = composeState.value.preview
+      if (voiceDraft is ComposePreview.VoicePreview) VoiceCapture.end(keep = voiceDraft.voice)
       if (saveLastDraft) {
         chatModel.draft.value = composeState.value
         chatModel.draftChatId.value = draftChatId(prevChatId, chatScope)
@@ -1553,6 +1561,7 @@ fun ComposeView(
       onMessageChange = ::onMessageChange,
       textStyle = textStyle,
       focusRequester = focusRequester,
+      cancelVoice = ::cancelVoice,
     )
   }
 

@@ -21,6 +21,10 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.window.Popup
@@ -77,13 +81,114 @@ fun SendMsgView(
   onMessageChange: (ComposeMessage) -> Unit,
   textStyle: MutableState<TextStyle>,
   focusRequester: FocusRequester? = null,
+  cancelVoice: () -> Unit = {},
+  voiceUi: VoiceUiState = remember { VoiceUiState() },
   ) {
   val showCustomDisappearingMessageDialog = remember { mutableStateOf(false) }
+  // KeyLine 2.2.37: WhatsApp-style voice message. The clip lives in a VoiceCaptureSession; the finger gesture is VoiceMicGesture.
+  val voiceSession = VoiceCapture.active.value
+  val voiceMode = voiceSession?.mode?.value
+  val voiceRecording = voiceMode == VoiceCaptureSession.Mode.Recording
+  val voiceLocked = voiceSession != null && voiceSession.locked.value && (voiceRecording || voiceMode == VoiceCaptureSession.Mode.Paused)
+  val voicePaused = voiceLocked && voiceMode == VoiceCaptureSession.Mode.Paused
+  val cancelVoiceNow = rememberUpdatedState(cancelVoice)
+  val sendNowInputs = rememberUpdatedState(Triple(sendMsgEnabled && sendButtonEnabled && allowedVoiceByPrefs, sendToConnect, sendMessage))
+  fun showHint(h: VoiceHint) { voiceUi.hint.value = h }
+  val voiceListener = remember(recState, voiceUi) {
+    object : VoiceCaptureListener {
+      override fun progress(path: String, ms: Int) {
+        if (recState.value is RecordingState.Started) recState.value = RecordingState.Started(path, ms)
+      }
+      override fun ended(draft: VoiceDraft?, reason: VoiceEnd) {
+        if (recState.value !is RecordingState.Started) return
+        if (draft == null) { cancelVoiceNow.value(); return }
+        recState.value = RecordingState.Finished(draft.path, draft.ms)
+        if (reason == VoiceEnd.MaxLength) showHint(VoiceHint.MaxLength)
+        if (draft.joinFailed) showHint(VoiceHint.LastPartMissing)
+      }
+    }
+  }
+  fun startRecording() {
+    if (recState.value !is RecordingState.NotStarted) return
+    voiceUi.gate.disarm()
+    VoiceCapture.cancelAll()
+    val s = voiceUi.newSession()
+    val path = s.start(voiceListener)
+    if (path.isEmpty()) { s.discard(); return }
+    VoiceCapture.active.value = s
+    recState.value = RecordingState.Started(path)
+  }
+  /** Stops the clip being recorded and returns it; false if nothing is recording (already stopped, sent or deleted). */
+  fun finishRecording(sendTtl: Int?, send: Boolean): Boolean {
+    val s = VoiceCapture.active.value ?: return false
+    if (s.mode.value != VoiceCaptureSession.Mode.Recording || recState.value !is RecordingState.Started) return false
+    val d = s.finish()
+    if (d == null) { cancelVoiceNow.value(); return true }
+    // a join that failed is never sent: the earlier complete clip stays a draft, the notice says the last part is not in it, and Send then is the user's own choice
+    if (send && !d.joinFailed) voiceUi.gate.arm(d.path, sendTtl)
+    recState.value = RecordingState.Finished(d.path, d.ms)
+    if (d.joinFailed) showHint(VoiceHint.LastPartMissing)
+    return true
+  }
+  fun voiceSend(ttl: Int?) {
+    val p = composeState.value.preview
+    if (p !is ComposePreview.VoicePreview) { sendMessage(ttl); return }
+    voiceUi.gate.disarm()
+    if (finishRecording(ttl, send = true)) return
+    if (p.durationMs < VoiceMicDims.MIN_CLIP_MS) { cancelVoiceNow.value(); showHint(VoiceHint.TooShort); return }
+    sendMessage(ttl)
+  }
+  fun pauseRecording() {
+    val s = VoiceCapture.active.value ?: return
+    val d = s.pause()
+    if (d != null) recState.value = RecordingState.Finished(d.path, d.ms)
+    else if (s.mode.value == VoiceCaptureSession.Mode.Recording) showHint(VoiceHint.CantPause)
+  }
+  fun continueRecording() {
+    val s = VoiceCapture.active.value ?: return
+    val path = s.resume()
+    if (path.isNotEmpty()) recState.value = RecordingState.Started(path, s.totalMs)
+    else showHint(if (s.atLimit()) VoiceHint.MaxLength else VoiceHint.CantPause)
+  }
+  fun voiceAction(a: VoiceMicAction) {
+    when (a) {
+      VoiceMicAction.StartRecording -> startRecording()
+      VoiceMicAction.LockRecording -> VoiceCapture.active.value?.locked?.value = true
+      VoiceMicAction.CancelRecording -> cancelVoiceNow.value()
+      VoiceMicAction.FinishAndSend -> finishRecording(null, send = true)
+      VoiceMicAction.FinishAsDraft -> finishRecording(null, send = false)
+      VoiceMicAction.DiscardShort -> { cancelVoiceNow.value(); showHint(VoiceHint.HoldToRecord) }
+      VoiceMicAction.None -> {}
+    }
+  }
+  fun voiceHandsFree() {
+    startRecording()
+    VoiceCapture.active.value?.locked?.value = true
+  }
+  // the clip is in the compose state (finished): if it was let go or sent while recording, it is sent now, once
+  LaunchedEffect(Unit) {
+    snapshotFlow { composeState.value.preview }.collect { p ->
+      if (p !is ComposePreview.VoicePreview || !p.finished) return@collect
+      val go = voiceUi.gate.take(p.voice) ?: return@collect
+      val cs = composeState.value
+      if (p.durationMs < VoiceMicDims.MIN_CLIP_MS) { cancelVoiceNow.value(); showHint(VoiceHint.TooShort); return@collect }
+      val (allowed, toConnect, send) = sendNowInputs.value
+      if (!allowed || cs.inProgress || !cs.sendEnabled()) return@collect
+      if (toConnect != null) toConnect() else send(go.ttl)
+    }
+  }
+  LaunchedEffect(voiceUi.hint.value) { if (voiceUi.hint.value != null) { delay(VoiceMicDims.HINT_MS); voiceUi.hint.value = null } }
+  // leaving the chat (or the whole screen) while recording keeps the clip as a draft
+  DisposableEffect(Unit) { onDispose { VoiceCapture.active.value?.interrupt() } }
+  // screen off or another app in front: Android silences a background microphone, so the recording stops and is kept as a draft
+  VoiceStopWhenAppStops(active = voiceRecording) { VoiceCapture.active.value?.interrupt() }
+  // rotation would break a recording in progress
+  if (voiceLocked || voiceUi.mic.value.phase != VoiceMicPhase.Idle) LockToCurrentOrientationUntilDispose()
   val padding = if (appPlatform.isAndroid) PaddingValues(vertical = 8.dp) else PaddingValues(top = 3.dp, bottom = 4.dp)
   Box(Modifier.padding(padding)) {
     val cs = composeState.value
     val showVoiceButton = !nextConnect && cs.message.text.isEmpty() && showVoiceRecordIcon && !composeState.value.editing &&
-        !composeState.value.forwarding && cs.liveMessage == null && (cs.preview is ComposePreview.NoPreview || recState.value is RecordingState.Started) && (cs.contextItem !is ComposeContextItem.ReportedItem)
+        !composeState.value.forwarding && cs.liveMessage == null && (cs.preview is ComposePreview.NoPreview || recState.value is RecordingState.Started) && (cs.contextItem !is ComposeContextItem.ReportedItem) && !voiceLocked
     val showDeleteTextButton = rememberSaveable { mutableStateOf(false) }
     val sendMsgButtonDisabled = !sendMsgEnabled || !cs.sendEnabled() ||
       (!allowedVoiceByPrefs && cs.preview is ComposePreview.VoicePreview) ||
@@ -134,6 +239,21 @@ fun SendMsgView(
     if (showDeleteTextButton.value) {
       DeleteTextButton(composeState)
     }
+    if (voiceLocked && voiceSession?.pauseSupported == true) {
+      // locked or paused: Pause / Continue sits left of Send and never moves into its place
+      Box(Modifier.align(Alignment.BottomEnd).padding(end = VoiceBarButtonDims.TOUCH_DP.dp)) {
+        PauseContinueButton(voicePaused) { if (voicePaused) continueRecording() else pauseRecording() }
+      }
+    }
+    // notices (can't pause, last part not added, maximum length) while the mic is not on screen: locked, paused or a draft
+    voiceUi.hint.value?.let { hint ->
+      if (!(showVoiceButton && sendMsgEnabled)) {
+        val buttons = if (voiceLocked && voiceSession?.pauseSupported == true) 2 else 1
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = (buttons * VoiceBarButtonDims.TOUCH_DP).dp).height(VoiceBarButtonDims.TOUCH_DP.dp), contentAlignment = Alignment.CenterEnd) {
+          VoiceHintPill(hint)
+        }
+      }
+    }
     Box(Modifier.align(Alignment.BottomEnd).padding(bottom = if (appPlatform.isAndroid) 0.dp else 5.sp.toDp() * fontSizeSqrtMultiplier)) {
       val sendButtonSize = remember { Animatable(36f) }
       val sendButtonAlpha = remember { Animatable(1f) }
@@ -151,7 +271,6 @@ fun SendMsgView(
         }
         showVoiceButton && sendMsgEnabled -> {
           Row(verticalAlignment = Alignment.CenterVertically) {
-            val stopRecOnNextClick = remember { mutableStateOf(false) }
             when {
               needToAllowVoiceToContact || !allowedVoiceByPrefs -> {
                 DisallowedVoiceButton {
@@ -164,14 +283,16 @@ fun SendMsgView(
               }
               !allowedToRecordVoiceByPlatform() ->
                 VoiceButtonWithoutPermissionByPlatform()
-              else ->
-                RecordVoiceView(recState, stopRecOnNextClick)
+              else -> {
+                VoiceHintsView(voiceUi)
+                RecordVoiceView(voiceUi, onAction = ::voiceAction, onHandsFree = ::voiceHandsFree)
+              }
             }
             // Keyline 1.0.2: no "live message" (lightning) button, WhatsApp style.
             if (!PcBranding.KEYLINE
               && sendLiveMessage != null
               && updateLiveMessage != null
-              && (cs.preview !is ComposePreview.VoicePreview || !stopRecOnNextClick.value)
+              && (cs.preview !is ComposePreview.VoicePreview || !voiceLocked)
               && cs.contextItem is ComposeContextItem.NoContextItem
             ) {
               Spacer(Modifier.width(12.dp))
@@ -274,17 +395,17 @@ fun SendMsgView(
           if (!hideSendButton) {
             val menuItems = MenuItems()
             if (menuItems.isNotEmpty()) {
-              SendMsgButton(icon, sendButtonSize, sendButtonAlpha, sendButtonColor, !sendMsgButtonDisabled, sendToConnect, sendMessage, voiceBar) { showDropdown.value = true }
+              SendMsgButton(icon, sendButtonSize, sendButtonAlpha, sendButtonColor, !sendMsgButtonDisabled, sendToConnect, if (voiceBar) ::voiceSend else sendMessage, voiceBar) { showDropdown.value = true }
               DefaultDropdownMenu(showDropdown) {
                 menuItems.forEach { composable -> composable() }
               }
               CustomDisappearingMessageDialog(
                 showCustomDisappearingMessageDialog,
-                sendMessage = sendMessage,
+                sendMessage = if (voiceBar) ::voiceSend else sendMessage,
                 customDisappearingMessageTimePref = customDisappearingMessageTimePref
               )
             } else {
-              SendMsgButton(icon, sendButtonSize, sendButtonAlpha, sendButtonColor, !sendMsgButtonDisabled, sendToConnect, sendMessage, voiceBar)
+              SendMsgButton(icon, sendButtonSize, sendButtonAlpha, sendButtonColor, !sendMsgButtonDisabled, sendToConnect, if (voiceBar) ::voiceSend else sendMessage, voiceBar)
             }
           }
         }
@@ -298,6 +419,18 @@ expect fun allowedToRecordVoiceByPlatform(): Boolean
 
 @Composable
 expect fun VoiceButtonWithoutPermissionByPlatform()
+
+@Composable
+expect fun Modifier.voiceMicGestureExclusion(): Modifier
+
+/**
+ * False for the lift Compose synthesizes when the system cancels a touch (call, screen lock, system gesture): it arrives already
+ * consumed and with no time passed since the last event (checked against real ACTION_UP and ACTION_CANCEL in a test).
+ */
+internal fun isRealLift(change: PointerInputChange): Boolean = !change.isConsumed && change.uptimeMillis > change.previousUptimeMillis
+
+@Composable
+expect fun VoiceStopWhenAppStops(active: Boolean, onStop: () -> Unit)
 
 @Composable
 private fun CustomDisappearingMessageDialog(
@@ -353,53 +486,81 @@ private fun BoxScope.DeleteTextButton(composeState: MutableState<ComposeState>) 
 }
 
 @Composable
-private fun RecordVoiceView(recState: MutableState<RecordingState>, stopRecOnNextClick: MutableState<Boolean>) {
-  val rec: RecorderInterface = remember { RecorderNative() }
-  DisposableEffect(Unit) { onDispose { rec.stop() } }
-  // KeyLine 2.2.36: hold / drift / swipe-up lock state (pure logic in VoiceMicGesture)
-  val micState = remember { mutableStateOf(VoiceMicState()) }
-  val stopRecordingAndAddAudio: () -> Unit = {
-    recState.value.filePathNullable?.let {
-      recState.value = RecordingState.Finished(it, rec.stop())
-    }
+private fun RecordVoiceView(voiceUi: VoiceUiState, onAction: (VoiceMicAction) -> Unit, onHandsFree: () -> Unit) {
+  RecordVoiceButton(voiceUi.mic, onAction, onHandsFree)
+}
+
+/** Slide-to-cancel hint left of the mic while it is held: it follows the finger and fades toward the cancel point. */
+@Composable
+private fun SlideToCancelHint(cancelDp: Float) {
+  val progress = VoiceMicGesture.cancelProgress(cancelDp)
+  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  Row(
+    Modifier
+      // follows the finger by growing the gap to the mic (so nothing is cut off), and keeps clear of the mic circle when it grows
+      .padding(end = 8.dp + (cancelDp * 0.6f).dp)
+      // covers the "Voice message" placeholder it passes over instead of printing on top of it (the cover stays solid, the hint fades)
+      .background(MaterialTheme.colors.background)
+      .graphicsLayer { alpha = 1f - 0.6f * progress },
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp)
+  ) {
+    Icon(
+      painterResource(MR.images.ic_arrow_back_ios_new),
+      null,
+      Modifier.size(16.dp).graphicsLayer { scaleX = if (rtl) -1f else 1f },
+      tint = MaterialTheme.colors.secondary
+    )
+    Text(stringResource(MR.strings.voice_slide_to_cancel), color = MaterialTheme.colors.secondary, maxLines = 1, softWrap = false)
   }
-  if (stopRecOnNextClick.value) {
-    LaunchedEffect(recState.value) {
-      if (recState.value is RecordingState.NotStarted) {
-        stopRecOnNextClick.value = false
-        micState.value = VoiceMicState()
-      }
-    }
-    // Lock orientation to current orientation because screen rotation will break the recording
-    LockToCurrentOrientationUntilDispose()
-    // Locked: recording goes on hands-free. Stop ends it (the send arrow then appears); the cross on the recording bar cancels and deletes it.
-    StopRecordButton {
-      micState.value = VoiceMicGesture.stop(micState.value).state
-      stopRecordingAndAddAudio()
-    }
-  } else {
-    val startRecording: () -> Unit = {
-      val filePath = rec.start { progress: Int?, finished: Boolean ->
-        val state = recState.value
-        if (state is RecordingState.Started && progress != null) {
-          recState.value = if (!finished)
-            RecordingState.Started(state.filePath, progress)
-          else
-            RecordingState.Finished(state.filePath, progress)
-        }
-      }
-      if (filePath.isNotEmpty()) {
-        recState.value = RecordingState.Started(filePath = filePath)
-      }
-    }
-    RecordVoiceButton(micState) { action ->
-      when (action) {
-        VoiceMicAction.StartRecording -> if (recState.value is RecordingState.NotStarted) startRecording()
-        // locked by swipe up, or a quick tap: recording continues, Stop is shown
-        VoiceMicAction.LockRecording, VoiceMicAction.EnterTapMode -> stopRecOnNextClick.value = true
-        VoiceMicAction.FinishRecording -> stopRecordingAndAddAudio()
-        VoiceMicAction.CancelRecording, VoiceMicAction.None -> {}
-      }
+}
+
+@Composable
+private fun VoiceHintPill(hint: VoiceHint) {
+  val text = when (hint) {
+    VoiceHint.HoldToRecord -> stringResource(MR.strings.voice_hold_to_record)
+    VoiceHint.TooShort -> stringResource(MR.strings.voice_too_short)
+    VoiceHint.CantPause -> stringResource(MR.strings.voice_cant_pause)
+    VoiceHint.MaxLength -> stringResource(MR.strings.voice_max_length)
+    VoiceHint.LastPartMissing -> stringResource(MR.strings.voice_last_part_missing)
+  }
+  Text(
+    text,
+    Modifier
+      .padding(end = 4.dp)
+      .clip(RoundedCornerShape(16.dp))
+      .background(MaterialTheme.colors.surface)
+      .padding(horizontal = 12.dp, vertical = 6.dp),
+    color = MaterialTheme.colors.onSurface,
+    style = MaterialTheme.typography.body2,
+    maxLines = 1,
+    softWrap = false
+  )
+}
+
+/** Left of the mic: slide-to-cancel while it is held, else the short hint (hold to record, too short). */
+@Composable
+private fun VoiceHintsView(voiceUi: VoiceUiState) {
+  val mic = voiceUi.mic.value
+  val hint = voiceUi.hint.value
+  if (mic.phase == VoiceMicPhase.Holding || mic.phase == VoiceMicPhase.Decided) SlideToCancelHint(mic.cancelDp)
+  else if (hint != null) VoiceHintPill(hint)
+}
+
+/** Pause while recording hands-free; Continue (a mic) while paused. Same size as Send, and always to the left of it. */
+@Composable
+private fun PauseContinueButton(paused: Boolean, onClick: () -> Unit) {
+  IconButton(onClick, Modifier.size(VoiceBarButtonDims.TOUCH_DP.dp)) {
+    Box(
+      Modifier.size(VoiceBarButtonDims.CIRCLE_DP.dp).clip(CircleShape).border(2.dp, MaterialTheme.colors.primary, CircleShape),
+      contentAlignment = Alignment.Center
+    ) {
+      Icon(
+        painterResource(if (paused) MR.images.ic_keyboard_voice_filled else MR.images.ic_pause_filled),
+        stringResource(if (paused) MR.strings.voice_continue else MR.strings.voice_pause),
+        tint = MaterialTheme.colors.primary,
+        modifier = Modifier.size(VoiceBarButtonDims.ICON_DP.dp)
+      )
     }
   }
 }
@@ -435,42 +596,15 @@ fun VoiceButtonWithoutPermission(onClick: () -> Unit) {
 }
 
 @Composable
-private fun StopRecordButton(onClick: () -> Unit) {
-  if (PcBranding.KEYLINE) {
-    IconButton(onClick, Modifier.size(VoiceMicDims.TOUCH_DP.dp)) {
-      Box(
-        Modifier.size(VoiceMicDims.CIRCLE_DP.dp).clip(CircleShape).background(MaterialTheme.colors.primary),
-        contentAlignment = Alignment.Center
-      ) {
-        Icon(
-          painterResource(MR.images.ic_stop_filled),
-          stringResource(MR.strings.icon_descr_record_voice_message),
-          tint = Color.White,
-          modifier = Modifier.size(VoiceMicDims.ICON_DP.dp)
-        )
-      }
-    }
-    return
-  }
-  IconButton(onClick, Modifier.size(36.dp)) {
-    Icon(
-      painterResource(MR.images.ic_stop_filled),
-      stringResource(MR.strings.icon_descr_record_voice_message),
-      tint = MaterialTheme.colors.primary,
-      modifier = Modifier
-        .size(36.dp)
-        .padding(4.dp)
-    )
-  }
-}
-
-@Composable
-private fun RecordVoiceButton(micState: MutableState<VoiceMicState>, onAction: (VoiceMicAction) -> Unit) {
+private fun RecordVoiceButton(micState: MutableState<VoiceMicState>, onAction: (VoiceMicAction) -> Unit, onHandsFree: () -> Unit) {
   val dens = LocalDensity.current
   val haptic = LocalHapticFeedback.current
   val onActionNow = rememberUpdatedState(onAction)
+  val onHandsFreeNow = rememberUpdatedState(onHandsFree)
+  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val holding = micState.value.phase == VoiceMicPhase.Holding
   val scale = animateFloatAsState(if (holding) 1.12f else 1f)
+  val recordHandsFree = stringResource(MR.strings.voice_record_hands_free)
   fun dispatch(step: VoiceMicStep) {
     micState.value = step.state
     if (step.action == VoiceMicAction.LockRecording) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -479,35 +613,37 @@ private fun RecordVoiceButton(micState: MutableState<VoiceMicState>, onAction: (
   Box(
     Modifier
       .size(VoiceMicDims.TOUCH_DP.dp)
+      .voiceMicGestureExclusion()
       .semantics {
         role = Role.Button
-        // screen reader activate = tap: records, Stop is shown
-        onClick {
-          dispatch(VoiceMicGesture.press(micState.value))
-          dispatch(VoiceMicGesture.release(micState.value, 0L))
-          true
-        }
+        // screen reader: activate and the custom action both start hands-free recording (a touch tap only shows the hold hint)
+        onClick(label = recordHandsFree) { onHandsFreeNow.value(); true }
+        customActions = listOf(CustomAccessibilityAction(recordHandsFree) { onHandsFreeNow.value(); true })
       }
       .pointerInput(Unit) {
         // Custom gesture loop: the finger is followed wherever it goes, so drifting off the button never drops the recording.
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
           down.consume()
-          val pressedAt = System.currentTimeMillis()
           dispatch(VoiceMicGesture.press(micState.value))
           while (true) {
             val event = awaitPointerEvent()
             val change = event.changes.firstOrNull { it.id == down.id }
             if (change == null || change.isConsumed) {
-              dispatch(VoiceMicGesture.systemCancel(micState.value))
+              dispatch(VoiceMicGesture.touchLost(micState.value))
               break
             }
             if (!change.pressed) {
+              // a lift the system synthesized (call, screen lock, system gesture) is a lost touch, never a release
+              val real = isRealLift(change)
               change.consume()
-              dispatch(VoiceMicGesture.release(micState.value, System.currentTimeMillis() - pressedAt))
+              if (real) dispatch(VoiceMicGesture.release(micState.value, change.uptimeMillis - down.uptimeMillis))
+              else dispatch(VoiceMicGesture.touchLost(micState.value))
               break
             }
-            dispatch(VoiceMicGesture.drag(micState.value, (down.position.y - change.position.y) / dens.density))
+            val up = (down.position.y - change.position.y) / dens.density
+            val towardStart = (if (rtl) change.position.x - down.position.x else down.position.x - change.position.x) / dens.density
+            dispatch(VoiceMicGesture.drag(micState.value, up, towardStart))
             change.consume()
           }
         }
