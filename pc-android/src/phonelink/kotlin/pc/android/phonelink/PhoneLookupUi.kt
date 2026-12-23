@@ -128,7 +128,7 @@ fun PersonRow(
             Text(name, color = KeylineColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 leading?.invoke()
-                Text(sub, color = subColor, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(sub, color = subColor, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
         if (onText != null) LookupAction(true, name, "$tag-text", onClick = onText)
