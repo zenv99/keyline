@@ -102,6 +102,6 @@ abstract class Keyline240ShareRenderBase(private val tag: String, private val fo
         capture("5-join-review")
     }
 }
-class Keyline240ShareRenderDark : Keyline240ShareRenderBase("dark", 1.0f)
-class Keyline240ShareRenderLight : Keyline240ShareRenderBase("light", 1.0f, dark = false)
+@org.robolectric.annotation.Config(sdk = [34], qualifiers = "w360dp-h780dp-night-xxhdpi") class Keyline240ShareRenderDark : Keyline240ShareRenderBase("dark", 1.0f)
+@org.robolectric.annotation.Config(sdk = [34], qualifiers = "w360dp-h780dp-notnight-xxhdpi") class Keyline240ShareRenderLight : Keyline240ShareRenderBase("light", 1.0f, dark = false)
 @org.robolectric.annotation.Config(sdk = [34], qualifiers = "w320dp-h640dp-night-xhdpi") class Keyline240ShareRenderNarrowLarge : Keyline240ShareRenderBase("320-large", 1.5f)
