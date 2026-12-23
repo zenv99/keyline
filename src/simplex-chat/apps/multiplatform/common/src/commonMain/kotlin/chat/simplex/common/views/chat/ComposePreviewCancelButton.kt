@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** X glyph is about 2x the original 24.dp Material close icon. */
@@ -37,21 +38,27 @@ val ComposePreviewCancelStroke = 5.5.dp
  * Shared cancel (X) control for image, video, file, voice, quoted-reply and chat-link
  * previews in the compose bar. Primary-green filled circle with a dark X, so it stays
  * visible over a photo and on the dark sent-message bar, without changing the theme.
+ * The size parameters default to the shared look; only the voice bar passes other sizes (see VoiceBarButtonDims).
  */
 @Composable
 fun ComposePreviewCancelButton(
   contentDescription: String?,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  targetSize: Dp = ComposePreviewCancelTargetSize,
+  circleSize: Dp = ComposePreviewCancelCircleSize,
+  iconSize: Dp = ComposePreviewCancelIconSize,
+  glyphInset: Dp = 9.dp,
+  stroke: Dp = ComposePreviewCancelStroke,
 ) {
   val interactionSource = remember { MutableInteractionSource() }
-  val ripple = remember { ripple(bounded = true, radius = 28.dp) }
+  val ripple = remember(targetSize) { ripple(bounded = true, radius = targetSize / 2) }
   val circleColor = MaterialTheme.colors.primary
   val crossColor = MaterialTheme.colors.background
   val description = contentDescription
   Box(
     modifier = modifier
-      .size(ComposePreviewCancelTargetSize)
+      .size(targetSize)
       .semantics {
         role = Role.Button
         if (description != null) this.contentDescription = description
@@ -66,26 +73,26 @@ fun ComposePreviewCancelButton(
   ) {
     Box(
       Modifier
-        .size(ComposePreviewCancelCircleSize)
+        .size(circleSize)
         .clip(CircleShape)
         .background(circleColor),
       contentAlignment = Alignment.Center
     ) {
-      Canvas(Modifier.size(ComposePreviewCancelIconSize)) {
-        val inset = 9.dp.toPx()
-        val stroke = ComposePreviewCancelStroke.toPx()
+      Canvas(Modifier.size(iconSize)) {
+        val inset = glyphInset.toPx()
+        val strokePx = stroke.toPx()
         drawLine(
           color = crossColor,
           start = Offset(inset, inset),
           end = Offset(size.width - inset, size.height - inset),
-          strokeWidth = stroke,
+          strokeWidth = strokePx,
           cap = StrokeCap.Round
         )
         drawLine(
           color = crossColor,
           start = Offset(size.width - inset, inset),
           end = Offset(inset, size.height - inset),
-          strokeWidth = stroke,
+          strokeWidth = strokePx,
           cap = StrokeCap.Round
         )
       }

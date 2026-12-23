@@ -17,6 +17,7 @@ import dev.icerock.moko.resources.compose.painterResource
 import dev.icerock.moko.resources.compose.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import chat.simplex.common.PcBranding
 import chat.simplex.common.model.CryptoFile
 import chat.simplex.common.model.durationText
 import chat.simplex.common.ui.theme.*
@@ -114,12 +115,19 @@ fun ComposeVoiceView(
           Spacer(Modifier.weight(1f))
         }
         if (cancelEnabled) {
+          // KeyLine 2.2.37: same circle and touch target as Stop and Send, on the same centre line (8 dp in from the edge)
           ComposePreviewCancelButton(
             contentDescription = stringResource(MR.strings.icon_descr_cancel_file_preview),
             onClick = {
               AudioPlayer.stop(filePath)
               cancelVoice()
             },
+            modifier = if (PcBranding.KEYLINE) Modifier.padding(end = 4.dp) else Modifier,
+            targetSize = if (PcBranding.KEYLINE) VoiceBarButtonDims.TOUCH_DP.dp else ComposePreviewCancelTargetSize,
+            circleSize = if (PcBranding.KEYLINE) VoiceBarButtonDims.CIRCLE_DP.dp else ComposePreviewCancelCircleSize,
+            iconSize = if (PcBranding.KEYLINE) VoiceBarButtonDims.ICON_DP.dp else ComposePreviewCancelIconSize,
+            glyphInset = if (PcBranding.KEYLINE) VoiceBarButtonDims.X_INSET_DP.dp else 9.dp,
+            stroke = if (PcBranding.KEYLINE) VoiceBarButtonDims.X_STROKE_DP.dp else ComposePreviewCancelStroke,
           )
         }
       }
@@ -133,6 +141,19 @@ fun ComposeVoiceView(
       }
     }
   }
+}
+
+/**
+ * KeyLine 2.2.37: the cancel X, Stop and Send on the voice bar are one size: a 60 dp circle that is also the 60 dp touch target,
+ * with a 36 dp icon box (the X is drawn inside it with a 9 dp inset and a 4 dp stroke so it weighs the same as the send arrow).
+ * Tied to the mic so all four voice buttons stay equal.
+ */
+object VoiceBarButtonDims {
+  const val TOUCH_DP = VoiceMicDims.TOUCH_DP
+  const val CIRCLE_DP = VoiceMicDims.CIRCLE_DP
+  const val ICON_DP = VoiceMicDims.ICON_DP
+  const val X_INSET_DP = 9
+  const val X_STROKE_DP = 4
 }
 
 /** KeyLine 2.2: share of the accent in unplayed waveform bars (the slider's inactive track uses 0.24, too faint for thin bars). */

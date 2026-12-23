@@ -1,0 +1,2 @@
+KeyLine 2.2.37:
+- Voice message: the cancel X and the send button are now the same size

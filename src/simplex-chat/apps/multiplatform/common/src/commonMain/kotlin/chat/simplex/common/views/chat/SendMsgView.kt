@@ -190,6 +190,7 @@ fun SendMsgView(
         }
         else -> {
           val cs = composeState.value
+          val voiceBar = cs.preview is ComposePreview.VoicePreview
           val icon = if (cs.editing || cs.liveMessage != null) painterResource(MR.images.ic_check_filled) else painterResource(MR.images.ic_arrow_upward)
           val showDropdown = rememberSaveable { mutableStateOf(false) }
 
@@ -273,7 +274,7 @@ fun SendMsgView(
           if (!hideSendButton) {
             val menuItems = MenuItems()
             if (menuItems.isNotEmpty()) {
-              SendMsgButton(icon, sendButtonSize, sendButtonAlpha, sendButtonColor, !sendMsgButtonDisabled, sendToConnect, sendMessage) { showDropdown.value = true }
+              SendMsgButton(icon, sendButtonSize, sendButtonAlpha, sendButtonColor, !sendMsgButtonDisabled, sendToConnect, sendMessage, voiceBar) { showDropdown.value = true }
               DefaultDropdownMenu(showDropdown) {
                 menuItems.forEach { composable -> composable() }
               }
@@ -283,7 +284,7 @@ fun SendMsgView(
                 customDisappearingMessageTimePref = customDisappearingMessageTimePref
               )
             } else {
-              SendMsgButton(icon, sendButtonSize, sendButtonAlpha, sendButtonColor, !sendMsgButtonDisabled, sendToConnect, sendMessage)
+              SendMsgButton(icon, sendButtonSize, sendButtonAlpha, sendButtonColor, !sendMsgButtonDisabled, sendToConnect, sendMessage, voiceBar)
             }
           }
         }
@@ -599,12 +600,15 @@ private fun SendMsgButton(
   enabled: Boolean,
   sendToConnect: (() -> Unit)?,
   sendMessage: (Int?) -> Unit,
+  // KeyLine 2.2.37: on a voice message Send is the same 60 dp circle as Stop and the cancel X; ordinary messages keep the small one
+  voiceBar: Boolean = false,
   onLongClick: (() -> Unit)? = null
 ) {
   val interactionSource = remember { MutableInteractionSource() }
-  val ripple = remember { ripple(bounded = false, radius = 24.dp) }
+  val big = PcBranding.KEYLINE && voiceBar
+  val ripple = remember(big) { ripple(bounded = false, radius = if (big) (VoiceBarButtonDims.TOUCH_DP / 2).dp else 24.dp) }
   Box(
-    modifier = Modifier.requiredSize(if (PcBranding.KEYLINE) 48.dp else 36.dp)
+    modifier = Modifier.requiredSize(if (big) VoiceBarButtonDims.TOUCH_DP.dp else if (PcBranding.KEYLINE) 48.dp else 36.dp)
       .combinedClickable(
         onClick = {
           if (sendToConnect != null) {
@@ -626,13 +630,21 @@ private fun SendMsgButton(
       icon,
       stringResource(MR.strings.icon_descr_send_message),
       tint = Color.White,
-      modifier = Modifier
-        .size(sizeDp.value.dp)
-        .padding(4.dp)
-        .alpha(alpha.value)
-        .clip(CircleShape)
-        .background(if (enabled) sendButtonColor else MaterialTheme.colors.secondary.copy(alpha = 0.75f))
-        .padding(3.dp)
+      modifier = (if (big)
+        Modifier
+          .size(VoiceBarButtonDims.CIRCLE_DP.dp)
+          .alpha(alpha.value)
+          .clip(CircleShape)
+          .background(if (enabled) sendButtonColor else MaterialTheme.colors.secondary.copy(alpha = 0.75f))
+          .padding(((VoiceBarButtonDims.CIRCLE_DP - VoiceBarButtonDims.ICON_DP) / 2).dp)
+      else
+        Modifier
+          .size(sizeDp.value.dp)
+          .padding(4.dp)
+          .alpha(alpha.value)
+          .clip(CircleShape)
+          .background(if (enabled) sendButtonColor else MaterialTheme.colors.secondary.copy(alpha = 0.75f))
+          .padding(3.dp))
     )
   }
 }
