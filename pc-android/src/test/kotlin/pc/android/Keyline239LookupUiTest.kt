@@ -43,7 +43,8 @@ class Keyline239LookupUiTest {
         if (on) ({ Box(Modifier.testTag("kl-test-picker")) { Text("Choose contact") } }) else null
 
     fun show(spy: Spy, start: PhoneTab, granted: Boolean = true, list: List<PhoneContact> = contacts, noNumber: Boolean = false,
-             lines: List<PhoneLineChip> = TabsFixture.oneLine, picker: Boolean = true) {
+             lines: List<PhoneLineChip> = TabsFixture.oneLine, picker: Boolean = true,
+             texts: List<JmpText> = TabsFixture.texts, calls: List<JmpCallEntry> = TabsFixture.calls) {
         rule.setContent {
             KeylineTheme {
                 CompositionLocalProvider(
@@ -52,7 +53,7 @@ class Keyline239LookupUiTest {
                 ) {
                     var tab by remember { mutableStateOf(start) }
                     PhoneLinkTabsScreen(tab, { tab = it }, {}, JmpClient.Status.ONLINE, lines, {}, lines.firstOrNull { it.selected }?.label, noNumber, {},
-                        TabsFixture.texts, TabsFixture.marks, TabsFixture.calls, 1, 2, { spy.opened = it }, { spy.called = it }, {},
+                        texts, TabsFixture.marks, calls, 1, 2, { spy.opened = it }, { spy.called = it }, {},
                         chooseContact = pickerSlot(picker),
                         setup = { Box(Modifier.fillMaxSize().testTag("kl-test-setup")) })
                 }
@@ -203,5 +204,34 @@ class Keyline239LookupUiTest {
         val spy = Spy(); show(spy, PhoneTab.TEXTS, lines = TabsFixture.twoLines)
         rule.onNodeWithTag("kl-pt-line-label").assertIsDisplayed()
         rule.onNodeWithTag("kl-pt-texts-not-private").assertIsDisplayed()
+    }
+
+    /** 2.2.39 (owner picture): the round + button must never sit over the last row, on Calls, Texts, recents and A to Z. */
+    private fun assertLastRowClearsButton(listTag: String, lastText: String) {
+        rule.onNodeWithTag(listTag).performScrollToNode(hasText(lastText)); rule.waitForIdle()
+        val row = rule.onNodeWithText(lastText).fetchSemanticsNode().boundsInRoot
+        val fab = rule.onNodeWithTag("kl-lookup-fab").fetchSemanticsNode().boundsInRoot
+        assertTrue("last row bottom " + row.bottom + " is under the button top " + fab.top, row.bottom <= fab.top)
+        rule.onNodeWithText(lastText).assertIsDisplayed()
+    }
+
+    private val many = (1..40).map { PhoneContact(100L + it, "Zed %02d".format(it), "555 555 %04d".format(2000 + it), "Mobile") }
+    private fun allContactsClear(tab: PhoneTab, listTag: String) {
+        show(Spy(), tab, list = many)
+        rule.onNodeWithTag("kl-lookup-fab").performClick(); rule.waitForIdle()
+        assertLastRowClearsButton(listTag, "Zed 40")
+        rule.onNodeWithTag("kl-lookup-fab").assertIsDisplayed()
+    }
+    @Test fun the_last_contact_scrolls_clear_of_the_round_button_on_texts() = allContactsClear(PhoneTab.TEXTS, "kl-pt-texts-list")
+    @Test fun the_last_contact_scrolls_clear_of_the_round_button_on_calls() = allContactsClear(PhoneTab.CALLS, "kl-pt-calls-list")
+
+    private val ids = (1..25).map { "+1555555" + (3000 + it) }
+    @Test fun the_last_recent_call_scrolls_clear_of_the_round_button() {
+        show(Spy(), PhoneTab.CALLS, calls = ids.mapIndexed { i, n -> JmpCallEntry("c$i", n, JmpCallEntry.Dir.OUT, 1_000_000L + i) })
+        assertLastRowClearsButton("kl-pt-calls-list", "+1 555-555-3001")
+    }
+    @Test fun the_last_recent_text_scrolls_clear_of_the_round_button() {
+        show(Spy(), PhoneTab.TEXTS, texts = ids.mapIndexed { i, n -> JmpText("t$i", n, false, "Hello " + (100 + i), 1_000_000L + i, JmpText.State.RECEIVED) })
+        assertLastRowClearsButton("kl-pt-texts-list", "Hello 100")
     }
 }

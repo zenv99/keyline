@@ -106,6 +106,12 @@ class Keyline239CopyPasteTest {
         assertFalse(cm.primaryClip!!.description.extras?.getBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE) == true)
     }
 
+    @Test fun holding_the_back_button_never_copies() {
+        thread()
+        rule.onNodeWithTag("kl-jmp-thread-back").performTouchInput { longClick() }; rule.waitForIdle()
+        assertNull(cm.primaryClip)
+    }
+
     @Test fun holding_the_thread_title_copies_the_number_not_the_name() {
         thread()
         rule.onNodeWithText("Ann Lee").assertExists()

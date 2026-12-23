@@ -45,10 +45,14 @@ fun interface LinkOpener { fun open(url: String) }
 private fun rememberBrowser(): LinkOpener = rememberInAppOpener()
 
 @Composable
-internal fun Header(title: String, tag: String, onBack: () -> Unit) {
+internal fun Header(title: String, tag: String, onBack: () -> Unit, titleModifier: Modifier? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onBack, Modifier.testTag("$tag-back")) { Icon(Icons.Default.ArrowBack, "Back", tint = KeylineColors.Text) }
-        Text(title, color = KeylineColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        // 2.2.39: when [titleModifier] is given (a text thread: hold the name to copy the number) only the title takes it, never the Back button.
+        if (titleModifier == null) Text(title, color = KeylineColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        else Box(titleModifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp), contentAlignment = Alignment.CenterStart) {
+            Text(title, color = KeylineColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 

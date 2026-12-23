@@ -24,7 +24,7 @@ import java.io.File
 /** 2.2.39 renders (Robolectric, not a phone). Made-up contacts and 555 numbers. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-abstract class Keyline239RenderBase(private val tag: String, private val font: Float) {
+abstract class Keyline239RenderBase(private val tag: String, private val font: Float, private val dark: Boolean = true) {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val out = System.getenv("PC_SCREENSHOT_DIR")?.let { File(it).apply { mkdirs() } }
 
@@ -43,6 +43,25 @@ abstract class Keyline239RenderBase(private val tag: String, private val font: F
         val v = rule.activity.window.decorView
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         rule.runOnUiThread { v.draw(android.graphics.Canvas(bmp)) }
+        // Menus are separate popup windows: draw every other window over the screen at its own place.
+        rule.runOnUiThread {
+            val wmg = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)!!
+            val fv = wmg.javaClass.getDeclaredField("mViews").apply { isAccessible = true }
+            val fp = wmg.javaClass.getDeclaredField("mParams").apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST") val views = fv.get(wmg) as List<android.view.View>
+            @Suppress("UNCHECKED_CAST") val params = fp.get(wmg) as List<android.view.WindowManager.LayoutParams>
+            for (k in views.indices) {
+                val w = views[k]; if (w === v || w.rootView === v.rootView) continue
+                if (w.width == 0 || w.height == 0) {
+                    w.measure(android.view.View.MeasureSpec.makeMeasureSpec(v.width, android.view.View.MeasureSpec.AT_MOST), android.view.View.MeasureSpec.makeMeasureSpec(v.height, android.view.View.MeasureSpec.AT_MOST))
+                    w.layout(0, 0, w.measuredWidth, w.measuredHeight)
+                }
+                if (w.width == 0 || w.height == 0) continue
+                val pb = Bitmap.createBitmap(w.width, w.height, Bitmap.Config.ARGB_8888)
+                w.draw(android.graphics.Canvas(pb))
+                android.graphics.Canvas(bmp).drawBitmap(pb, params[k].x.toFloat(), params[k].y.toFloat(), null)
+            }
+        }
         if (out != null) File(out, "$name-$tag.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return bmp
     }
@@ -51,7 +70,7 @@ abstract class Keyline239RenderBase(private val tag: String, private val font: F
         rule.setContent {
             val d = androidx.compose.ui.platform.LocalDensity.current
             CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, font)) {
-                PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
+                PcTheme(dark = dark, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
                     CompositionLocalProvider(LocalContactNames provides TabsFixture.names,
                         LocalPhoneContactsOverride provides PhoneContactsState(granted, true, if (granted) list else emptyList()) {}) {
                         var cur by remember { mutableStateOf(tab) }
@@ -88,13 +107,23 @@ abstract class Keyline239RenderBase(private val tag: String, private val font: F
         rule.setContent {
             val d = androidx.compose.ui.platform.LocalDensity.current
             CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, font)) {
-                PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
-                    JmpThreadScreen(peer, msgs, JmpClient.Status.ONLINE, {}, {}, {}, onCall = {})
+                PcTheme(dark = dark, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
+                    CompositionLocalProvider(LocalContactNames provides mapOf("5555550101" to "Ann Lee")) {
+                        JmpThreadScreen(peer, msgs, JmpClient.Status.ONLINE, {}, {}, {}, onCall = {})
+                    }
                 } } }
             }
         }
     }
-    @Test fun hold_menu() { thread(); rule.onNodeWithTag("kl-jmp-msg-r1").performTouchInput { longClick() }; capture("hold-menu") }
+    @Test fun thread_header_with_name() { thread(); capture("thread-header") }
+
+    @Test fun hold_menu() {
+        thread(); rule.onNodeWithTag("kl-jmp-msg-r1").performTouchInput { longClick() }; rule.waitForIdle()
+        rule.onNodeWithTag("kl-msg-copy-r1").assertIsDisplayed()
+        rule.onNodeWithTag("kl-msg-select-r1").assertIsDisplayed()
+        rule.onNodeWithTag("kl-msg-share-r1").assertIsDisplayed()
+        capture("hold-menu")
+    }
     @Test fun selected_text() {
         thread(); rule.onNodeWithTag("kl-jmp-msg-r1").performTouchInput { longClick() }
         rule.onNodeWithTag("kl-msg-select-r1").performClick(); capture("selected-text")
@@ -102,7 +131,7 @@ abstract class Keyline239RenderBase(private val tag: String, private val font: F
 
     @Test fun home_picture() {
         rule.setContent {
-            PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
+            PcTheme(dark = dark, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
                 KeylineHomeScreen(KeylineSamples.me, HomeTab.CHATS, {}, "", {}, onProfile = {}, onNewAction = {},
                     chats = { q -> ChatRowsList(KeylineSamples.chats, q, {}) }, calls = {}, numbers = {}, contacts = {}, settings = {})
             } } }
@@ -113,3 +142,4 @@ abstract class Keyline239RenderBase(private val tag: String, private val font: F
 
 @Config(sdk = [34], qualifiers = "w360dp-h780dp-night-xxhdpi") class Keyline239RenderNormal : Keyline239RenderBase("normal", 1.0f)
 @Config(sdk = [34], qualifiers = "w320dp-h640dp-night-xhdpi") class Keyline239RenderNarrowLarge : Keyline239RenderBase("320-large", 1.5f)
+@Config(sdk = [34], qualifiers = "w360dp-h780dp-notnight-xxhdpi") class Keyline239RenderLight : Keyline239RenderBase("light", 1.0f, dark = false)

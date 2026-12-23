@@ -198,8 +198,8 @@ private fun timeOf(ms: Long): String = SimpleDateFormat(if (System.currentTimeMi
 private fun threadTitle(t: String) = if (t == JmpAddress.SERVICE_THREAD) "JMP" else JmpAddress.pretty(t)
 
 @Composable
-internal fun JmpTop(title: String, tag: String, onBack: () -> Unit, status: JmpClient.Status? = null) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Header(title, tag, onBack)
+internal fun JmpTop(title: String, tag: String, onBack: () -> Unit, status: JmpClient.Status? = null, titleModifier: Modifier? = null) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Header(title, tag, onBack, titleModifier)
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ByJmp(); if (status != null && status != JmpClient.Status.ONLINE) StatusLine(status)
     }
@@ -281,9 +281,8 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 16.dp).testTag("kl-jmp-thread-screen"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth()) {
             Column {
-                Box(Modifier.holdToCopyNumber(thread).testTag("kl-jmp-thread-title-hold")) {
-                    JmpTop(JmpContacts.title(thread, LocalContactNames.current), "kl-jmp-thread", onBack, status)
-                }
+                JmpTop(JmpContacts.title(thread, LocalContactNames.current), "kl-jmp-thread", onBack, status,
+                    titleModifier = Modifier.holdToCopyNumber(thread).testTag("kl-jmp-thread-title-hold"))
                 if (!lineLabel.isNullOrBlank()) {
                     Text(lineLabel, color = KeylineColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-line-label"))
                 }

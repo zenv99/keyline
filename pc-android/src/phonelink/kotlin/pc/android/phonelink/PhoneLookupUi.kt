@@ -166,8 +166,7 @@ fun TypedNumberRow(query: String, noNumber: Boolean, textsTab: Boolean, onText: 
         if (noNumber) return
         val pretty = JmpAddress.pretty(check.e164)
         PersonRow(pretty, "", null, if (textsTab) "kl-pt-text-number" else "kl-pt-call-number", onRow = { if (textsTab) onText(check.e164) else onCall(check.e164) },
-            onText = { onText(check.e164) }, onCall = { onCall(check.e164) },
-            avatarIcon = Icons.Default.Call)
+            onText = { onText(check.e164) }, onCall = { onCall(check.e164) })
         return
     }
     val why = PhoneNumbers.reason(check) ?: return

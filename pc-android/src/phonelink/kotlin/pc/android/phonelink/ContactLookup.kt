@@ -55,7 +55,7 @@ object PhoneNumbers {
         if (t.startsWith("011") && d.length > 3) t = "+" + t.substring(3).trim()
         JmpAddress.normalize(t)?.let { return NumberCheck.Ok(it) }
         if (!t.startsWith("+") && d.length in 2..6) return NumberCheck.ShortCode
-        if (!t.startsWith("+") && d.length in 7..9 || !t.startsWith("+") && d.length == 10 && d[0] !in '2'..'9' || !t.startsWith("+") && d.length in 12..15) return NumberCheck.NoCountryCode
+        if (!t.startsWith("+") && d.length in 7..9 || !t.startsWith("+") && d.length == 11 && d[0] != '1' || !t.startsWith("+") && d.length == 10 && d[0] !in '2'..'9' || !t.startsWith("+") && d.length in 12..15) return NumberCheck.NoCountryCode
         return NumberCheck.NotANumber
     }
 
