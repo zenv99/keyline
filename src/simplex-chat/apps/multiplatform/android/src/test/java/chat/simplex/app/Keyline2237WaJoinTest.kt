@@ -218,6 +218,65 @@ class Keyline2237WaJoinTest {
     assertFalse(SampleJoiner(open = { throw AssertionError() }, newWriter = { Collect() }, deleteFile = {}).join(emptyList(), "out"))
   }
 
+  /** A recording whose clock starts below zero (an encoder's first timestamp can be negative): every time moved by [shiftUs]. */
+  private fun shiftedReader(bytes: ByteArray, shiftUs: Long, config: ByteArray? = null) = object : AudioSegmentReader {
+    val inner = Mp4Reader(bytes)
+    override val mime get() = inner.mime; override val sampleRate get() = inner.sampleRate; override val channels get() = inner.channels
+    override val config get() = config ?: inner.config
+    override fun next() = inner.next()?.let { AudioSample(it.data, it.timeUs + shiftUs) }
+    override fun close() {}
+  }
+
+  @Test fun negative_start_times_set_each_parts_clock_once_and_the_join_stays_continuous() {
+    val ba = fixture("seg-a.m4a"); val bb = fixture("seg-b.m4a")
+    val w = Collect()
+    val j = SampleJoiner(open = { if (it == "a") shiftedReader(ba, -21_333L) else shiftedReader(bb, -5_000_000L) }, newWriter = { w }, deleteFile = {})
+    assertTrue(j.join(listOf("a", "b"), "out"))
+    val n = Mp4Reader(ba).frameCount + Mp4Reader(bb).frameCount
+    assertEquals(n, w.samples.size)
+    assertEquals("the first frame is at zero", 0L, w.samples[0].timeUs)
+    for (k in 1 until w.samples.size) assertEquals("frame $k", frameUs, w.samples[k].timeUs - w.samples[k - 1].timeUs)
+  }
+
+  @Test fun a_clock_that_steps_back_is_held_at_the_part_start_never_below_it() {
+    val ba = fixture("seg-a.m4a")
+    var k = 0
+    val odd = object : AudioSegmentReader {
+      val inner = Mp4Reader(ba)
+      override val mime get() = inner.mime; override val sampleRate get() = inner.sampleRate; override val channels get() = inner.channels; override val config get() = inner.config
+      override fun next() = inner.next()?.let { val i = k++; AudioSample(it.data, if (i == 1) 40_000L else 100_000L + i * 64_000L) }
+      override fun close() {}
+    }
+    val w = Collect()
+    assertTrue(SampleJoiner(open = { odd }, newWriter = { w }, deleteFile = {}).join(listOf("a"), "out"))
+    assertTrue(w.samples.all { it.timeUs >= 0 })
+  }
+
+  @Test fun a_different_codec_setup_in_a_later_part_fails_the_join_and_removes_the_output() {
+    val ba = fixture("seg-a.m4a")
+    val other = Mp4Reader(ba).config.copyOf().also { it[it.size - 1] = (it[it.size - 1].toInt() xor 0x08).toByte() }
+    val w = Collect(); val deleted = ArrayList<String>()
+    val j = SampleJoiner(open = { if (it == "a") Mp4Reader(ba) else shiftedReader(ba, 0L, other) }, newWriter = { w }, deleteFile = { deleted.add(it) })
+    assertFalse("same rate, channels and mime but another AudioSpecificConfig", j.join(listOf("a", "b"), "out"))
+    assertTrue(w.aborted); assertFalse(w.finished); assertEquals(listOf("out"), deleted)
+    // the same setup still joins
+    val w2 = Collect()
+    assertTrue(SampleJoiner(open = { Mp4Reader(ba) }, newWriter = { w2 }, deleteFile = {}).join(listOf("a", "b"), "out"))
+  }
+
+  @Test fun canRead_is_true_for_a_real_part_false_for_a_broken_or_empty_one() {
+    val ba = fixture("seg-a.m4a")
+    assertTrue(SampleJoiner(open = { Mp4Reader(ba) }, newWriter = { Collect() }).canRead("a"))
+    assertFalse(SampleJoiner(open = { throw java.io.IOException("bad") }, newWriter = { Collect() }).canRead("a"))
+    assertFalse(SampleJoiner(open = { Mp4Reader(ByteArray(300) { 7 }) }, newWriter = { Collect() }).canRead("a"))
+    val closed = ArrayList<Boolean>()
+    val none = object : AudioSegmentReader {
+      override val mime = "audio/mp4a-latm"; override val sampleRate = 16000; override val channels = 1; override val config = ByteArray(2)
+      override fun next(): AudioSample? = null; override fun close() { closed.add(true) }
+    }
+    assertFalse(SampleJoiner(open = { none }, newWriter = { Collect() }).canRead("a")); assertEquals(listOf(true), closed)
+  }
+
   @Test fun the_android_reader_uses_the_platform_extractor_and_the_writer_is_plain_kotlin() {
     val mp = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() && File(it, "common").isDirectory }
     val t = File(mp, "common/src/androidMain/kotlin/chat/simplex/common/views/chat/SendMsgView.android.kt").readText()

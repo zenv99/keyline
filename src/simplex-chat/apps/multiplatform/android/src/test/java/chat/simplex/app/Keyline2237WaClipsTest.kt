@@ -41,7 +41,7 @@ class Keyline2237WaClipsTest {
     var cb: ((Int?, Boolean) -> Unit)? = null
     override fun start(onProgressUpdate: (Int?, Boolean) -> Unit, maxDurationMs: Int, priorLevels: List<Float>): String {
       cb = onProgressUpdate
-      val f = File.createTempFile("voice_", ".m4a_part.tmp", dir); f.writeBytes(fixture(clip))
+      val f = File.createTempFile("voice_", ".m4a_part.tmp", dir); f.writeBytes(if (clip == "junk") ByteArray(400) { 7 } else fixture(clip))
       VoiceRecordingLevels.filePath.value = f.absolutePath
       VoiceRecordingLevels.levels.value = priorLevels + List(ms / 100) { 0.4f }
       return f.absolutePath
@@ -294,7 +294,7 @@ class Keyline2237WaClipsTest {
     assertEquals(frames(a), frames(File(firstDraft.path)))
     s.resume()
     // the second part gets damaged on disk before the join
-    val second = dir.listFiles()!!.filter { it.name.endsWith("part.tmp") }.maxByOrNull { it.lastModified() }!!
+    val second = dir.listFiles()!!.filter { it.name.endsWith("part.tmp") && it.absolutePath != File(firstDraft.path).absolutePath }.maxByOrNull { it.lastModified() }!!
     second.writeBytes(byteArrayOf(1, 2, 3))
     val after = s.finish()!!
     assertTrue("the join failed and says so", after.joinFailed)
@@ -305,4 +305,75 @@ class Keyline2237WaClipsTest {
     VoiceCapture.cancelAll()
     assertEquals("delete removes parts, draft and leftovers", emptyList<String>(), files())
   }
+
+  // ---- a tiny part nothing can read (a recorder stopped that early can leave one) ----
+
+  @Test fun pause_continue_instant_pause_continue_send_drops_only_the_unreadable_tiny_part() {
+    val a = writePart("seg-a.m4a"); val c = writePart("seg-c.m4a")
+    val s = session("seg-a.m4a" to 1500, "junk" to 200, "seg-c.m4a" to 250)
+    VoiceCapture.active.value = s; s.start(events)
+    assertNotNull(s.pause()); assertTrue(s.resume().isNotEmpty())
+    val mid = s.pause()
+    assertNotNull("the instant pause still gives the earlier clip", mid); assertEquals(1500, mid!!.ms)
+    assertTrue(s.resume().isNotEmpty())
+    val d = s.finish()!!
+    assertFalse("the join works", d.joinFailed)
+    assertEquals("every frame of the good parts", frames(a) + frames(c), frames(File(d.path)))
+    assertEquals("only the joined clip is left: the unreadable part is gone too", listOf(File(d.path).name), files())
+    assertTrue(events.ended.isEmpty())
+  }
+
+  @Test fun a_tiny_part_that_can_be_read_is_kept_and_joined() {
+    val a = writePart("seg-a.m4a"); val c = writePart("seg-c.m4a")
+    val s = session("seg-a.m4a" to 1500, "seg-c.m4a" to 250)
+    VoiceCapture.active.value = s; s.start(events); s.pause(); s.resume()
+    val d = s.finish()!!
+    assertFalse(d.joinFailed); assertEquals(frames(a) + frames(c), frames(File(d.path)))
+  }
+
+  @Test fun when_every_part_is_unreadable_nothing_is_offered_or_sent_and_nothing_is_left() {
+    val s = session("junk" to 200)
+    VoiceCapture.active.value = s; s.start(events)
+    assertNull("let go: no clip", s.finish()); assertEquals(emptyList<String>(), files())
+    val s2 = session("junk" to 250, "junk" to 220)
+    VoiceCapture.active.value = s2; s2.start(events)
+    assertNull("pause: no clip, the screen is told to drop it", s2.pause())
+    assertEquals(1, events.ended.size); assertNull(events.ended[0].first)
+    assertEquals(emptyList<String>(), files())
+    assertTrue("nothing to continue with", s2.resume().isEmpty())
+  }
+
+  @Test fun the_tiny_limit_is_300ms_a_damaged_part_at_300ms_still_fails_the_join_and_keeps_the_parts() {
+    writePart("seg-a.m4a")
+    val s = session("seg-a.m4a" to 1500, "junk" to 300)
+    VoiceCapture.active.value = s; s.start(events); s.pause(); s.resume()
+    val d = s.finish()!!
+    assertTrue("a damaged part that is not tiny is never dropped silently", d.joinFailed)
+    assertEquals("both parts stay on disk", 2, files().size)
+    VoiceCapture.cancelAll(); assertEquals(emptyList<String>(), files())
+  }
+
+  @Test fun a_damaged_part_just_under_300ms_is_dropped_and_the_rest_is_sent() {
+    writePart("seg-a.m4a")
+    val s = session("seg-a.m4a" to 1500, "junk" to 299)
+    VoiceCapture.active.value = s; s.start(events); s.pause(); s.resume()
+    val d = s.finish()!!
+    assertFalse(d.joinFailed); assertEquals(listOf(File(d.path).name), files())
+  }
+
+  @Test fun a_different_codec_setup_in_a_later_part_keeps_the_parts_as_an_unsendable_draft() {
+    val a = writePart("seg-a.m4a"); writePart("seg-b.m4a")
+    var opened = 0   // the join is tried twice, each time opening the first part, then the second
+    val joiner = SampleJoiner(
+      open = { p -> Mp4Reader(File(p).readBytes()).also { if (++opened % 2 == 0) it.config = it.config.copyOf().also { c -> c[c.size - 1] = (c[c.size - 1].toInt() xor 0x08).toByte() } } },
+      newWriter = { Mp4AacWriter(it) })
+    val s = session("seg-a.m4a" to 1500, "seg-b.m4a" to 1000, joiner = joiner)
+    VoiceCapture.active.value = s; s.start(events); s.pause(); s.resume()
+    val d = s.finish()!!
+    assertTrue(d.joinFailed); assertEquals(frames(a), frames(File(d.path)))
+    assertEquals("no half-written joined file", emptyList<String>(), files().filter { it.contains("joined") })
+    assertEquals("both parts stay", 2, files().size)
+    VoiceCapture.cancelAll(); assertEquals(emptyList<String>(), files())
+  }
+
 }

@@ -19,10 +19,11 @@ import kotlinx.coroutines.*
 import java.io.*
 
 actual class RecorderNative: RecorderInterface {
-  private var recorder: MediaRecorder? = null
-  private var progressJob: Job? = null
-  private var filePath: String? = null
-  private var recStartedAt: Long? = null
+  // stop() can be called from the recorder's own info listener and from the UI at the same moment: no field is cached per thread
+  @Volatile private var recorder: MediaRecorder? = null
+  @Volatile private var progressJob: Job? = null
+  @Volatile private var filePath: String? = null
+  @Volatile private var recStartedAt: Long? = null
   private fun initRecorder() =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       MediaRecorder(androidAppContext)
@@ -87,18 +88,20 @@ actual class RecorderNative: RecorderInterface {
   override fun stop(): Int {
     val path = filePath ?: return 0
     RecorderInterface.stopRecording = null
+    val rec = recorder
+    val job = progressJob
     runCatching {
-      recorder?.stop()
+      rec?.stop()
     }
     runCatching {
-      recorder?.reset()
+      rec?.reset()
     }
     runCatching {
-      recorder?.release()
+      rec?.release()
     }
-    // Await coroutine finishes in order to send real duration to it's listener
+    // Await coroutine finishes in order to send real duration to it's listener (no lock is held here: the listener runs on the job's thread)
     runBlocking {
-      progressJob?.cancelAndJoin()
+      job?.cancelAndJoin()
     }
     progressJob = null
     filePath = null
