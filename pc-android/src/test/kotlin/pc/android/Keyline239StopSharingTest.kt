@@ -38,11 +38,11 @@ class Keyline239StopSharingTest {
         val r = Rig(); r.stream.acceptPasswords = setOf("old-Password-0001")
         r.online()
         r.stream.passwordIqHook = { r.stream.acceptPasswords = setOf(NEW) }   // the server applies it
-        r.client.onPasswordCommit = { a -> r.order += "list:" + a.password; assertEquals("old stays in the line vault until now", OLD, r.vault.account()!!.password) }
+        r.client.onPasswordCommit = { a -> r.order += "list:" + a.password; assertEquals("the line vault already holds the new password when the list copy is written", NEW, r.vault.account()!!.password) }
         val res = runBlocking { r.client.changePassword(NEW) }
         assertEquals(PasswordChangeResult.DONE, res)
         assertEquals(NEW, r.vault.account()!!.password)
-        assertNull("old password dropped only now", r.vault.passwordChange())
+        assertNull("nothing left to try once the new password is proven and no newer request is open", r.vault.passwordChange())
         assertEquals(listOf("list:$NEW"), r.order)
         assertEquals("first sign-in after the change uses the new password", NEW, r.stream.triedPasswords[1])
         assertEquals(JmpClient.Status.ONLINE, r.client.status.value)
@@ -63,7 +63,7 @@ class Keyline239StopSharingTest {
         r.stream.passwordIqHook = { throw JmpIqException("service-unavailable", "no") }
         val connectsBefore = r.stream.connects
         assertEquals(PasswordChangeResult.UNSUPPORTED, runBlocking { r.client.changePassword(NEW) })
-        assertEquals(OLD, r.vault.account()!!.password); assertNull(r.vault.passwordChange())
+        assertEquals(OLD, r.vault.account()!!.password); assertFalse("the request stays as a quiet fallback (2.2.40 review)", r.vault.passwordChange()!!.unsettled)
         assertEquals(connectsBefore, r.stream.connects); assertEquals(JmpClient.Status.ONLINE, r.client.status.value)
     }
 
@@ -78,8 +78,8 @@ class Keyline239StopSharingTest {
         val r = Rig(); r.stream.acceptPasswords = setOf(OLD); r.online()
         r.stream.passwordIqHook = { throw java.io.IOException("answer lost") }
         assertEquals(PasswordChangeResult.UNCHANGED, runBlocking { r.client.changePassword(NEW) })
-        assertEquals(OLD, r.vault.account()!!.password); assertNull(r.vault.passwordChange())
-        assertEquals("tried the new one first, then the old one", listOf(OLD, NEW, OLD), r.stream.triedPasswords)
+        assertEquals(OLD, r.vault.account()!!.password); assertFalse("kept as a quiet fallback: the server may still apply it", r.vault.passwordChange()!!.unsettled)
+        assertEquals("the saved sign-in first, and it works", listOf(OLD, OLD), r.stream.triedPasswords)
         assertEquals(JmpClient.Status.ONLINE, r.client.status.value)
     }
 
@@ -97,8 +97,8 @@ class Keyline239StopSharingTest {
         r.stream.acceptPasswords = setOf(OLD)
         r.client.start(JmpNet())
         assertEquals(JmpClient.Status.ONLINE, r.client.status.value)
-        assertEquals(OLD, r.vault.account()!!.password); assertNull(r.vault.passwordChange())
-        assertEquals(listOf(NEW, OLD), r.stream.triedPasswords)
+        assertEquals(OLD, r.vault.account()!!.password); assertFalse(r.vault.passwordChange()!!.unsettled)
+        assertEquals("the saved sign-in first, and it works", listOf(OLD), r.stream.triedPasswords)
     }
 
     @Test fun neither_password_works_keeps_both_saved_and_shows_sign_in_failed() {

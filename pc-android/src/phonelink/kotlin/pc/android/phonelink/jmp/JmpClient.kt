@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import pc.android.phonelink.jmp.call.JmpCall
@@ -92,16 +93,34 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
     }
     fun clearPending() { File(dir, PENDING).delete() }
     /**
-     * Stop sharing: the line's sign-in password is being changed. BOTH passwords are kept here until a sign-in with the new one
-     * works (then the new one replaces the old and this is deleted). Saved before the change is sent, so a lost answer or a
-     * closed app can never lock the owner out: the next sign-in tries the new password, then the old one. Same encryption.
+     * Stop sharing: the line's sign-in password is being changed. The passwords the server may hold are kept here, encrypted, until a
+     * later sign-in proves which one is live, and then a while longer (a server can apply a change late):
+     * [new] is the latest requested password, [earlier] older requests (newest first) that may still apply, [old] the one that worked
+     * when the change was asked for. [unsettled] = no sign-in has worked since the change was sent. Saved BEFORE the change is sent,
+     * so a lost answer, a closed app or an error reply can never lock the owner out. A password in here is only ever tried after the
+     * saved sign-in is refused.
      */
-    class PasswordChange(val old: String, val new: String)
-    fun savePasswordChange(c: PasswordChange) = write(PWCHANGE, ("PC1|" + b64(c.old) + "|" + b64(c.new)).toByteArray(Charsets.US_ASCII))
+    class PasswordChange(
+        val old: String, val new: String,
+        val unsettled: Boolean = true,
+        val atMs: Long = System.currentTimeMillis(),
+        val earlier: List<String> = emptyList(),
+    ) {
+        /** Requested passwords that may be live, newest first. */
+        val pending: List<String> get() = (listOf(new) + earlier).filter { it != old }.distinct()
+        /** Everything the server may hold, newest first, [old] last. */
+        val candidates: List<String> get() = pending + old
+    }
+    fun savePasswordChange(c: PasswordChange) = write(PWCHANGE, (listOf("PC2", if (c.unsettled) "1" else "0", c.atMs.toString(), b64(c.old), b64(c.new)) + c.earlier.map { b64(it) }).joinToString("|").toByteArray(Charsets.US_ASCII))
     fun passwordChange(): PasswordChange? {
         val p = read(PWCHANGE)?.toString(Charsets.US_ASCII)?.split('|') ?: return null
-        if (p.size != 3 || p[0] != "PC1") return null
-        return runCatching { PasswordChange(un64(p[1]), un64(p[2])) }.getOrNull()
+        return runCatching {
+            when {
+                p.size >= 5 && p[0] == "PC2" -> PasswordChange(un64(p[3]), un64(p[4]), p[1] == "1", p[2].toLong(), p.drop(5).map { un64(it) })
+                p.size == 3 && p[0] == "PC1" -> PasswordChange(un64(p[1]), un64(p[2]))   // the first 2.2.40 test builds
+                else -> null
+            }
+        }.getOrNull()
     }
     fun clearPasswordChange() { File(dir, PWCHANGE).delete() }
     /** 2.2.18: when each thread was last read (for the My Number tab badge). Same encryption. null = never saved. */
@@ -157,6 +176,8 @@ class JmpClient(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val sleep: suspend (Long) -> Unit = { delay(it) },
     private val newId: () -> String = { java.util.UUID.randomUUID().toString() },
+    /** The longest a new sign-in waits for the old stream's close (the real close can take about 5 s against a silent server). */
+    private val disconnectWaitMs: Long = 3_000L,
 ) : JmpTransport.Listener {
     enum class Status { SIGNED_OUT, LOCKED, CONNECTING, ONLINE, OFFLINE, BAD_LOGIN }
 
@@ -257,13 +278,22 @@ class JmpClient(
     }
 
     fun stop() {
-        synchronized(lock) { wanted = false; loop?.cancel(); loop = null; pinger?.cancel(); pinger = null }
-        // Kept in order: a connect that starts after this waits for it (see connectLoop), so it can never close the new stream.
-        val before = pendingDisconnect
-        pendingDisconnect = scope.launch(io) { before?.join(); runCatching { transport.disconnect() } }
+        synchronized(lock) { wanted = false; loop?.cancel(); loop = null; pinger?.cancel(); pinger = null; scheduleDisconnect() }
         if (_status.value == Status.ONLINE || _status.value == Status.CONNECTING) _status.value = Status.OFFLINE
     }
-    @Volatile private var pendingDisconnect: kotlinx.coroutines.Job? = null
+    /** The close of the stream a stop left behind. Read and written only under [lock]. */
+    private var pendingDisconnect: kotlinx.coroutines.Job? = null
+    /** Counts connects. A close that has not started yet when a newer connect begins is skipped, so a late close can never end the new stream. */
+    private var connectGen = 0L
+    /** Call under [lock]. Closes run in order, each waits a bounded time for the one before. */
+    private fun scheduleDisconnect() {
+        val before = pendingDisconnect
+        val gen = connectGen
+        pendingDisconnect = scope.launch(io) {
+            if (before != null) withTimeoutOrNull(disconnectWaitMs) { before.join() }
+            if (synchronized(lock) { connectGen == gen }) runCatching { transport.disconnect() }
+        }
+    }
 
     /** Saves the sign-in (Keystore-encrypted) and connects. */
     fun signIn(account: JmpAccount) {
@@ -298,21 +328,24 @@ class JmpClient(
     private fun connectLoop() {
         loop = scope.launch(io) {
             // Sign-in on a phone that was connected: the old stream is closed first, never after this one is up (that left ONLINE on a dead stream).
-            pendingDisconnect?.join()
+            val closing = synchronized(lock) { pendingDisconnect }
+            if (closing != null) withTimeoutOrNull(disconnectWaitMs) { closing.join() }   // bounded: a hung close must never block the reconnect
+            synchronized(lock) { connectGen++ }
             while (isActive && wanted) {
                 val acc = vault.account() ?: run { _status.value = Status.SIGNED_OUT; return@launch }
                 if (!licensed()) { _status.value = Status.LOCKED; return@launch }
                 _status.value = Status.CONNECTING
-                // Stop sharing in progress: try the new password first, then the old one (a lost answer or a closed app can leave either).
+                // The saved (or just typed) sign-in goes first. Only if the server refuses it, the passwords of a Stop sharing that is not
+                // settled are tried: newest first, then the old one (a lost answer, a late change or a closed app can leave any of them).
                 val pc = vault.passwordChange()
-                val tries = if (pc == null) listOf(acc) else listOf(JmpAccount(acc.jid, pc.new), JmpAccount(acc.jid, pc.old)).distinctBy { it.password }
+                val tries = triesFor(acc, pc, pendingFirst)
                 try {
                     var refused = 0
                     var done = false
                     for (cand in tries) {
                         try {
                             transport.connect(cand, net)
-                            if (transport.connected) { if (pc != null) settlePasswordChange(pc, cand); return@launch }
+                            if (transport.connected) { pendingFirst = false; if (pc != null) settlePasswordChange(pc, cand); return@launch }
                             done = true   // 2.2.33: connect returned without a stream error but the stream is not signed in: retry, never sit idle.
                             break
                         } catch (e: JmpAuthException) { refused++ }
@@ -347,42 +380,97 @@ class JmpClient(
     /** Called with the new account (before it is saved here) once a sign-in with the new password worked: the list copy follows. */
     @Volatile var onPasswordCommit: ((JmpAccount) -> Unit)? = null
     /** True while a password change is not settled yet. */
-    val passwordChangePending: Boolean get() = vault.passwordChange() != null
+    val passwordChangePending: Boolean get() = vault.passwordChange()?.unsettled == true
 
+    /** Sign-in order. After an answer that said the change was applied, the new password goes first (no refused sign-in). */
+    private fun triesFor(acc: JmpAccount, pc: JmpVault.PasswordChange?, newFirst: Boolean): List<JmpAccount> {
+        if (pc == null) return listOf(acc)
+        val pend = pc.pending.map { JmpAccount(acc.jid, it) }
+        val order = if (newFirst) pend + acc + JmpAccount(acc.jid, pc.old) else listOf(acc) + pend + JmpAccount(acc.jid, pc.old)
+        return order.distinctBy { it.password }
+    }
+    @Volatile private var pendingFirst = false
+
+    /** A requested password is kept as a fallback this long after it was asked for, even once the old one works again. */
+    private val fallbackKeepMs = 24L * 60 * 60 * 1000
+
+    /**
+     * A sign-in worked with [used]. Saves what is now known, never dropping a password that may still be live:
+     * - a requested password is live: it is saved here first (the line's own vault is what the sign-in and the share code read), then in the
+     *   line list (retried); older passwords are dropped, newer requests stay as fallbacks;
+     * - the old one is live: nothing changed, the requests stay as fallbacks (a server can apply one late);
+     * - a password typed by hand is live: it becomes the old one, the requests stay.
+     * Fallbacks are dropped only 24 hours after the request, and only after a sign-in worked.
+     */
     private fun settlePasswordChange(pc: JmpVault.PasswordChange, used: JmpAccount) {
-        if (used.password == pc.new) {
-            runCatching { onPasswordCommit?.invoke(used) }
+        val cands = pc.candidates
+        val i = cands.indexOf(used.password)
+        val oldIdx = cands.size - 1
+        val requestedIsLive = i in 0 until oldIdx
+        if (requestedIsLive) {
             vault.saveAccount(used)
-            vault.clearPasswordChange()   // last: only now is the old password dropped
-            _pwResult.value = PasswordChangeResult.DONE
-        } else {
-            vault.clearPasswordChange()   // the old one still works: the change never happened
-            _pwResult.value = PasswordChangeResult.UNCHANGED
+            mirrorCommit(used)
         }
+        val newer = if (requestedIsLive) cands.subList(0, i) else pc.pending
+        val aged = clock() - pc.atMs >= fallbackKeepMs
+        if (newer.isEmpty() || aged) vault.clearPasswordChange()
+        else vault.savePasswordChange(JmpVault.PasswordChange(old = used.password, new = newer[0], unsettled = false, atMs = pc.atMs, earlier = newer.drop(1)))
+        _pwResult.value = if (requestedIsLive) PasswordChangeResult.DONE else PasswordChangeResult.UNCHANGED
+    }
+
+    /** The line list copy of a committed password: up to three tries. A failure never blocks the sign-in; the runtime repairs the list from the vault. */
+    private fun mirrorCommit(acc: JmpAccount) {
+        val cb = onPasswordCommit ?: return
+        repeat(3) { if (runCatching { cb(acc) }.isSuccess) return }
+        JmpConnect.log("line list not updated after a password change; it is repaired from the line's vault")
+    }
+
+    private val changeLock = kotlinx.coroutines.sync.Mutex()
+    private enum class Sent { APPLIED, REFUSED, UNKNOWN }
+
+    /** XEP-0077 password change. To the account's own address first (Prosody and ejabberd both answer it), then to the server if the server says it is not a service there. */
+    private fun sendChange(acc: JmpAccount, newPassword: String): Sent {
+        val child = JmpIbr.submit(acc.jid.substringBefore('@'), newPassword)
+        fun one(to: String): Pair<Sent, String?> = try { transport.iq(to, "set", child, 20_000); Sent.APPLIED to null }
+            catch (e: JmpIqException) { (if (JmpIbr.refusedForSure(e.condition)) Sent.REFUSED else Sent.UNKNOWN) to e.condition }   // an error that is not a plain refusal can still have been applied
+            catch (e: Exception) { Sent.UNKNOWN to null }                                                                          // answer lost: it may or may not have changed
+        val own = JmpCarbons.bare(transport.ownJid ?: acc.bareJid)
+        val first = one(own)
+        if (first.first == Sent.REFUSED && JmpIbr.tryServerAddress(first.second.orEmpty())) return one(acc.domain).first
+        return first.first
     }
 
     /**
-     * Stop sharing: asks the server (XEP-0077) to change this line's password to [newPassword], then proves it by signing in
-     * again. Order: (1) both passwords saved, (2) change sent, (3) fresh sign-in tries new then old, (4) only a working new
-     * sign-in replaces the old password. Never throws. Blocking-free; run it off the main thread.
+     * Stop sharing: asks the server (XEP-0077) to change this line's password to [newPassword], then proves it by signing in again.
+     * Order: (1) the old and new passwords are saved, (2) the change is sent, (3) a fresh sign-in tries the saved sign-in, then the new
+     * password, then the old one, (4) once one works it is saved; a password that may still be live is kept as a fallback for 24 hours.
+     * A second call while a change is unsettled only repeats the sign-in. One change at a time.
      */
     suspend fun changePassword(newPassword: String, waitMs: Long = 45_000L): PasswordChangeResult = withContext(io) {
         if (!licensed()) return@withContext PasswordChangeResult.OFFLINE
         val acc = vault.account() ?: return@withContext PasswordChangeResult.OFFLINE
         if (newPassword.isEmpty() || newPassword == acc.password || newPassword.length > 256) return@withContext PasswordChangeResult.UNCHANGED
-        if (vault.passwordChange() == null) {
-            if (_status.value != Status.ONLINE || !transport.connected) return@withContext PasswordChangeResult.OFFLINE
-            vault.savePasswordChange(JmpVault.PasswordChange(acc.password, newPassword))   // 1: before anything is sent
-            _pwResult.value = null
-            val own = JmpCarbons.bare(transport.ownJid ?: acc.bareJid)
-            val sent: Boolean? = try { transport.iq(own, "set", JmpIbr.submit(acc.jid.substringBefore('@'), newPassword), 20_000); true }
-                catch (e: JmpIqException) { false }                // the server said no
-                catch (e: Exception) { null }                      // answer lost: it may or may not have changed
-            if (sent == false) { vault.clearPasswordChange(); return@withContext PasswordChangeResult.UNSUPPORTED }
-        } else _pwResult.value = null
-        // 3: drop the stream and sign in again (new password first, then the old one).
-        synchronized(lock) { loop?.cancel(); loop = null; pinger?.cancel(); pinger = null }
-        runCatching { transport.disconnect() }
+        val early: PasswordChangeResult? = changeLock.withLock {
+            val cur = vault.passwordChange()
+            if (cur == null || !cur.unsettled) {
+                if (_status.value != Status.ONLINE || !transport.connected) return@withLock PasswordChangeResult.OFFLINE
+                // 1: before anything is sent. Fallbacks of earlier requests stay.
+                vault.savePasswordChange(JmpVault.PasswordChange(old = acc.password, new = newPassword, unsettled = true, atMs = clock(), earlier = cur?.pending.orEmpty()))
+                _pwResult.value = null
+                when (sendChange(acc, newPassword)) {
+                    Sent.REFUSED -> {   // the server said no: nothing changed. The request stays as a quiet fallback, never deleted at once.
+                        vault.passwordChange()?.let { vault.savePasswordChange(JmpVault.PasswordChange(it.old, it.new, false, it.atMs, it.earlier)) }
+                        return@withLock PasswordChangeResult.UNSUPPORTED
+                    }
+                    Sent.APPLIED -> pendingFirst = true
+                    Sent.UNKNOWN -> {}
+                }
+            } else _pwResult.value = null
+            null
+        }
+        if (early != null) return@withContext early
+        // 3: drop the stream and sign in again.
+        synchronized(lock) { loop?.cancel(); loop = null; pinger?.cancel(); pinger = null; scheduleDisconnect() }
         _status.value = Status.CONNECTING
         synchronized(lock) { wanted = true; attempts = 0; connectLoop() }
         withTimeoutOrNull(waitMs) { _pwResult.first { it != null } }

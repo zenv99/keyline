@@ -70,6 +70,12 @@ object JmpIbr {
     const val GET = "<query xmlns='$NS'/>"
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "&apos;").replace("\"", "&quot;")
+    /** Error answers to a password change that mean "not done" for sure (RFC 6120 / XEP-0077). Any other error can still have been applied. */
+    fun refusedForSure(condition: String): Boolean = condition.lowercase().replace('_', '-') in setOf(
+        "bad-request", "forbidden", "not-allowed", "not-acceptable", "not-authorized", "feature-not-implemented", "service-unavailable",
+        "policy-violation", "item-not-found", "jid-malformed", "registration-required")
+    /** XEP-0077 shows the change sent to the server's own address; Prosody and ejabberd also take the account's address. Retry there when it is "not a service". */
+    fun tryServerAddress(condition: String): Boolean = condition.lowercase().replace('_', '-') in setOf("service-unavailable", "feature-not-implemented", "item-not-found")
     fun submit(username: String, password: String) = "<query xmlns='$NS'><username>" + esc(username) + "</username><password>" + esc(password) + "</password></query>"
 
     /** Fields the server asked for. null = we can fill them (username + password only); else why not. */

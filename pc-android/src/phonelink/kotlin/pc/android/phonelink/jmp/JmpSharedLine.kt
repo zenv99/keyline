@@ -128,6 +128,14 @@ object JmpSharedLine {
         return null
     }
 
+    /** Control, format (zero-width and left-to-right / right-to-left marks and overrides) and line or paragraph separator characters. */
+    private fun hidden(c: Char): Boolean = when (Character.getType(c).toByte()) {
+        Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> true
+        else -> false
+    }
+    /** The number and label are shown to the user: they never carry hidden characters that could reorder or hide what is shown. */
+    private fun plain(s: String): String = s.filterNot { hidden(it) }
+
     private fun tailFrom(s: String): String? {
         val at = s.lowercase().indexOf(SCHEME_PREFIX)
         return when {
@@ -165,9 +173,9 @@ object JmpSharedLine {
         }
         val jid = parts[0].trim()
         val pass = parts[1]   // never trimmed: a space at either end is part of the password
-        val num = parts[2].trim().take(32)
-        val lbl = parts[3].trim().take(48)
-        if (!BARE_JID.matches(jid) || jid.length > 256 || pass.isEmpty() || pass.length > 256) return null
+        val num = plain(parts[2]).trim().take(32)
+        val lbl = plain(parts[3]).trim().take(48)
+        if (!BARE_JID.matches(jid) || jid.length > 256 || pass.isEmpty() || pass.length > 256 || jid.any { hidden(it) }) return null
         return SharedLineInvite(jid, pass, num, lbl)
     }
 }

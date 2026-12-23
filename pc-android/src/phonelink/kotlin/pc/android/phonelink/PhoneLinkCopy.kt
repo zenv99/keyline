@@ -431,7 +431,7 @@ object PhoneLinkCopy {
     /** 2.2.31: Shared Phone Link line (business / team line inside KeyLine). */
     const val SHARE_LINE_TITLE = "Share this line"
     const val SHARE_LINE_SUB = "Let a teammate use this line."
-    const val SHARE_LINE_WARN = "Anyone with this code can use this line. Send it privately."
+    const val SHARE_LINE_WARN = "Full access: anyone with this code can lock you out. Share only with someone you fully trust."
     const val SHARE_LINE_COPY = "Copy share code"
     const val SHARE_LINE_SEND = "Share…"
     const val SHARE_LINE_COPIED = "Share code copied."

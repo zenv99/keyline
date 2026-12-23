@@ -329,7 +329,7 @@ class Keyline231UpgradesTest {
 
     @Test fun hoss_s1_s2_share_warning_mentions_password_and_revoke_and_code_is_not_saveable() {
         // 2.2.33 HOSS P1-8: shorter warning, plus the note to send the code privately.
-        assertEquals("Anyone with this code can use this line. Send it privately.", PhoneLinkCopy.SHARE_LINE_WARN)
+        assertEquals("Full access: anyone with this code can lock you out. Share only with someone you fully trust.", PhoneLinkCopy.SHARE_LINE_WARN)
         val src = listOf(File("src/phonelink/kotlin/pc/android/phonelink/PhoneLinkScreens.kt"), File("../pc-android/src/phonelink/kotlin/pc/android/phonelink/PhoneLinkScreens.kt")).first { it.exists() }.readText()
         assertFalse(src.contains("var shareInput by rememberSaveable"))
         assertTrue(src.contains("var shareInput by remember(initialShareCode)"))

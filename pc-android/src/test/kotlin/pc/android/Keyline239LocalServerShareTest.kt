@@ -48,6 +48,7 @@ class Keyline239LocalServerShareTest {
     private val net = JmpNet()
     private var savedProps: Map<String, String?> = emptyMap()
     private var savedDns: DNSResolver? = null
+    private var started = false   // set once setUp got past its skips: tearDown must not undo what was never done
 
     /** Answers every lookup with 127.0.0.1 and no SRV records, so Smack connects to the local server on port 5222 and asks no outside DNS. */
     private object LoopbackDns : DNSResolver(false) {
@@ -71,6 +72,7 @@ class Keyline239LocalServerShareTest {
         val trust = System.getProperty("kl.local.xmpp.trust") ?: System.getenv("KL_LOCAL_XMPP_TRUST") ?: "/workspace/keyline-share-test/certs/localtest-trust.p12"
         // The Android TLS library (Conscrypt) keeps the first default trust store of the JVM; in a long run another test may already have set it. Forget it so ours is read.
         assumeTrue("could not reset the JVM's default trust store; run this class on its own", resetDefaultTrust())
+        started = true
         savedProps = listOf("javax.net.ssl.trustStore", "javax.net.ssl.trustStoreType", "javax.net.ssl.trustStorePassword").associateWith { System.getProperty(it) }
         System.setProperty("javax.net.ssl.trustStore", trust); System.setProperty("javax.net.ssl.trustStoreType", "PKCS12"); System.setProperty("javax.net.ssl.trustStorePassword", "changeit")
         // Nothing may ever leave this machine: every name lookup (Smack's own and the app's fallback) answers with the loopback address.
@@ -97,6 +99,7 @@ class Keyline239LocalServerShareTest {
 
     @After fun tearDown() {
         closers.reversed().forEach { runCatching { it() } }
+        if (!started) return   // setUp was skipped (no local server): nothing to put back
         savedProps.forEach { (k, v) -> if (v == null) System.clearProperty(k) else System.setProperty(k, v) }
         resetDefaultTrust()   // later tests get the normal default again
         DNSUtil.setDNSResolver(savedDns)
@@ -287,6 +290,26 @@ class Keyline239LocalServerShareTest {
         d.waitStatus(JmpClient.Status.ONLINE)
     }
 
+    @Test fun a_password_change_addressed_to_the_server_domain_works_too_and_so_does_the_account_address() {
+        // XEP-0077 shows the server's address; Prosody 13 takes it too (registration_compat). KeyLine sends to the account's own address first.
+        val acc = newLine(); val a = Phone("aaaa0011"); a.signIn(acc); a.waitStatus(JmpClient.Status.ONLINE)
+        val pw1 = JmpCreds.password(rnd); val pw2 = JmpCreds.password(rnd)
+        a.real.iq(acc.domain, "set", JmpIbr.submit(acc.jid.substringBefore('@'), pw1), 20_000)
+        val b = Phone("bbbb0012"); b.signIn(JmpAccount(acc.jid, pw1)); b.waitStatus(JmpClient.Status.ONLINE)
+        a.real.iq(acc.bareJid, "set", JmpIbr.submit(acc.jid.substringBefore('@'), pw2), 20_000)
+        val c = Phone("cccc0013"); c.signIn(JmpAccount(acc.jid, pw2)); c.waitStatus(JmpClient.Status.ONLINE)
+    }
+
+    @Test fun a_change_the_server_applies_late_after_the_owner_signed_in_with_the_old_password_still_lets_the_owner_in() {
+        val acc = newLine(); val a = Phone("aaaa0021"); a.signIn(acc); a.waitStatus(JmpClient.Status.ONLINE)
+        val newPw = JmpCreds.password(rnd)
+        a.vault.savePasswordChange(JmpVault.PasswordChange(acc.password, newPw, unsettled = false))   // asked for earlier; the old password worked since
+        a.real.iq(acc.bareJid, "set", JmpIbr.submit(acc.jid.substringBefore('@'), newPw), 20_000)        // the server applies it only now
+        a.client.stop(); a.client.start()
+        a.waitStatus(JmpClient.Status.ONLINE, 30_000)
+        assertEquals("the new password is now the saved sign-in", newPw, a.vault.account()!!.password); assertNull(a.vault.passwordChange())
+    }
+
     @Test fun stop_sharing_the_removed_phone_keeps_its_saved_texts() {
         val (acc, a, b) = twoPhones()
         gw.send(acc.bareJid, "kept on B", "t7")
@@ -315,7 +338,7 @@ class Keyline239LocalServerShareTest {
         a.client.stop()
         a.vault.savePasswordChange(JmpVault.PasswordChange(acc.password, JmpCreds.password(rnd)))   // saved, never sent
         val a2 = Phone("aaaa0001", dir = a.dir, wrapper = a.wrapper); a2.client.start(net); a2.waitStatus(JmpClient.Status.ONLINE)
-        until("pending cleared") { a2.vault.passwordChange() == null }
+        until("no longer unsettled") { a2.vault.passwordChange()?.unsettled != true }   // the request stays as a quiet fallback
         assertEquals(acc.password, a2.vault.account()!!.password)
     }
 

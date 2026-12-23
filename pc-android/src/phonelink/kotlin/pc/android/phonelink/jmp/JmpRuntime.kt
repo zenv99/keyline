@@ -82,7 +82,8 @@ object JmpRuntime {
             // 2.2.32: refuse SMS from a line with no phone number (never a fake "sent").
             c.phoneNumberOk = { hasPhoneNumber(app, lineId) }
             // Stop sharing: after a sign-in with the new password worked, the line list gets it too (list first, then the line's vault).
-            c.onPasswordCommit = { acc -> vault(app).setPassword(lineId, acc.password) }
+            c.onPasswordCommit = { acc -> vault(app).setPassword(lineId, acc.password); linesVersion.value = linesVersion.value + 1 }
+            runCatching { vault(app).syncListPassword(lineId) }   // a list copy that missed a committed password is repaired from the line's vault
             c.onScreen = inForeground
             // 2.2.32 HOSS B2: probe JMP in the background whenever this line comes online (not only on the Phone Link screen).
             if (license.isActive) scope.launch { c.status.collect { st -> if (st == JmpClient.Status.ONLINE) runCatching { probeLineOnConnect(app, lineId) } } }
@@ -141,7 +142,11 @@ object JmpRuntime {
     fun isJoined(ctx: Context, lineId: String): Boolean = lineId in vault(ctx).joinedLines()
 
     /** True while a stop-sharing password change on [lineId] is not settled yet. */
-    fun stopSharingPending(ctx: Context, lineId: String): Boolean = vault(ctx).vaultFor(lineId).passwordChange() != null
+    fun stopSharingPending(ctx: Context, lineId: String): Boolean = vault(ctx).vaultFor(lineId).passwordChange()?.unsettled == true
+
+    /** The share code for [line]: built from the line's own vault, so it never carries a password older than the one that signs in. */
+    fun shareCode(ctx: Context, line: JmpLine): String =
+        JmpSharedLine.encode(line.copy(account = vault(ctx).currentAccount(line.id) ?: line.account))
 
     /**
      * Stop sharing [lineId]: changes the line's sign-in password on its server (XEP-0077), proves the new one by signing in, and

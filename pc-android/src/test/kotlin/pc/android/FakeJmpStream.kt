@@ -32,6 +32,9 @@ class FakeJmpStream : JmpTransport {
     @Volatile var passwordIqHook: ((String) -> Unit)? = null
     val passwordIqs = mutableListOf<Pair<String, String>>()   // to, IQ child
 
+    private var epoch = 0
+    /** When true a slow close only ends the stream it was started on (the real transport lets go of its stream first), never a newer one. */
+    @Volatile var detachOnClose = false
     override fun connect(account: JmpAccount, net: JmpNet) {
         connects++
         triedPasswords += account.password
@@ -40,12 +43,13 @@ class FakeJmpStream : JmpTransport {
         if (failConnects > 0) { failConnects--; throw java.io.IOException("unreachable") }
         val resumed = resumable && sessions > 0
         if (!resumed) sessions++
+        epoch++
         connected = true
         listener?.onConnected(resumed)
     }
     /** Share tests: runs first in [disconnect] (a slow close). The close then ends whatever stream is up when it finishes, as the real transport does. */
     @Volatile var disconnectHook: (() -> Unit)? = null
-    override fun disconnect() { disconnectHook?.invoke(); connected = false }
+    override fun disconnect() { val e = epoch; disconnectHook?.invoke(); if (!detachOnClose || epoch == e) connected = false }
     /** Simulates a dropped stream (radio lost, NAT timeout). */
     fun drop() { connected = false; listener?.onDisconnected(java.io.IOException("reset")) }
     override fun send(toJid: String, body: String, id: String) {

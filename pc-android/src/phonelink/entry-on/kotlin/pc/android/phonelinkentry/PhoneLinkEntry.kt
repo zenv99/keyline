@@ -428,7 +428,7 @@ object PhoneLinkEntry {
                 JmpMenuScreen(onRun = { n, t -> runCmd(n, t, 5) }, loadList = { jmp.commandList() }, onBack = { screen = 0 },
                     onGetNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
                     numberLock = lockUi,
-                    shareLineCode = activeLine?.let { pc.android.phonelink.jmp.JmpSharedLine.encode(it) },
+                    shareLineCode = activeLine?.let { JmpRuntime.shareCode(ctx, it) },
                     onStopSharing = activeLine?.takeIf { !JmpRuntime.isJoined(ctx, it.id) }?.let { l -> suspend { JmpRuntime.stopSharing(ctx, l.id).also { linesVersion++ } } },
                     stopSharingPending = activeLine?.let { JmpRuntime.stopSharingPending(ctx, it.id) } == true,
                     lineJid = activeLine?.account?.bareJid,

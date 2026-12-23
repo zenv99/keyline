@@ -103,10 +103,11 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
         val c = XMPPTCPConnection(b.build())
         c.setUseStreamManagement(true); c.setUseStreamManagementResumption(true); c.setPreferredResumptionTime(600)
         c.addConnectionListener(object : ConnectionListener {
-            override fun authenticated(connection: XMPPConnection, resumed: Boolean) { listener?.onConnected(resumed) }
+            override fun authenticated(connection: XMPPConnection, resumed: Boolean) { if (conn === c) listener?.onConnected(resumed) }
             override fun connectionClosedOnError(e: Exception) {
                 noteStreamError(e, "stream closed")   // 2.2.33
-                listener?.onDisconnected(e)
+                // 2.2.40: a stream that was already let go (stop, or replaced by a newer sign-in) closing late says nothing about the current one.
+                if (conn === c) listener?.onDisconnected(e)
             }
         })
         c.addAsyncStanzaListener({ st ->
@@ -155,7 +156,14 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
         }
     }
 
-    override fun disconnect() { conn?.let { c -> runCatching { if (c.isConnected) c.disconnect() } } ; conn = null; key = null }
+    /**
+     * 2.2.40: lets go of the current stream FIRST (so a newer sign-in, or a late answer from this close, can never be mixed up with it),
+     * then closes it. Smack's close can take about 5 s against a server that went silent; it only ever touches the stream it was given.
+     */
+    override fun disconnect() {
+        val c = synchronized(this) { val x = conn; conn = null; key = null; x }
+        c?.let { runCatching { if (it.isConnected) it.disconnect() } }
+    }
 
     override fun send(toJid: String, body: String, id: String) {
         val c = conn ?: throw IllegalStateException("offline")

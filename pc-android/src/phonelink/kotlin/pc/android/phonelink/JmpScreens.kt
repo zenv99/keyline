@@ -464,13 +464,14 @@ fun ShareLineCard(shareCode: String, onStopSharing: (suspend () -> JmpClient.Pas
             Secondary(PhoneLinkCopy.SHARE_LINE_COPY, "kl-jmp-share-copy") {
                 val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                 if (cm != null) {
-                    val clip = android.content.ClipData.newPlainText("KeyLine Shared Line", shareCode)
+                    val clip = android.content.ClipData.newPlainText(ShareClipboard.LABEL, shareCode)
                     if (android.os.Build.VERSION.SDK_INT >= 33) {
                         clip.description.extras = android.os.PersistableBundle().apply {
                             putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
                         }
                     }
                     cm.setPrimaryClip(clip)
+                    ShareClipboard.scheduleClear(ctx, shareCode)
                     copied = true
                 }
             }

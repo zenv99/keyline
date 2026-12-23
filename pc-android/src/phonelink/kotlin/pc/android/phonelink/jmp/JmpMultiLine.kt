@@ -184,8 +184,31 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
         val cur = lines()
         val line = cur.firstOrNull { it.id == lineId } ?: return
         val acc = JmpAccount(line.account.jid, password)
+        vaultFor(lineId).saveAccount(acc)   // the line's own vault is what signs in and what the share code reads: first
         saveLines(cur.map { if (it.id == lineId) it.copy(account = acc) else it })
-        vaultFor(lineId).saveAccount(acc)
+    }
+
+    /** The line's current sign-in as the line's own vault holds it (the list copy can be older after a failed save). */
+    @Synchronized
+    fun currentAccount(lineId: String): JmpAccount? = vaultFor(lineId).account() ?: lines().firstOrNull { it.id == lineId }?.account
+
+    /** Share code input for [lineId]: always the vault's password, never an older list copy. */
+    @Synchronized
+    fun shareInvite(lineId: String): SharedLineInvite? {
+        val line = lines().firstOrNull { it.id == lineId } ?: return null
+        val acc = vaultFor(lineId).account() ?: line.account
+        return SharedLineInvite(acc.bareJid, acc.password, line.number, line.label)
+    }
+
+    /** Repairs the list copy from the line's vault if they differ (a save that failed earlier). True if it changed. */
+    @Synchronized
+    fun syncListPassword(lineId: String): Boolean {
+        val cur = lines()
+        val line = cur.firstOrNull { it.id == lineId } ?: return false
+        val acc = vaultFor(lineId).account() ?: return false
+        if (!acc.bareJid.equals(line.account.bareJid, ignoreCase = true) || acc.password == line.account.password) return false
+        saveLines(cur.map { if (it.id == lineId) it.copy(account = JmpAccount(line.account.jid, acc.password)) else it })
+        return true
     }
 
     /** 2.2.32: discovered phone number for a line (only fills, never clears). */
