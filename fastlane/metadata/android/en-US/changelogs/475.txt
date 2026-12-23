@@ -1,0 +1,6 @@
+KeyLine 2.2.40:
+- New Stop sharing button on a shared line
+- Stop sharing ends the old code
+- Declining a call stops the ring on the other phone
+- Shared line codes are checked more strictly
+- Fixed a sign-in problem after a quick stop and start
