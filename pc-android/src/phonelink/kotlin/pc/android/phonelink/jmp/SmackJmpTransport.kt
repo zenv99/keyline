@@ -116,6 +116,8 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
             else {
                 val body = m.body; val from = m.from?.toString()
                 if (body != null && from != null) listener?.onMessage(from, body, id)
+                // 2.2.38: carbons (XEP-0280). The client checks the outer sender is our own account; forged ones are dropped there.
+                m.extensions.filter { it.namespace == JmpCarbons.NS }.forEach { listener?.onCarbon(from, it.toXML().toString()) }
                 // Calls: JMI (XEP-0353). A delayed (offline-stored) propose is stale, so ignore anything with a delay stamp.
                 if (from != null && m.getExtension(DELAY_QNAME) == null)
                     m.extensions.filter { it.namespace == JMI_NS }.forEach { listener?.onJmi(from, it.toXML().toString()) }
@@ -228,6 +230,7 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
             SmackConfiguration.getVersion()   // runs Smack's startup
             ProviderManager.addIQProvider("command", JmpXml.NS_COMMANDS, RawIq.Provider)
             ProviderManager.addIQProvider("query", JmpXml.NS_DISCO_ITEMS, RawIq.Provider)
+            ProviderManager.addIQProvider("query", JmpCarbons.DISCO_INFO, RawIq.Provider)   // 2.2.38: does our server offer carbons?
             ProviderManager.addIQProvider("jingle", JINGLE_NS, RawIq.Provider)
             ProviderManager.addIQProvider("services", pc.android.phonelink.jmp.call.ExtDisco.NS, RawIq.Provider)
             ProviderManager.addIQProvider("query", JmpIbr.NS, RawIq.Provider)   // in-app sign-up (XEP-0077)

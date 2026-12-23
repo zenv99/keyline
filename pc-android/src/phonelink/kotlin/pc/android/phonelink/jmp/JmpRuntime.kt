@@ -36,8 +36,13 @@ object JmpRuntime {
     @Volatile private var alarmReceiver: BroadcastReceiver? = null
     @Volatile private var lastRadioWakeMs = 0L
     @Volatile private var lastNet: JmpNet = JmpNet()
-    @Volatile private var lastNotify: ((String, String) -> Unit)? = null
-    @Volatile private var lastRing: ((String?) -> Unit)? = null
+    @Volatile private var lastNotify: ((pc.android.phonelinkentry.PhoneLineNote) -> Unit)? = null
+    @Volatile private var lastRing: ((String?, String) -> Unit)? = null
+    @Volatile private var lastRead: ((String, String) -> Unit)? = null
+    /** 2.2.38: the line whose call is ringing now (in memory only). Never changes the line the user selected for sending. */
+    @Volatile var ringingLineId: String? = null; private set
+    /** 2.2.38: app in front with the screen on. New clients start from it. */
+    @Volatile private var inForeground = true
     @Volatile private var appCtx: Context? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private const val ACTION_PING = "pc.android.phonelink.jmp.KEEPALIVE"
@@ -54,6 +59,9 @@ object JmpRuntime {
         }
     }
 
+    /** 2.2.38: bumped when the set of saved lines changes, so badges and tabs recount. */
+    val linesVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
+
     private fun buildClient(ctx: Context, lineId: String): JmpClient {
         val app = ctx.applicationContext
         val license = PhoneLinkStore(File(app.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(app, alias = "pc-phonelink-wrap-v1"))
@@ -61,6 +69,7 @@ object JmpRuntime {
         return JmpClient(SmackJmpTransport(app), v, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO, licensed = { license.isActive }).also { c ->
             // 2.2.32: refuse SMS from a line with no phone number (never a fake "sent").
             c.phoneNumberOk = { hasPhoneNumber(app, lineId) }
+            c.onScreen = inForeground
             // 2.2.32 HOSS B2: probe JMP in the background whenever this line comes online (not only on the Phone Link screen).
             if (license.isActive) scope.launch { c.status.collect { st -> if (st == JmpClient.Status.ONLINE) runCatching { probeLineOnConnect(app, lineId) } } }
         }
@@ -101,6 +110,7 @@ object JmpRuntime {
             if (existing != null) return existing
         }
         val line = vault(ctx).addLine(account, number, label, replaceExisting)
+        linesVersion.value = linesVersion.value + 1
         // 2.2.32: a brand-new account from in-app sign-up has no phone number until one is claimed: mark it pending ("P").
         if (pendingSignup && JmpLinePhone.validNumber(line.number) == null && vault(ctx).phoneMarks()[line.id] != JmpMultiVault.MARK_ACTIVE) {
             vault(ctx).setPhoneMark(line.id, JmpMultiVault.MARK_PENDING)
@@ -114,6 +124,7 @@ object JmpRuntime {
 
     fun updateLineNumber(ctx: Context, lineId: String, number: String) {
         vault(ctx).updateNumber(lineId, number)
+        linesVersion.value = linesVersion.value + 1
     }
 
     // ---- 2.2.32: does a line have a real phone number? ----
@@ -205,6 +216,7 @@ object JmpRuntime {
     fun removeLine(ctx: Context, lineId: String) {
         clients.remove(lineId)?.signOut()
         vault(ctx).removeLine(lineId)
+        linesVersion.value = linesVersion.value + 1
         val next = vault(ctx).lines().firstOrNull()?.id ?: JmpMultiVault.PRIMARY_ID
         activeId = next
     }
@@ -214,6 +226,25 @@ object JmpRuntime {
         if (ls.isEmpty()) return clients[activeId]?.unreadCount ?: 0
         return ls.sumOf { clientFor(ctx, it.id).unreadCount }
     }
+
+    /**
+     * 2.2.38: live unread texts and unseen missed calls for every saved line (shared lines count like any other).
+     * The home badge and the Calls / Texts tab badges all read this one flow, so they always agree.
+     */
+    fun lineCounts(ctx: Context): kotlinx.coroutines.flow.Flow<Map<String, LineCounts>> {
+        val ids = lines(ctx).map { it.id }
+        if (ids.isEmpty()) return kotlinx.coroutines.flow.flowOf(emptyMap())
+        val perLine = ids.map { id ->
+            val c = clientFor(ctx, id)
+            kotlinx.coroutines.flow.combine(c.texts, c.readMarks, c.callLog) { t, m, cl ->
+                id to LineCounts(JmpUnread.count(t, m), JmpCallLog.missedUnread(cl, m))
+            }
+        }
+        return kotlinx.coroutines.flow.combine(perLine) { arr -> arr.toMap() }
+    }
+
+    /** 2.2.38: the Calls tab was viewed: missed calls on every saved line are seen. */
+    fun markAllCallsViewed(ctx: Context) { lines(ctx).forEach { clientFor(ctx, it.id).markCallsViewed() } }
 
     /** In-app sign-up: makes one Jabber account on a user tap, saves it in the active or new line vault and signs in. */
     fun signup(ctx: Context): JmpSignup = signup ?: synchronized(this) {
@@ -228,25 +259,32 @@ object JmpRuntime {
     private fun wireClient(c: JmpClient, lineId: String) {
         val notify = lastNotify
         val ring = lastRing
-        if (notify != null) {
-            c.notifier = JmpNotifier { thread, body ->
-                notify(if (thread == JmpAddress.SERVICE_THREAD) "JMP" else JmpAddress.pretty(thread), body)
-            }
+        fun note(thread: String, body: String, missed: Boolean): pc.android.phonelinkentry.PhoneLineNote? {
+            val ctx = appCtx ?: return null
+            val all = runCatching { linesWithNumbers(ctx) }.getOrDefault(emptyList())
+            val line = all.firstOrNull { it.id == lineId }
+            val label = line?.let { if (it.number.isNotBlank()) JmpAddress.pretty(it.number) else it.label } ?: ""
+            return pc.android.phonelinkentry.PhoneLineNote(lineId, label, all.size > 1, thread,
+                if (thread == JmpAddress.SERVICE_THREAD) "JMP" else JmpAddress.pretty(thread), body, missed)
         }
+        if (notify != null) {
+            c.notifier = JmpNotifier { thread, body -> note(thread, body, false)?.let(notify) }
+        }
+        lastRead?.let { read -> c.onThreadRead = { thread -> read(lineId, thread) } }
         if (ring != null) {
             c.calls.listener = pc.android.phonelink.jmp.call.JmpCallListener { call, prev ->
                 if (call != null && call.state == JmpCall.State.INCOMING && prev?.sid != call.sid) {
-                    activeId = lineId
+                    ringingLineId = lineId   // 2.2.38: remembered for the call screen; the selected sending line is not touched
                     // 2.2.31 (PC-181): brief partial wake lock so Doze cannot suspend CPU before ring/full-screen alert starts.
                     runCatching {
                         appCtx?.getSystemService(PowerManager::class.java)
                             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "keyline:jmp-ring")
                             ?.acquire(pc.android.phonelink.PhoneLinkRingPolicy.WAKE_LOCK_RING_MS)
                     }
-                    ring(call.number)
+                    ring(call.number, lineId)
                 } else if (prev?.state == JmpCall.State.INCOMING && call?.state != JmpCall.State.INCOMING) {
-                    ring(null)
-                    if (call?.state == JmpCall.State.ENDED && call.error == "Missed call") notify?.invoke(JmpAddress.pretty(call.number), "Missed call")
+                    ring(null, lineId)
+                    if (call?.state == JmpCall.State.ENDED && call.error == JmpCallLog.MISSED_ERROR) notify?.let { n -> note(call.number, "Missed call", true)?.let(n) }
                 }
             }
         }
@@ -256,10 +294,12 @@ object JmpRuntime {
     /**
      * Service started: connect all saved lines (if unlocked) with KeyLine's proxy and SMP keepalive, watch the network.
      */
-    fun onServiceStart(ctx: Context, socks: Pair<String, Int>?, smpKeepIdleSec: Int, notify: (String, String) -> Unit, ring: (String?) -> Unit = {}) {
+    fun onServiceStart(ctx: Context, socks: Pair<String, Int>?, smpKeepIdleSec: Int, notify: (pc.android.phonelinkentry.PhoneLineNote) -> Unit, ring: (String?, String) -> Unit = { _, _ -> },
+                       read: (String, String) -> Unit = { _, _ -> }) {
         appCtx = ctx.applicationContext
         lastNotify = notify
         lastRing = ring
+        lastRead = read
         lastNet = JmpNet(socks?.first, socks?.second ?: 0, smpKeepIdleSec)
         val ls = lines(ctx)
         if (ls.isEmpty()) {
@@ -290,7 +330,7 @@ object JmpRuntime {
         stopAlarm(ctx.applicationContext)
     }
 
-    fun onForeground(fg: Boolean) { clients.values.forEach { it.setForeground(fg) } }
+    fun onForeground(fg: Boolean) { inForeground = fg; clients.values.forEach { it.setForeground(fg) } }
 
     /** SMP traffic arrived (radio already up): ping active JMP lines early if half the interval has passed. */
     fun onRadioWake() {
@@ -340,3 +380,6 @@ object JmpRuntime {
         alarmReceiver = null
     }
 }
+
+/** 2.2.38: unread texts and unseen missed calls on one line. */
+data class LineCounts(val texts: Int, val missed: Int) { val total get() = texts + missed }

@@ -99,6 +99,10 @@ class JmpCallManager(
     private val _call = MutableStateFlow<JmpCall?>(null)
     val call: StateFlow<JmpCall?> = _call
     @Volatile var listener: JmpCallListener? = null
+    /** 2.2.38: second listener for the local call history (the ring listener above is set separately by the runtime). */
+    @Volatile var recorder: JmpCallListener? = null
+    /** 2.2.38: sids of calls already handled, so a second copy of the same propose (direct plus carbon, or late) never rings again. */
+    private val seenSids = ArrayDeque<String>()
 
     private val lock = Any()
     private var peerBare: String? = null
@@ -215,6 +219,8 @@ class JmpCallManager(
                     if (c.sid != sid) out { sig.sendJmi(fromJid, "<reject xmlns='" + JNs.JMI + "' id='" + JmpXml.esc(sid) + "'><reason xmlns='" + JNs.JINGLE + "'><busy/></reason></reject>") }
                     return
                 }
+                if (sid in seenSids) return   // 2.2.38: already rang (or ended): a repeat copy is never a new call
+                seenSids.addLast(sid); while (seenSids.size > 32) seenSids.removeFirst()
                 reset()
                 peerBare = bare; peerFull = fromJid
                 set(JmpCall(sid, number, false, JmpCall.State.INCOMING))
@@ -235,6 +241,21 @@ class JmpCallManager(
             "retract" -> if (c != null && c.sid == sid && !c.outgoing && c.live) end(JmpCall.State.ENDED, "Missed call")
             "finish" -> if (c != null && c.sid == sid && c.live && c.state != JmpCall.State.CONNECTING) end(JmpCall.State.ENDED, null)
         }
+    }
+
+    /**
+     * 2.2.38: a JMI element another phone of ours SENT (a sent carbon). If it answers or declines the call that is
+     * ringing here, stop ringing: it is not a missed call. Only the same session and the same caller count.
+     */
+    fun onJmiSent(toJid: String, childXml: String): Unit = synchronized(lock) {
+        val el = runCatching { JmpXml.parse(childXml) }.getOrNull() ?: return
+        if (el.namespaceURI != JNs.JMI) return
+        val sid = el.getAttribute("id").takeIf { it.isNotEmpty() } ?: return
+        val name = el.localName ?: el.nodeName
+        val c = _call.value ?: return
+        if (c.sid != sid || c.state != JmpCall.State.INCOMING) return
+        if (toJid.substringBefore('/').lowercase() != peerBare?.lowercase()) return
+        if (name == "proceed" || name == "accept" || name == "reject") end(JmpCall.State.ENDED, null)
     }
 
     /** A Jingle IQ set. Returns false for an unknown session (the IQ is then answered item-not-found). */
@@ -400,7 +421,7 @@ class JmpCallManager(
 
     private fun reset() { peerBare = null; peerFull = null; remoteOffer = null; sessionStarted = false; accepted = false; localCands.clear(); localTransport = emptyMap(); pending.clear(); timer?.cancel() }
 
-    private fun set(c: JmpCall?) { val prev = _call.value; _call.value = c; if (prev != c) listener?.onCall(c, prev) }
+    private fun set(c: JmpCall?) { val prev = _call.value; _call.value = c; if (prev != c) { listener?.onCall(c, prev); recorder?.onCall(c, prev) } }
 
     private fun kids(el: Element, name: String): List<Element> {
         val out = ArrayList<Element>(); val n = el.childNodes

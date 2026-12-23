@@ -54,7 +54,27 @@ class PhoneLinkCallActivity : ComponentActivity() {
     private var ringtone: Ringtone? = null
     private var afterMic: (() -> Unit)? = null
     private var localError by mutableStateOf<JmpCall?>(null)
-    private val calls get() = JmpRuntime.get(this).calls
+    /** 2.2.38: the line this call screen belongs to (from the intent or the ringing line), not just the saved selected line. */
+    private var boundLineId by mutableStateOf<String?>(null)
+    private fun lineIdNow(): String = boundLineId ?: JmpRuntime.activeLineId(this)
+    private val calls get() = JmpRuntime.clientFor(this, lineIdNow()).calls
+
+    /** Bind to the intent's line (or the ringing line). Returns true when the screen is on the line the intent asked for. */
+    private fun bindFor(i: Intent?): Boolean {
+        val known = JmpRuntime.lines(this).map { it.id }
+        val ring = if (i?.action == ACTION_DIAL) null else JmpRuntime.ringingLineId
+        val target = pc.android.phonelink.PhoneLinkCallLine.resolve(i?.getStringExtra(EXTRA_LINE_ID), ring, JmpRuntime.activeLineId(this), known) ?: return true
+        val cur = boundLineId
+        val curLive = cur != null && JmpRuntime.clientFor(this, cur).calls.call.value?.live == true
+        val targetRinging = JmpRuntime.clientFor(this, target).calls.call.value?.state == JmpCall.State.INCOMING
+        if (pc.android.phonelink.PhoneLinkCallLine.shouldRebind(cur, target, curLive, targetRinging)) {
+            val e = engine
+            if (e != null && cur != null) calls.detach(e)
+            boundLineId = target
+            if (e != null) calls.attach(e)
+        }
+        return boundLineId == target
+    }
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         val run = afterMic; afterMic = null
         if (ok) run?.invoke() else {
@@ -71,7 +91,7 @@ class PhoneLinkCallActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         audio = getSystemService(AudioManager::class.java)
         val e = WebViewCallEngine(this); engine = e
-        calls.attach(e)
+        bindFor(intent)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (calls.call.value?.live == true) moveTaskToBack(true) else finish() }
         })
@@ -95,22 +115,24 @@ class PhoneLinkCallActivity : ComponentActivity() {
                         onSpeaker = { calls.setSpeaker(it) },
                         onDigit = { calls.dtmf(it) },
                         onClose = { localError = null; calls.dismiss(); finish() },
-                        onCallAgain = if (c?.sid == "offline") ({ localError = null; handle(Intent(this@PhoneLinkCallActivity, PhoneLinkCallActivity::class.java).setAction(ACTION_DIAL).putExtra(EXTRA_NUMBER, c.number)) }) else null)
+                        onCallAgain = if (c?.sid == "offline") ({ localError = null; handle(Intent(this@PhoneLinkCallActivity, PhoneLinkCallActivity::class.java).setAction(ACTION_DIAL).putExtra(EXTRA_NUMBER, c.number).putExtra(EXTRA_LINE_ID, lineIdNow())) }) else null)
                 } }
             } } }
         }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handle(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); bindFor(intent); handle(intent) }
 
     private fun handle(i: Intent?) {
         when (i?.action) {
             ACTION_DIAL -> {
                 val n = i.getStringExtra(EXTRA_NUMBER) ?: return
                 i.action = null
-                val client = JmpRuntime.get(this)
+                // Dialling never takes the screen off a live call on another line.
+                if (boundLineId != null && JmpRuntime.lines(this).any { it.id == i.getStringExtra(EXTRA_LINE_ID) } && boundLineId != i.getStringExtra(EXTRA_LINE_ID)) return
+                val lineId = lineIdNow()
+                val client = JmpRuntime.clientFor(this, lineId)
                 // 2.2.32: no phone number on this line: refuse the call instead of pretending to call.
-                val lineId = JmpRuntime.activeLineId(this)
                 if (!JmpRuntime.hasPhoneNumber(this, lineId)) { localError = JmpCall("nonumber", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.NEED_NUMBER); return }
                 if (client.status.value != JmpClient.Status.ONLINE) {
                     // 2.2.33 HOSS P0-5.4: show "Connecting…" and wait up to 15 s instead of failing at once.
@@ -184,7 +206,10 @@ class PhoneLinkCallActivity : ComponentActivity() {
         const val ACTION_DECLINE = "pc.android.phonelink.jmp.DECLINE"
         const val ACTION_SHOW = "pc.android.phonelink.jmp.SHOW"
         const val EXTRA_NUMBER = "number"
-        fun dialIntent(ctx: Context, number: String) = Intent(ctx, PhoneLinkCallActivity::class.java).setAction(ACTION_DIAL).putExtra(EXTRA_NUMBER, number)
+        const val EXTRA_LINE_ID = "lineId"
+        /** [lineId] = the line the user is calling from; null = the saved selected line. */
+        fun dialIntent(ctx: Context, number: String, lineId: String? = null) = Intent(ctx, PhoneLinkCallActivity::class.java).setAction(ACTION_DIAL).putExtra(EXTRA_NUMBER, number)
+            .also { if (!lineId.isNullOrEmpty()) it.putExtra(EXTRA_LINE_ID, lineId) }
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }

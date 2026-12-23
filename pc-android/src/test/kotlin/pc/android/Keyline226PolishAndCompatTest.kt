@@ -237,6 +237,8 @@ class Keyline226PolishAndCompatTest {
             override fun send(toJid: String, body: String, id: String) {}
             override fun sendElement(toJid: String, childXml: String, id: String) {}
             override fun iq(toJid: String, type: String, childXml: String, timeoutMs: Long): String {
+                // 2.2.38: the carbons set-up request sent right after connecting is not a command request.
+                if (childXml.contains("disco#info") || childXml.startsWith("<enable xmlns='urn:xmpp:carbons")) return ""
                 iqCalls++
                 timeoutsSeen.add(timeoutMs)
                 if (iqCalls == 1) throw SocketTimeoutException("timed out waiting for response")
@@ -284,8 +286,8 @@ class Keyline226PolishAndCompatTest {
         val brandingVersion = Regex("""const val VERSION_NAME = "([^"]+)"""").find(branding)?.groupValues?.get(1)
         val gradleVersion = Regex("""val keylineVersionName = "([^"]+)"""").find(gradle)?.groupValues?.get(1)
         val versionCode = Regex("""it\.versionCode\.set\((\d+)\)""").find(gradle)?.groupValues?.get(1)
-        assertEquals("2.2.37", brandingVersion)
+        assertEquals("2.2.38", brandingVersion)
         assertEquals("PcBranding.VERSION_NAME must match android keylineVersionName", gradleVersion, brandingVersion)
-        assertEquals("472", versionCode)
+        assertEquals("473", versionCode)
     }
 }

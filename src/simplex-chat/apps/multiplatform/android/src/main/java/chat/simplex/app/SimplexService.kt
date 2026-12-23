@@ -159,8 +159,9 @@ class SimplexService: Service() {
           val socks = if (ap.networkUseSocksProxy.get()) ap.networkProxy.get().let { it.host to it.port } else null
           pc.android.bridgesentry.BridgesEntry.socksProxyProvider = { if (ap.networkUseSocksProxy.get()) ap.networkProxy.get().let { it.host to it.port } else null }
           pc.android.phonelinkentry.PhoneLinkEntry.onServiceStart(self, socks, ap.networkTCPKeepIdle.get(),
-            notify = { thread, body -> NtfManager.displayJmpText(thread, body) },
-            ring = { number -> NtfManager.notifyJmpCall(number) })
+            notify = { note -> NtfManager.displayJmpText(note) },
+            ring = { number, lineId -> NtfManager.notifyJmpCall(number, lineId) },
+            read = { lineId, thread -> NtfManager.cancelJmpText(lineId, thread) })
           chat.simplex.common.KeylineRadioWake.hook = { pc.android.phonelinkentry.PhoneLinkEntry.onRadioWake() }
         }
 // Permanent wakelock prevents deep sleep and results in high battery usage.

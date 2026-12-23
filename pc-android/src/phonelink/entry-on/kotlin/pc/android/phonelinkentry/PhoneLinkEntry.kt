@@ -55,6 +55,10 @@ import pc.android.phonelink.GnPickScreen
 import pc.android.phonelink.PhoneLinkPayment
 import pc.android.phonelink.PhoneLinkUnlockLink
 import pc.android.phonelink.PayTab
+import pc.android.phonelink.PhoneLineChip
+import pc.android.phonelink.PhoneLinkLanding
+import pc.android.phonelink.PhoneLinkTabsScreen
+import pc.android.phonelink.PhoneTab
 
 /**
  * Settings entry for Phone Link. Compiled into the APK only with -Pkeyline.phonelink=true; otherwise the
@@ -70,15 +74,25 @@ object PhoneLinkEntry {
     /** Bottom-bar tab, left of Calls (owner, Dec 17, 2026: "moving my number- left of calls on bottom left home screen"). */
     const val TAB_LABEL = pc.android.phonelink.PhoneLinkCopy.MY_NUMBER
 
-    /** Unread JMP texts for the My Number tab badge. Clears when the thread is opened (JmpClient.openThread). */
+    /** Live unread texts and unseen missed calls for every saved line (shared lines too). One source for the home badge and the tab badges. */
     @Composable
-    fun unreadTexts(): Int {
+    private fun lineCounts(): Map<String, pc.android.phonelink.jmp.LineCounts> {
         val ctx = LocalContext.current.applicationContext
-        val jmp = remember { runCatching { JmpRuntime.get(ctx) }.getOrNull() } ?: return 0
-        val texts by jmp.texts.collectAsState()
-        val marks by jmp.readMarks.collectAsState()
-        return pc.android.phonelink.jmp.JmpUnread.count(texts, marks)
+        val v by JmpRuntime.linesVersion.collectAsState()
+        val tick by JmpRuntime.phoneStateVersion.collectAsState()
+        val flow = remember(v, tick) { runCatching { JmpRuntime.lineCounts(ctx) }.getOrNull() } ?: return emptyMap()
+        val counts by flow.collectAsState(emptyMap())
+        return counts
     }
+
+    /** Unread JMP texts across all saved lines. */
+    @Composable
+    fun unreadTexts(): Int = lineCounts().values.sumOf { it.texts }
+
+    /** 2.2.38: My Number tab badge on home = unread texts + unseen missed calls, all lines. Equals the Texts + Calls tab badges. */
+    @Composable
+    fun phoneBadge(): Int = lineCounts().values.sumOf { it.total }
+
     fun licenseStatus(ctx: android.content.Context): String {
         val dir = File(ctx.noBackupFilesDir, "phonelink")
         val st = PhoneLinkStore(dir, KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1"))
@@ -92,8 +106,8 @@ object PhoneLinkEntry {
     const val ROW_TITLE = "Phone Link"                                   // new for 14.1
     const val ROW_SUB = "Call and text regular phones with JMP"
 
-    fun onServiceStart(ctx: Context, socks: Pair<String, Int>?, smpKeepIdleSec: Int, notify: (String, String) -> Unit, ring: (String?) -> Unit = {}) =
-        JmpRuntime.onServiceStart(ctx, socks, smpKeepIdleSec, notify, ring)
+    fun onServiceStart(ctx: Context, socks: Pair<String, Int>?, smpKeepIdleSec: Int, notify: (PhoneLineNote) -> Unit, ring: (String?, String) -> Unit = { _, _ -> }, read: (String, String) -> Unit = { _, _ -> }) =
+        JmpRuntime.onServiceStart(ctx, socks, smpKeepIdleSec, notify, ring, read)
     /** SMP traffic woke the radio: JMP keepalive rides along (see JmpRuntime). */
     fun onRadioWake() = JmpRuntime.onRadioWake()
     /** Class name of the JMP call screen, for the incoming-call notification. */
@@ -135,6 +149,19 @@ object PhoneLinkEntry {
     val pendingShareLine = MutableStateFlow<String?>(null)
     /** Home opens My Number when this turns true (and sets it back to false). */
     val openRequest = MutableStateFlow(false)
+
+    /** Where a tapped text or missed-call notification should land: a line, then a thread or the Calls tab. */
+    class OpenTarget(val lineId: String, val thread: String?, val calls: Boolean)
+    val pendingOpen = MutableStateFlow<OpenTarget?>(null)
+
+    /**
+     * 2.2.38: a text or missed-call notification was tapped. Only ids travel here. The request waits until the home screen is
+     * shown (so after any app lock) and opens Phone Link on that thread or the Calls tab.
+     */
+    fun openFromNotification(lineId: String, thread: String?, calls: Boolean) {
+        pendingOpen.value = OpenTarget(lineId, thread, calls)
+        openRequest.value = true
+    }
 
     @Composable
     fun Host(onBack: () -> Unit) {
@@ -193,6 +220,23 @@ object PhoneLinkEntry {
         var pickedE164 by rememberSaveable { mutableStateOf("") }
         var pickedPretty by rememberSaveable { mutableStateOf("") }
         var pickedPlace by rememberSaveable { mutableStateOf("") }
+        // 2.2.38: tabs across the top (Calls, Texts, Setup). Opens on Setup until a working number is saved, then on Texts (KeyLine's
+        // own home opens on Chats). Decided from saved line / number state only, never from the JMP connection.
+        var phoneTabIx by rememberSaveable { mutableStateOf(PhoneLinkLanding.initialTab(runCatching { JmpRuntime.anyPhoneNumber(ctx) }.getOrDefault(false)).ordinal) }
+        val phoneTab = PhoneTab.entries[phoneTabIx.coerceIn(0, PhoneTab.entries.size - 1)]
+        fun goTexts() { phoneTabIx = PhoneTab.TEXTS.ordinal; screen = 0 }
+        // A tapped text / missed-call notification: that line, then that thread or the Calls tab (after the app lock, since Host only shows then).
+        val openTarget by pendingOpen.collectAsState()
+        LaunchedEffect(openTarget, valid) {
+            val t = openTarget ?: return@LaunchedEffect
+            if (!valid) return@LaunchedEffect
+            pendingOpen.value = null
+            val line = JmpRuntime.lines(ctx).firstOrNull { it.id == t.lineId } ?: return@LaunchedEffect
+            activeLineId = line.id; JmpRuntime.selectLine(ctx, line.id); account = line.account.bareJid
+            if (t.calls) { phoneTabIx = PhoneTab.CALLS.ordinal; screen = 0 }
+            else if (!t.thread.isNullOrEmpty()) { phoneTabIx = PhoneTab.TEXTS.ordinal; thread = t.thread; screen = 4 }
+            else goTexts()
+        }
         if (!valid && screen != 1 && screen != 10) screen = 10
         if (valid) DisposableEffect(Unit) { jmp.start(); onDispose { } }
         // HOSS B1: leaving Phone Link drops any pending shared-line invite link so it never re-fills the join box later.
@@ -204,7 +248,7 @@ object PhoneLinkEntry {
                 GetNumberStep.COSTS -> saveGn(gn.copy(step = GetNumberStep.PICK))
                 else -> saveGn(gn.copy(step = GetNumberStep.COSTS))
             }
-            screen == 4 -> screen = 3
+            screen == 4 -> screen = 0
             screen == 6 -> screen = cmdBack
             screen == 8 -> screen = 7
             else -> screen = 0
@@ -298,16 +342,10 @@ object PhoneLinkEntry {
                     canStartMove = status == JmpClient.Status.ONLINE, onGetNumber = { screen = 10 },
                     moveConnecting = status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN,
                     onRetryConnect = { jmp.ensureConnecting() })
-            3 -> JmpTextsScreen(texts, status, onOpen = { thread = it; screen = 4 }, onBack = { screen = 0 },
-                onCall = { n -> ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n)) },
-                noNumber = activeLine?.let { !JmpRuntime.hasPhoneNumber(ctx, it.id) } == true,
-                onPickNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
-                chooseContact = { fill -> pc.android.phonelink.ChooseContactRow(onNumber = fill, onNamesChanged = { namesVersion++ }) },
-                lineLabel = activeLine?.let { l -> if (l.number.isNotBlank()) pc.android.phonelink.jmp.JmpAddress.pretty(l.number) else l.label.ifBlank { null } })
             4 -> {
                 DisposableEffect(thread, activeLineId) { jmp.openThread = thread; onDispose { jmp.openThread = null } }
-                JmpThreadScreen(thread, texts, status, onSend = { jmp.send(thread, it) }, onRetry = { jmp.retry(it) }, onBack = { screen = 3 },
-                    onCall = { ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, thread)) },
+                JmpThreadScreen(thread, texts, status, onSend = { jmp.send(thread, it) }, onRetry = { jmp.retry(it) }, onBack = { screen = 0 },
+                    onCall = { ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, thread, activeLine?.id)) },
                     noNumber = activeLine?.let { !JmpRuntime.hasPhoneNumber(ctx, it.id) } == true,
                     onPickNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
                     lineLabel = activeLine?.let { l -> if (l.number.isNotBlank()) pc.android.phonelink.jmp.JmpAddress.pretty(l.number) else l.label.ifBlank { null } },
@@ -556,9 +594,9 @@ object PhoneLinkEntry {
                         onShareLog = shareLogHook,
                         onConnect = { jmp.start(); jmp.onNetworkAvailable() }, onReconnect = { jmp.ensureConnecting() })
                     GetNumberStep.DONE -> GnDoneScreen(gn.pretty,
-                        onText = { clearGn(); screen = 3 },
-                        onCall = { val n = gn.e164; clearGn(); screen = 0; ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n)) },
-                        onClose = { clearGn(); screen = 0 })
+                        onText = { clearGn(); goTexts() },
+                        onCall = { val n = gn.e164; clearGn(); goTexts(); ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n, activeLine?.id)) },
+                        onClose = { clearGn(); goTexts() })
                 }
             }
             else -> {
@@ -574,12 +612,12 @@ object PhoneLinkEntry {
                         onSettings = { activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid; screen = 5 },
                         status = c.status.value,
                         unread = c.unreadCount,
-                        onOpen = { activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid; screen = 3 },
+                        onOpen = { activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid; goTexts() },
                         onMenu = { activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid; screen = 5 },
                         onSignOut = { JmpRuntime.removeLine(ctx, l.id); linesVersion++; activeLineId = JmpRuntime.activeLineId(ctx); account = JmpRuntime.lines(ctx).firstOrNull()?.account?.bareJid },
                     )
                 }
-                JmpActivateScreen(license, onGetPhoneLink = { screen = 1 }, onMoveNumber = { screen = 2 }, onBack = onBack, onGetNumber = { screen = 10 },
+                val setupContent: @Composable () -> Unit = { JmpActivateScreen(license, embedded = true, onGetPhoneLink = { screen = 1 }, onMoveNumber = { screen = 2 }, onBack = onBack, onGetNumber = { screen = 10 },
                     jmp = JmpStepUi(status, account,
                         onSignIn = { j, p ->
                             val added = JmpRuntime.addLine(ctx, JmpAccount(j, p))
@@ -587,7 +625,7 @@ object PhoneLinkEntry {
                             account = added.account.bareJid
                             linesVersion++
                         },
-                        onTexts = { screen = 3 }, onMenu = { screen = 5 },
+                        onTexts = { goTexts() }, onMenu = { screen = 5 },
                         onSignOut = {
                             // 2.2.32 HOSS B2: only after the confirmation dialog; removes only confirmed-numberless ("P") lines.
                             JmpRuntime.signOutPendingLines(ctx, confirmed = true)
@@ -629,6 +667,29 @@ object PhoneLinkEntry {
                         }
                         runCmd(JmpNodes.REFERRAL_CODES, pc.android.phonelink.PhoneLinkCopy.REFER_TITLE, 0)
                     })
+                }
+                // 2.2.38: Calls and Texts read the selected line; the badges count every saved line (same source as the home badge).
+                val counts = lineCounts()
+                val numbered = savedLines.filter { JmpRuntime.hasPhoneNumber(ctx, it.id) }
+                fun labelOf(l: pc.android.phonelink.jmp.JmpLine) = if (l.number.isNotBlank()) pc.android.phonelink.jmp.JmpAddress.pretty(l.number) else l.label.ifBlank { pc.android.phonelink.PhoneLinkCopy.PHONE_LINE }
+                val chips = numbered.map { l -> PhoneLineChip(l.id, labelOf(l), l.id == activeLine?.id, counts[l.id]?.total ?: 0) }
+                val marks by jmp.readMarks.collectAsState()
+                val callLog by jmp.callLog.collectAsState()
+                PhoneLinkTabsScreen(
+                    tab = phoneTab, onTab = { phoneTabIx = it.ordinal }, onBack = onBack, status = status,
+                    lines = chips,
+                    onSelectLine = { id -> numbered.firstOrNull { it.id == id }?.let { l -> activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid } },
+                    lineLabel = activeLine?.let { labelOf(it) }.takeIf { numbered.isNotEmpty() },
+                    noNumber = activeLine?.let { !JmpRuntime.hasPhoneNumber(ctx, it.id) } == true,
+                    onPickNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
+                    texts = texts, readMarks = marks, calls = callLog,
+                    badgeCalls = counts.values.sumOf { it.missed }, badgeTexts = counts.values.sumOf { it.texts },
+                    onOpenThread = { thread = it; screen = 4 },
+                    onCall = { n -> ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n, activeLine?.id)) },
+                    onCallsViewed = { if ((actCtx as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) != false) JmpRuntime.markAllCallsViewed(ctx) },
+                    chooseContact = { fill -> pc.android.phonelink.ChooseContactRow(onNumber = fill, onNamesChanged = { namesVersion++ }) },
+                    setup = setupContent,
+                )
             }
         }
         }

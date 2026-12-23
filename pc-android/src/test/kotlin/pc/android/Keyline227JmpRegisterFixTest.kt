@@ -125,6 +125,8 @@ class Keyline227JmpRegisterFixTest {
         override fun send(toJid: String, body: String, id: String) {}
         override fun sendElement(toJid: String, childXml: String, id: String) {}
         override fun iq(toJid: String, type: String, childXml: String, timeoutMs: Long): String {
+            // 2.2.38: the carbons set-up request sent right after connecting is not a command request.
+            if (childXml.contains("disco#info") || childXml.startsWith("<enable xmlns='urn:xmpp:carbons")) return ""
             iqCalls++
             if (iqCalls == failOnCall) throw SocketTimeoutException("timed out")
             return if (iqCalls == 1 || failOnCall == 1) JmpFixtures.TN_SEARCH

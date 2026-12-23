@@ -147,7 +147,7 @@ class Keyline233PhoneLinkUxSpecTest {
 
     @Test fun done_call_button_starts_a_call_and_calling_waits_while_connecting() {
         val e = src(phonelink + "entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkEntry.kt")
-        assertTrue(e.contains("ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n))"))
+        assertTrue(e.contains("ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n, activeLine?.id))"))   // 2.2.38: names the line
         assertFalse(e.contains("onCall = { clearGn(); screen = 3 }"))
         val a = src(phonelink + "entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkCallActivity.kt")
         assertTrue(a.contains("PhoneLinkCopy.CALL_WAIT_CONNECTING"))

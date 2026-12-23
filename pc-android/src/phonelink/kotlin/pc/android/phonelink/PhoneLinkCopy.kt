@@ -382,7 +382,7 @@ object PhoneLinkCopy {
     fun unlockClaimCta(prettyNumber: String): String = "Unlock to claim ${prettyNumber.trim()}"
     /** 2.2.31: JMP Refer a friend (XEP-0050 "referral codes"). */
     const val REFER_TITLE = "Refer a friend"
-    const val REFER_SUB = "You both get 1 month credit."
+    const val REFER_SUB = "Standard number included. You both get 1 month credit after your friend pays."
     const val REFER_BUTTON = "Get invite code"
     /** 2.2.33 HOSS: connecting states, timeout card, removal and settings copy. */
     const val CONNECTING_JMP = "Connecting to JMP…"
@@ -403,7 +403,7 @@ object PhoneLinkCopy {
     const val SIGNED_IN = "Signed in"
     const val CODE_NONE = "No code yet. Try again later."
     const val ADD_LINE_NEXT = "Sign in with this code on the other phone."
-    fun referShareText(code: String) = "Try JMP with my code " + code + ". We both get 1 month credit."
+    fun referShareText(code: String) = "Try JMP with my code " + code + ". Standard number included. We both get 1 month credit after you pay."
     const val REMOVED_UNDO = "Removed."
     const val UNDO = "Undo"
     /** 2.2.33: Refer a friend, placed on the active Phone Link screen (not only in line settings). */
@@ -478,6 +478,22 @@ object PhoneLinkCopy {
     /** 2.2.35: "Other ways to pay" helper on Pay JMP. */
     const val GN_PAY_JMP_OTHER_NOTE = "JMP also takes Bitcoin, Interac e-Transfer (Canada), or mail-in payment."
     const val GN_PAY_JMP_OTHER_BTN = "Other ways to pay"
+    /** 2.2.38: shown near the card payment step only (JMP's card page template: "Charges will come from MBOA or Soprani.ca Telecom"). */
+    const val CARD_CHARGES_NOTE = "Card charges show as MBOA or Soprani.ca."
+    /** 2.2.38: tabs across the top of the Phone Link page. */
+    const val TAB_CALLS = "Calls"
+    const val TAB_TEXTS = "Texts"
+    const val TAB_SETUP = "Setup"
+    const val SEARCH_HINT = "Search or enter a number"
+    const val FROM_LINE = "From"
+    const val NOT_PRIVATE_SHORT = "Calls and texts to regular phones are not private."
+    const val RECENT = "Recent"
+    const val NO_CALLS = "No calls yet."
+    const val CALL_INCOMING_WORD = "Incoming"
+    const val CALL_OUTGOING_WORD = "Outgoing"
+    const val CALL_MISSED_WORD = "Missed"
+    const val TEXT_PREFIX = "Text"
+    val TABS_STRINGS: List<String> = listOf(CARD_CHARGES_NOTE, TAB_CALLS, TAB_TEXTS, TAB_SETUP, SEARCH_HINT, FROM_LINE, NOT_PRIVATE_SHORT, RECENT, NO_CALLS, CALL_INCOMING_WORD, CALL_OUTGOING_WORD, CALL_MISSED_WORD, TEXT_PREFIX)
     const val GN_PAY_JMP_NOTE = "On JMP's page. KeyLine never sees your card."
     const val GN_TEXT = "Send a text"
     const val GN_CALL = "Call"
@@ -522,7 +538,7 @@ object PhoneLinkCopy {
     val CALL_STRINGS: List<String> = listOf(CALL, CALL_TITLE, CALL_CALLING, CALL_RINGING, CALL_INCOMING, CALL_CONNECTING, CALL_ENDED, CALL_FAILED,
         CALL_ANSWER, CALL_DECLINE, CALL_HANG_UP, CALL_MUTE, CALL_SPEAKER, CALL_KEYPAD, CALL_CLOSE, CALL_MIC_OFF, CALL_OFFLINE)
 
-    val NEW_STRINGS: List<String> get() = CALL_STRINGS + ONB_STRINGS + listOf(
+    val NEW_STRINGS: List<String> get() = CALL_STRINGS + ONB_STRINGS + TABS_STRINGS + listOf(
         MONTHLY_TITLE, PLAN_1M, SAVE_YEARLY, NEW_RENEW, ROW_PHONE_LINK_PRICE_MONTH, COSTS_TITLE,
         CODE_LABEL, CODE_UNLOCK, CODE_BAD, CODE_EXPIRED, PAY_NOTE, NO_911_NOTICE, NEW_HAVE_KEY, NEW_KEY_LABEL, NEW_UNLOCK, NEW_KEY_BAD, NEW_KEY_ENDED, NEW_TEST_MODE, NEW_COMING_SOON, NEW_MOVE_BUTTON, NEW_AD_FREE,
         MOVE_INTRO, MOVE_WHERE, MOVE_KEEP, MOVE_AFTER, MOVE_REPLACES, GN_PAY_JMP_OTHER_NOTE, GN_PAY_JMP_OTHER_BTN, MOVE_TEXTNOW, MOVE_GOOGLE_VOICE, MOVE_CARRIER, MOVE_OTHER, MOVE_SIGN_UP, MOVE_LNP, MOVE_TIME,

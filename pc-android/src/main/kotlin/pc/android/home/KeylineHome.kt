@@ -124,7 +124,7 @@ fun KeylineHomeScreen(
         val openReq by pc.android.phonelinkentry.PhoneLinkEntry.openRequest.collectAsState()
         LaunchedEffect(openReq) { if (openReq) { myNumberOpen = true; pc.android.phonelinkentry.PhoneLinkEntry.openRequest.value = false } }
     }
-    val myNumber = if (showMyNumber) MyNumberTab(myNumberUnread ?: pc.android.phonelinkentry.PhoneLinkEntry.unreadTexts()) { myNumberOpen = true } else null
+    val myNumber = if (showMyNumber) MyNumberTab(myNumberUnread ?: pc.android.phonelinkentry.PhoneLinkEntry.phoneBadge()) { myNumberOpen = true } else null
     Box(Modifier.fillMaxSize()) {
         KeylineHomeScaffold(me, tab, onTab, query, onQuery, onProfile, onNewAction, unreadChats, missedCalls, chats, calls, numbers, contacts, settings,
             fabExpandedInitially, settingsOpenInitially, onAddNumber, initialCommMode, carrierNumberActive, onCommModeChange, transport, showGetANumber,
@@ -229,12 +229,16 @@ fun KeylineTopBar(me: MeUi, tab: HomeTab, onProfile: () -> Unit, privacyChip: (@
 }
 
 @Composable
-fun KeylineSearchBar(query: String, onQuery: (String) -> Unit) {
+fun KeylineSearchBar(query: String, onQuery: (String) -> Unit) = KeylineSearchBarWith(query, onQuery, SEARCH_PLACEHOLDER)
+
+/** Same search bar with its own hint text (2.2.38: the Phone Link tabs). */
+@Composable
+fun KeylineSearchBarWith(query: String, onQuery: (String) -> Unit, placeholder: String) {
     Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
         .padding(horizontal = 14.dp).testTag("kl-search"), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Default.Search, null, tint = KeylineColors.Muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text(SEARCH_PLACEHOLDER, color = KeylineColors.Dim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (query.isEmpty()) Text(placeholder, color = KeylineColors.Dim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(query, onQuery, singleLine = true, textStyle = LocalTextStyle.current.copy(color = KeylineColors.Text, fontSize = 15.sp),
                 cursorBrush = SolidColor(KeylineColors.Accent), modifier = Modifier.fillMaxWidth().testTag("kl-search-input"))
         }

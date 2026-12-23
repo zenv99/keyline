@@ -20,6 +20,8 @@ import chat.simplex.common.views.helpers.*
 import chat.simplex.common.views.onboarding.*
 import chat.simplex.common.platform.*
 import chat.simplex.res.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
 class MainActivity: FragmentActivity() {
@@ -158,6 +160,21 @@ fun processNotificationIntent(intent: Intent?) {
     NtfManager.ShowChatsAction -> {
       Log.d(TAG, "processNotificationIntent: ShowChatsAction")
       ntfManager.showChatsAction(userId)
+    }
+    NtfManager.OpenPhoneLineAction -> {
+      // 2.2.38: ids only. Home is shown first. With the app lock on, the thread or Calls tab opens (and counts as read) only after the user unlocks.
+      val line = intent.getStringExtra(NtfManager.PhoneLineKey)
+      val thread = intent.getStringExtra(NtfManager.PhoneThreadKey)?.takeIf { it.isNotEmpty() }
+      val calls = intent.getBooleanExtra(NtfManager.PhoneCallsKey, false)
+      ntfManager.showChatsAction(userId)
+      if (line != null) {
+        val open = { pc.android.phonelinkentry.PhoneLinkEntry.openFromNotification(line, thread, calls) }
+        if (AppLock.userAuthorized.value == true) open()
+        else kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+          val ok = kotlinx.coroutines.withTimeoutOrNull(10 * 60_000L) { androidx.compose.runtime.snapshotFlow { AppLock.userAuthorized.value }.first { it == true } }
+          if (ok != null) open()
+        }
+      }
     }
     NtfManager.AcceptCallAction -> {
       val chatId = intent.getStringExtra("chatId")

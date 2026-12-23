@@ -31,7 +31,9 @@ object PhoneLinkEntry {
     val pendingUnlock = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val openRequest = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** Built-in JMP hooks, called by SimplexService / SimplexApp. No-ops in this build. */
-    fun onServiceStart(ctx: android.content.Context, socks: Pair<String, Int>?, smpKeepIdleSec: Int, notify: (String, String) -> Unit, ring: (String?) -> Unit = {}) {}
+    fun onServiceStart(ctx: android.content.Context, socks: Pair<String, Int>?, smpKeepIdleSec: Int, notify: (PhoneLineNote) -> Unit, ring: (String?, String) -> Unit = { _, _ -> }, read: (String, String) -> Unit = { _, _ -> }) {}
+    /** 2.2.38: a text or missed-call notification was tapped: open that thread (or the Calls tab) on that line. No-op in this build. */
+    fun openFromNotification(lineId: String, thread: String?, calls: Boolean) {}
     fun onRadioWake() {}
     const val CALL_ACTIVITY = "pc.android.phonelinkentry.PhoneLinkCallActivity"
     fun onServiceStop(ctx: android.content.Context) {}
@@ -43,6 +45,8 @@ object PhoneLinkEntry {
     /** My Number bottom-bar tab (2.2.18). The demo has no live texts, so no badge. */
     const val TAB_LABEL = "My Number"
     @Composable fun unreadTexts(): Int = 0
+    /** 2.2.38: home badge = unread texts + unseen missed calls on every saved line. */
+    @Composable fun phoneBadge(): Int = 0
     fun licenseStatus(ctx: android.content.Context): String = pc.android.home.AboutLicenseStatus.formatPhoneLink(null)
     const val ROW_TITLE = "Phone Link"
     const val ROW_SUB = "DEMO walkthrough: Get a number, Move my number, Phone Link"   // TEST build only

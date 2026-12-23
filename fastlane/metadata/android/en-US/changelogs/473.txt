@@ -1,0 +1,7 @@
+KeyLine 2.2.38:
+- Phone Link has tabs: Calls, Texts, Setup
+- Opens on Texts once set up, on Setup before
+- Missed calls and unread texts are counted for every line
+- Tapping a notification opens that line
+- Texts sent from another phone on a shared line show here
+- Card charges note on the JMP card step

@@ -697,6 +697,7 @@ fun JmpCommandScreen(
             s.links.forEach { l ->
                 PlCard("kl-jmp-link", KeylineColors.Accent.copy(alpha = 0.6f)) {
                     l.desc?.let { Text(it, color = KeylineColors.Text, fontSize = 14.sp) }
+                    if (JmpGuide.isCardPayUrl(l.url)) Small(PhoneLinkCopy.CARD_CHARGES_NOTE, "kl-jmp-card-note")   // 2.2.38: card pages only
                     Secondary(PhoneLinkCopy.FORM_OPEN_LINK, "kl-jmp-open-link") { linkOpener.open(l.url) }   // 2.2.35: Custom Tab (browser autofill); PayTab falls back to the in-app sheet
                     Small(PhoneLinkCopy.PAY_ON_JMP)
                 }

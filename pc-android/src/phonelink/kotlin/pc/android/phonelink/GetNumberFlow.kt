@@ -164,6 +164,11 @@ object JmpGuide {
         }
     }
 
+    /** 2.2.38: true for JMP's card payment page (its path names credit cards). Bitcoin, Interac and mail have no such page. */
+    fun isCardPayUrl(url: String): Boolean = Regex("credit[_-]?card", RegexOption.IGNORE_CASE).containsMatchIn(url)
+    /** 2.2.38: the pay-method choice whose value is card. */
+    fun isCardOption(value: String): Boolean = Regex("credit[_-]?card|^card\$", RegexOption.IGNORE_CASE).containsMatchIn(value)
+
     /** Host shown under "Pay JMP" so the user sees whose page opens. */
     fun hostOf(url: String): String = runCatching { java.net.URI(url).host }.getOrNull() ?: url
 

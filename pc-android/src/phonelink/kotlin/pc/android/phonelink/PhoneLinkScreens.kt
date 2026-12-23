@@ -378,16 +378,19 @@ fun JmpActivateScreen(
     onShareLineDismissed: () -> Unit = {},
     /** 2.2.33: open JMP's Refer a friend (1 free month credit) for an active line. null = hidden. */
     onRefer: (() -> Unit)? = null,
+    /** 2.2.38: shown as the Setup tab inside the Phone Link tabs (the tabs own the back button, title and system-bar padding). */
+    embedded: Boolean = false,
 ) {
     val active = license as? PhoneLinkLicense.Result.Valid
     // 2.2.32: only lines with a real phone number are active phone lines.
     val shownLines = lines.filter { it.hasPhoneNumber }
     val hasActiveLines = active != null && shownLines.isNotEmpty()
     Column(
-        Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-pl-setup"),
+        (if (embedded) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding())
+            .verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-pl-setup"),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Header(if (hasActiveLines) PhoneLinkCopy.PHONE_LINK_TITLE else PhoneLinkCopy.SETUP_TITLE, "kl-pl-setup", onBack)
+        if (!embedded) Header(if (hasActiveLines) PhoneLinkCopy.PHONE_LINK_TITLE else PhoneLinkCopy.SETUP_TITLE, "kl-pl-setup", onBack)
         if (hasActiveLines && active != null) {
             // 2.2.31: Already set up — show active lines at the top with no redundant Step 1 / Step 2 above them.
             PlCard("kl-pl-lines", KeylineColors.Accent) {
@@ -399,7 +402,8 @@ fun JmpActivateScreen(
                         pc.android.phonelink.jmp.JmpClient.Status.BAD_LOGIN, pc.android.phonelink.jmp.JmpClient.Status.LOCKED -> KeylineColors.Red
                         else -> KeylineColors.Amber
                     }
-                    Row(
+                    // 2.2.38: number + unread + menu on the first row, the "Texts & calls" pill under it, so nothing wraps on a narrow screen.
+                    Column(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
@@ -407,6 +411,9 @@ fun JmpActivateScreen(
                             .clickable(onClick = line.onOpen)
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                             .testTag("kl-pl-line-${line.id}"),
+                    ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -416,25 +423,6 @@ fun JmpActivateScreen(
                             // 2.2.32: the Jabber ID is not shown on the line card (it stays in line settings).
                             if (line.subtitle.isNotBlank() && !line.subtitle.contains('@')) {
                                 Text(line.subtitle, color = KeylineColors.Muted, fontSize = 12.sp)
-                            }
-                        }
-                        Text(
-                            PhoneLinkCopy.TEXTS_AND_CALLS,
-                            color = KeylineColors.AccentInk,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(KeylineColors.Accent)
-                                .clickable(onClick = line.onOpen)
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                                .testTag("kl-pl-line-texts-" + line.id),
-                        )
-                        line.onSettings?.let { go ->
-                            // 2.2.33 HOSS P2-1: 48 dp touch target with a content description.
-                            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = go).testTag("kl-pl-line-settings-" + line.id), contentAlignment = Alignment.Center) {
-                                Text("⋯", color = KeylineColors.Muted, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.semantics { contentDescription = PhoneLinkCopy.LINE_SETTINGS })
                             }
                         }
                         if (line.unread > 0) {
@@ -450,7 +438,28 @@ fun JmpActivateScreen(
                                     .testTag("kl-pl-line-unread-${line.id}"),
                             )
                         }
-                        // 2.2.33 HOSS P1-6: "›" removed (pill and row tap already open texts).
+                        line.onSettings?.let { go ->
+                            // 2.2.33 HOSS P2-1: 48 dp touch target with a content description.
+                            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = go).testTag("kl-pl-line-settings-" + line.id), contentAlignment = Alignment.Center) {
+                                Text("⋯", color = KeylineColors.Muted, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.semantics { contentDescription = PhoneLinkCopy.LINE_SETTINGS })
+                            }
+                        }
+                    }
+                    Text(
+                        PhoneLinkCopy.TEXTS_AND_CALLS,
+                        color = KeylineColors.AccentInk,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, softWrap = false,
+                        modifier = Modifier
+                            .padding(start = 18.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(KeylineColors.Accent)
+                            .clickable(onClick = line.onOpen)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .testTag("kl-pl-line-texts-" + line.id),
+                    )
                     }
                 }
                 if (onAddNumber != null) {

@@ -11,6 +11,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import pc.android.phonelink.jmp.call.JmpCall
 import pc.identity.SeedWrapper
 import java.io.File
 import java.util.Base64
@@ -32,6 +33,8 @@ interface JmpTransport {
         fun onJmi(fromJid: String, childXml: String) {}
         /** A Jingle IQ set (XEP-0166). False: unknown session, answered item-not-found. */
         fun onJingle(fromJid: String, childXml: String): Boolean = false
+        /** 2.2.38: a carbons element (XEP-0280) with the outer stanza's sender; the client checks it is really from us. */
+        fun onCarbon(outerFrom: String?, carbonXml: String) {}
     }
     var listener: Listener?
     /** Connects and signs in (resuming if possible). Throws [JmpAuthException] for a wrong JID or password. */
@@ -94,9 +97,17 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         val p = l.split('|'); if (p.size != 3 || p[0] != "R1") return@mapNotNull null
         runCatching { un64(p[1]) to p[2].toLong() }.getOrNull()
     }?.toMap()
+    /** 2.2.38: this line's call history (answered, placed, missed). Same encryption; one file, added alongside the old ones. */
+    fun saveCalls(list: List<JmpCallEntry>) = write(CALLS, list.joinToString("\n") { c ->
+        listOf("C1", b64(c.id), b64(c.thread), c.dir.name, c.atMs.toString(), c.durationSec.toString()).joinToString("|")
+    }.toByteArray(Charsets.US_ASCII))
+    fun calls(): List<JmpCallEntry> = read(CALLS)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
+        val p = l.split('|'); if (p.size != 6 || p[0] != "C1") return@mapNotNull null
+        runCatching { JmpCallEntry(un64(p[1]), un64(p[2]), JmpCallEntry.Dir.valueOf(p[3]), p[4].toLong(), p[5].toInt()) }.getOrNull()
+    }?.toList() ?: emptyList()
     /** Sign out: removes the sign-in and the texts from this phone. */
-    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete(); File(dir, PENDING).delete(); File(dir, READ).delete() }
-    companion object { const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1"; const val PENDING = "jmp-pending.v1"; const val READ = "jmp-read.v1" }
+    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete(); File(dir, PENDING).delete(); File(dir, READ).delete(); File(dir, CALLS).delete() }
+    companion object { const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1"; const val PENDING = "jmp-pending.v1"; const val READ = "jmp-read.v1"; const val CALLS = "jmp-calls.v1" }
 }
 
 fun interface JmpNotifier { fun onText(thread: String, body: String) }
@@ -143,6 +154,13 @@ class JmpClient(
     /** Thread on screen: no notification for it, and its texts count as read (My Number badge). */
     @Volatile var openThread: String? = null
         set(v) { field = v; if (v != null) markRead(v) }
+    /**
+     * 2.2.38: false while KeyLine is in the background or the screen is off / locked (set by [setForeground]). A thread
+     * counts as on screen only while this is true, so a text that arrives behind the lock screen still alerts and stays unread.
+     */
+    @Volatile var onScreen: Boolean = true
+    /** 2.2.38: called when [thread] is marked read, so its notification can be cleared. */
+    @Volatile var onThreadRead: ((String) -> Unit)? = null
     private val _readMarks = MutableStateFlow(vault.readMarks() ?: mapOf(JmpUnread.ALL to clock()).also { m -> runCatching { vault.saveReadMarks(m) } })
     val readMarks: StateFlow<Map<String, Long>> = _readMarks
     /** Received texts not read yet (all threads). */
@@ -151,6 +169,23 @@ class JmpClient(
     fun markRead(thread: String) {
         val m = _readMarks.value + (thread to clock()); _readMarks.value = m
         runCatching { vault.saveReadMarks(m) }
+        runCatching { onThreadRead?.invoke(thread) }
+    }
+    /** 2.2.38: call history (newest last) and the missed calls not yet seen on the Calls tab. */
+    private val _callLog = MutableStateFlow(vault.calls())
+    val callLog: StateFlow<List<JmpCallEntry>> = _callLog
+    val missedUnread: Int get() = JmpCallLog.missedUnread(_callLog.value, _readMarks.value)
+    /** The Calls tab was viewed: missed calls up to now are seen. Kept across restarts. */
+    fun markCallsViewed() {
+        val m = _readMarks.value + (JmpCallLog.CALLS_MARK to clock()); _readMarks.value = m
+        runCatching { vault.saveReadMarks(m) }
+    }
+    private fun recordCall(call: JmpCall?, prev: JmpCall?) {
+        val e = call?.let { JmpCallLog.entryFor(it, prev, clock()) } ?: return
+        synchronized(lock) {
+            val l = JmpCallLog.add(_callLog.value, e)
+            if (l !== _callLog.value) { _callLog.value = l; runCatching { vault.saveCalls(l) } }
+        }
     }
     @Volatile var net: JmpNet = JmpNet()
     @Volatile private var wanted = false
@@ -184,7 +219,7 @@ class JmpClient(
     private val lock = Any()
     var attempts = 0; private set
 
-    init { transport.listener = this; if (vault.account() == null) _status.value = Status.SIGNED_OUT }
+    init { transport.listener = this; calls.recorder = pc.android.phonelink.jmp.call.JmpCallListener { c, p -> recordCall(c, p) }; if (vault.account() == null) _status.value = Status.SIGNED_OUT }
 
     val account: JmpAccount? get() = vault.account()
 
@@ -208,7 +243,7 @@ class JmpClient(
         stop(); vault.saveAccount(JmpAccount(account.jid.trim(), account.password)); attempts = 0; start()
     }
 
-    fun signOut() { stop(); vault.clear(); _texts.value = emptyList(); _readMarks.value = mapOf(JmpUnread.ALL to clock()); _status.value = Status.SIGNED_OUT }
+    fun signOut() { stop(); vault.clear(); _texts.value = emptyList(); _callLog.value = emptyList(); _readMarks.value = mapOf(JmpUnread.ALL to clock()); _status.value = Status.SIGNED_OUT }
 
     /** Phone network came back: try now instead of waiting out the backoff. */
     fun onNetworkAvailable() { synchronized(lock) { if (wanted && !transport.connected) { loop?.cancel(); attempts = 0; connectLoop() } } }
@@ -225,7 +260,12 @@ class JmpClient(
         synchronized(lock) { if (wanted && !transport.connected && loop?.isActive != true) { attempts = 0; connectLoop() } }
     }
 
-    fun setForeground(fg: Boolean) { if (transport.connected) scope.launch(io) { runCatching { transport.setActive(fg) } } }
+    fun setForeground(fg: Boolean) {
+        onScreen = fg
+        // 2.2.38: back on screen with a thread open: it is read now (clears its notification too).
+        if (fg) openThread?.let { markRead(it) }
+        if (transport.connected) scope.launch(io) { runCatching { transport.setActive(fg) } }
+    }
 
     private fun connectLoop() {
         loop = scope.launch(io) {
@@ -251,6 +291,7 @@ class JmpClient(
 
     override fun onConnected(resumed: Boolean) {
         attempts = 0; lastTrafficMs = clock(); _status.value = Status.ONLINE
+        if (!resumed) { carbonsOn = false; scope.launch(io) { runCatching { enableCarbons() } } }
         if (!resumed) flushOutbox()
         startPinger()
     }
@@ -283,8 +324,45 @@ class JmpClient(
         val thread = JmpAddress.threadFor(fromJid) ?: return   // KeyLine is not a general XMPP client: only JMP
         if (body.isBlank()) return
         lastTrafficMs = clock()
-        add(JmpText(stanzaId ?: newId(), thread, false, body, clock(), JmpText.State.RECEIVED))
-        if (openThread != thread) notifier?.onText(thread, body) else markRead(thread)
+        receive(thread, body, stanzaId, clock())
+    }
+
+    /** One received text, from the direct copy or a carbon. A duplicate gives no second row, alert or unread. */
+    private fun receive(thread: String, body: String, id: String?, atMs: Long) {
+        val fresh = add(JmpText(id ?: newId(), thread, false, body, atMs, JmpText.State.RECEIVED), dupWindowMs = if (id == null) DUP_WINDOW_MS else 0L)
+        if (!fresh) return
+        // On screen = this thread is open AND the app is in front with the screen on (2.2.38).
+        if (openThread == thread && onScreen) markRead(thread) else notifier?.onText(thread, body)
+    }
+
+    /** 2.2.38: whether Message Carbons are on for this stream (set after the server confirmed). */
+    @Volatile var carbonsOn = false; private set
+
+    /** Asks our server for carbons support and turns it on if it has it. Never throws; nothing about texts is logged. */
+    fun enableCarbons() {
+        val domain = vault.account()?.domain ?: return
+        val info = transport.iq(domain, "get", JmpCarbons.DISCO_REQUEST, 15_000)
+        if (!JmpCarbons.advertises(info)) return
+        transport.iq(domain, "set", JmpCarbons.ENABLE, 15_000)
+        carbonsOn = true
+    }
+
+    override fun onCarbon(outerFrom: String?, carbonXml: String) {
+        val c = JmpCarbons.parse(outerFrom, transport.ownJid ?: vault.account()?.bareJid, carbonXml) ?: return   // forged or malformed: dropped
+        lastTrafficMs = clock()
+        val at = c.stampMs ?: clock()
+        if (c.sent) {
+            val thread = JmpAddress.threadFor(c.to) ?: return
+            val body = c.body?.takeIf { it.isNotBlank() }
+            if (body != null) add(JmpText(c.id ?: newId(), thread, true, body, at, JmpText.State.SENT), dupWindowMs = if (c.id == null) DUP_WINDOW_MS else 0L)   // no alert, no unread
+            if (!c.delayed) c.jmi.forEach { calls.onJmiSent(c.to, it) }
+        } else {
+            val thread = JmpAddress.threadFor(c.from) ?: return
+            val body = c.body?.takeIf { it.isNotBlank() }
+            if (body != null) receive(thread, body, c.id, at)
+            // A stored (delayed) copy never starts a ring. A live one is the same call as the direct copy: the call manager ignores a repeated sid.
+            if (!c.delayed) c.jmi.forEach { calls.onJmi(c.from, it) }
+        }
     }
 
     override fun onJmi(fromJid: String, childXml: String) { lastTrafficMs = clock(); calls.onJmi(fromJid, childXml) }
@@ -433,9 +511,12 @@ class JmpClient(
     fun threads(list: List<JmpText> = _texts.value): List<Pair<String, JmpText>> =
         list.groupBy { it.thread }.map { (k, v) -> k to v.maxBy { it.atMs } }.sortedByDescending { it.second.atMs }
 
-    private fun add(t: JmpText) = synchronized(lock) {
-        if (_texts.value.any { it.id == t.id && it.thread == t.thread && it.out == t.out }) return@synchronized
+    /** Adds a text; false if it is already there (same id, or with [dupWindowMs] the same body in the same thread just now). */
+    private fun add(t: JmpText, dupWindowMs: Long = 0L): Boolean = synchronized(lock) {
+        if (_texts.value.any { it.id == t.id && it.thread == t.thread && it.out == t.out }) return@synchronized false
+        if (dupWindowMs > 0 && _texts.value.any { it.thread == t.thread && it.out == t.out && it.body == t.body && kotlin.math.abs(it.atMs - t.atMs) <= dupWindowMs }) return@synchronized false
         val l = (_texts.value + t).takeLast(MAX_TEXTS); _texts.value = l; vault.saveTexts(l)
+        true
     }
     private fun update(id: String, f: (JmpText) -> JmpText) = synchronized(lock) {
         val l = _texts.value.map { if (it.id == id && it.out) f(it) else it }; if (l != _texts.value) { _texts.value = l; vault.saveTexts(l) }
@@ -444,6 +525,8 @@ class JmpClient(
     companion object { const val COMMAND_IQ_TIMEOUT_MS = 45_000L
         const val RECONNECT_ONLINE_MS = 20_000L
         const val MAX_TEXTS = 5000
+        /** 2.2.38: a text without a stanza id is the same text as one already saved if it has the same body from the same thread within this long. With an id, only the id counts. */
+        const val DUP_WINDOW_MS = 10_000L
         /** 2.2.32 HOSS B1: no-id error bounces only affect outgoing texts this recent. */
         const val ERROR_FALLBACK_WINDOW_MS = 60_000L }
 }

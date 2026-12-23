@@ -35,6 +35,11 @@ object NtfManager {
   const val MessageGroup: String = "chat.simplex.app.MESSAGE_NOTIFICATION"
   const val OpenChatAction: String = "chat.simplex.app.OPEN_CHAT"
   const val ShowChatsAction: String = "chat.simplex.app.SHOW_CHATS"
+  /** KeyLine 2.2.38: tap on a phone-line text or missed-call notification: open that thread (or the Calls tab) on that line. */
+  const val OpenPhoneLineAction: String = "pc.android.phonelink.OPEN_LINE"
+  const val PhoneLineKey: String = "phoneLine"
+  const val PhoneThreadKey: String = "phoneThread"
+  const val PhoneCallsKey: String = "phoneCalls"
 
   // DO NOT change notification channel settings / names
   const val CallChannel: String = "chat.simplex.app.CALL_NOTIFICATION_2"
@@ -385,12 +390,17 @@ object NtfManager {
     }
   }
 
-  /** Built-in JMP text (Phone Link): same channel, preview setting and lock-screen stand-in as KeyLine messages. */
-  fun displayJmpText(thread: String, body: String) {
+  /**
+   * Built-in JMP text or missed call (Phone Link): same channel, preview setting and lock-screen stand-in as KeyLine messages.
+   * 2.2.38: one notification per line + thread, names the receiving line when more than one is saved (never when previews are
+   * hidden), and a tap opens that thread (or the Calls tab) on that line.
+   */
+  fun displayJmpText(note: pc.android.phonelinkentry.PhoneLineNote) {
     ensureMessageChannel()
     val previewMode = appPreferences.notificationPreviewMode.get()
-    val title = if (previewMode == NotificationPreviewMode.HIDDEN.name) "New message" else thread
-    val content = if (previewMode == NotificationPreviewMode.MESSAGE.name) body else "New text"
+    val hidden = previewMode == NotificationPreviewMode.HIDDEN.name
+    val title = pc.android.phonelinkentry.PhoneLineNoteIds.title(note, hidden)
+    val content = pc.android.phonelinkentry.PhoneLineNoteIds.body(note, hidden, previewMode == NotificationPreviewMode.MESSAGE.name)
     val builder = NotificationCompat.Builder(context, MessageChannel)
       .setContentTitle(title)
       .setContentText(content)
@@ -400,16 +410,37 @@ object NtfManager {
       .setSmallIcon(R.drawable.ntf_icon)
       .setColor(0x88FFFF)
       .setAutoCancel(true)
-      .setContentIntent(chatPendingIntent(ShowChatsAction, null, null))
+      .setContentIntent(phoneLinePendingIntent(note.lineId, note.thread, note.missedCall))
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-      .setPublicVersion(pcPublicVersion(MessageChannel, "New text"))
+      .setPublicVersion(pcPublicVersion(MessageChannel, if (note.missedCall) "Missed call" else "New text"))
+    pc.android.phonelinkentry.PhoneLineNoteIds.lineSubtext(note, hidden)?.let { builder.setSubText(it) }
+    val id = if (note.missedCall) pc.android.phonelinkentry.PhoneLineNoteIds.missedId(note.lineId, note.thread) else pc.android.phonelinkentry.PhoneLineNoteIds.textId(note.lineId, note.thread)
     with(NotificationManagerCompat.from(context)) {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
         keylinePost("jmp text") {
-          notify(("jmp:" + thread).hashCode(), builder.build())
+          notify(id, builder.build())
           notify(0, messageSummary(activeMessageCount().coerceAtLeast(1)))
         }
       } else keylineNoPermission("jmp text")
+    }
+  }
+
+  /** 2.2.38: the thread was read (opened, or back on screen): its notification goes away. */
+  fun cancelJmpText(lineId: String, thread: String) {
+    runCatching { manager.cancel(pc.android.phonelinkentry.PhoneLineNoteIds.textId(lineId, thread)) }
+  }
+
+  /** 2.2.38: tap target for a phone-line notification. Extras are ids only, never a message. */
+  private fun phoneLinePendingIntent(lineId: String, thread: String, calls: Boolean): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+      .setAction(OpenPhoneLineAction)
+      .putExtra(PhoneLineKey, lineId)
+      .putExtra(PhoneThreadKey, thread)
+      .putExtra(PhoneCallsKey, calls)
+    return TaskStackBuilder.create(context).run {
+      addNextIntentWithParentStack(intent)
+      getPendingIntent(pc.android.phonelinkentry.PhoneLineNoteIds.tapCode(lineId, thread, calls), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
   }
 
@@ -417,11 +448,12 @@ object NtfManager {
    * KeyLine 2.2.15 Phone Link: incoming JMP call. Same call channel, CallStyle (Answer / Decline) and full-screen intent as
    * KeyLine calls; opens the JMP call screen. [number] null clears it. In the foreground the call screen opens directly.
    */
-  fun notifyJmpCall(number: String?) {
+  fun notifyJmpCall(number: String?, lineId: String) {
     if (number == null) { manager.cancel(JmpCallNotificationId); return }
     ensureCallChannel()
     val cls = pc.android.phonelinkentry.PhoneLinkEntry.CALL_ACTIVITY
-    fun screen(action: String) = Intent().setClassName(context, cls).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    // 2.2.38: the ringing line travels with every action, so Answer / Decline / the call screen use that line's call.
+    fun screen(action: String) = Intent().setClassName(context, cls).setAction(action).putExtra("lineId", lineId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     fun pending(action: String, req: Int) = PendingIntent.getActivity(context, req, screen(action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val keyguardLocked = getKeyguardManager(context).isKeyguardLocked
     val screenOff = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).displays.all { it.state != Display.STATE_ON }

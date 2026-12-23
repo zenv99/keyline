@@ -815,6 +815,8 @@ private fun Question(f: FormField, values: MutableMap<String, List<String>>, onA
                 OutlinedButton({ values[name] = listOf(o.value); onAnswered() }, Modifier.fillMaxWidth().height(56.dp).testTag("kl-gn-q-$name-${o.value}"), shape = CircleShape,
                     border = androidx.compose.foundation.BorderStroke(1.dp, if (on) KeylineColors.Accent else KeylineColors.Outline),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = KeylineColors.Text)) { Text(o.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                // 2.2.38: right under the card choice only.
+                if (name == "activation_method" && JmpGuide.isCardOption(o.value)) Small(PhoneLinkCopy.CARD_CHARGES_NOTE, "kl-gn-card-note")
             }
         }
         FieldType.BOOLEAN -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -851,6 +853,8 @@ private fun ColumnScope.PayJmp(s: CommandStep?, url: String, fallbackDeposit: St
     JmpDealCard("kl-gn-payjmp-deal", unlocked = true)
     Small(JmpGuide.hostOf(url), "kl-gn-payjmp-host")
     if (notPaid) Text(PhoneLinkCopy.GN_ERR_NOT_PAID, color = KeylineColors.Amber, fontSize = 14.sp, modifier = Modifier.testTag("kl-gn-payjmp-notpaid"))
+    // 2.2.38: card only. Not for Bitcoin, Interac or mail (those have no card page).
+    if (JmpGuide.isCardPayUrl(url)) Small(PhoneLinkCopy.CARD_CHARGES_NOTE, "kl-gn-payjmp-card-note")
     if (!opened) Primary(PhoneLinkCopy.GN_PAY_JMP_GO + " " + deposit, "kl-gn-payjmp-go", onClick = onOpen)
     else {
         Primary(PhoneLinkCopy.GN_PAY_JMP_PAID, "kl-gn-payjmp-paid", onClick = onPaid)
