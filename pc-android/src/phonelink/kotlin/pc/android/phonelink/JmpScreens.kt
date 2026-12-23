@@ -449,9 +449,13 @@ data class NumberLockUi(
 )
 
 @Composable
-fun ShareLineCard(shareCode: String) {
+fun ShareLineCard(shareCode: String, onStopSharing: (suspend () -> JmpClient.PasswordChangeResult)? = null, stopPending: Boolean = false) {
     val ctx = LocalContext.current
     var copied by remember { mutableStateOf(false) }
+    var confirmStop by remember { mutableStateOf(false) }
+    var stopBusy by remember { mutableStateOf(false) }
+    var stopMsg by remember { mutableStateOf<String?>(if (stopPending) PhoneLinkCopy.STOP_SHARING_PENDING else null) }
+    val stopScope = rememberCoroutineScope()
     PlCard("kl-jmp-share-card", KeylineColors.Outline.copy(alpha = 0.6f)) {
         Text(PhoneLinkCopy.SHARE_LINE_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-share-title"))
         Small(PhoneLinkCopy.SHARE_LINE_SUB, "kl-jmp-share-sub")
@@ -481,7 +485,38 @@ fun ShareLineCard(shareCode: String) {
             Text(PhoneLinkCopy.SHARE_LINE_SEND, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
         if (copied) Text(PhoneLinkCopy.SHARE_LINE_COPIED, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-share-copied"))
+        // Only the phone that owns the line gets this (a phone that joined from a code does not).
+        if (onStopSharing != null) {
+            TextButton({ confirmStop = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("kl-jmp-stop-sharing"), enabled = !stopBusy) {
+                Text(PhoneLinkCopy.STOP_SHARING, color = KeylineColors.Red, fontWeight = FontWeight.SemiBold)
+            }
+            if (stopBusy) Text(PhoneLinkCopy.STOP_SHARING_BUSY, color = KeylineColors.Muted, fontSize = 13.sp, modifier = Modifier.testTag("kl-jmp-stop-busy"))
+            stopMsg?.let { Text(it, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-stop-msg")) }
+        }
     }
+    if (confirmStop && onStopSharing != null) AlertDialog(
+        onDismissRequest = { confirmStop = false },
+        containerColor = KeylineColors.Surface, titleContentColor = KeylineColors.Text, textContentColor = KeylineColors.Text,
+        modifier = Modifier.testTag("kl-jmp-stop-confirm"),
+        text = { Text(PhoneLinkCopy.STOP_SHARING_Q) },
+        confirmButton = {
+            TextButton({
+                confirmStop = false; stopBusy = true; stopMsg = null
+                stopScope.launch {
+                    val r = onStopSharing()
+                    stopBusy = false
+                    stopMsg = when (r) {
+                        JmpClient.PasswordChangeResult.DONE -> PhoneLinkCopy.STOP_SHARING_DONE
+                        JmpClient.PasswordChangeResult.OFFLINE -> PhoneLinkCopy.STOP_SHARING_OFFLINE
+                        JmpClient.PasswordChangeResult.UNSUPPORTED -> PhoneLinkCopy.STOP_SHARING_REFUSED
+                        JmpClient.PasswordChangeResult.UNCHANGED -> PhoneLinkCopy.STOP_SHARING_UNCHANGED
+                        JmpClient.PasswordChangeResult.PENDING -> PhoneLinkCopy.STOP_SHARING_PENDING
+                    }
+                }
+            }, Modifier.testTag("kl-jmp-stop-yes")) { Text(PhoneLinkCopy.STOP_SHARING, color = KeylineColors.Red, fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = { TextButton({ confirmStop = false }, Modifier.testTag("kl-jmp-stop-no")) { Text(PhoneLinkCopy.CANCEL, color = KeylineColors.Muted) } },
+    )
 }
 
 @Composable
@@ -492,6 +527,9 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
     numberLock: NumberLockUi? = null,
     /** 2.2.31: Share code for the active line (business / team line). Never logged. */
     shareLineCode: String? = null,
+    /** Stop sharing (owner's phone only): changes the line's password so the old code and joined phones stop working. null = hidden. */
+    onStopSharing: (suspend () -> JmpClient.PasswordChangeResult)? = null,
+    stopSharingPending: Boolean = false,
     /** 2.2.32: the line's Jabber ID, shown here in line settings instead of on the main line card. */
     lineJid: String? = null,
     /** 2.2.33 HOSS P0-5.2: remove this line from this phone (after confirmation). null = hidden. */
@@ -518,7 +556,7 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
             if (!lineJid.isNullOrBlank()) Text(PhoneLinkCopy.ACCOUNT_ID + ": " + lineJid, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-line-jid"))
         }
         if (numberLock != null) NumberLockCard(numberLock)
-        if (shareLineCode != null) ShareLineCard(shareLineCode)
+        if (shareLineCode != null) ShareLineCard(shareLineCode, onStopSharing, stopSharingPending)
         if (hasRefer) {
             PlCard("kl-jmp-refer-card", KeylineColors.Outline.copy(alpha = 0.6f)) {
                 Text(PhoneLinkCopy.REFER_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-refer-title"))

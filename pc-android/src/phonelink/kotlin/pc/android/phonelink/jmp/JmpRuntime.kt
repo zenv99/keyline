@@ -81,6 +81,8 @@ object JmpRuntime {
         return JmpClient(SmackJmpTransport(app), v, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO, licensed = { license.isActive }).also { c ->
             // 2.2.32: refuse SMS from a line with no phone number (never a fake "sent").
             c.phoneNumberOk = { hasPhoneNumber(app, lineId) }
+            // Stop sharing: after a sign-in with the new password worked, the line list gets it too (list first, then the line's vault).
+            c.onPasswordCommit = { acc -> vault(app).setPassword(lineId, acc.password) }
             c.onScreen = inForeground
             // 2.2.32 HOSS B2: probe JMP in the background whenever this line comes online (not only on the Phone Link screen).
             if (license.isActive) scope.launch { c.status.collect { st -> if (st == JmpClient.Status.ONLINE) runCatching { probeLineOnConnect(app, lineId) } } }
@@ -115,13 +117,14 @@ object JmpRuntime {
         return c
     }
 
-    fun addLine(ctx: Context, account: JmpAccount, number: String = "", label: String = "", replaceExisting: Boolean = true, pendingSignup: Boolean = false): JmpLine {
+    fun addLine(ctx: Context, account: JmpAccount, number: String = "", label: String = "", replaceExisting: Boolean = true, pendingSignup: Boolean = false, joined: Boolean = false): JmpLine {
         if (!replaceExisting) {
             // 2.2.31 HOSS B1: refuse to replace a saved line's sign-in; keep its stored credentials and do not re-login it.
             val existing = vault(ctx).lines().firstOrNull { it.account.bareJid.equals(account.bareJid, ignoreCase = true) }
             if (existing != null) return existing
         }
         val line = vault(ctx).addLine(account, number, label, replaceExisting)
+        if (joined) vault(ctx).setJoined(line.id, true)   // joined from a share code: only the owner's phone can stop sharing
         linesVersion.value = linesVersion.value + 1
         // 2.2.32: a brand-new account from in-app sign-up has no phone number until one is claimed: mark it pending ("P").
         if (pendingSignup && JmpLinePhone.validNumber(line.number) == null && vault(ctx).phoneMarks()[line.id] != JmpMultiVault.MARK_ACTIVE) {
@@ -132,6 +135,23 @@ object JmpRuntime {
         c.signIn(account)
         c.start(lastNet)
         return line
+    }
+
+    /** True if this phone joined [lineId] from a share code (it is not the owner's phone for that line). */
+    fun isJoined(ctx: Context, lineId: String): Boolean = lineId in vault(ctx).joinedLines()
+
+    /** True while a stop-sharing password change on [lineId] is not settled yet. */
+    fun stopSharingPending(ctx: Context, lineId: String): Boolean = vault(ctx).vaultFor(lineId).passwordChange() != null
+
+    /**
+     * Stop sharing [lineId]: changes the line's sign-in password on its server (XEP-0077), proves the new one by signing in, and
+     * only then forgets the old one. Only on the phone that owns the line. Off the main thread. Never throws.
+     */
+    suspend fun stopSharing(ctx: Context, lineId: String): JmpClient.PasswordChangeResult {
+        if (isJoined(ctx, lineId)) return JmpClient.PasswordChangeResult.UNCHANGED
+        val r = runCatching { clientFor(ctx, lineId).changePassword(JmpCreds.password(java.security.SecureRandom())) }.getOrDefault(JmpClient.PasswordChangeResult.PENDING)
+        linesVersion.value = linesVersion.value + 1
+        return r
     }
 
     fun updateLineNumber(ctx: Context, lineId: String, number: String) {

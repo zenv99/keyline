@@ -245,8 +245,15 @@ class PhoneLinkJmpCallTest {
         r.stream.jmi(GW, jmi("retract", "a"))
         assertEquals(JmpCall.State.ENDED, r.calls.call.value!!.state); assertEquals("Missed call", r.calls.call.value!!.error)
         r.stream.jmi(GW, propose("b"))
+        val sentBefore = r.stream.elements.size
         r.calls.decline()
-        assertTrue(r.jmiTo().second.startsWith("<reject xmlns='urn:xmpp:jingle-message:0' id='b'>") && r.jmiTo().second.contains("<decline/>"))
+        // Exactly two rejects: the caller's (with the decline reason) and one to our own bare account, so our other phone stops ringing (the share fix).
+        assertEquals(2, r.stream.elements.size - sentBefore)
+        val toCaller = r.jmiTo(sentBefore); val toOwn = r.jmiTo(sentBefore + 1)
+        assertEquals(GW, toCaller.first)
+        assertEquals("<reject xmlns='urn:xmpp:jingle-message:0' id='b'><reason xmlns='urn:xmpp:jingle:1'><decline/></reason></reject>", toCaller.second)
+        assertEquals("me@example.com", toOwn.first)
+        assertEquals("<reject xmlns='urn:xmpp:jingle-message:0' id='b'/>", toOwn.second)
         assertEquals(JmpCall.State.ENDED, r.calls.call.value!!.state)
     }
 

@@ -84,7 +84,10 @@ data class SharedLineInvite(
 object JmpSharedLine {
     const val SCHEME_PREFIX = "keyline://share-line#"
     private const val VERSION_PREFIX = "v1."
+    private const val CHECK = "k"
     private val BARE_JID = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+    private val B64URL = Regex("^[A-Za-z0-9_-]+$")
+    private val CHECK_TAIL = Regex("(?:k|[^0-9A-Za-z])[0-9a-f]{8}$")
 
     fun isShareLineLink(raw: String): Boolean =
         raw.trim().startsWith(SCHEME_PREFIX, ignoreCase = true)
@@ -92,31 +95,78 @@ object JmpSharedLine {
     fun encode(line: JmpLine): String =
         encode(SharedLineInvite(line.account.bareJid, line.account.password, line.number, line.label))
 
+    /**
+     * Four fields, then a check word (CRC-32 of the four, not secret and not crypto): a code that was cut off, or had a
+     * character changed on the way, fails the check instead of joining with a wrong password. Older KeyLine builds read the
+     * first four fields and ignore the fifth, so a new code still opens on them.
+     */
     fun encode(invite: SharedLineInvite): String {
-        val payload = listOf(invite.bareJid, invite.password, invite.number, invite.label)
+        val body = listOf(invite.bareJid, invite.password, invite.number, invite.label)
             .joinToString("\n") { it.replace("\n", " ").replace("\r", "") }
+        val payload = body + "\n" + CHECK + crcHex(body)
         val b64 = Base64.getUrlEncoder().withoutPadding().encodeToString(payload.toByteArray(Charsets.UTF_8))
         return SCHEME_PREFIX + VERSION_PREFIX + b64
     }
 
+    internal fun crcHex(s: String): String {
+        val c = java.util.zip.CRC32(); c.update(s.toByteArray(Charsets.UTF_8))
+        return "%08x".format(c.value)
+    }
+
+    /**
+     * Reads a pasted code. Accepts the code alone, or inside a message ("Join my line: keyline://share-line#v1... thanks"),
+     * with spaces or line breaks added by a chat app, or a trailing dot or bracket. A cut-off or changed code is refused.
+     */
     fun decode(raw: String): SharedLineInvite? {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty() || trimmed.length > 2048) return null
+        val t = raw.trim()
+        if (t.isEmpty() || t.length > 4096) return null
+        // 1: the code as one piece of the text (so words after it are left out). 2: with every space, line break and invisible
+        // character removed (a chat app or email may have broken the code, even inside "keyline://").
+        val squeezed = t.filter { !it.isWhitespace() && Character.getType(it) != Character.FORMAT.toInt() }
+        val cands = listOfNotNull(tailFrom(t)?.let { it.takeWhile { c -> !c.isWhitespace() } }, tailFrom(squeezed)).distinct()
+        for (cand in cands) decodeOne(cand)?.let { return it }
+        return null
+    }
+
+    private fun tailFrom(s: String): String? {
+        val at = s.lowercase().indexOf(SCHEME_PREFIX)
+        return when {
+            at >= 0 -> s.substring(at)
+            s.startsWith(VERSION_PREFIX) -> s
+            else -> null
+        }
+    }
+
+    private fun decodeOne(candidate: String): SharedLineInvite? {
+        val c = candidate.trimEnd { !(it.isLetterOrDigit() || it == '_' || it == '-') }
         val fragment = when {
-            trimmed.startsWith(SCHEME_PREFIX, ignoreCase = true) -> trimmed.substring(SCHEME_PREFIX.length)
-            trimmed.startsWith(VERSION_PREFIX) -> trimmed
+            c.startsWith(SCHEME_PREFIX, ignoreCase = true) -> c.substring(SCHEME_PREFIX.length)
+            c.startsWith(VERSION_PREFIX) -> c
             else -> return null
         }
         if (!fragment.startsWith(VERSION_PREFIX)) return null
-        val b64 = fragment.substring(VERSION_PREFIX.length).trim()
-        if (b64.isEmpty()) return null
-        val decoded = runCatching { String(Base64.getUrlDecoder().decode(b64), Charsets.UTF_8) }.getOrNull() ?: return null
+        val b64 = fragment.substring(VERSION_PREFIX.length)
+        if (b64.isEmpty() || !B64URL.matches(b64)) return null
+        val bytes = runCatching { Base64.getUrlDecoder().decode(b64) }.getOrNull() ?: return null
+        // Strict UTF-8: a code cut inside a character is refused, not turned into a different password.
+        val decoded = runCatching {
+            Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        }.getOrNull() ?: return null
         val parts = decoded.split("\n")
-        if (parts.size < 2) return null
+        // Every code KeyLine makes has all four fields; fewer means it was cut off.
+        if (parts.size < 4 || parts.size > 5) return null
+        if (parts.size == 5) {
+            val check = parts[4]
+            if (!check.startsWith(CHECK) || check.substring(CHECK.length) != crcHex(parts.subList(0, 4).joinToString("\n"))) return null
+        } else if (CHECK_TAIL.containsMatchIn(parts[3])) {
+            // Four fields whose last one ends in a check word: a line break in a new code was changed on the way. Not an older code.
+            return null
+        }
         val jid = parts[0].trim()
-        val pass = parts[1].trim()
-        val num = parts.getOrNull(2)?.trim().orEmpty().take(32)
-        val lbl = parts.getOrNull(3)?.trim().orEmpty().take(48)
+        val pass = parts[1]   // never trimmed: a space at either end is part of the password
+        val num = parts[2].trim().take(32)
+        val lbl = parts[3].trim().take(48)
         if (!BARE_JID.matches(jid) || jid.length > 256 || pass.isEmpty() || pass.length > 256) return null
         return SharedLineInvite(jid, pass, num, lbl)
     }

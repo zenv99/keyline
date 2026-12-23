@@ -37,7 +37,7 @@ import javax.net.SocketFactory
  * With Tor on, the socket goes through KeyLine's SOCKS port and the hostname is resolved by Tor (no DNS on the phone).
  * Only smack-tcp + smack-android are used; ad-hoc commands go as raw IQs so all XEP-0050/0004 parsing is [JmpXml].
  */
-class SmackJmpTransport(private val androidContext: android.content.Context?) : JmpTransport {
+class SmackJmpTransport(private val androidContext: android.content.Context?, private val resource: (() -> String)? = null) : JmpTransport {
     override var listener: JmpTransport.Listener? = null
     @Volatile private var conn: XMPPTCPConnection? = null
     @Volatile private var key: Pair<JmpAccount, JmpNet>? = null
@@ -93,7 +93,7 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
 
     private fun configure(b: XMPPTCPConnectionConfiguration.Builder, account: JmpAccount) {
         b.setXmppAddressAndPassword(account.bareJid, account.password)
-            .setResource(JmpDeviceResource.forContext(androidContext))
+            .setResource(resource?.invoke() ?: JmpDeviceResource.forContext(androidContext))
             .setSendPresence(true)                                            // JMP rings only signed-in clients
     }
 

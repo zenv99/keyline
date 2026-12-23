@@ -131,6 +131,7 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
         vaultFor(lineId).clear()
         // 2.2.32: a removed line's phone-number state never carries over to a later line with the same id.
         setPhoneMark(lineId, null)
+        setJoined(lineId, false)
         val dn = discoveredNumbers()
         if (lineId in dn) write(NUMS, (dn - lineId).entries.joinToString("\n") { (k, v) -> "N1|" + b64(k) + "|" + b64(v) }.toByteArray(Charsets.US_ASCII))
         if (activeLineId() == lineId) {
@@ -154,6 +155,37 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
         val m = phoneMarks().toMutableMap()
         if (mark == null) m.remove(lineId) else m[lineId] = mark
         write(MARKS, m.entries.joinToString("\n") { (k, v) -> "M1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII))
+    }
+
+    /**
+     * Lines this phone JOINED from someone else's share code (not made or bought here). Only the owner's phone may stop sharing.
+     * Same encryption; a separate file, so the line list format is unchanged. A missing line id = made here.
+     */
+    @Synchronized
+    fun joinedLines(): Set<String> =
+        read(JOINED)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
+            val p = l.split('|'); if (p.size != 2 || p[0] != "J1") return@mapNotNull null
+            runCatching { un64(p[1]) }.getOrNull()
+        }?.toSet() ?: emptySet()
+
+    @Synchronized
+    fun setJoined(lineId: String, joined: Boolean) {
+        val cur = joinedLines()
+        val next = if (joined) cur + lineId else cur - lineId
+        if (next != cur) write(JOINED, next.joinToString("\n") { "J1|" + b64(it) }.toByteArray(Charsets.US_ASCII))
+    }
+
+    /**
+     * Stop sharing, last step: the line's new password in BOTH places that hold it (the list and the line's own vault), list first.
+     * If the app dies between the two, the pending password change still in the line's vault repeats this on the next start.
+     */
+    @Synchronized
+    fun setPassword(lineId: String, password: String) {
+        val cur = lines()
+        val line = cur.firstOrNull { it.id == lineId } ?: return
+        val acc = JmpAccount(line.account.jid, password)
+        saveLines(cur.map { if (it.id == lineId) it.copy(account = acc) else it })
+        vaultFor(lineId).saveAccount(acc)
     }
 
     /** 2.2.32: discovered phone number for a line (only fills, never clears). */
@@ -184,6 +216,7 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
         const val ACTIVE = "jmp-active-line.v1"
         const val MARKS = "jmp-phone-marks.v1"
         const val NUMS = "jmp-phone-numbers.v1"
+        const val JOINED = "jmp-joined-lines.v1"
         const val MARK_ACTIVE = "A"
         const val MARK_PENDING = "P"
     }

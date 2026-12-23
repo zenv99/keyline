@@ -155,6 +155,8 @@ class JmpCallManager(
             if (remoteOffer != null) out { sig.jingle(to, JingleXml.jingle("session-terminate", c.sid, reason = "decline")) }
             else out { sig.sendJmi(to, "<reject xmlns='" + JNs.JMI + "' id='" + JmpXml.esc(c.sid) + "'><reason xmlns='" + JNs.JINGLE + "'><decline/></reason></reject>") }
         }
+        // Share fix: say it to our own account too (as accept() does), so our other phone stops ringing even without Message Carbons.
+        sig.ownJid?.substringBefore('/')?.let { me -> out { sig.sendJmi(me, "<reject xmlns='" + JNs.JMI + "' id='" + JmpXml.esc(c.sid) + "'/>") } }
         end(JmpCall.State.ENDED, null)
     }
 

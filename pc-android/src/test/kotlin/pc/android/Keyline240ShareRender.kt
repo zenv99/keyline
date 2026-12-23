@@ -1,0 +1,92 @@
+package pc.android
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import pc.android.home.KeylineTheme
+import pc.android.phonelink.*
+import pc.android.phonelink.jmp.JmpClient
+import pc.android.phonelink.jmp.JmpSharedLine
+import pc.android.phonelink.jmp.SharedLineInvite
+import pc.android.ui.PcTheme
+import java.io.File
+
+/**
+ * KeyLine 2.2.39 renders (Robolectric, not a phone): the share card, Stop sharing and its confirmation, a refused share code.
+ * Made-up number and made-up sign-in only. Pictures are written only when PC_SCREENSHOT_DIR is set; otherwise these just check the screens exist.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+abstract class Keyline240ShareRenderBase(private val dark: Boolean) {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val out = System.getenv("PC_SCREENSHOT_DIR")?.let { File(it).apply { mkdirs() } }
+    private val tag get() = if (dark) "dark" else "light"
+    private fun show(body: @Composable () -> Unit) = rule.setContent {
+        PcTheme(dark = dark, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme { body() } } }
+    }
+    private fun capture(name: String) {
+        if (out == null) return
+        rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()
+        val v = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread {
+            val cv = android.graphics.Canvas(bmp); v.draw(cv)
+            val roots = runCatching { val g = Class.forName("android.view.WindowManagerGlobal"); val inst = g.getMethod("getInstance").invoke(null)
+                val f = g.getDeclaredField("mViews"); f.isAccessible = true; @Suppress("UNCHECKED_CAST") (f.get(inst) as List<android.view.View>) }.getOrDefault(emptyList())
+            roots.filter { it !== v && it.width > 0 }.forEach { d ->
+                cv.drawColor(0x99000000.toInt())
+                cv.save(); cv.translate((v.width - d.width) / 2f, (v.height - d.height) / 2f); d.draw(cv); cv.restore()
+            }
+        }
+        File(out, "239-$tag-$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    private val code = JmpSharedLine.encode(SharedLineInvite("line@example.org", "made-up-Pw-0000", "+15555550142", "Front desk"))
+
+    private fun menu(onStop: (suspend () -> JmpClient.PasswordChangeResult)?) = show {
+        JmpMenuScreen(onRun = { _, _ -> }, loadList = { emptyList() }, onBack = {}, shareLineCode = code, onStopSharing = onStop)
+    }
+
+    @Test fun r1_share_screen() {
+        menu { JmpClient.PasswordChangeResult.DONE }
+        rule.onNodeWithTag("kl-jmp-share-card").performScrollTo().assertExists(); rule.onNodeWithTag("kl-jmp-stop-sharing").performScrollTo().assertExists()
+        capture("1-share")
+    }
+    @Test fun r2_stop_sharing_confirmation() {
+        menu { JmpClient.PasswordChangeResult.DONE }
+        rule.onNodeWithTag("kl-jmp-stop-sharing").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-jmp-stop-confirm").assertExists(); rule.onNodeWithTag("kl-jmp-stop-yes").assertExists()
+        capture("2-stop-sharing-confirm")
+    }
+    @Test fun r3_stop_sharing_done() {
+        menu { JmpClient.PasswordChangeResult.DONE }
+        rule.onNodeWithTag("kl-jmp-stop-sharing").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-jmp-stop-yes").performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-jmp-stop-msg").performScrollTo().assertTextEquals(PhoneLinkCopy.STOP_SHARING_DONE)
+        capture("3-stop-sharing-done")
+    }
+    @Test fun r4_refused_share_code() {
+        val active = PhoneLinkLicense.Result.Valid(PhoneLinkLicense.License(PhoneLinkLicense.Plan.ONE_YEAR, 2_000_000_000L, ByteArray(8)))
+        show {
+            JmpActivateScreen(license = active, onGetPhoneLink = {}, onMoveNumber = {}, onBack = {},
+                lines = listOf(JmpLineUi("p1", "+1 (555) 555-0142", "line@example.org", onOpen = {})), onAddNumber = {}, onJoinSharedLine = { _, _ -> true })
+        }
+        rule.onNodeWithTag("kl-pl-join-shared-toggle").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-pl-join-shared-input").performScrollTo().performTextInput(code.dropLast(9))   // a cut-off code
+        rule.onNodeWithTag("kl-pl-join-shared-go").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-pl-join-shared-error", useUnmergedTree = true).performScrollTo().assertTextEquals(PhoneLinkCopy.JOIN_SHARED_BAD)
+        capture("4-refused-code")
+    }
+}
+class Keyline240ShareRenderDark : Keyline240ShareRenderBase(true)
+class Keyline240ShareRenderLight : Keyline240ShareRenderBase(false)

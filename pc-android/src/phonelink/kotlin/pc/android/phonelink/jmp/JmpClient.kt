@@ -91,6 +91,19 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         return runCatching { JmpAccount(un64(p[1]), un64(p[2])) }.getOrNull()
     }
     fun clearPending() { File(dir, PENDING).delete() }
+    /**
+     * Stop sharing: the line's sign-in password is being changed. BOTH passwords are kept here until a sign-in with the new one
+     * works (then the new one replaces the old and this is deleted). Saved before the change is sent, so a lost answer or a
+     * closed app can never lock the owner out: the next sign-in tries the new password, then the old one. Same encryption.
+     */
+    class PasswordChange(val old: String, val new: String)
+    fun savePasswordChange(c: PasswordChange) = write(PWCHANGE, ("PC1|" + b64(c.old) + "|" + b64(c.new)).toByteArray(Charsets.US_ASCII))
+    fun passwordChange(): PasswordChange? {
+        val p = read(PWCHANGE)?.toString(Charsets.US_ASCII)?.split('|') ?: return null
+        if (p.size != 3 || p[0] != "PC1") return null
+        return runCatching { PasswordChange(un64(p[1]), un64(p[2])) }.getOrNull()
+    }
+    fun clearPasswordChange() { File(dir, PWCHANGE).delete() }
     /** 2.2.18: when each thread was last read (for the My Number tab badge). Same encryption. null = never saved. */
     fun saveReadMarks(marks: Map<String, Long>) = write(READ, marks.entries.joinToString("\n") { (k, v) -> "R1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII))
     fun readMarks(): Map<String, Long>? = read(READ)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
@@ -112,8 +125,8 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         runCatching { un64(p[1]) to JmpSendFail.Reason(JmpSendFail.Kind.valueOf(p[2]), un64(p[3]).ifEmpty { null }) }.getOrNull()
     }?.toMap() ?: emptyMap()
     /** Sign out: removes the sign-in and the texts from this phone. */
-    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete(); File(dir, PENDING).delete(); File(dir, READ).delete(); File(dir, CALLS).delete(); File(dir, FAIL).delete() }
-    companion object { const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1"; const val PENDING = "jmp-pending.v1"; const val READ = "jmp-read.v1"; const val CALLS = "jmp-calls.v1"; const val FAIL = "jmp-fail.v1" }
+    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete(); File(dir, PENDING).delete(); File(dir, READ).delete(); File(dir, CALLS).delete(); File(dir, FAIL).delete(); File(dir, PWCHANGE).delete() }
+    companion object { const val PWCHANGE = "jmp-pwchange.v1"; const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1"; const val PENDING = "jmp-pending.v1"; const val READ = "jmp-read.v1"; const val CALLS = "jmp-calls.v1"; const val FAIL = "jmp-fail.v1" }
 }
 
 fun interface JmpNotifier { fun onText(thread: String, body: String) }
@@ -239,14 +252,18 @@ class JmpClient(
         this.net = net
         if (!licensed()) { _status.value = Status.LOCKED; return }
         if (vault.account() == null) { _status.value = Status.SIGNED_OUT; return }
-        synchronized(lock) { wanted = true; if (loop?.isActive == true || transport.connected) return; connectLoop() }
+        // A stream that a pending stop() is still closing is not a live one: connect again (after that close).
+        synchronized(lock) { wanted = true; if (loop?.isActive == true || (transport.connected && pendingDisconnect?.isActive != true)) return; connectLoop() }
     }
 
     fun stop() {
         synchronized(lock) { wanted = false; loop?.cancel(); loop = null; pinger?.cancel(); pinger = null }
-        scope.launch(io) { runCatching { transport.disconnect() } }
+        // Kept in order: a connect that starts after this waits for it (see connectLoop), so it can never close the new stream.
+        val before = pendingDisconnect
+        pendingDisconnect = scope.launch(io) { before?.join(); runCatching { transport.disconnect() } }
         if (_status.value == Status.ONLINE || _status.value == Status.CONNECTING) _status.value = Status.OFFLINE
     }
+    @Volatile private var pendingDisconnect: kotlinx.coroutines.Job? = null
 
     /** Saves the sign-in (Keystore-encrypted) and connects. */
     fun signIn(account: JmpAccount) {
@@ -280,22 +297,29 @@ class JmpClient(
 
     private fun connectLoop() {
         loop = scope.launch(io) {
+            // Sign-in on a phone that was connected: the old stream is closed first, never after this one is up (that left ONLINE on a dead stream).
+            pendingDisconnect?.join()
             while (isActive && wanted) {
                 val acc = vault.account() ?: run { _status.value = Status.SIGNED_OUT; return@launch }
                 if (!licensed()) { _status.value = Status.LOCKED; return@launch }
                 _status.value = Status.CONNECTING
+                // Stop sharing in progress: try the new password first, then the old one (a lost answer or a closed app can leave either).
+                val pc = vault.passwordChange()
+                val tries = if (pc == null) listOf(acc) else listOf(JmpAccount(acc.jid, pc.new), JmpAccount(acc.jid, pc.old)).distinctBy { it.password }
                 try {
-                    transport.connect(acc, net)
-                    // 2.2.33: connect returned without a stream error but the stream is not signed in: retry, never sit idle.
-                    if (transport.connected) {
-                        // 2.2.39: the stream may have been signed in by an earlier attempt that finished while this loop was
-                        // starting, so no new "connected" callback comes. Say Connected only while the stream is really up.
-                        if (wanted) _status.value = Status.ONLINE
-                        return@launch
+                    var refused = 0
+                    var done = false
+                    for (cand in tries) {
+                        try {
+                            transport.connect(cand, net)
+                            if (transport.connected) { if (pc != null) settlePasswordChange(pc, cand); return@launch }
+                            done = true   // 2.2.33: connect returned without a stream error but the stream is not signed in: retry, never sit idle.
+                            break
+                        } catch (e: JmpAuthException) { refused++ }
                     }
+                    if (!done && refused == tries.size) { _status.value = Status.BAD_LOGIN; wanted = false; return@launch }
                     _status.value = Status.OFFLINE
                 }
-                catch (e: JmpAuthException) { _status.value = Status.BAD_LOGIN; wanted = false; return@launch }
                 catch (e: Exception) {
                     _status.value = Status.OFFLINE
                     JmpConnect.streamErrorCondition(e)?.let { JmpConnect.log("stream connect error condition=$it retry=1") }   // 2.2.33
@@ -305,9 +329,69 @@ class JmpClient(
         }
     }
 
+    // ------------------------------------------------------------------ stop sharing (change the line's password)
+
+    enum class PasswordChangeResult {
+        /** The new password works and is saved here; the old one is gone (old share codes and joined phones stop signing in). */
+        DONE,
+        /** The server did not change it (we signed in with the old one). Nothing is different. */
+        UNCHANGED,
+        /** This server refused the change. Nothing is different. */
+        UNSUPPORTED,
+        /** Not connected, so nothing was sent. */
+        OFFLINE,
+        /** Not settled yet. Both passwords stay saved and the next sign-in finishes it. */
+        PENDING,
+    }
+    private val _pwResult = MutableStateFlow<PasswordChangeResult?>(null)
+    /** Called with the new account (before it is saved here) once a sign-in with the new password worked: the list copy follows. */
+    @Volatile var onPasswordCommit: ((JmpAccount) -> Unit)? = null
+    /** True while a password change is not settled yet. */
+    val passwordChangePending: Boolean get() = vault.passwordChange() != null
+
+    private fun settlePasswordChange(pc: JmpVault.PasswordChange, used: JmpAccount) {
+        if (used.password == pc.new) {
+            runCatching { onPasswordCommit?.invoke(used) }
+            vault.saveAccount(used)
+            vault.clearPasswordChange()   // last: only now is the old password dropped
+            _pwResult.value = PasswordChangeResult.DONE
+        } else {
+            vault.clearPasswordChange()   // the old one still works: the change never happened
+            _pwResult.value = PasswordChangeResult.UNCHANGED
+        }
+    }
+
+    /**
+     * Stop sharing: asks the server (XEP-0077) to change this line's password to [newPassword], then proves it by signing in
+     * again. Order: (1) both passwords saved, (2) change sent, (3) fresh sign-in tries new then old, (4) only a working new
+     * sign-in replaces the old password. Never throws. Blocking-free; run it off the main thread.
+     */
+    suspend fun changePassword(newPassword: String, waitMs: Long = 45_000L): PasswordChangeResult = withContext(io) {
+        if (!licensed()) return@withContext PasswordChangeResult.OFFLINE
+        val acc = vault.account() ?: return@withContext PasswordChangeResult.OFFLINE
+        if (newPassword.isEmpty() || newPassword == acc.password || newPassword.length > 256) return@withContext PasswordChangeResult.UNCHANGED
+        if (vault.passwordChange() == null) {
+            if (_status.value != Status.ONLINE || !transport.connected) return@withContext PasswordChangeResult.OFFLINE
+            vault.savePasswordChange(JmpVault.PasswordChange(acc.password, newPassword))   // 1: before anything is sent
+            _pwResult.value = null
+            val own = JmpCarbons.bare(transport.ownJid ?: acc.bareJid)
+            val sent: Boolean? = try { transport.iq(own, "set", JmpIbr.submit(acc.jid.substringBefore('@'), newPassword), 20_000); true }
+                catch (e: JmpIqException) { false }                // the server said no
+                catch (e: Exception) { null }                      // answer lost: it may or may not have changed
+            if (sent == false) { vault.clearPasswordChange(); return@withContext PasswordChangeResult.UNSUPPORTED }
+        } else _pwResult.value = null
+        // 3: drop the stream and sign in again (new password first, then the old one).
+        synchronized(lock) { loop?.cancel(); loop = null; pinger?.cancel(); pinger = null }
+        runCatching { transport.disconnect() }
+        _status.value = Status.CONNECTING
+        synchronized(lock) { wanted = true; attempts = 0; connectLoop() }
+        withTimeoutOrNull(waitMs) { _pwResult.first { it != null } }
+        _pwResult.value ?: PasswordChangeResult.PENDING
+    }
+
     override fun onConnected(resumed: Boolean) {
         attempts = 0; lastTrafficMs = clock(); _status.value = Status.ONLINE
-        if (!resumed) { carbonsOn = false; scope.launch(io) { runCatching { enableCarbons() } } }
+        if (!resumed) { carbonsOn = false; scope.launch(io) { runCatching { enableCarbons() }.onFailure { JmpConnect.log("carbons failed: " + JmpConnect.tag(it)) } } }
         if (!resumed) flushOutbox()
         startPinger()
     }

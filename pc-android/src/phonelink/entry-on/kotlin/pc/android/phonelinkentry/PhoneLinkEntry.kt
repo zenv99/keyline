@@ -429,6 +429,8 @@ object PhoneLinkEntry {
                     onGetNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
                     numberLock = lockUi,
                     shareLineCode = activeLine?.let { pc.android.phonelink.jmp.JmpSharedLine.encode(it) },
+                    onStopSharing = activeLine?.takeIf { !JmpRuntime.isJoined(ctx, it.id) }?.let { l -> suspend { JmpRuntime.stopSharing(ctx, l.id).also { linesVersion++ } } },
+                    stopSharingPending = activeLine?.let { JmpRuntime.stopSharingPending(ctx, it.id) } == true,
                     lineJid = activeLine?.account?.bareJid,
                     onMoveNumber = { screen = 2 },
                     onRemoveLine = activeLine?.let { l -> {
@@ -704,7 +706,7 @@ object PhoneLinkEntry {
                         if (exists && !replaceExisting) {
                             false
                         } else {
-                            val added = JmpRuntime.addLine(ctx, invite.toAccount(), invite.number, invite.label, replaceExisting = replaceExisting)
+                            val added = JmpRuntime.addLine(ctx, invite.toAccount(), invite.number, invite.label, replaceExisting = replaceExisting, joined = true)
                             activeLineId = added.id
                             account = added.account.bareJid
                             linesVersion++

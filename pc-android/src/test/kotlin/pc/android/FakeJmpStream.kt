@@ -25,8 +25,17 @@ class FakeJmpStream : JmpTransport {
     var pingOk = true
     var connects = 0
 
+    /** Share tests: the passwords this fake server accepts (null = any). Every sign-in attempt's password is kept in [triedPasswords]. */
+    @Volatile var acceptPasswords: Set<String>? = null
+    val triedPasswords = mutableListOf<String>()
+    /** Share tests: runs when a XEP-0077 password change arrives (the raw IQ child). Throw to make the answer fail or get lost. */
+    @Volatile var passwordIqHook: ((String) -> Unit)? = null
+    val passwordIqs = mutableListOf<Pair<String, String>>()   // to, IQ child
+
     override fun connect(account: JmpAccount, net: JmpNet) {
         connects++
+        triedPasswords += account.password
+        if (acceptPasswords?.contains(account.password) == false) throw JmpAuthException("not-authorized")
         if (authFails) throw JmpAuthException("not-authorized")
         if (failConnects > 0) { failConnects--; throw java.io.IOException("unreachable") }
         val resumed = resumable && sessions > 0
@@ -34,7 +43,9 @@ class FakeJmpStream : JmpTransport {
         connected = true
         listener?.onConnected(resumed)
     }
-    override fun disconnect() { connected = false }
+    /** Share tests: runs first in [disconnect] (a slow close). The close then ends whatever stream is up when it finishes, as the real transport does. */
+    @Volatile var disconnectHook: (() -> Unit)? = null
+    override fun disconnect() { disconnectHook?.invoke(); connected = false }
     /** Simulates a dropped stream (radio lost, NAT timeout). */
     fun drop() { connected = false; listener?.onDisconnected(java.io.IOException("reset")) }
     override fun send(toJid: String, body: String, id: String) {
@@ -69,6 +80,7 @@ class FakeJmpStream : JmpTransport {
 
     override fun iq(toJid: String, type: String, childXml: String, timeoutMs: Long): String {
         if (!connected) throw IllegalStateException("offline")
+        if (childXml.startsWith("<query xmlns='jabber:iq:register'") && childXml.contains("<password>")) { passwordIqs += toJid to childXml; passwordIqHook?.invoke(childXml); return "" }
         // 2.2.38: carbons. Kept apart from [iqs] so older tests that count iqs are unaffected.
         if (childXml.contains(JmpCarbons.DISCO_INFO)) { carbonIqs += childXml; carbonTos += toJid; carbonIqHook?.invoke(childXml)
             return "<query xmlns='" + JmpCarbons.DISCO_INFO + "'><identity category='server' type='im'/>" + (if (carbonsAdvertised) "<feature var='" + JmpCarbons.NS + "'/>" else "") + "</query>" }
