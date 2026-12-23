@@ -408,6 +408,11 @@ object PhoneLinkCopy {
     const val UNDO = "Undo"
     /** 2.2.33: Refer a friend, placed on the active Phone Link screen (not only in line settings). */
     const val REFER_HOME_BUTTON = "Refer a friend"
+    /** 2.2.38: Setup row for a saved, unfinished number order (a working line opens on Texts, so the order is reached from here). */
+    const val ORDER_TITLE = "Order in progress"
+    const val ORDER_DONE_TITLE = "Order finished"
+    const val ORDER_CONTINUE = "Continue"
+    const val ORDER_FINISH = "Finish"
     /** 2.2.33: invite from a Phone Link text thread to free KeyLine calls. Opens the share sheet; never sends a text. */
     const val INVITE_KEYLINE = "Invite to KeyLine"
     const val INVITE_KEYLINE_TEXT = "Chat free on KeyLine: https://keyline.tech"
@@ -558,6 +563,7 @@ object PhoneLinkCopy {
         JOIN_SHARED_LINE, JOIN_SHARED_HINT, JOIN_SHARED_LABEL, JOIN_SHARED_BUTTON, JOIN_SHARED_BAD, JOIN_SHARED_ADDED,
         JOIN_SHARED_REVIEW_TITLE, JOIN_SHARED_REVIEW_JID, JOIN_SHARED_REVIEW_SERVER, JOIN_SHARED_REVIEW_NUMBER, JOIN_SHARED_REVIEW_LABEL,
         JOIN_SHARED_CONFIRM, JOIN_SHARED_REPLACE, JOIN_SHARED_CANCEL, JOIN_SHARED_EXISTS,
+        ORDER_TITLE, ORDER_DONE_TITLE, ORDER_CONTINUE, ORDER_FINISH,
         NUMLOCK_TITLE, NUMLOCK_SUB_OFF, NUMLOCK_SUB_ON,
     ) + FEATURES + PITCH_BULLETS + PITCH_TABLE_ROWS.flatMap { listOf(it.first, it.second, it.third) } + COST_ROWS.flatMap { listOf(it.first, it.second) }
 

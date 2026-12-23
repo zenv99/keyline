@@ -41,6 +41,18 @@ object JmpRuntime {
     @Volatile private var lastRead: ((String, String) -> Unit)? = null
     /** 2.2.38: the line whose call is ringing now (in memory only). Never changes the line the user selected for sending. */
     @Volatile var ringingLineId: String? = null; private set
+    private val ringLock = Any()
+    internal enum class RingEvent { START, END, NONE }
+    /** What a call change means for the ring marker: a new incoming call starts it; the call leaving INCOMING (any way) ends it. */
+    internal fun ringEvent(call: JmpCall?, prev: JmpCall?): RingEvent = when {
+        call != null && call.state == JmpCall.State.INCOMING && prev?.sid != call.sid -> RingEvent.START
+        prev?.state == JmpCall.State.INCOMING && call?.state != JmpCall.State.INCOMING -> RingEvent.END
+        else -> RingEvent.NONE
+    }
+    /** A call on [lineId] started ringing. */
+    internal fun noteRingStart(lineId: String) { synchronized(ringLock) { ringingLineId = lineId } }
+    /** [lineId] stopped ringing (answered, declined, answered elsewhere, caller hung up, timed out, signed out). A newer ring on another line stays. */
+    internal fun noteRingEnd(lineId: String) { synchronized(ringLock) { if (ringingLineId == lineId) ringingLineId = null } }
     /** 2.2.38: app in front with the screen on. New clients start from it. */
     @Volatile private var inForeground = true
     @Volatile private var appCtx: Context? = null
@@ -215,6 +227,7 @@ object JmpRuntime {
 
     fun removeLine(ctx: Context, lineId: String) {
         clients.remove(lineId)?.signOut()
+        noteRingEnd(lineId)
         vault(ctx).removeLine(lineId)
         linesVersion.value = linesVersion.value + 1
         val next = vault(ctx).lines().firstOrNull()?.id ?: JmpMultiVault.PRIMARY_ID
@@ -243,8 +256,8 @@ object JmpRuntime {
         return kotlinx.coroutines.flow.combine(perLine) { arr -> arr.toMap() }
     }
 
-    /** 2.2.38: the Calls tab was viewed: missed calls on every saved line are seen. */
-    fun markAllCallsViewed(ctx: Context) { lines(ctx).forEach { clientFor(ctx, it.id).markCallsViewed() } }
+    /** 2.2.38: the Calls tab was viewed for ONE line: only that line's missed calls are seen. */
+    fun markCallsViewed(ctx: Context, lineId: String) { if (lines(ctx).any { it.id == lineId }) clientFor(ctx, lineId).markCallsViewed() }
 
     /** In-app sign-up: makes one Jabber account on a user tap, saves it in the active or new line vault and signs in. */
     fun signup(ctx: Context): JmpSignup = signup ?: synchronized(this) {
@@ -273,8 +286,8 @@ object JmpRuntime {
         lastRead?.let { read -> c.onThreadRead = { thread -> read(lineId, thread) } }
         if (ring != null) {
             c.calls.listener = pc.android.phonelink.jmp.call.JmpCallListener { call, prev ->
-                if (call != null && call.state == JmpCall.State.INCOMING && prev?.sid != call.sid) {
-                    ringingLineId = lineId   // 2.2.38: remembered for the call screen; the selected sending line is not touched
+                if (call != null && ringEvent(call, prev) == RingEvent.START) {
+                    noteRingStart(lineId)   // 2.2.38: remembered for the call screen; the selected sending line is not touched
                     // 2.2.31 (PC-181): brief partial wake lock so Doze cannot suspend CPU before ring/full-screen alert starts.
                     runCatching {
                         appCtx?.getSystemService(PowerManager::class.java)
@@ -282,7 +295,8 @@ object JmpRuntime {
                             ?.acquire(pc.android.phonelink.PhoneLinkRingPolicy.WAKE_LOCK_RING_MS)
                     }
                     ring(call.number, lineId)
-                } else if (prev?.state == JmpCall.State.INCOMING && call?.state != JmpCall.State.INCOMING) {
+                } else if (ringEvent(call, prev) == RingEvent.END) {
+                    noteRingEnd(lineId)
                     ring(null, lineId)
                     if (call?.state == JmpCall.State.ENDED && call.error == JmpCallLog.MISSED_ERROR) notify?.let { n -> note(call.number, "Missed call", true)?.let(n) }
                 }

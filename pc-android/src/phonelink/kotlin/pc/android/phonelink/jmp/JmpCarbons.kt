@@ -50,7 +50,9 @@ object JmpCarbons {
 
     /** True only for a stanza the server sent from our own account. */
     fun fromUs(outerFrom: String?, ownJid: String?): Boolean {
-        val own = bare(ownJid); return own.isNotEmpty() && bare(outerFrom) == own
+        // XEP-0280 section 7: the outer sender is our BARE JID. A full JID (with /resource) is not accepted.
+        val own = bare(ownJid); val f = outerFrom ?: return false
+        return own.isNotEmpty() && !f.contains('/') && f.lowercase() == own
     }
 
     /**

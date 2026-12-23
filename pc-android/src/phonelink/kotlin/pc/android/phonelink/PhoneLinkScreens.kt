@@ -52,6 +52,9 @@ internal fun Header(title: String, tag: String, onBack: () -> Unit) {
     }
 }
 
+/** 2.2.38: the saved number order shown on Setup. [done]: JMP finished, only the finish screen was never closed. */
+class PendingOrderUi(val pretty: String, val done: Boolean, val onContinue: () -> Unit)
+
 @Composable internal fun Body(text: String, tag: String? = null) =
     Text(withCommand(text), color = KeylineColors.Text, fontSize = 15.sp, modifier = if (tag != null) Modifier.testTag(tag) else Modifier)
 
@@ -380,6 +383,8 @@ fun JmpActivateScreen(
     onRefer: (() -> Unit)? = null,
     /** 2.2.38: shown as the Setup tab inside the Phone Link tabs (the tabs own the back button, title and system-bar padding). */
     embedded: Boolean = false,
+    /** 2.2.38: a saved, unfinished number order: shown first so it is always reachable. Never cleared by this screen. */
+    pendingOrder: PendingOrderUi? = null,
 ) {
     val active = license as? PhoneLinkLicense.Result.Valid
     // 2.2.32: only lines with a real phone number are active phone lines.
@@ -391,6 +396,13 @@ fun JmpActivateScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (!embedded) Header(if (hasActiveLines) PhoneLinkCopy.PHONE_LINK_TITLE else PhoneLinkCopy.SETUP_TITLE, "kl-pl-setup", onBack)
+        pendingOrder?.let { o ->
+            PlCard("kl-pl-order", KeylineColors.Amber) {
+                Text(if (o.done) PhoneLinkCopy.ORDER_DONE_TITLE else PhoneLinkCopy.ORDER_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (o.pretty.isNotBlank()) Small(o.pretty, "kl-pl-order-number")
+                Secondary(if (o.done) PhoneLinkCopy.ORDER_FINISH else PhoneLinkCopy.ORDER_CONTINUE, "kl-pl-order-go", onClick = o.onContinue)
+            }
+        }
         if (hasActiveLines && active != null) {
             // 2.2.31: Already set up — show active lines at the top with no redundant Step 1 / Step 2 above them.
             PlCard("kl-pl-lines", KeylineColors.Accent) {

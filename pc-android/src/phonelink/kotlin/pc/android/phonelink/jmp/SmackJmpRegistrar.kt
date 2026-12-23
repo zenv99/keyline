@@ -39,14 +39,27 @@ class SmackJmpRegistrar(androidContext: android.content.Context?) : JmpRegistrar
          * Same stanza id, result or error, from the target. With [allowNoFrom] false (2.2.28, authenticated stream in
          * SmackJmpTransport) a reply without a "from" is rejected; the unauthenticated sign-up stream keeps accepting it.
          */
-        fun replyFilter(req: IQ, allowNoFrom: Boolean): StanzaFilter = AndFilter(
-            StanzaIdFilter(req),
-            OrFilter(IQTypeFilter.RESULT, IQTypeFilter.ERROR),
-            StanzaFilter { s ->
-                val from = s.from
-                (from == null && allowNoFrom) || (from != null && (req.to == null || from == req.to || from.asBareJid() == req.to.asBareJid()))
-            },
-        )
+        fun replyFilter(req: IQ, allowNoFrom: Boolean): StanzaFilter = replyFilter(req, allowNoFrom, null)
+
+        /**
+         * 2.2.38: as above, plus one case. A request addressed to OUR OWN bare account JID ([ownAccount], used for the carbons
+         * <enable/>) is answered by our server on the account's behalf, usually with no "from" and otherwise from that same
+         * bare JID. Only those two replies count. A reply from the server domain, a stranger or one of our full JIDs does not.
+         * Every other request (including one to the server domain) keeps the strict rule above.
+         */
+        fun replyFilter(req: IQ, allowNoFrom: Boolean, ownAccount: org.jxmpp.jid.Jid?): StanzaFilter {
+            val to = req.to
+            val toOwnAccount = ownAccount != null && to != null && to == ownAccount.asBareJid()
+            return AndFilter(
+                StanzaIdFilter(req),
+                OrFilter(IQTypeFilter.RESULT, IQTypeFilter.ERROR),
+                StanzaFilter { s ->
+                    val from = s.from
+                    if (toOwnAccount) from == null || from == to
+                    else (from == null && allowNoFrom) || (from != null && (to == null || from == to || from.asBareJid() == to.asBareJid()))
+                },
+            )
+        }
     }
 
     override fun register(domain: String, username: String, password: String, net: JmpNet) {

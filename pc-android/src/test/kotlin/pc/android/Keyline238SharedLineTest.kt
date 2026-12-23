@@ -101,11 +101,12 @@ class Keyline238SharedLineTest {
         assertNull("a forged carbon never rings", r.calls.call.value)
     }
 
-    @Test fun a_carbon_from_our_own_account_is_accepted_bare_or_with_a_resource() {
+    // 2.2.38 fix 2 (XEP-0280 section 7): only the exact bare JID counts; a full JID with a resource is dropped.
+    @Test fun a_carbon_from_our_own_account_is_accepted_only_from_the_exact_bare_jid() {
         val r = Rig()
         r.stream.carbon(ME, carbonXml("received", GW, "$ME/keyline", "c1", "hi"))
         r.stream.carbon("$ME/phone2", carbonXml("received", GW, "$ME/keyline", "c2", "again"))
-        assertEquals(listOf("hi", "again"), r.client.texts.value.map { it.body })
+        assertEquals(listOf("hi"), r.client.texts.value.map { it.body })
     }
 
     @Test fun a_malformed_or_wrong_namespace_carbon_is_dropped() {

@@ -210,7 +210,8 @@ object PhoneLinkEntry {
         var regBusy by remember { mutableStateOf(false) }
         var regError by remember { mutableStateOf<String?>(null) }
         val pickBrowse = remember { pc.android.phonelink.JmpPickBrowseState() }
-        var screen by rememberSaveable { mutableStateOf(if (valid) (if (gn.hasNumber && gn.step != GetNumberStep.PICK) 10 else 0) else 10) }
+        // 2.2.38: a working line opens the tabs even with an unfinished (or finished-but-not-closed) number order; that order stays on Setup.
+        var screen by rememberSaveable { mutableStateOf(PhoneLinkLanding.startScreen(valid, runCatching { JmpRuntime.anyPhoneNumber(ctx) }.getOrDefault(false), PhoneLinkLanding.hasPendingOrder(gn))) }
         var linkError by remember { mutableStateOf(false) }
         var thread by rememberSaveable { mutableStateOf("") }
         var cmdNode by rememberSaveable { mutableStateOf("") }
@@ -617,7 +618,9 @@ object PhoneLinkEntry {
                         onSignOut = { JmpRuntime.removeLine(ctx, l.id); linesVersion++; activeLineId = JmpRuntime.activeLineId(ctx); account = JmpRuntime.lines(ctx).firstOrNull()?.account?.bareJid },
                     )
                 }
-                val setupContent: @Composable () -> Unit = { JmpActivateScreen(license, embedded = true, onGetPhoneLink = { screen = 1 }, onMoveNumber = { screen = 2 }, onBack = onBack, onGetNumber = { screen = 10 },
+                val setupContent: @Composable () -> Unit = { JmpActivateScreen(license, embedded = true,
+                    pendingOrder = if (PhoneLinkLanding.hasPendingOrder(gn)) pc.android.phonelink.PendingOrderUi(gn.pretty, gn.step == GetNumberStep.DONE) { screen = 10 } else null,
+                    onGetPhoneLink = { screen = 1 }, onMoveNumber = { screen = 2 }, onBack = onBack, onGetNumber = { screen = 10 },
                     jmp = JmpStepUi(status, account,
                         onSignIn = { j, p ->
                             val added = JmpRuntime.addLine(ctx, JmpAccount(j, p))
@@ -637,7 +640,7 @@ object PhoneLinkEntry {
                             onBring = { if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else startFlow(2) },
                             onShareLog = shareLogHook)),
                     lines = lineUis,
-                    onAddNumber = { clearGn(); screen = 10 },
+                    onAddNumber = { if (!PhoneLinkLanding.hasPendingOrder(gn)) clearGn(); screen = 10 },   // a pending order is resumed, never cleared
                     onJoinSharedLine = { invite, replaceExisting ->
                         // HOSS B1: only reached from the explicit confirmation step. A saved line with the same JID is
                         // replaced only when the user confirmed "Replace the saved sign-in for <jid>?".
@@ -686,7 +689,7 @@ object PhoneLinkEntry {
                     badgeCalls = counts.values.sumOf { it.missed }, badgeTexts = counts.values.sumOf { it.texts },
                     onOpenThread = { thread = it; screen = 4 },
                     onCall = { n -> ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n, activeLine?.id)) },
-                    onCallsViewed = { if ((actCtx as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) != false) JmpRuntime.markAllCallsViewed(ctx) },
+                    onCallsViewed = { shown -> (shown ?: activeLine?.id)?.let { id -> if ((actCtx as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) != false) JmpRuntime.markCallsViewed(ctx, id) } },
                     chooseContact = { fill -> pc.android.phonelink.ChooseContactRow(onNumber = fill, onNamesChanged = { namesVersion++ }) },
                     setup = setupContent,
                 )

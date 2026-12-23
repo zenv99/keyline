@@ -58,7 +58,9 @@ class FakeJmpStream : JmpTransport {
     /** 2.2.38: lets a test make the carbons requests slow or failing (runs on the caller's thread). */
     @Volatile var carbonIqHook: ((String) -> Unit)? = null
     /** A Message Carbons copy as the server would deliver it: [outerFrom] is the OUTER stanza's sender. */
-    fun carbon(outerFrom: String?, xml: String) = listener?.onCarbon(outerFrom, xml)
+    fun carbon(outerFrom: String?, xml: String, outerDelayed: Boolean = false) = listener?.onCarbon(outerFrom, xml, outerDelayed)
+    /** Who each carbons request (the disco#info check and the enable) was addressed to. */
+    val carbonTos = mutableListOf<String>()
     var own = "me@example.com/keyline"
     override val ownJid: String? get() = if (connected) own else null
     override fun sendElement(toJid: String, childXml: String, id: String) { if (!connected) throw IllegalStateException("offline"); elements += toJid to childXml }
@@ -68,9 +70,9 @@ class FakeJmpStream : JmpTransport {
     override fun iq(toJid: String, type: String, childXml: String, timeoutMs: Long): String {
         if (!connected) throw IllegalStateException("offline")
         // 2.2.38: carbons. Kept apart from [iqs] so older tests that count iqs are unaffected.
-        if (childXml.contains(JmpCarbons.DISCO_INFO)) { carbonIqs += childXml; carbonIqHook?.invoke(childXml)
+        if (childXml.contains(JmpCarbons.DISCO_INFO)) { carbonIqs += childXml; carbonTos += toJid; carbonIqHook?.invoke(childXml)
             return "<query xmlns='" + JmpCarbons.DISCO_INFO + "'><identity category='server' type='im'/>" + (if (carbonsAdvertised) "<feature var='" + JmpCarbons.NS + "'/>" else "") + "</query>" }
-        if (childXml.startsWith("<enable xmlns='" + JmpCarbons.NS)) { carbonIqs += childXml; carbonIqHook?.invoke(childXml); carbonsEnabled++; return "" }
+        if (childXml.startsWith("<enable xmlns='" + JmpCarbons.NS)) { carbonIqs += childXml; carbonTos += toJid; carbonIqHook?.invoke(childXml); carbonsEnabled++; return "" }
         iqs += childXml
         if (childXml.startsWith("<jingle")) { jingles += toJid to childXml; jingleError?.let { jingleError = null; throw JmpIqException(it, it) }; return "" }
         if (childXml.startsWith("<services")) return extDisco

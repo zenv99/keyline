@@ -34,7 +34,7 @@ interface JmpTransport {
         /** A Jingle IQ set (XEP-0166). False: unknown session, answered item-not-found. */
         fun onJingle(fromJid: String, childXml: String): Boolean = false
         /** 2.2.38: a carbons element (XEP-0280) with the outer stanza's sender; the client checks it is really from us. */
-        fun onCarbon(outerFrom: String?, carbonXml: String) {}
+        fun onCarbon(outerFrom: String?, carbonXml: String, outerDelayed: Boolean = false) {}
     }
     var listener: Listener?
     /** Connects and signs in (resuming if possible). Throws [JmpAuthException] for a wrong JID or password. */
@@ -167,8 +167,11 @@ class JmpClient(
     val unreadCount: Int get() = JmpUnread.count(_texts.value, _readMarks.value)
     /** Marks [thread] read up to now. */
     fun markRead(thread: String) {
-        val m = _readMarks.value + (thread to clock()); _readMarks.value = m
-        runCatching { vault.saveReadMarks(m) }
+        // 2.2.38: one lock for every read-mark change, so a thread read and a Calls view can never overwrite each other's saved marks.
+        synchronized(lock) {
+            val m = _readMarks.value + (thread to clock()); _readMarks.value = m
+            runCatching { vault.saveReadMarks(m) }
+        }
         runCatching { onThreadRead?.invoke(thread) }
     }
     /** 2.2.38: call history (newest last) and the missed calls not yet seen on the Calls tab. */
@@ -177,8 +180,10 @@ class JmpClient(
     val missedUnread: Int get() = JmpCallLog.missedUnread(_callLog.value, _readMarks.value)
     /** The Calls tab was viewed: missed calls up to now are seen. Kept across restarts. */
     fun markCallsViewed() {
-        val m = _readMarks.value + (JmpCallLog.CALLS_MARK to clock()); _readMarks.value = m
-        runCatching { vault.saveReadMarks(m) }
+        synchronized(lock) {
+            val m = _readMarks.value + (JmpCallLog.CALLS_MARK to clock()); _readMarks.value = m
+            runCatching { vault.saveReadMarks(m) }
+        }
     }
     private fun recordCall(call: JmpCall?, prev: JmpCall?) {
         val e = call?.let { JmpCallLog.entryFor(it, prev, clock()) } ?: return
@@ -343,25 +348,28 @@ class JmpClient(
         val domain = vault.account()?.domain ?: return
         val info = transport.iq(domain, "get", JmpCarbons.DISCO_REQUEST, 15_000)
         if (!JmpCarbons.advertises(info)) return
-        transport.iq(domain, "set", JmpCarbons.ENABLE, 15_000)
+        // 2.2.38 fix: carbons are switched on for the ACCOUNT (XEP-0280), so the request goes to our own bare JID, not the server domain.
+        val own = JmpCarbons.bare(transport.ownJid ?: vault.account()?.bareJid).takeIf { it.isNotEmpty() } ?: return
+        transport.iq(own, "set", JmpCarbons.ENABLE, 15_000)
         carbonsOn = true
     }
 
-    override fun onCarbon(outerFrom: String?, carbonXml: String) {
+    override fun onCarbon(outerFrom: String?, carbonXml: String, outerDelayed: Boolean) {
         val c = JmpCarbons.parse(outerFrom, transport.ownJid ?: vault.account()?.bareJid, carbonXml) ?: return   // forged or malformed: dropped
         lastTrafficMs = clock()
         val at = c.stampMs ?: clock()
+        val late = c.delayed || outerDelayed   // a stored copy: the delay stamp may sit on the inner message, the forward or the outer message
         if (c.sent) {
             val thread = JmpAddress.threadFor(c.to) ?: return
             val body = c.body?.takeIf { it.isNotBlank() }
             if (body != null) add(JmpText(c.id ?: newId(), thread, true, body, at, JmpText.State.SENT), dupWindowMs = if (c.id == null) DUP_WINDOW_MS else 0L)   // no alert, no unread
-            if (!c.delayed) c.jmi.forEach { calls.onJmiSent(c.to, it) }
+            if (!late) c.jmi.forEach { calls.onJmiSent(c.to, it) }
         } else {
             val thread = JmpAddress.threadFor(c.from) ?: return
             val body = c.body?.takeIf { it.isNotBlank() }
             if (body != null) receive(thread, body, c.id, at)
             // A stored (delayed) copy never starts a ring. A live one is the same call as the direct copy: the call manager ignores a repeated sid.
-            if (!c.delayed) c.jmi.forEach { calls.onJmi(c.from, it) }
+            if (!late) c.jmi.forEach { calls.onJmi(c.from, it) }
         }
     }
 

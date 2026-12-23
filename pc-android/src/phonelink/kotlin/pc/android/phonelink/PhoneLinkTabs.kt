@@ -59,6 +59,16 @@ enum class PhoneTab { CALLS, TEXTS, SETUP }
  */
 object PhoneLinkLanding {
     fun initialTab(hasNumberLine: Boolean): PhoneTab = if (hasNumberLine) PhoneTab.TEXTS else PhoneTab.SETUP
+
+    /** A saved number order that is not just "picking": unfinished, or finished but its finish screen was never closed. */
+    fun hasPendingOrder(p: GetNumberProgress): Boolean = p.hasNumber && p.step != GetNumberStep.PICK
+
+    /**
+     * The first screen of Phone Link (10 = the get-a-number flow, 0 = the tabs). A working line always opens the tabs; a pending order is then
+     * reached from a row on Setup and is never dropped. With no working line a pending order resumes in the flow, as before.
+     */
+    fun startScreen(unlocked: Boolean, hasWorkingLine: Boolean, pendingOrder: Boolean): Int =
+        if (!unlocked) 10 else if (pendingOrder && !hasWorkingLine) 10 else 0
 }
 
 /** One saved line in the line picker (shown only when more than one line is saved). */
@@ -96,7 +106,8 @@ fun PhoneLinkTabsScreen(
     badgeTexts: Int,
     onOpenThread: (String) -> Unit,
     onCall: (String) -> Unit,
-    onCallsViewed: () -> Unit,
+    /** The Calls tab is showing this line's calls (null: no line chosen yet). Called again when the shown line changes. */
+    onCallsViewed: (String?) -> Unit,
     chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?,
     setup: @Composable () -> Unit,
 ) {
@@ -111,7 +122,8 @@ fun PhoneLinkTabsScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 PhoneTab.CALLS -> {
-                    LaunchedEffect(Unit) { onCallsViewed() }
+                    val shownLine = lines.firstOrNull { it.selected }?.id
+                    LaunchedEffect(shownLine) { onCallsViewed(shownLine) }
                     CallsPane(calls, lineLabel, noNumber, onPickNumber, onCall, chooseContact)
                 }
                 PhoneTab.TEXTS -> TextsPane(texts, readMarks, lineLabel, noNumber, onPickNumber, onOpenThread, chooseContact)

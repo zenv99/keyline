@@ -62,7 +62,8 @@ class PhoneLinkCallActivity : ComponentActivity() {
     /** Bind to the intent's line (or the ringing line). Returns true when the screen is on the line the intent asked for. */
     private fun bindFor(i: Intent?): Boolean {
         val known = JmpRuntime.lines(this).map { it.id }
-        val ring = if (i?.action == ACTION_DIAL) null else JmpRuntime.ringingLineId
+        // The ringing line, else a line with a live call (the ring marker is cleared as soon as a call stops ringing).
+        val ring = if (i?.action == ACTION_DIAL) null else JmpRuntime.ringingLineId ?: known.firstOrNull { JmpRuntime.clientFor(this, it).calls.call.value?.live == true }
         val target = pc.android.phonelink.PhoneLinkCallLine.resolve(i?.getStringExtra(EXTRA_LINE_ID), ring, JmpRuntime.activeLineId(this), known) ?: return true
         val cur = boundLineId
         val curLive = cur != null && JmpRuntime.clientFor(this, cur).calls.call.value?.live == true

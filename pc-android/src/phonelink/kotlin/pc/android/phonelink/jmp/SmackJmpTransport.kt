@@ -117,7 +117,9 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
                 val body = m.body; val from = m.from?.toString()
                 if (body != null && from != null) listener?.onMessage(from, body, id)
                 // 2.2.38: carbons (XEP-0280). The client checks the outer sender is our own account; forged ones are dropped there.
-                m.extensions.filter { it.namespace == JmpCarbons.NS }.forEach { listener?.onCarbon(from, it.toXML().toString()) }
+                // A stored copy carries a delay stamp on the OUTER message; pass that on so an old call copy can never ring.
+                val outerDelayed = m.getExtension(DELAY_QNAME) != null
+                m.extensions.filter { it.namespace == JmpCarbons.NS }.forEach { listener?.onCarbon(from, it.toXML().toString(), outerDelayed) }
                 // Calls: JMI (XEP-0353). A delayed (offline-stored) propose is stale, so ignore anything with a delay stamp.
                 if (from != null && m.getExtension(DELAY_QNAME) == null)
                     m.extensions.filter { it.namespace == JMI_NS }.forEach { listener?.onJmi(from, it.toXML().toString()) }
@@ -173,7 +175,7 @@ class SmackJmpTransport(private val androidContext: android.content.Context?) : 
             // 2.2.27: cheogram.com answers the "jabber:iq:register" command from cheogram.com/CHEOGRAM%jabber:iq:register.
             // Smack's default IQReplyFilter needs an exact from match, so that reply was dropped and the call timed out
             // (NoResponseEx). Match the bare domain instead; other domains are still rejected.
-            val res: IQ = c.createStanzaCollectorAndSend(SmackJmpRegistrar.replyFilter(req, allowNoFrom = false), req).nextResultOrThrow(timeoutMs)   // 2.2.28: reject replies without "from"
+            val res: IQ = c.createStanzaCollectorAndSend(SmackJmpRegistrar.replyFilter(req, allowNoFrom = false, ownAccount = c.user), req).nextResultOrThrow(timeoutMs)   // 2.2.28: reject replies without "from"
             (res as? RawIq)?.raw ?: ""
         } catch (e: XMPPException.XMPPErrorException) {
             val cond = e.stanzaError?.condition?.toString() ?: "error"
