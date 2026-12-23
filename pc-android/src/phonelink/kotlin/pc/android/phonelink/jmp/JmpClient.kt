@@ -282,20 +282,30 @@ class JmpClient(
     /** Starts (or keeps) the connection if unlocked and signed in. Called by the service and when the screen opens. */
     fun start(net: JmpNet = this.net) {
         this.net = net
-        if (!licensed()) { _status.value = Status.LOCKED; return }
-        if (vault.account() == null) { _status.value = Status.SIGNED_OUT; return }
+        if (!licensed()) { synchronized(lock) { _status.value = Status.LOCKED }; return }
+        if (vault.account() == null) { synchronized(lock) { _status.value = Status.SIGNED_OUT }; return }
         // A stream that a pending stop() is still closing is not a live one: connect again (after that close).
-        synchronized(lock) { wanted = true; if (loop?.isActive == true || (transport.connected && pendingDisconnect?.isActive != true)) return; connectLoop() }
+        synchronized(lock) {
+            wanted = true
+            if (transport.connected && pendingDisconnect?.isActive != true) { _status.value = Status.ONLINE; return }
+            if (loop?.isActive == true) return
+            connectLoop()
+        }
     }
 
     fun stop() {
-        synchronized(lock) { wanted = false; loop?.cancel(); loop = null; pinger?.cancel(); pinger = null; scheduleDisconnect() }
-        if (_status.value == Status.ONLINE || _status.value == Status.CONNECTING) _status.value = Status.OFFLINE
+        synchronized(lock) {
+            loopGen++
+            wanted = false; loop?.cancel(); loop = null; pinger?.cancel(); pinger = null; scheduleDisconnect()
+            if (_status.value == Status.ONLINE || _status.value == Status.CONNECTING) _status.value = Status.OFFLINE
+        }
     }
     /** The close of the stream a stop left behind. Read and written only under [lock]. */
     private var pendingDisconnect: kotlinx.coroutines.Job? = null
     /** Counts connects. A close that has not started yet when a newer connect begins is skipped, so a late close can never end the new stream. */
     private var connectGen = 0L
+    /** Counts connect loops. A superseded loop that was blocked in transport.connect must never write status, wanted, attempts or vault. Read/written under [lock]. */
+    private var loopGen = 0L
     /** Call under [lock]. Closes run in order, each waits a bounded time for the one before. */
     private fun scheduleDisconnect() {
         val before = pendingDisconnect
@@ -320,8 +330,8 @@ class JmpClient(
         } else vault.saveCandidate(next)
         // stop() leaves BAD_LOGIN, SIGNED_OUT or LOCKED as they were. Clear that stale status now, so whoever waits for this
         // sign-in never mistakes the old result for the new one before the connect loop (on IO) sets CONNECTING.
-        _status.value = if (!licensed()) Status.LOCKED else Status.OFFLINE
-        attempts = 0; start()
+        synchronized(lock) { _status.value = if (!licensed()) Status.LOCKED else Status.OFFLINE; attempts = 0 }
+        start()
     }
 
     fun signOut() { stop(); vault.clear(); _texts.value = emptyList(); _callLog.value = emptyList(); _readMarks.value = mapOf(JmpUnread.ALL to clock()); _status.value = Status.SIGNED_OUT }
@@ -349,15 +359,20 @@ class JmpClient(
     }
 
     private fun connectLoop() {
+        val myGen = ++loopGen
         loop = scope.launch(io) {
             // Sign-in on a phone that was connected: the old stream is closed first, never after this one is up (that left ONLINE on a dead stream).
-            val closing = synchronized(lock) { pendingDisconnect }
+            val closing = synchronized(lock) { if (loopGen != myGen) return@launch; pendingDisconnect }
             if (closing != null) withTimeoutOrNull(disconnectWaitMs) { closing.join() }   // bounded: a hung close must never block the reconnect
-            synchronized(lock) { connectGen++ }
-            while (isActive && wanted) {
-                val acc = vault.account() ?: run { _status.value = Status.SIGNED_OUT; return@launch }
-                if (!licensed()) { _status.value = Status.LOCKED; return@launch }
-                _status.value = Status.CONNECTING
+            synchronized(lock) { if (loopGen != myGen || !wanted) return@launch; connectGen++ }
+            while (isActive) {
+                val acc = synchronized(lock) {
+                    if (loopGen != myGen || !wanted) return@launch
+                    val a = vault.account() ?: run { _status.value = Status.SIGNED_OUT; return@launch }
+                    if (!licensed()) { _status.value = Status.LOCKED; return@launch }
+                    _status.value = Status.CONNECTING
+                    a
+                }
                 // The saved (or just typed) sign-in goes first. Only if the server refuses it, the passwords of a Stop sharing that is not
                 // settled are tried: newest first, then the old one (a lost answer, a late change or a closed app can leave any of them).
                 val pc = vault.passwordChange()
@@ -367,25 +382,47 @@ class JmpClient(
                     var refused = 0
                     var done = false
                     for (candTry in tries) {
+                        if (synchronized(lock) { loopGen != myGen || !wanted }) return@launch
                         try {
                             transport.connect(candTry, net)
-                            if (transport.connected) { pendingFirst = false; signedIn(acc, pc, cand, candTry); return@launch }
+                            // Guard every post-connect write under [lock]: a superseded loop that unblocks late must not touch state or vault.
+                            val finish = synchronized(lock) {
+                                if (loopGen != myGen || !wanted) return@launch
+                                if (transport.connected) { pendingFirst = false; signedIn(acc, pc, cand, candTry); true } else false
+                            }
+                            if (finish) return@launch
                             done = true   // 2.2.33: connect returned without a stream error but the stream is not signed in: retry, never sit idle.
                             break
-                        } catch (e: JmpAuthException) { refused++ }
+                        } catch (e: JmpAuthException) {
+                            if (synchronized(lock) { loopGen != myGen || !wanted }) return@launch
+                            refused++
+                        }
                     }
-                    if (!done && refused == tries.size) {
-                        // Every password was refused, the candidate too: it is dropped, the saved sign-in stays as it was.
-                        if (cand != null) vault.clearCandidate()
-                        _status.value = Status.BAD_LOGIN; wanted = false; return@launch
+                    val exitLoop = synchronized(lock) {
+                        if (loopGen != myGen || !wanted) true
+                        else if (!done && refused == tries.size) {
+                            // Every password was refused, the candidate too: it is dropped, the saved sign-in stays as it was.
+                            if (cand != null) vault.clearCandidate()
+                            _status.value = Status.BAD_LOGIN; wanted = false; true
+                        } else {
+                            _status.value = Status.OFFLINE; false
+                        }
                     }
-                    _status.value = Status.OFFLINE
+                    if (exitLoop) return@launch
                 }
                 catch (e: Exception) {
-                    _status.value = Status.OFFLINE
+                    val stale = synchronized(lock) {
+                        if (loopGen != myGen || !wanted) true
+                        else { _status.value = Status.OFFLINE; false }
+                    }
+                    if (stale) return@launch
                     JmpConnect.streamErrorCondition(e)?.let { JmpConnect.log("stream connect error condition=$it retry=1") }   // 2.2.33
                 }
-                sleep(JmpBackoff.delayMs(attempts++))
+                val waitMs = synchronized(lock) {
+                    if (loopGen != myGen || !wanted) return@launch
+                    JmpBackoff.delayMs(attempts++)
+                }
+                sleep(waitMs)
             }
         }
     }
@@ -525,7 +562,7 @@ class JmpClient(
     }
 
     override fun onConnected(resumed: Boolean) {
-        attempts = 0; lastTrafficMs = clock(); _status.value = Status.ONLINE
+        synchronized(lock) { if (!wanted) return; attempts = 0; lastTrafficMs = clock(); _status.value = Status.ONLINE }
         if (!resumed) { carbonsOn = false; scope.launch(io) { runCatching { enableCarbons() } } }
         if (!resumed) flushOutbox()
         startPinger()
@@ -536,9 +573,18 @@ class JmpClient(
         if (error != null) JmpConnect.streamErrorCondition(error)?.let { JmpConnect.log("stream closed condition=$it") }
         pinger?.cancel()
         calls.onStreamLost()
-        if (!wanted) return
-        _status.value = Status.OFFLINE
-        synchronized(lock) { if (loop?.isActive != true) loop = scope.launch(io) { sleep(JmpBackoff.delayMs(attempts++)); synchronized(lock) { if (wanted && !transport.connected) connectLoop() } } }
+        synchronized(lock) {
+            if (!wanted) return
+            _status.value = Status.OFFLINE
+            if (loop?.isActive != true) {
+                val gen = ++loopGen
+                val waitMs = JmpBackoff.delayMs(attempts++)
+                loop = scope.launch(io) {
+                    sleep(waitMs)
+                    synchronized(lock) { if (loopGen == gen && wanted && !transport.connected) connectLoop() }
+                }
+            }
+        }
     }
 
     private fun startPinger() {

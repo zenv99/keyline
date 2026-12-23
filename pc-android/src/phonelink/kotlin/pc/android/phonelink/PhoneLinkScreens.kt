@@ -611,8 +611,14 @@ fun JmpActivateScreen(
                                     // A replace checks the code's sign-in first (off the main thread), so this can take a moment.
                                     val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { onJoinSharedLine(pending, exists && replaceOk) }
                                     joinBusy = false
-                                    val notChecked = wasReplace && !ok && pc.android.phonelink.jmp.JmpRuntime.lastReplaceResult == pc.android.phonelink.jmp.JmpRuntime.ReplaceResult.NOT_CHECKED
-                                    shareOk = if (ok) PhoneLinkCopy.JOIN_SHARED_ADDED else if (notChecked) PhoneLinkCopy.JOIN_SHARED_NOT_CHECKED else if (wasReplace) PhoneLinkCopy.JOIN_SHARED_NOT_REPLACED else PhoneLinkCopy.JOIN_SHARED_EXISTS
+                                    val lastRes = if (wasReplace && !ok) pc.android.phonelink.jmp.JmpRuntime.lastReplaceResult else null
+                                    shareOk = when {
+                                        ok -> PhoneLinkCopy.JOIN_SHARED_ADDED
+                                        lastRes == pc.android.phonelink.jmp.JmpRuntime.ReplaceResult.SAME -> PhoneLinkCopy.JOIN_SHARED_SAME
+                                        lastRes == pc.android.phonelink.jmp.JmpRuntime.ReplaceResult.NOT_CHECKED -> PhoneLinkCopy.JOIN_SHARED_NOT_CHECKED
+                                        wasReplace -> PhoneLinkCopy.JOIN_SHARED_NOT_REPLACED
+                                        else -> PhoneLinkCopy.JOIN_SHARED_EXISTS
+                                    }
                                     shareInput = ""
                                     review = null
                                     foreignOk = false

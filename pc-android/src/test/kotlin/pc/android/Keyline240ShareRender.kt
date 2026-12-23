@@ -149,6 +149,7 @@ abstract class Keyline240ShareRenderBase(private val tag: String, private val fo
     @Test fun r8_replace_not_checked() = replaceAnswer(false, JmpRuntime.ReplaceResult.NOT_CHECKED, PhoneLinkCopy.JOIN_SHARED_NOT_CHECKED, "8-replace-not-checked")
     @Test fun r9_replace_refused() = replaceAnswer(false, JmpRuntime.ReplaceResult.REFUSED, PhoneLinkCopy.JOIN_SHARED_NOT_REPLACED, "9-replace-refused")
     @Test fun r10_replace_success() = replaceAnswer(true, JmpRuntime.ReplaceResult.REPLACED, PhoneLinkCopy.JOIN_SHARED_ADDED, "10-replace-success")
+    @Test fun r11_replace_same() = replaceAnswer(false, JmpRuntime.ReplaceResult.SAME, PhoneLinkCopy.JOIN_SHARED_SAME, "11-replace-same")
 }
 
 @org.robolectric.annotation.Config(sdk = [34], qualifiers = "w360dp-h780dp-night-xxhdpi") class Keyline240ShareRenderDark : Keyline240ShareRenderBase("dark", 1.0f)

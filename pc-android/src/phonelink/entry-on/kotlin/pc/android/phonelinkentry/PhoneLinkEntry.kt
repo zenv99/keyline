@@ -712,7 +712,7 @@ object PhoneLinkEntry {
                                 // Not checked (offline, timed out): the saved sign-in stays and the new one is kept and tried again later.
                                 val r = JmpRuntime.replaceFromCode(ctx, invite)
                                 JmpRuntime.lastReplaceResult = r
-                                val ok = r == JmpRuntime.ReplaceResult.REPLACED || r == JmpRuntime.ReplaceResult.SAME
+                                val ok = r == JmpRuntime.ReplaceResult.REPLACED
                                 activeLineId = JmpRuntime.activeLineId(ctx)
                                 linesVersion++
                                 ok

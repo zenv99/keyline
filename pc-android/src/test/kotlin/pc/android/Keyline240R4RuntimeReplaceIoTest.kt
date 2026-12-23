@@ -202,7 +202,7 @@ class Keyline240R4RuntimeReplaceIoTest {
         val c2 = client(line.id)
         assertEquals("candidate survives the restart", ownerNew, mv.vaultFor(line.id).candidate()!!.password)
         c2.start(net)
-        until("candidate signed in after restart") { c2.status.value == JmpClient.Status.ONLINE && mv.vaultFor(line.id).account()!!.password == ownerNew }
+        until("candidate signed in after restart") { c2.status.value == JmpClient.Status.ONLINE && mv.vaultFor(line.id).account()!!.password == ownerNew && mv.vaultFor(line.id).candidate() == null }
         assertNull(mv.vaultFor(line.id).candidate())
     }
 
@@ -217,7 +217,7 @@ class Keyline240R4RuntimeReplaceIoTest {
         assertEquals(ownerNew, mv.vaultFor(line.id).candidate()!!.password)
         online(line.id)
         c.start(net)   // back online: the connect loop runs again
-        until("candidate signed in once online") { c.status.value == JmpClient.Status.ONLINE && mv.vaultFor(line.id).account()!!.password == ownerNew }
+        until("candidate signed in once online") { c.status.value == JmpClient.Status.ONLINE && mv.vaultFor(line.id).account()!!.password == ownerNew && mv.vaultFor(line.id).candidate() == null }
     }
 
     @Test fun same_password_code_is_same_and_success_is_replaced() {
