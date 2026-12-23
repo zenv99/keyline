@@ -1,11 +1,16 @@
 package pc.android.phonelink
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -124,9 +129,9 @@ fun PhoneLinkTabsScreen(
                 PhoneTab.CALLS -> {
                     val shownLine = lines.firstOrNull { it.selected }?.id
                     LaunchedEffect(shownLine) { onCallsViewed(shownLine) }
-                    CallsPane(calls, lineLabel, noNumber, onPickNumber, onCall, chooseContact)
+                    CallsPane(calls, lineLabel, noNumber, onPickNumber, onCall, onOpenThread, chooseContact)
                 }
-                PhoneTab.TEXTS -> TextsPane(texts, readMarks, lineLabel, noNumber, onPickNumber, onOpenThread, chooseContact)
+                PhoneTab.TEXTS -> TextsPane(texts, readMarks, lineLabel, noNumber, onPickNumber, onOpenThread, onCall, chooseContact)
                 PhoneTab.SETUP -> setup()
             }
         }
@@ -202,65 +207,208 @@ private fun LineNotes(lineLabel: String?, noNumber: Boolean, onPickNumber: (() -
     }
 }
 
+/** 2.2.39: one lookup for both tabs. */
+private class Lookup(
+    val state: PhoneContactsState,
+    val query: String,
+    val browseAll: Boolean,
+    val recent: List<RecentPerson>,
+    val contacts: List<PhoneContact>,
+    val az: List<Pair<Char, List<PhoneContact>>>,
+)
+
+data class RecentPerson(val thread: String, val title: String)
+
+@Composable
+private fun rememberLookup(query: String, browseAll: Boolean, recentThreads: List<String>): Lookup {
+    val st = rememberPhoneContacts()
+    val names = LocalContactNames.current
+    val recent = remember(recentThreads, query, names) {
+        val q = query.trim(); val f = ContactLookup.fold(q); val d = q.filter { it.isDigit() }
+        val seen = HashSet<String>()
+        recentThreads.filter { it != JmpAddress.SERVICE_THREAD || q.isEmpty() }.filter { t ->
+            q.isEmpty() || ContactLookup.fold(JmpContacts.title(t, names)).contains(f) || (d.isNotEmpty() && t.filter { it.isDigit() }.contains(d))
+        }.filter { seen.add(it) }.map { RecentPerson(it, JmpContacts.title(it, names)) }
+    }
+    val contacts = remember(st.contacts, query, recent, browseAll) {
+        if (!browseAll && query.isBlank()) emptyList()
+        else {
+            val recentKeys = if (browseAll) emptySet() else recent.filter { it.thread != JmpAddress.SERVICE_THREAD }.map { PhoneNumbers.key(it.thread) }.toSet()
+            ContactLookup.withoutRecent(ContactLookup.search(st.contacts, if (browseAll) "" else query), recentKeys)
+        }
+    }
+    val az = remember(contacts, browseAll) {
+        if (!browseAll) emptyList() else contacts.groupBy { pc.android.home.contactIndexLetter(it.name) }.toList()
+            .sortedWith(compareBy({ it.first == '#' }, { it.first }))
+    }
+    return Lookup(st, query, browseAll, recent, contacts, az)
+}
+
+/** The typed number is already a contact or recent row: don't repeat it. */
+private fun typedIsShown(l: Lookup): Boolean {
+    val n = (PhoneNumbers.check(l.query) as? NumberCheck.Ok)?.e164 ?: return false
+    val k = PhoneNumbers.key(n)
+    return l.contacts.any { it.key == k } || l.recent.any { PhoneNumbers.key(it.thread) == k }
+}
+
+@Composable
+private fun LookupContactsHeader() = SectionHeader(PhoneLinkCopy.CONTACTS)
+
+private fun androidx.compose.foundation.lazy.LazyListScope.lookupItems(
+    l: Lookup, textsTab: Boolean, noNumber: Boolean, onText: (String) -> Unit, onCall: (String) -> Unit,
+    chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?, onPicked: (String) -> Unit,
+) {
+    val searching = l.query.isNotBlank()
+    if ((searching || l.browseAll) && !typedIsShown(l)) item(key = "typed") { TypedNumberRow(l.query, noNumber, textsTab, onText, onCall) }
+    if (l.browseAll) {
+        if (!l.state.granted) {
+            item(key = "show") { ShowContactsRow(l.state.ask) }
+        } else if (l.state.loaded && l.contacts.isEmpty()) {
+            item(key = "none") { LookupNote(PhoneLinkCopy.NO_CONTACTS_SHOWN, "kl-lookup-empty") }
+        }
+        l.az.forEach { (letter, list) ->
+            item(key = "letter-$letter") { SectionHeader(letter.toString()) }
+            items(list, key = { "c-" + it.contactId + "-" + it.key + "-" + it.raw }) { c -> ContactResultRow(c, textsTab, noNumber, onText, onCall) }
+        }
+    } else if (searching) {
+        if (!l.state.granted) item(key = "show") { ShowContactsRow(l.state.ask) }
+        if (l.contacts.isNotEmpty()) {
+            item(key = "contacts-h") { LookupContactsHeader() }
+            items(l.contacts, key = { "c-" + it.contactId + "-" + it.key + "-" + it.raw }) { c -> ContactResultRow(c, textsTab, noNumber, onText, onCall) }
+        } else if (l.state.granted && l.state.loaded && l.recent.isEmpty() && PhoneNumbers.check(l.query) is NumberCheck.NotANumber) {
+            item(key = "nomatch") { LookupNote(if (l.state.contacts.isEmpty()) PhoneLinkCopy.NO_CONTACTS_SHOWN else PhoneLinkCopy.NO_MATCHES, "kl-lookup-nomatch") }
+        }
+    } else if (!l.state.granted) {
+        item(key = "show") { ShowContactsRow(l.state.ask) }
+    }
+    // Android's own picker stays as the fallback when contacts can't be listed in the app.
+    if (!l.state.granted || (l.state.loaded && l.state.contacts.isEmpty())) {
+        chooseContact?.let { cc -> item(key = "picker") { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { cc(onPicked) } } }
+    }
+}
+
+/** Round "new" button, bottom right, in KeyLine home's style. */
+@Composable
+private fun BoxScope.LookupFab(onClick: () -> Unit) {
+    androidx.compose.material3.FloatingActionButton(onClick, containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk,
+        shape = RoundedCornerShape(18.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("kl-lookup-fab")) {
+        Icon(Icons.Default.Add, PhoneLinkCopy.NEW_LOOKUP)
+    }
+}
+
 @Composable
 private fun CallsPane(calls: List<JmpCallEntry>, lineLabel: String?, noNumber: Boolean, onPickNumber: (() -> Unit)?, onCall: (String) -> Unit,
-                      chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?) {
+                      onText: (String) -> Unit, chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?) {
     val names = LocalContactNames.current
     var query by rememberSaveable { mutableStateOf("") }
-    val typed = typedNumber(query)
-    val q = query.trim().lowercase(); val qd = query.filter { it.isDigit() }
-    val rows = calls.sortedByDescending { it.atMs }.filter { c -> q.isEmpty() || JmpContacts.title(c.thread, names).lowercase().contains(q) || (qd.isNotEmpty() && c.thread.contains(qd)) }
-    Column(Modifier.fillMaxSize().testTag("kl-pt-calls")) {
-        KeylineSearchBarWith(query, { query = it }, PhoneLinkCopy.SEARCH_HINT)
-        LineNotes(lineLabel, noNumber, onPickNumber, "kl-pt-calls")
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { No911Notice() }
-        if (typed != null && !noNumber) PhoneActionRow(PhoneLinkCopy.CALL + " " + JmpAddress.pretty(typed), "kl-pt-call-number") { query = ""; onCall(typed) }
-        chooseContact?.let { Box(Modifier.padding(horizontal = 16.dp)) { it { picked -> query = picked } } }
-        LazyColumn(Modifier.fillMaxSize().testTag("kl-pt-calls-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item { SectionHeader(PhoneLinkCopy.RECENT) }
-            if (rows.isEmpty()) item { Text(PhoneLinkCopy.NO_CALLS, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-pt-calls-empty")) }
-            items(rows, key = { it.id }) { c ->
-                val missed = c.dir == JmpCallEntry.Dir.MISSED
-                val title = JmpContacts.title(c.thread, names)
-                Row(Modifier.fillMaxWidth().clickable(enabled = !noNumber) { onCall(c.thread) }.padding(horizontal = 16.dp, vertical = 9.dp).testTag("kl-pt-call-row"), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(title, null, 48.dp); Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(title, color = if (missed) KeylineColors.Red else KeylineColors.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val icon = when (c.dir) { JmpCallEntry.Dir.IN -> KeylineIcons.CallReceived; JmpCallEntry.Dir.OUT -> KeylineIcons.CallMade; JmpCallEntry.Dir.MISSED -> KeylineIcons.CallMissed }
-                        val word = when (c.dir) { JmpCallEntry.Dir.IN -> PhoneLinkCopy.CALL_INCOMING_WORD; JmpCallEntry.Dir.OUT -> PhoneLinkCopy.CALL_OUTGOING_WORD; JmpCallEntry.Dir.MISSED -> PhoneLinkCopy.CALL_MISSED_WORD }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icon, null, tint = if (missed) KeylineColors.Red else KeylineColors.Accent, modifier = Modifier.size(15.dp))
-                            Text(" " + word + " · " + callTime(c.atMs), color = KeylineColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    var browseAll by rememberSaveable { mutableStateOf(false) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val sorted = remember(calls) { calls.sortedByDescending { it.atMs } }
+    val l = rememberLookup(query, browseAll, remember(sorted) { sorted.map { it.thread } })
+    val shownCalls = remember(sorted, l.recent) { val keep = l.recent.map { it.thread }.toSet(); sorted.filter { it.thread in keep } }
+    CompositionLocalProvider(LocalCopyNumber provides rememberCopyNumber()) {
+    Box(Modifier.fillMaxSize().testTag("kl-pt-calls")) {
+        Column(Modifier.fillMaxSize()) {
+            KeylineSearchBarWith(query, { query = it; if (it.isNotEmpty()) browseAll = false }, PhoneLinkCopy.SEARCH_HINT, focus)
+            LineNotes(lineLabel, noNumber, onPickNumber, "kl-pt-calls")
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { No911Notice() }
+            LazyColumn(Modifier.fillMaxSize().testTag("kl-pt-calls-list"), contentPadding = PaddingValues(bottom = 96.dp)) {
+                if (!l.browseAll) {
+                    if (l.query.isNotBlank() && !typedIsShown(l)) item(key = "typed") { TypedNumberRow(l.query, noNumber, false, onText, onCall) }
+                    item(key = "recent-h") { SectionHeader(PhoneLinkCopy.RECENT) }
+                    if (shownCalls.isEmpty()) item(key = "recent-e") { Text(PhoneLinkCopy.NO_CALLS, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-pt-calls-empty")) }
+                    itemsIndexed(shownCalls, key = { _, c -> "r-" + c.id }) { _, c ->
+                        val missed = c.dir == JmpCallEntry.Dir.MISSED
+                        val title = JmpContacts.title(c.thread, names)
+                        val service = c.thread == JmpAddress.SERVICE_THREAD
+                        Row(Modifier.fillMaxWidth().holdToCopyNumber(c.thread, onTap = { onCall(c.thread) }, tapEnabled = !noNumber && !service)
+                            .padding(horizontal = 16.dp, vertical = 9.dp).testTag("kl-pt-call-row"), verticalAlignment = Alignment.CenterVertically) {
+                            Avatar(title, null, 48.dp); Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(title, color = if (missed) KeylineColors.Red else KeylineColors.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val icon = when (c.dir) { JmpCallEntry.Dir.IN -> KeylineIcons.CallReceived; JmpCallEntry.Dir.OUT -> KeylineIcons.CallMade; JmpCallEntry.Dir.MISSED -> KeylineIcons.CallMissed }
+                                val word = when (c.dir) { JmpCallEntry.Dir.IN -> PhoneLinkCopy.CALL_INCOMING_WORD; JmpCallEntry.Dir.OUT -> PhoneLinkCopy.CALL_OUTGOING_WORD; JmpCallEntry.Dir.MISSED -> PhoneLinkCopy.CALL_MISSED_WORD }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(icon, null, tint = if (missed) KeylineColors.Red else KeylineColors.Accent, modifier = Modifier.size(15.dp))
+                                    Text(" " + word + " · " + callTime(c.atMs), color = KeylineColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (!service && !noNumber) LookupAction(true, title, "kl-pt-call-text") { onText(c.thread) }
+                            if (!noNumber && !service) IconButton({ onCall(c.thread) }, Modifier.size(48.dp).testTag("kl-pt-call-again")) { Icon(Icons.Default.Call, PhoneLinkCopy.CALL, tint = KeylineColors.Accent) }
                         }
                     }
-                    if (!noNumber) IconButton({ onCall(c.thread) }, Modifier.size(48.dp).testTag("kl-pt-call-again")) { Icon(Icons.Default.Call, PhoneLinkCopy.CALL, tint = KeylineColors.Accent) }
+                    if (l.query.isNotBlank()) {
+                        if (!l.state.granted) item(key = "show") { ShowContactsRow(l.state.ask) }
+                        if (l.contacts.isNotEmpty()) {
+                            item(key = "contacts-h") { LookupContactsHeader() }
+                            items(l.contacts, key = { "c-" + it.contactId + "-" + it.key + "-" + it.raw }) { c -> ContactResultRow(c, false, noNumber, onText, onCall) }
+                        } else if (l.state.granted && l.state.loaded && l.recent.isEmpty() && PhoneNumbers.check(l.query) is NumberCheck.NotANumber) {
+                            item(key = "nomatch") { LookupNote(if (l.state.contacts.isEmpty()) PhoneLinkCopy.NO_CONTACTS_SHOWN else PhoneLinkCopy.NO_MATCHES, "kl-lookup-nomatch") }
+                        }
+                        if (!l.state.granted || (l.state.loaded && l.state.contacts.isEmpty())) chooseContact?.let { cc -> item(key = "picker") { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { cc { picked -> query = picked } } } }
+                    } else if (!l.state.granted) {
+                        item(key = "show") { ShowContactsRow(l.state.ask) }
+                        chooseContact?.let { cc -> item(key = "picker") { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { cc { picked -> query = picked } } } }
+                    }
+                } else {
+                    lookupItems(l, false, noNumber, onText, onCall, chooseContact) { picked -> query = picked; browseAll = false }
                 }
             }
         }
+        LookupFab { browseAll = true; query = ""; runCatching { focus.requestFocus() }; kb?.show() }
+    }
     }
 }
 
 @Composable
 private fun TextsPane(texts: List<JmpText>, marks: Map<String, Long>, lineLabel: String?, noNumber: Boolean, onPickNumber: (() -> Unit)?, onOpen: (String) -> Unit,
-                      chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?) {
+                      onCall: (String) -> Unit, chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?) {
     val names = LocalContactNames.current
     var query by rememberSaveable { mutableStateOf("") }
-    val typed = typedNumber(query)
+    var browseAll by rememberSaveable { mutableStateOf(false) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val threads = remember(texts) { texts.groupBy { it.thread }.map { (k, v) -> k to v.maxBy { it.atMs } }.sortedByDescending { it.second.atMs } }
-    val q = query.trim().lowercase(); val qd = query.filter { it.isDigit() }
-    val shown = threads.filter { (t, last) -> q.isEmpty() || JmpContacts.title(t, names).lowercase().contains(q) || last.body.lowercase().contains(q) || (qd.isNotEmpty() && t.contains(qd)) }
-    Column(Modifier.fillMaxSize().testTag("kl-pt-texts")) {
-        KeylineSearchBarWith(query, { query = it }, PhoneLinkCopy.SEARCH_HINT)
-        LineNotes(lineLabel, noNumber, onPickNumber, "kl-pt-texts")
-        if (typed != null) PhoneActionRow(PhoneLinkCopy.TEXT_PREFIX + " " + JmpAddress.pretty(typed), "kl-pt-text-number") { query = ""; onOpen(typed) }
-        chooseContact?.let { Box(Modifier.padding(horizontal = 16.dp)) { it { picked -> query = picked } } }
-        if (threads.isEmpty()) Text(PhoneLinkCopy.NO_TEXTS, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-pt-texts-empty"))
-        LazyColumn(Modifier.fillMaxSize().testTag("kl-pt-texts-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(shown, key = { it.first }) { (t, last) ->
-                Box(Modifier.testTag("kl-jmp-thread-$t")) {
-                    ChatRow(ChatRowUi(id = t, title = JmpContacts.title(t, names), preview = (if (last.out) "You: " else "") + last.body, time = callTime(last.atMs), unread = threadUnread(texts, marks, t)), onClick = { onOpen(t) })
+    val l = rememberLookup(query, browseAll, remember(threads) { threads.map { it.first } })
+    val lastOf = remember(threads) { threads.toMap() }
+    CompositionLocalProvider(LocalCopyNumber provides rememberCopyNumber()) {
+    Box(Modifier.fillMaxSize().testTag("kl-pt-texts")) {
+        Column(Modifier.fillMaxSize()) {
+            KeylineSearchBarWith(query, { query = it; if (it.isNotEmpty()) browseAll = false }, PhoneLinkCopy.SEARCH_HINT, focus)
+            LineNotes(lineLabel, noNumber, onPickNumber, "kl-pt-texts")
+            LazyColumn(Modifier.fillMaxSize().testTag("kl-pt-texts-list"), contentPadding = PaddingValues(bottom = 96.dp)) {
+                if (!l.browseAll) {
+                    if (l.query.isNotBlank() && !typedIsShown(l)) item(key = "typed") { TypedNumberRow(l.query, noNumber, true, onOpen, onCall) }
+                    if (threads.isEmpty() && l.query.isBlank()) item(key = "empty") { Text(PhoneLinkCopy.NO_TEXTS, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-pt-texts-empty")) }
+                    items(l.recent, key = { "t-" + it.thread }) { p ->
+                        val t = p.thread; val last = lastOf[t]!!
+                        val copyNumber = LocalCopyNumber.current
+                        Box(Modifier.testTag("kl-jmp-thread-$t")) {
+                            ChatRow(ChatRowUi(id = t, title = JmpContacts.title(t, names), preview = (if (last.out) "You: " else "") + last.body, time = callTime(last.atMs), unread = threadUnread(texts, marks, t)),
+                                onClick = { onOpen(t) }, onLongClick = if (t == JmpAddress.SERVICE_THREAD) null else ({ copyNumber(t) }),
+                                    onLongClickLabel = if (t == JmpAddress.SERVICE_THREAD) null else PhoneTextClip.COPY_NUMBER)
+                        }
+                    }
+                    if (l.query.isNotBlank()) {
+                        if (!l.state.granted) item(key = "show") { ShowContactsRow(l.state.ask) }
+                        if (l.contacts.isNotEmpty()) {
+                            item(key = "contacts-h") { LookupContactsHeader() }
+                            items(l.contacts, key = { "c-" + it.contactId + "-" + it.key + "-" + it.raw }) { c -> ContactResultRow(c, true, noNumber, onOpen, onCall) }
+                        } else if (l.state.granted && l.state.loaded && l.recent.isEmpty() && PhoneNumbers.check(l.query) is NumberCheck.NotANumber) {
+                            item(key = "nomatch") { LookupNote(if (l.state.contacts.isEmpty()) PhoneLinkCopy.NO_CONTACTS_SHOWN else PhoneLinkCopy.NO_MATCHES, "kl-lookup-nomatch") }
+                        }
+                        if (!l.state.granted || (l.state.loaded && l.state.contacts.isEmpty())) chooseContact?.let { cc -> item(key = "picker") { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { cc { picked -> query = picked } } } }
+                    } else if (!l.state.granted) {
+                        item(key = "show") { ShowContactsRow(l.state.ask) }
+                        chooseContact?.let { cc -> item(key = "picker") { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { cc { picked -> query = picked } } } }
+                    }
+                } else {
+                    lookupItems(l, true, noNumber, onOpen, onCall, chooseContact) { picked -> query = picked; browseAll = false }
                 }
             }
         }
+        LookupFab { browseAll = true; query = ""; runCatching { focus.requestFocus() }; kb?.show() }
+    }
     }
 }

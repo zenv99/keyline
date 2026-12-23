@@ -277,10 +277,13 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     var msg by rememberSaveable { mutableStateOf("") }
     val state = rememberLazyListState()
     LaunchedEffect(list.size) { if (list.isNotEmpty()) state.scrollToItem(list.size - 1) }
+    CompositionLocalProvider(LocalCopyNumber provides rememberCopyNumber()) {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 16.dp).testTag("kl-jmp-thread-screen"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth()) {
             Column {
-                JmpTop(JmpContacts.title(thread, LocalContactNames.current), "kl-jmp-thread", onBack, status)
+                Box(Modifier.holdToCopyNumber(thread).testTag("kl-jmp-thread-title-hold")) {
+                    JmpTop(JmpContacts.title(thread, LocalContactNames.current), "kl-jmp-thread", onBack, status)
+                }
                 if (!lineLabel.isNullOrBlank()) {
                     Text(lineLabel, color = KeylineColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-line-label"))
                 }
@@ -317,13 +320,14 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(list, key = { (if (it.out) "o" else "i") + it.id }) { t ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (t.out) Arrangement.End else Arrangement.Start) {
+                    HoldTextMenu(t.body, t.id, modifier = Modifier.testTag("kl-jmp-msg-${t.id}"), onTap = { onRetry(t.id) }, tapEnabled = t.state == JmpText.State.FAILED && !noNumber) { selecting ->
                     Column(Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(18.dp)).background(if (t.out) SentBubble else KeylineColors.SurfaceHigh)
-                        .then(if (t.state == JmpText.State.FAILED && !noNumber) Modifier.clickable { onRetry(t.id) } else Modifier)
-                        .padding(horizontal = 12.dp, vertical = 8.dp).testTag("kl-jmp-msg-${t.id}")) {
-                        Text(t.body, color = KeylineColors.Text, fontSize = 15.sp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        if (selecting) SelectableBody(t.body, t.id) else Text(t.body, color = KeylineColors.Text, fontSize = 15.sp)
                         Text(when (t.state) { JmpText.State.SENDING -> PhoneLinkCopy.TEXT_SENDING; JmpText.State.FAILED -> PhoneLinkCopy.TEXT_FAILED; else -> timeOf(t.atMs) },
                             color = if (t.state == JmpText.State.FAILED) KeylineColors.Red else KeylineColors.Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.End))
                         if (t.state == JmpText.State.FAILED) failReasons[t.id]?.let { Text(PhoneLinkCopy.blockedText(it), color = KeylineColors.Red, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-fail-reason-${t.id}")) }
+                    }
                     }
                 }
             }
@@ -335,6 +339,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                 Icon(Icons.Default.Send, PhoneLinkCopy.SEND, tint = if (msg.isNotBlank()) KeylineColors.Accent else KeylineColors.Dim)
             }
         }
+    }
     }
 }
 

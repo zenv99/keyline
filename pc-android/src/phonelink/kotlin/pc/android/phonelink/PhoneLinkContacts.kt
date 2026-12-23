@@ -93,7 +93,15 @@ val LocalContactNames = compositionLocalOf { emptyMap<String, String>() }
 fun rememberContactNames(version: Int = 0): Map<String, String> {
     val ctx = LocalContext.current.applicationContext
     var names by remember { mutableStateOf(emptyMap<String, String>()) }
-    LaunchedEffect(version) { names = withContext(Dispatchers.IO) { JmpContacts.loadNames(ctx) } }
+    // 2.2.39: also reload when the screen comes back, so changed contacts show.
+    var resumed by remember { mutableStateOf(0) }
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumed++ }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(version, resumed) { names = withContext(Dispatchers.IO) { JmpContacts.loadNames(ctx) } }
     return names
 }
 

@@ -505,6 +505,20 @@ object PhoneLinkCopy {
     const val CALL_OUTGOING_WORD = "Outgoing"
     const val CALL_MISSED_WORD = "Missed"
     const val TEXT_PREFIX = "Text"
+    // 2.2.39 contact lookup on Calls and Texts.
+    const val CONTACTS = "Contacts"
+    const val SHOW_CONTACTS = "Show contacts"
+    const val NO_CONTACTS_SHOWN = "No contacts shown."
+    const val NO_MATCHES = "No matches."
+    const val NEW_LOOKUP = "Contacts"
+    const val TEXT_ACTION = "Text"
+    const val CALL_ACTION = "Call"
+    const val NUM_EMERGENCY = "No 911 here. Use your phone's dialer."
+    const val NUM_SHORT_CODE = "Short codes don't work here."
+    const val NUM_EXTENSION = "Extensions don't work here."
+    const val NUM_NO_COUNTRY = "Add the country code, like +44."
+    val LOOKUP_STRINGS: List<String> = listOf(CONTACTS, SHOW_CONTACTS, NO_CONTACTS_SHOWN, NO_MATCHES, NEW_LOOKUP, TEXT_ACTION, CALL_ACTION,
+        NUM_EMERGENCY, NUM_SHORT_CODE, NUM_EXTENSION, NUM_NO_COUNTRY)
     val TABS_STRINGS: List<String> = listOf(CARD_CHARGES_NOTE, TAB_CALLS, TAB_TEXTS, TAB_SETUP, SEARCH_HINT, FROM_LINE, NOT_PRIVATE_SHORT, RECENT, NO_CALLS, CALL_INCOMING_WORD, CALL_OUTGOING_WORD, CALL_MISSED_WORD, TEXT_PREFIX)
     const val GN_PAY_JMP_NOTE = "On JMP's page. KeyLine never sees your card."
     const val GN_TEXT = "Send a text"

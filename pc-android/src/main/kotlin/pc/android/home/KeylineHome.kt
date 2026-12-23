@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -233,14 +234,14 @@ fun KeylineSearchBar(query: String, onQuery: (String) -> Unit) = KeylineSearchBa
 
 /** Same search bar with its own hint text (2.2.38: the Phone Link tabs). */
 @Composable
-fun KeylineSearchBarWith(query: String, onQuery: (String) -> Unit, placeholder: String) {
+fun KeylineSearchBarWith(query: String, onQuery: (String) -> Unit, placeholder: String, focusRequester: androidx.compose.ui.focus.FocusRequester? = null) {
     Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
         .padding(horizontal = 14.dp).testTag("kl-search"), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Default.Search, null, tint = KeylineColors.Muted, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) Text(placeholder, color = KeylineColors.Dim, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(query, onQuery, singleLine = true, textStyle = LocalTextStyle.current.copy(color = KeylineColors.Text, fontSize = 15.sp),
-                cursorBrush = SolidColor(KeylineColors.Accent), modifier = Modifier.fillMaxWidth().testTag("kl-search-input"))
+                cursorBrush = SolidColor(KeylineColors.Accent), modifier = Modifier.fillMaxWidth().then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier).testTag("kl-search-input"))
         }
         if (query.isNotEmpty()) IconButton({ onQuery("") }, Modifier.size(32.dp)) { Icon(Icons.Default.Clear, "Clear", tint = KeylineColors.Muted) }
     }
@@ -326,8 +327,8 @@ fun Avatar(name: String, img: ImageBitmap?, size: androidx.compose.ui.unit.Dp, r
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatRow(r: ChatRowUi, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag("kl-chat-row"),
+fun ChatRow(r: ChatRowUi, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, onLongClickLabel: String? = null) {
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel).padding(horizontal = 16.dp, vertical = 10.dp).testTag("kl-chat-row"),
         verticalAlignment = Alignment.CenterVertically) {
         Avatar(r.title, r.avatar, 52.dp, icon = when (r.kind) { ChatKind.PRIVATE_GROUP, ChatKind.PUBLIC_GROUP -> KeylineIcons.Group; ChatKind.NOTES -> Icons.Default.Edit; else -> null })
         Spacer(Modifier.width(14.dp))

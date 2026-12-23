@@ -1,0 +1,8 @@
+KeyLine 2.2.39:
+- Hold a My Number text to copy, select or share it
+- Paste works in the message box and number search
+- Hold a phone number to copy it
+- Search finds phone contacts on Calls and Texts
+- Text or Call a contact with one tap
+- Call rows have a Text button
+- New button shows all contacts A to Z
