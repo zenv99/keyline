@@ -4,6 +4,8 @@ import chat.simplex.common.PcBranding
 import androidx.compose.animation.core.*
 import androidx.compose.desktop.ui.tooling.preview.Preview
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -16,7 +18,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.*
 import chat.simplex.common.model.*
@@ -342,6 +355,8 @@ private fun BoxScope.DeleteTextButton(composeState: MutableState<ComposeState>) 
 private fun RecordVoiceView(recState: MutableState<RecordingState>, stopRecOnNextClick: MutableState<Boolean>) {
   val rec: RecorderInterface = remember { RecorderNative() }
   DisposableEffect(Unit) { onDispose { rec.stop() } }
+  // KeyLine 2.2.36: hold / drift / swipe-up lock state (pure logic in VoiceMicGesture)
+  val micState = remember { mutableStateOf(VoiceMicState()) }
   val stopRecordingAndAddAudio: () -> Unit = {
     recState.value.filePathNullable?.let {
       recState.value = RecordingState.Finished(it, rec.stop())
@@ -351,11 +366,16 @@ private fun RecordVoiceView(recState: MutableState<RecordingState>, stopRecOnNex
     LaunchedEffect(recState.value) {
       if (recState.value is RecordingState.NotStarted) {
         stopRecOnNextClick.value = false
+        micState.value = VoiceMicState()
       }
     }
     // Lock orientation to current orientation because screen rotation will break the recording
     LockToCurrentOrientationUntilDispose()
-    StopRecordButton(stopRecordingAndAddAudio)
+    // Locked: recording goes on hands-free. Stop ends it (the send arrow then appears); the cross on the recording bar cancels and deletes it.
+    StopRecordButton {
+      micState.value = VoiceMicGesture.stop(micState.value).state
+      stopRecordingAndAddAudio()
+    }
   } else {
     val startRecording: () -> Unit = {
       val filePath = rec.start { progress: Int?, finished: Boolean ->
@@ -371,20 +391,15 @@ private fun RecordVoiceView(recState: MutableState<RecordingState>, stopRecOnNex
         recState.value = RecordingState.Started(filePath = filePath)
       }
     }
-    val interactionSource = interactionSourceWithTapDetection(
-      onPress = { if (recState.value is RecordingState.NotStarted) startRecording() },
-      onClick = {
-        if (stopRecOnNextClick.value) {
-          stopRecordingAndAddAudio()
-        } else {
-          // tapped and didn't hold a finger
-          stopRecOnNextClick.value = true
-        }
-      },
-      onCancel = stopRecordingAndAddAudio,
-      onRelease = stopRecordingAndAddAudio
-    )
-    RecordVoiceButton(interactionSource)
+    RecordVoiceButton(micState) { action ->
+      when (action) {
+        VoiceMicAction.StartRecording -> if (recState.value is RecordingState.NotStarted) startRecording()
+        // locked by swipe up, or a quick tap: recording continues, Stop is shown
+        VoiceMicAction.LockRecording, VoiceMicAction.EnterTapMode -> stopRecOnNextClick.value = true
+        VoiceMicAction.FinishRecording -> stopRecordingAndAddAudio()
+        VoiceMicAction.CancelRecording, VoiceMicAction.None -> {}
+      }
+    }
   }
 }
 
@@ -404,7 +419,7 @@ private fun DisallowedVoiceButton(onClick: () -> Unit) {
 
 @Composable
 fun VoiceButtonWithoutPermission(onClick: () -> Unit) {
-  IconButton(onClick, Modifier.size(if (PcBranding.KEYLINE) 48.dp else 36.dp)) {
+  IconButton(onClick, Modifier.size(if (PcBranding.KEYLINE) VoiceMicDims.TOUCH_DP.dp else 36.dp)) {
     if (PcBranding.KEYLINE) KeylineMicCircle() else {
       Icon(
         painterResource(MR.images.ic_keyboard_voice_filled),
@@ -420,6 +435,22 @@ fun VoiceButtonWithoutPermission(onClick: () -> Unit) {
 
 @Composable
 private fun StopRecordButton(onClick: () -> Unit) {
+  if (PcBranding.KEYLINE) {
+    IconButton(onClick, Modifier.size(VoiceMicDims.TOUCH_DP.dp)) {
+      Box(
+        Modifier.size(VoiceMicDims.CIRCLE_DP.dp).clip(CircleShape).background(MaterialTheme.colors.primary),
+        contentAlignment = Alignment.Center
+      ) {
+        Icon(
+          painterResource(MR.images.ic_stop_filled),
+          stringResource(MR.strings.icon_descr_record_voice_message),
+          tint = Color.White,
+          modifier = Modifier.size(VoiceMicDims.ICON_DP.dp)
+        )
+      }
+    }
+    return
+  }
   IconButton(onClick, Modifier.size(36.dp)) {
     Icon(
       painterResource(MR.images.ic_stop_filled),
@@ -433,16 +464,106 @@ private fun StopRecordButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun RecordVoiceButton(interactionSource: MutableInteractionSource) {
-  IconButton({}, Modifier.size(if (PcBranding.KEYLINE) 48.dp else 36.dp), interactionSource = interactionSource) {
-    if (PcBranding.KEYLINE) KeylineMicCircle() else {
+private fun RecordVoiceButton(micState: MutableState<VoiceMicState>, onAction: (VoiceMicAction) -> Unit) {
+  val dens = LocalDensity.current
+  val haptic = LocalHapticFeedback.current
+  val onActionNow = rememberUpdatedState(onAction)
+  val holding = micState.value.phase == VoiceMicPhase.Holding
+  val scale = animateFloatAsState(if (holding) 1.12f else 1f)
+  fun dispatch(step: VoiceMicStep) {
+    micState.value = step.state
+    if (step.action == VoiceMicAction.LockRecording) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    onActionNow.value(step.action)
+  }
+  Box(
+    Modifier
+      .size(VoiceMicDims.TOUCH_DP.dp)
+      .semantics {
+        role = Role.Button
+        // screen reader activate = tap: records, Stop is shown
+        onClick {
+          dispatch(VoiceMicGesture.press(micState.value))
+          dispatch(VoiceMicGesture.release(micState.value, 0L))
+          true
+        }
+      }
+      .pointerInput(Unit) {
+        // Custom gesture loop: the finger is followed wherever it goes, so drifting off the button never drops the recording.
+        awaitEachGesture {
+          val down = awaitFirstDown(requireUnconsumed = false)
+          down.consume()
+          val pressedAt = System.currentTimeMillis()
+          dispatch(VoiceMicGesture.press(micState.value))
+          while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id }
+            if (change == null || change.isConsumed) {
+              dispatch(VoiceMicGesture.systemCancel(micState.value))
+              break
+            }
+            if (!change.pressed) {
+              change.consume()
+              dispatch(VoiceMicGesture.release(micState.value, System.currentTimeMillis() - pressedAt))
+              break
+            }
+            dispatch(VoiceMicGesture.drag(micState.value, (down.position.y - change.position.y) / dens.density))
+            change.consume()
+          }
+        }
+      },
+    contentAlignment = Alignment.Center
+  ) {
+    Box(Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }) {
+      if (PcBranding.KEYLINE) KeylineMicCircle() else {
+        Icon(
+          painterResource(MR.images.ic_keyboard_voice_filled),
+          stringResource(MR.strings.icon_descr_record_voice_message),
+          tint = MaterialTheme.colors.primary,
+          modifier = Modifier
+            .size(34.dp)
+            .padding(4.dp)
+        )
+      }
+    }
+    if (holding) LockHint(micState.value.upDp)
+  }
+}
+
+/** Swipe-up lock hint above the mic: a lock that fills in as the finger rises, an arrow that fades. */
+@Composable
+private fun LockHint(upDp: Float) {
+  val progress = VoiceMicGesture.lockProgress(upDp)
+  val gapPx = with(LocalDensity.current) { VoiceMicDims.HINT_GAP_DP.dp.roundToPx() }
+  val position = remember(gapPx) {
+    object: PopupPositionProvider {
+      override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
+        IntOffset(
+          anchorBounds.center.x - popupContentSize.width / 2,
+          (anchorBounds.top - popupContentSize.height - gapPx).coerceAtLeast(0)
+        )
+    }
+  }
+  Popup(popupPositionProvider = position, properties = PopupProperties(focusable = false)) {
+    Column(
+      Modifier
+        .width(VoiceMicDims.HINT_WIDTH_DP.dp)
+        .clip(RoundedCornerShape(VoiceMicDims.HINT_WIDTH_DP.dp / 2))
+        .background(MaterialTheme.colors.surface)
+        .padding(vertical = 12.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
       Icon(
-        painterResource(MR.images.ic_keyboard_voice_filled),
-        stringResource(MR.strings.icon_descr_record_voice_message),
-        tint = MaterialTheme.colors.primary,
-        modifier = Modifier
-          .size(34.dp)
-          .padding(4.dp)
+        painterResource(MR.images.ic_lock),
+        null,
+        Modifier.size(24.dp),
+        tint = lerp(MaterialTheme.colors.secondary, MaterialTheme.colors.primary, progress)
+      )
+      Icon(
+        painterResource(MR.images.ic_arrow_upward),
+        null,
+        Modifier.size(20.dp).alpha(1f - progress),
+        tint = MaterialTheme.colors.secondary
       )
     }
   }
@@ -720,18 +841,18 @@ fun PreviewSendMsgViewInProgress() {
 }
 
 
-/** Keyline 1.0.2: WhatsApp-size round mic button (48dp), swapped for the send button once there is text. */
+/** Keyline 2.2.36: round mic button (60dp circle, 36dp icon), swapped for the send button once there is text. */
 @Composable
 private fun KeylineMicCircle() {
   Box(
-    Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colors.primary),
+    Modifier.size(VoiceMicDims.CIRCLE_DP.dp).clip(CircleShape).background(MaterialTheme.colors.primary),
     contentAlignment = Alignment.Center
   ) {
     Icon(
       painterResource(MR.images.ic_keyboard_voice_filled),
       stringResource(MR.strings.icon_descr_record_voice_message),
       tint = Color.White,
-      modifier = Modifier.size(26.dp)
+      modifier = Modifier.size(VoiceMicDims.ICON_DP.dp)
     )
   }
 }

@@ -1,0 +1,4 @@
+KeyLine 2.2.36:
+- Voice mic: bigger button
+- Hold to record, swipe up to lock
+- Sliding off the mic no longer stops recording

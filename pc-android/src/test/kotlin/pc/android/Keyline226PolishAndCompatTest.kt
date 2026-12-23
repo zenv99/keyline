@@ -284,8 +284,8 @@ class Keyline226PolishAndCompatTest {
         val brandingVersion = Regex("""const val VERSION_NAME = "([^"]+)"""").find(branding)?.groupValues?.get(1)
         val gradleVersion = Regex("""val keylineVersionName = "([^"]+)"""").find(gradle)?.groupValues?.get(1)
         val versionCode = Regex("""it\.versionCode\.set\((\d+)\)""").find(gradle)?.groupValues?.get(1)
-        assertEquals("2.2.35", brandingVersion)
+        assertEquals("2.2.36", brandingVersion)
         assertEquals("PcBranding.VERSION_NAME must match android keylineVersionName", gradleVersion, brandingVersion)
-        assertEquals("470", versionCode)
+        assertEquals("471", versionCode)
     }
 }
