@@ -17,6 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 import pc.android.home.KeylineTheme
 import pc.android.phonelink.*
 import pc.android.phonelink.jmp.JmpClient
+import pc.android.phonelink.jmp.JmpRuntime
 import pc.android.phonelink.jmp.JmpSharedLine
 import pc.android.phonelink.jmp.SharedLineInvite
 import pc.android.ui.PcTheme
@@ -107,6 +108,47 @@ abstract class Keyline240ShareRenderBase(private val tag: String, private val fo
         rule.onNodeWithTag("kl-jmp-stop-origin-warn").assertTextEquals(PhoneLinkCopy.STOP_SHARING_Q_UNKNOWN)
         capture("6-stop-sharing-confirm-unknown-origin")
     }
+
+    // ---- round 4: replace flow pictures ----
+    private val rcode = JmpSharedLine.encode(SharedLineInvite("desk@jabber.fr", "made-up-Pw-0000", "+15555550142", "Front desk"))
+
+    private fun replaceReview(latch: java.util.concurrent.CountDownLatch?, answer: Boolean, result: JmpRuntime.ReplaceResult) {
+        val active = PhoneLinkLicense.Result.Valid(PhoneLinkLicense.License(PhoneLinkLicense.Plan.ONE_YEAR, 2_000_000_000L, ByteArray(8)))
+        show {
+            JmpActivateScreen(license = active, onGetPhoneLink = {}, onMoveNumber = {}, onBack = {},
+                lines = listOf(JmpLineUi("p1", "+1 (555) 555-0142", "desk@jabber.fr", onOpen = {})), onAddNumber = {},
+                savedLineJids = listOf("desk@jabber.fr"),
+                onJoinSharedLine = { _, _ -> latch?.await(20, java.util.concurrent.TimeUnit.SECONDS); JmpRuntime.lastReplaceResult = result; answer })
+        }
+        rule.onNodeWithTag("kl-pl-join-shared-toggle").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-pl-join-shared-input").performScrollTo().performTextInput(rcode)
+        rule.onNodeWithTag("kl-pl-join-shared-go").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("kl-pl-join-shared-replace-check").performScrollTo().performClick(); rule.waitForIdle()
+    }
+
+    @Test fun r7_replace_checking() {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        replaceReview(latch, true, JmpRuntime.ReplaceResult.REPLACED)
+        rule.onNodeWithTag("kl-pl-join-shared-confirm").performScrollTo().performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("kl-pl-join-shared-checking").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("kl-pl-join-shared-checking").performScrollTo().assertTextEquals(PhoneLinkCopy.JOIN_SHARED_CHECKING)
+        rule.onNodeWithTag("kl-pl-join-shared-cancel").assertIsNotEnabled()
+        capture("7-replace-checking")
+        latch.countDown()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("kl-pl-join-shared-ok").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun replaceAnswer(answer: Boolean, result: JmpRuntime.ReplaceResult, expect: String, name: String) {
+        replaceReview(null, answer, result)
+        rule.onNodeWithTag("kl-pl-join-shared-confirm").performScrollTo().performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("kl-pl-join-shared-ok").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("kl-pl-join-shared-ok").performScrollTo().assertTextEquals(expect)
+        capture(name)
+    }
+
+    @Test fun r8_replace_not_checked() = replaceAnswer(false, JmpRuntime.ReplaceResult.NOT_CHECKED, PhoneLinkCopy.JOIN_SHARED_NOT_CHECKED, "8-replace-not-checked")
+    @Test fun r9_replace_refused() = replaceAnswer(false, JmpRuntime.ReplaceResult.REFUSED, PhoneLinkCopy.JOIN_SHARED_NOT_REPLACED, "9-replace-refused")
+    @Test fun r10_replace_success() = replaceAnswer(true, JmpRuntime.ReplaceResult.REPLACED, PhoneLinkCopy.JOIN_SHARED_ADDED, "10-replace-success")
 }
 
 @org.robolectric.annotation.Config(sdk = [34], qualifiers = "w360dp-h780dp-night-xxhdpi") class Keyline240ShareRenderDark : Keyline240ShareRenderBase("dark", 1.0f)

@@ -708,8 +708,11 @@ object PhoneLinkEntry {
                             false
                         } else {
                             if (exists) {
-                                // Replace: the saved sign-in stays until the code's sign-in worked. Refused, offline or timed out: nothing changes.
-                                val ok = JmpRuntime.replaceFromCode(ctx, invite)
+                                // Replace: the saved sign-in stays until the code's sign-in worked. Refused: the saved sign-in stays.
+                                // Not checked (offline, timed out): the saved sign-in stays and the new one is kept and tried again later.
+                                val r = JmpRuntime.replaceFromCode(ctx, invite)
+                                JmpRuntime.lastReplaceResult = r
+                                val ok = r == JmpRuntime.ReplaceResult.REPLACED || r == JmpRuntime.ReplaceResult.SAME
                                 activeLineId = JmpRuntime.activeLineId(ctx)
                                 linesVersion++
                                 ok

@@ -18,6 +18,8 @@ import java.util.Base64
  */
 @RunWith(RobolectricTestRunner::class)
 class Keyline240R3OriginAndUpgradeTest {
+    /** Source file relative to pc-android, wherever the repo is checked out. */
+    private fun srcFile(rel: String): File = listOf(File(rel), File("pc-android/" + rel), File("../pc-android/" + rel)).first { it.exists() }
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
 
@@ -57,7 +59,7 @@ class Keyline240R3OriginAndUpgradeTest {
     }
 
     @Test fun the_runtime_records_origin_and_never_marks_an_existing_line_joined() {
-        val src = File("/workspace/keyline-share/pc-android/src/phonelink/kotlin/pc/android/phonelink/jmp/JmpRuntime.kt").readText()
+        val src = srcFile("src/phonelink/kotlin/pc/android/phonelink/jmp/JmpRuntime.kt").readText()
         assertTrue(src.contains("if (!existed && joined) vault(ctx).setJoined(line.id, true)"))
         assertTrue(src.contains("if (!existed) vault(ctx).setOriginIfUnknown("))
         assertFalse("no unconditional joined mark", src.contains("\n        if (joined) vault(ctx).setJoined(line.id, true)"))
@@ -65,9 +67,9 @@ class Keyline240R3OriginAndUpgradeTest {
 
     @Test fun the_extra_stop_sharing_warning_is_short_and_says_it_locks_out_the_person_who_shared() {
         assertEquals("If someone else shared this line with you, this will lock them out.", PhoneLinkCopy.STOP_SHARING_Q_UNKNOWN)
-        val ui = File("/workspace/keyline-share/pc-android/src/phonelink/kotlin/pc/android/phonelink/JmpScreens.kt").readText()
+        val ui = srcFile("src/phonelink/kotlin/pc/android/phonelink/JmpScreens.kt").readText()
         assertTrue(ui.contains("if (originUnknown) Text(PhoneLinkCopy.STOP_SHARING_Q_UNKNOWN"))
-        val entry = File("/workspace/keyline-share/pc-android/src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkEntry.kt").readText()
+        val entry = srcFile("src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkEntry.kt").readText()
         assertTrue("Stop sharing stays reachable: only joined lines lose it, as before", entry.contains("onStopSharing = activeLine?.takeIf { !JmpRuntime.isJoined(ctx, it.id) }"))
         assertTrue(entry.contains("stopSharingOriginUnknown = activeLine?.let { JmpRuntime.stopSharingNeedsOriginWarning(ctx, it.id) }"))
     }

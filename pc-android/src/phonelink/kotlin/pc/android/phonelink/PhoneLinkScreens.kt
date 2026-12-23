@@ -611,7 +611,8 @@ fun JmpActivateScreen(
                                     // A replace checks the code's sign-in first (off the main thread), so this can take a moment.
                                     val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { onJoinSharedLine(pending, exists && replaceOk) }
                                     joinBusy = false
-                                    shareOk = if (ok) PhoneLinkCopy.JOIN_SHARED_ADDED else if (wasReplace) PhoneLinkCopy.JOIN_SHARED_NOT_REPLACED else PhoneLinkCopy.JOIN_SHARED_EXISTS
+                                    val notChecked = wasReplace && !ok && pc.android.phonelink.jmp.JmpRuntime.lastReplaceResult == pc.android.phonelink.jmp.JmpRuntime.ReplaceResult.NOT_CHECKED
+                                    shareOk = if (ok) PhoneLinkCopy.JOIN_SHARED_ADDED else if (notChecked) PhoneLinkCopy.JOIN_SHARED_NOT_CHECKED else if (wasReplace) PhoneLinkCopy.JOIN_SHARED_NOT_REPLACED else PhoneLinkCopy.JOIN_SHARED_EXISTS
                                     shareInput = ""
                                     review = null
                                     foreignOk = false
@@ -620,13 +621,14 @@ fun JmpActivateScreen(
                                     }
                                 }
                             }
+                            if (joinBusy) Text(PhoneLinkCopy.JOIN_SHARED_CHECKING, color = KeylineColors.Muted, fontSize = 13.sp, modifier = Modifier.testTag("kl-pl-join-shared-checking"))
                             TextButton({
                                 review = null
                                 foreignOk = false
                                 replaceOk = false
                                 shareInput = ""
                                 onShareLineDismissed()
-                            }, Modifier.testTag("kl-pl-join-shared-cancel")) {
+                            }, Modifier.testTag("kl-pl-join-shared-cancel"), enabled = !joinBusy) {
                                 Text(PhoneLinkCopy.JOIN_SHARED_CANCEL, color = KeylineColors.Muted, fontWeight = FontWeight.SemiBold)
                             }
                         }

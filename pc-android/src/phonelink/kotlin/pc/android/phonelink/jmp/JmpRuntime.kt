@@ -152,12 +152,14 @@ object JmpRuntime {
      * code's sign-in worked. If the server refuses it, or it cannot be checked (offline, timeout), the saved one stays.
      * The line keeps its origin: an owner line never becomes joined. Blocking: call off the main thread.
      */
-    fun replaceFromCode(ctx: Context, invite: SharedLineInvite, waitMs: Long = 30_000L): Boolean {
-        val line = vault(ctx).lines().firstOrNull { it.account.bareJid.equals(invite.bareJid, ignoreCase = true) } ?: return false
+    fun replaceFromCode(ctx: Context, invite: SharedLineInvite, waitMs: Long = 30_000L): ReplaceResult {
+        val line = vault(ctx).lines().firstOrNull { it.account.bareJid.equals(invite.bareJid, ignoreCase = true) } ?: return ReplaceResult.REFUSED
         val c = selectLine(ctx, line.id)
         val want = invite.toAccount()
         val saved = vault(ctx).vaultFor(line.id).account()
-        if (saved != null && saved.password == want.password) { c.start(lastNet); return true }
+        // Same password as the saved sign-in. A candidate left from an earlier code is NOT cleared here: the saved sign-in is not
+        // known to work at this point, and that candidate may be the only live password (the owner may have changed it since).
+        if (saved != null && saved.password == want.password) { c.start(lastNet); return ReplaceResult.SAME }
         c.signIn(want)
         val end = System.currentTimeMillis() + waitMs
         while (System.currentTimeMillis() < end) {
@@ -165,14 +167,25 @@ object JmpRuntime {
             val cand = vault(ctx).vaultFor(line.id).candidate()
             if (st == JmpClient.Status.ONLINE && cand == null) {
                 linesVersion.value = linesVersion.value + 1
-                return vault(ctx).vaultFor(line.id).account()?.password == want.password
+                return if (vault(ctx).vaultFor(line.id).account()?.password == want.password) ReplaceResult.REPLACED else ReplaceResult.REFUSED
             }
-            if (st == JmpClient.Status.BAD_LOGIN || st == JmpClient.Status.SIGNED_OUT || st == JmpClient.Status.LOCKED) break
+            if (st == JmpClient.Status.BAD_LOGIN || st == JmpClient.Status.SIGNED_OUT || st == JmpClient.Status.LOCKED) {
+                linesVersion.value = linesVersion.value + 1
+                return ReplaceResult.REFUSED
+            }
             Thread.sleep(100)
         }
+        // Offline or no answer in time: nothing was refused, so the candidate stays and the next connect tries it again
+        // (also after an app restart: it is saved on disk), until it works or the server refuses it.
         linesVersion.value = linesVersion.value + 1
-        return false
+        return ReplaceResult.NOT_CHECKED
     }
+
+    /**
+     * The last answer of [replaceFromCode], for the screen: the join callback answers yes or no only. Written and read on the
+     * same IO thread, one replace at a time.
+     */
+    @Volatile var lastReplaceResult: ReplaceResult = ReplaceResult.REFUSED
 
     /** True if this phone joined [lineId] from a share code (it is not the owner's phone for that line). */
     fun isJoined(ctx: Context, lineId: String): Boolean = lineId in vault(ctx).joinedLines()

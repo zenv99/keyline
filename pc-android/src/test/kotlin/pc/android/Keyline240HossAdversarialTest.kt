@@ -170,7 +170,9 @@ class Keyline240HossAdversarialTest {
             val stream = FakeJmpStream().apply { acceptPasswords = setOf("old-Pw-1") }
             val (c, _) = makeClient(stream, dir, w)
             c.start()
-            until("online with old pw") { c.status.value == JmpClient.Status.ONLINE && v.passwordChange() == null }
+            until("online with old pw") { c.status.value == JmpClient.Status.ONLINE }
+            // Updated for 2.2.40: the requested password stays a fallback for 24 h after the request.
+            assertNotNull("fallback kept for 24 h", v.passwordChange())
             assertEquals("old-Pw-1", v.account()!!.password)
         }
         // Case 3: other phone changed password to unknown -> BAD_LOGIN, account & texts NOT wiped
@@ -201,7 +203,8 @@ class Keyline240HossAdversarialTest {
         // Control char / BiDi RLO / slash in JID edge case check
         val hostile = JmpSharedLine.encode(SharedLineInvite("user@jabber.fr/res", "pw-1234", "+15555550142", "Desk‮Evil"))
         val dec = JmpSharedLine.decode(hostile)
-        assertNotNull("documents that decode currently accepts slash in JID and RLO in label", dec)
+        // Updated for 2.2.40: an address with a slash (a resource) is refused.
+        assertNull("slash in JID refused", dec)
 
         // Never silently replaces an existing paid line
         val dir = tmpDir("kl240d_noreplace")

@@ -318,6 +318,9 @@ class JmpClient(
         if (saved == null || (saved.password == next.password && saved.bareJid.equals(next.bareJid, ignoreCase = true))) {
             vault.saveAccount(next); vault.clearCandidate()
         } else vault.saveCandidate(next)
+        // stop() leaves BAD_LOGIN, SIGNED_OUT or LOCKED as they were. Clear that stale status now, so whoever waits for this
+        // sign-in never mistakes the old result for the new one before the connect loop (on IO) sets CONNECTING.
+        _status.value = if (!licensed()) Status.LOCKED else Status.OFFLINE
         attempts = 0; start()
     }
 
