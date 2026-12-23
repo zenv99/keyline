@@ -23,17 +23,19 @@ import pc.android.ui.PcTheme
 import java.io.File
 
 /**
- * KeyLine 2.2.39 renders (Robolectric, not a phone): the share card, Stop sharing and its confirmation, a refused share code.
+ * KeyLine 2.2.40 renders (Robolectric, not a phone): the share card, Stop sharing and its confirmation, a refused share code.
  * Made-up number and made-up sign-in only. Pictures are written only when PC_SCREENSHOT_DIR is set; otherwise these just check the screens exist.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-abstract class Keyline240ShareRenderBase(private val dark: Boolean) {
+abstract class Keyline240ShareRenderBase(private val tag: String, private val font: Float, private val dark: Boolean = true) {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val out = System.getenv("PC_SCREENSHOT_DIR")?.let { File(it).apply { mkdirs() } }
-    private val tag get() = if (dark) "dark" else "light"
     private fun show(body: @Composable () -> Unit) = rule.setContent {
-        PcTheme(dark = dark, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme { body() } } }
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, font)) {
+            PcTheme(dark = dark, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme { body() } } }
+        }
     }
     private fun capture(name: String) {
         if (out == null) return
@@ -49,7 +51,7 @@ abstract class Keyline240ShareRenderBase(private val dark: Boolean) {
                 cv.save(); cv.translate((v.width - d.width) / 2f, (v.height - d.height) / 2f); d.draw(cv); cv.restore()
             }
         }
-        File(out, "239-$tag-$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(out, "240-$tag-$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
     private val code = JmpSharedLine.encode(SharedLineInvite("line@example.org", "made-up-Pw-0000", "+15555550142", "Front desk"))
 
@@ -100,5 +102,6 @@ abstract class Keyline240ShareRenderBase(private val dark: Boolean) {
         capture("5-join-review")
     }
 }
-class Keyline240ShareRenderDark : Keyline240ShareRenderBase(true)
-class Keyline240ShareRenderLight : Keyline240ShareRenderBase(false)
+class Keyline240ShareRenderDark : Keyline240ShareRenderBase("dark", 1.0f)
+class Keyline240ShareRenderLight : Keyline240ShareRenderBase("light", 1.0f, dark = false)
+@org.robolectric.annotation.Config(sdk = [34], qualifiers = "w320dp-h640dp-night-xhdpi") class Keyline240ShareRenderNarrowLarge : Keyline240ShareRenderBase("320-large", 1.5f)
