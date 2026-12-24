@@ -107,10 +107,17 @@ fun jmpStatusText(s: JmpClient.Status): String? = when (s) {
     JmpClient.Status.SIGNED_OUT -> null
 }
 
+/** 2.2.39: one colour rule for every status line: Connected is green, sign-in problems red, the rest yellow. */
+fun jmpStatusColor(s: JmpClient.Status): Color = when (s) {
+    JmpClient.Status.ONLINE -> KeylineColors.Accent
+    JmpClient.Status.BAD_LOGIN, JmpClient.Status.LOCKED -> KeylineColors.Red
+    else -> KeylineColors.Amber
+}
+
 @Composable
 private fun StatusLine(s: JmpClient.Status) {
     val t = jmpStatusText(s) ?: return
-    val c = when (s) { JmpClient.Status.ONLINE -> KeylineColors.Accent; JmpClient.Status.BAD_LOGIN, JmpClient.Status.LOCKED -> KeylineColors.Red; else -> KeylineColors.Amber }
+    val c = jmpStatusColor(s)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("kl-jmp-status")) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(6.dp))
         Text(t, color = c, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -208,8 +215,8 @@ internal fun JmpTop(title: String, tag: String, onBack: () -> Unit, status: JmpC
 
 /** 2.2.32: short notice when this line has no phone number yet, with a button to pick one. */
 @Composable
-fun NeedNumberBanner(onPickNumber: (() -> Unit)?) = PlCard("kl-jmp-need-number", KeylineColors.Amber) {
-    Text(PhoneLinkCopy.NEED_NUMBER, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-need-number-text"))
+fun NeedNumberBanner(onPickNumber: (() -> Unit)?, text: String = PhoneLinkCopy.NEED_NUMBER) = PlCard("kl-jmp-need-number", KeylineColors.Amber) {
+    Text(text, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-need-number-text"))
     if (onPickNumber != null) Secondary(PhoneLinkCopy.PICK_NUMBER, "kl-jmp-need-number-pick", onClick = onPickNumber)
 }
 

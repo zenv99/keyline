@@ -124,8 +124,8 @@ class Keyline238Round2Test {
     @Test fun the_invite_text_is_exactly_the_approved_words_with_the_code_filled_in() {
         val want = "Take back your privacy. I'm using KeyLine for private, encrypted chats and calls, and you can get a US or Canada phone number in the app too.\n\n" +
             "It's Android only for now, no iPhone yet. Best setup: a Pixel 10a with GrapheneOS.\n\n" +
-            "Get it here: https://github.com/zenv99/keyline/releases/latest\n" +
-            "Enter my code BQ2WXYZA when you sign up for a number. We both get a month free after you pay.\n\n" +
+            "Get it here: https://keyline.tech/invite#BQ2WXYZA\n" +
+            "After you install, tap the link again and my code is filled in: BQ2WXYZA. We both get a month free after you pay.\n\n" +
             "Why it matters: https://x.com/iluminatibot/status/2135555255341613531"
         assertEquals(want, PhoneLinkCopy.referShareText("BQ2WXYZA"))
         val t = PhoneLinkCopy.referShareText("BQ2WXYZA")

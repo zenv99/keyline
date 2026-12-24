@@ -48,7 +48,7 @@ class MainActivity: FragmentActivity() {
     // Only needed to be processed on first creation of activity
     if (savedInstanceState == null) {
       processNotificationIntent(intent)
-      processIntent(intent)
+      processIntent(intent, this)
       processExternalIntent(intent)
     }
     if (ChatController.appPrefs.privacyProtectScreen.get()) {
@@ -87,7 +87,7 @@ class MainActivity: FragmentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    processIntent(intent)
+    processIntent(intent, this)
     processExternalIntent(intent)
   }
 
@@ -188,7 +188,7 @@ fun processNotificationIntent(intent: Intent?, userIdOf: (Intent?) -> Long? = { 
 const val KEYLINE_LINK_INCOMPLETE_TITLE = "This link is incomplete"
 const val KEYLINE_LINK_INCOMPLETE_BODY = "Part of the invite link was lost on the way. Ask them to send it again, or scan their QR code in KeyLine."
 
-fun processIntent(intent: Intent?) {
+fun processIntent(intent: Intent?, ctx: android.content.Context? = null) {
   when (intent?.action) {
     "android.intent.action.VIEW" -> {
       val uri = intent.data
@@ -196,7 +196,7 @@ fun processIntent(intent: Intent?) {
       // connect flow with the #payload intact (dataString is the exact string the sender handed over). A link that lost its
       // payload on the way gets a clear message instead of a silent no-op.
       val raw = intent.dataString ?: uri?.toString()
-      if (raw != null && pc.android.phonelinkentry.PhoneLinkEntry.handleLink(raw)) {
+      if (raw != null && pc.android.phonelinkentry.PhoneLinkEntry.handleLink(raw, ctx)) {
         // KeyLine My Number unlock link (after paying KeyLine): My Number checks the code offline. Never logged.
       } else if (raw != null && chat.simplex.common.KeylineLinks.isKeylineConnLink(raw)) {
         chatModel.appOpenUrl.value = null to chat.simplex.common.KeylineLinks.normalize(raw)

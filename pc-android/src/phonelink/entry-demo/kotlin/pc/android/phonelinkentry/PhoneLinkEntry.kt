@@ -27,7 +27,9 @@ import java.io.File
  */
 object PhoneLinkEntry {
     /** Return-to-app unlock link: Phone Link is not in this build, so it is not handled here. */
-    fun handleLink(raw: String): Boolean = false
+    fun handleLink(raw: String, ctx: android.content.Context? = null): Boolean =
+        // 2.2.39: Phone Link is not in this build, so an invite link is ignored (never treated as a chat link).
+        raw.trim().let { it.length <= 4096 && (it.startsWith("https://keyline.tech/invite", ignoreCase = true) || it.startsWith("keyline://invite", ignoreCase = true)) }
     val pendingUnlock = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val openRequest = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** Built-in JMP hooks, called by SimplexService / SimplexApp. No-ops in this build. */
@@ -58,7 +60,7 @@ object PhoneLinkEntry {
     @JvmStatic var promoProxy: (() -> java.net.Proxy?)? = null
 
     @Composable
-    fun Host(onBack: () -> Unit) {
+    fun Host(onBack: () -> Unit, onTabsPage: (Boolean) -> Unit = {}, openSeq: Int = 0) {
         val ctx = LocalContext.current.applicationContext
         val promoPrefs = remember { SharedPromoPrefs(ctx) }
         val promoSession = remember { PromoSession(promoPrefs) }

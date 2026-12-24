@@ -60,6 +60,7 @@ object PhoneLinkCopy {
     const val TEXTS_AND_CALLS = "Texts & calls"
     /** 2.2.32: shown instead of a fake sent text or call when the line has no phone number yet. */
     const val NEED_NUMBER = "Pick a phone number first."
+    const val NO_NUMBER_YET = "No number yet"   // 2.2.39
     const val PICK_NUMBER = "Pick a number"
     /** 2.2.32: line title when JMP confirmed a number but it isn't known yet. */
     const val PHONE_LINE = "Phone line"
@@ -408,8 +409,8 @@ object PhoneLinkCopy {
     /** 2.2.38: the one invite text (Copy invite and Share). Wording lives only here. Says nothing about Phone Link calls or texts being private. */
     fun referShareText(code: String) = "Take back your privacy. I'm using KeyLine for private, encrypted chats and calls, and you can get a US or Canada phone number in the app too.\n\n" +
         "It's Android only for now, no iPhone yet. Best setup: a Pixel 10a with GrapheneOS.\n\n" +
-        "Get it here: https://github.com/zenv99/keyline/releases/latest\n" +
-        "Enter my code " + code + " when you sign up for a number. We both get a month free after you pay.\n\n" +
+        "Get it here: https://keyline.tech/invite#" + code + "\n" +
+        "After you install, tap the link again and my code is filled in: " + code + ". We both get a month free after you pay.\n\n" +
         "Why it matters: https://x.com/iluminatibot/status/2135555255341613531"
     const val REMOVED_UNDO = "Removed."
     const val UNDO = "Undo"

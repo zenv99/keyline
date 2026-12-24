@@ -637,8 +637,12 @@ fun GnJmpSignupScreen(
     val phoneOnline = rememberPhoneOnline()
     val phoneOnlineNow by rememberUpdatedState(phoneOnline)
     var step by remember(tel.e164) { mutableStateOf(previewStep) }
+    // 2.2.39: a friend's code saved from an invite link (if any) replaces KeyLine's own code until sign-up.
+    val inviteCtx = LocalContext.current.applicationContext
+    val inviteStore = remember { InviteCodeStore(java.io.File(inviteCtx.noBackupFilesDir, "phonelink")) }
+    val friendCode = remember(tel.e164) { inviteStore.code() }
     var codeRemoved by remember(tel.e164) { mutableStateOf(false) }
-    val values = remember(tel.e164) { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) }; JmpGuide.applyOwnerCode(previewStep?.form, this, false) } }
+    val values = remember(tel.e164) { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) }; JmpGuide.applyOwnerCode(previewStep?.form, this, false, friendCode) } }
     var busy by remember(tel.e164) { mutableStateOf(false) }
     var waiting by remember(tel.e164) { mutableStateOf(!ready && previewStep == null && savedPayUrl.isBlank()) }
     var connectTries by remember(tel.e164) { mutableStateOf(0) }
@@ -661,7 +665,7 @@ fun GnJmpSignupScreen(
         JmpGuide.depositIn(step)?.let { d -> if (d != liveDeposit) { liveDeposit = d; onDepositNow(d) } }
     }
     val scope = rememberCoroutineScope()
-    fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values); JmpGuide.applyOwnerCode(s.form, values, codeRemoved) }
+    fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values); JmpGuide.applyOwnerCode(s.form, values, codeRemoved, inviteStore.code()) }
     fun go(action: CmdAction?) {
         if (inflight) return
         val prev = step
@@ -824,7 +828,7 @@ fun GnJmpSignupScreen(
                     GetNumberCosts.depositLines(deposit, tel.extra).forEach { Small(it) }
                 }
                 if (f.name == "activation_method") JmpDealCard("kl-gn-jmp-deal", unlocked = true)
-                Question(f, values, onCodeRemoved = { codeRemoved = true }) {
+                Question(f, values, onCodeRemoved = { codeRemoved = true; inviteStore.markRemoved() }) {
                     if (qi < questions.lastIndex) qi++ else s.primary?.let { a -> if (s.form?.missing(values)?.isEmpty() != false) go(a) }
                 }
                 Small("${qi + 1} / ${questions.size}", "kl-gn-jmp-count")

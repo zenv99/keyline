@@ -7,3 +7,7 @@ KeyLine 2.2.39:
 - Call rows have a Text button
 - New button shows all contacts A to Z
 - Forms are only sent when you tap
+- Connected now shows in green
+- Bottom tabs stay visible in My Number
+- Calls and Texts show your contacts
+- Invite links fill in your friend's code

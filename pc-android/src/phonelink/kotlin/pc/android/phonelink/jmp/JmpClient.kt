@@ -287,7 +287,12 @@ class JmpClient(
                 try {
                     transport.connect(acc, net)
                     // 2.2.33: connect returned without a stream error but the stream is not signed in: retry, never sit idle.
-                    if (transport.connected) return@launch
+                    if (transport.connected) {
+                        // 2.2.39: the stream may have been signed in by an earlier attempt that finished while this loop was
+                        // starting, so no new "connected" callback comes. Say Connected only while the stream is really up.
+                        if (wanted) _status.value = Status.ONLINE
+                        return@launch
+                    }
                     _status.value = Status.OFFLINE
                 }
                 catch (e: JmpAuthException) { _status.value = Status.BAD_LOGIN; wanted = false; return@launch }

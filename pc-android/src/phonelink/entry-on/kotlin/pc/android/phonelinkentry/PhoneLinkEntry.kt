@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -133,7 +134,19 @@ object PhoneLinkEntry {
      * Only hands the code to the My Number screen, which checks it offline (PhoneLinkStore). "" = a damaged link.
      * Never logged.
      */
-    fun handleLink(raw: String): Boolean {
+    fun handleLink(raw: String, ctx: android.content.Context? = null): Boolean {
+        // 2.2.39: invite link with a friend's referral code. Only saves the code for the sign-up screen (prefill only) and opens
+        // My Number, unless this phone already has a number: then nothing changes. The code is never logged.
+        if (pc.android.phonelink.InviteLink.isInviteLink(raw)) {
+            val code = pc.android.phonelink.InviteLink.code(raw)
+            // Saved for the sign-up screen only; if this phone already has a number, nothing is saved or opened.
+            if (code != null && ctx != null && !hasNumberOrUnknown(ctx)) {
+                runCatching { pc.android.phonelink.InviteCodeStore(java.io.File(ctx.applicationContext.noBackupFilesDir, "phonelink")).save(code) }
+                inviteOpen.value = true
+                openRequest.value = true
+            }
+            return true
+        }
         if (pc.android.phonelink.jmp.JmpSharedLine.isShareLineLink(raw)) {
             pendingShareLine.value = raw.trim()
             openRequest.value = true
@@ -148,6 +161,17 @@ object PhoneLinkEntry {
     val pendingUnlock = MutableStateFlow<String?>(null)
     /** A shared-line invite link from [handleLink] waiting for the Phone Link screen. */
     val pendingShareLine = MutableStateFlow<String?>(null)
+    /**
+     * 2.2.39: true if a line with a phone number is saved. If there are no saved lines at all, false (a fresh phone; reading
+     * the saved lines needs the Android key store). If lines exist but can't be read, true, so an invite never touches them.
+     */
+    private fun hasNumberOrUnknown(ctx: android.content.Context): Boolean =
+        runCatching { pc.android.phonelink.jmp.JmpRuntime.anyPhoneNumber(ctx.applicationContext) }.getOrElse {
+            runCatching { java.io.File(ctx.applicationContext.noBackupFilesDir, "jmp").listFiles()?.isNotEmpty() ?: false }.getOrDefault(true)
+        }
+
+    /** 2.2.39: an invite link asked for the phone number sign-up (only set when this phone has no number). */
+    val inviteOpen = MutableStateFlow(false)
     /** Home opens My Number when this turns true (and sets it back to false). */
     val openRequest = MutableStateFlow(false)
 
@@ -165,7 +189,7 @@ object PhoneLinkEntry {
     }
 
     @Composable
-    fun Host(onBack: () -> Unit) {
+    fun Host(onBack: () -> Unit, onTabsPage: (Boolean) -> Unit = {}, openSeq: Int = 0) {
         val ctx = LocalContext.current.applicationContext
         val actCtx = LocalContext.current
         val store = remember { PhoneLinkStore(File(ctx.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1")) }
@@ -226,7 +250,24 @@ object PhoneLinkEntry {
         // 2.2.38: tabs across the top (Calls, Texts, Setup). Opens on Setup until a working number is saved, then on Texts (KeyLine's
         // own home opens on Chats). Decided from saved line / number state only, never from the JMP connection.
         var phoneTabIx by rememberSaveable { mutableStateOf(PhoneLinkLanding.initialTab(runCatching { JmpRuntime.anyPhoneNumber(ctx) }.getOrDefault(false)).ordinal) }
+        // 2.2.39: a fresh open of My Number starts on Texts when a number is saved (Setup when not), even if Setup was the last tab viewed.
+        // Rotation and coming back from a sub-screen keep the saved tab. A notification open keeps its own target.
+        var seenOpenSeq by rememberSaveable { mutableStateOf(openSeq) }
+        if (seenOpenSeq != openSeq) {
+            seenOpenSeq = openSeq
+            if (pendingOpen.value == null) {
+                phoneTabIx = PhoneLinkLanding.initialTab(runCatching { JmpRuntime.anyPhoneNumber(ctx) }.getOrDefault(false)).ordinal
+                if (screen != 0 && valid && runCatching { JmpRuntime.anyPhoneNumber(ctx) }.getOrDefault(false)) screen = 0
+            }
+        }
         val phoneTab = PhoneTab.entries[phoneTabIx.coerceIn(0, PhoneTab.entries.size - 1)]
+        // 2.2.39: an invite link opens the phone number sign-up (after the app lock, since Host only shows then). Never when a number is saved.
+        val inviteReq by inviteOpen.collectAsState()
+        LaunchedEffect(inviteReq) {
+            if (!inviteReq) return@LaunchedEffect
+            inviteOpen.value = false
+            if (pendingOpen.value == null && !runCatching { JmpRuntime.anyPhoneNumber(ctx) }.getOrDefault(true)) screen = 10
+        }
         fun goTexts() { phoneTabIx = PhoneTab.TEXTS.ordinal; screen = 0 }
         // A tapped text / missed-call notification: that line, then that thread or the Calls tab (after the app lock, since Host only shows then).
         val openTarget by pendingOpen.collectAsState()
@@ -241,6 +282,10 @@ object PhoneLinkEntry {
             else goTexts()
         }
         if (!valid && screen != 1 && screen != 10) screen = 10
+        // 2.2.39: tell home when the Calls / Texts / Setup page is showing, so the bottom tabs can stay under it.
+        val tabsPage = screen == 0
+        SideEffect { onTabsPage(tabsPage) }
+        DisposableEffect(Unit) { onDispose { onTabsPage(false) } }
         if (valid) DisposableEffect(Unit) { jmp.start(); onDispose { } }
         // HOSS B1: leaving Phone Link drops any pending shared-line invite link so it never re-fills the join box later.
         DisposableEffect(Unit) { onDispose { pendingShareLine.value = null } }
@@ -693,7 +738,7 @@ object PhoneLinkEntry {
                     lines = chips,
                     onSelectLine = { id -> numbered.firstOrNull { it.id == id }?.let { l -> activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid } },
                     lineLabel = activeLine?.let { labelOf(it) }.takeIf { numbered.isNotEmpty() },
-                    noNumber = activeLine?.let { !JmpRuntime.hasPhoneNumber(ctx, it.id) } == true,
+                    noNumber = numbered.isEmpty(),   // 2.2.39: also when no line is saved at all
                     onPickNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
                     texts = texts, readMarks = marks, calls = callLog,
                     badgeCalls = counts.values.sumOf { it.missed }, badgeTexts = counts.values.sumOf { it.texts },

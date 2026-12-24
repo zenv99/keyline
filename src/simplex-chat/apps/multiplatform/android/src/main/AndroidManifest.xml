@@ -112,6 +112,8 @@
         <data android:scheme="keyline" android:host="share-line" />
         <!-- Keyline connection links: keyline://c#<payload> (KeylineLinks) -->
         <data android:scheme="keyline" android:host="c" />
+        <!-- 2.2.39: invite link from the keyline.tech/invite page's "Open KeyLine" button: keyline://invite#CODE -->
+        <data android:scheme="keyline" android:host="invite" />
       </intent-filter>
       <!-- https://keyline.tech/g/<id> (autoVerify needs assetlinks.json on keyline.tech; until then Android asks which app opens it). 1.1.0: /u/<name> removed with usernames. -->
       <intent-filter android:autoVerify="true">
@@ -142,6 +144,24 @@
         <data android:scheme="https" />
         <data android:host="keyline.tech" />
         <data android:path="/c" />
+      </intent-filter>
+      <!-- 2.2.39: https://keyline.tech/invite#CODE is NOT a verified App Link, like /c: the /invite page shows Download and the code
+           first, and its "Open KeyLine" button hands the code over as keyline://invite#CODE. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="https" />
+        <data android:host="keyline.tech" />
+        <data android:path="/invite" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="https" />
+        <data android:host="keyline.tech" />
+        <data android:path="/invite/" />
       </intent-filter>
       <!-- open simplexchat:/ app URI -->
       <intent-filter>

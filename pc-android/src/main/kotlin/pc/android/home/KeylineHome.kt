@@ -120,17 +120,28 @@ fun KeylineHomeScreen(
     // 2.2.18 (owner, Dec 17, 2026: "i want my number, on the bottom left menu/tab on the home screen. not hiddin in the 3 dots up top."):
     // My Number moved from the top-left menu to the bottom bar, left of Calls. The top menu is gone.
     var myNumberOpen by rememberSaveable { mutableStateOf(false) }
+    var myNumberOpenSeq by rememberSaveable { mutableStateOf(0) }
     // Return-to-app unlock link (after paying KeyLine): open My Number, which finishes the unlock.
     if (showMyNumber) {
         val openReq by pc.android.phonelinkentry.PhoneLinkEntry.openRequest.collectAsState()
-        LaunchedEffect(openReq) { if (openReq) { myNumberOpen = true; pc.android.phonelinkentry.PhoneLinkEntry.openRequest.value = false } }
+        // 2.2.39: counts fresh opens of My Number (saved across rotation), so My Number can start on Texts again after Setup was viewed.
+        LaunchedEffect(openReq) { if (openReq) { if (!myNumberOpen) myNumberOpenSeq++; myNumberOpen = true; pc.android.phonelinkentry.PhoneLinkEntry.openRequest.value = false } }
     }
-    val myNumber = if (showMyNumber) MyNumberTab(myNumberUnread ?: pc.android.phonelinkentry.PhoneLinkEntry.phoneBadge()) { myNumberOpen = true } else null
+    val myNumber = if (showMyNumber) MyNumberTab(myNumberUnread ?: pc.android.phonelinkentry.PhoneLinkEntry.phoneBadge()) { if (!myNumberOpen) myNumberOpenSeq++; myNumberOpen = true } else null
+    // 2.2.39: on the Calls / Texts / Setup page the bottom tabs stay visible under My Number.
+    var myNumberTabsPage by remember { mutableStateOf(false) }
+    val barUnderMyNumber = showMyNumber && myNumberOpen && myNumberTabsPage
     Box(Modifier.fillMaxSize()) {
         KeylineHomeScaffold(me, tab, onTab, query, onQuery, onProfile, onNewAction, unreadChats, missedCalls, chats, calls, numbers, contacts, settings,
             fabExpandedInitially, settingsOpenInitially, onAddNumber, initialCommMode, carrierNumberActive, onCommModeChange, transport, showGetANumber,
             privacyChip, mesh, gear, initialMoreSection, onMenu = null, myNumber = myNumber)
-        if (showMyNumber && myNumberOpen) pc.android.phonelinkentry.PhoneLinkEntry.Host(onBack = { myNumberOpen = false })
+        if (showMyNumber && myNumberOpen) Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth().then(if (barUnderMyNumber) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
+                pc.android.phonelinkentry.PhoneLinkEntry.Host(onBack = { myNumberOpen = false }, onTabsPage = { myNumberTabsPage = it }, openSeq = myNumberOpenSeq)
+            }
+            if (barUnderMyNumber) KeylineBottomBar(tab, { myNumberOpen = false; onTab(it) }, unreadChats, missedCalls, showNumbers = showGetANumber,
+                myNumber = myNumber, myNumberSelected = true)
+        }
     }
 }
 
@@ -249,21 +260,22 @@ fun KeylineSearchBarWith(query: String, onQuery: (String) -> Unit, placeholder: 
 
 @Composable
 fun KeylineBottomBar(tab: HomeTab, onTab: (HomeTab) -> Unit, unreadChats: Int, missedCalls: Int, showNumbers: Boolean = pc.android.KeylineFeatures.GET_A_NUMBER,
-                     myNumber: MyNumberTab? = null) {
+                     myNumber: MyNumberTab? = null, myNumberSelected: Boolean = false) {
     val itemColors = NavigationBarItemDefaults.colors(selectedIconColor = KeylineColors.AccentInk, indicatorColor = KeylineColors.Accent,
         selectedTextColor = KeylineColors.Text, unselectedIconColor = KeylineColors.Muted, unselectedTextColor = KeylineColors.Muted)
     NavigationBar(containerColor = KeylineColors.Surface, tonalElevation = 0.dp, modifier = Modifier.testTag("kl-bottom-nav")) {
         // 2.2.18: My Number first (bottom-left), directly left of Calls. It opens the My Number screens on top of home.
-        if (myNumber != null) NavigationBarItem(selected = false, onClick = myNumber.onOpen, modifier = Modifier.testTag("kl-tab-my-number"),
-            icon = { TabBadge(myNumber.unread, "kl-badge-my-number") { Icon(KeylineIcons.Dialpad, null) } },
+        if (myNumber != null) NavigationBarItem(selected = myNumberSelected, onClick = myNumber.onOpen, modifier = Modifier.testTag("kl-tab-my-number"),
+            icon = { TabBadge(myNumber.unread, "kl-badge-my-number", selected = myNumberSelected) { Icon(KeylineIcons.Dialpad, null) } },
             label = { Text(MY_NUMBER_TAB_LABEL, maxLines = 1, softWrap = false) },
             colors = itemColors)
         HomeTab.entries.filter { it != HomeTab.NUMBERS || showNumbers }.forEach { t ->
             val icon: ImageVector = when (t) { HomeTab.CHATS -> KeylineIcons.Chat; HomeTab.CALLS -> Icons.Default.Call; HomeTab.NUMBERS -> KeylineIcons.Dialpad; HomeTab.CONTACTS -> MoreIcons.More }
             val badge = when (t) { HomeTab.CHATS -> unreadChats; HomeTab.CALLS -> missedCalls; else -> 0 }
-            NavigationBarItem(selected = t == tab, onClick = { onTab(t) }, modifier = Modifier.testTag("kl-tab-${t.name.lowercase()}"),
-                icon = { TabBadge(badge, "kl-badge-${t.name.lowercase()}", selected = t == tab) { Icon(icon, null) } },
-                label = { Text(t.label, fontWeight = if (t == tab) FontWeight.SemiBold else FontWeight.Normal) },
+            val sel = t == tab && !myNumberSelected
+            NavigationBarItem(selected = sel, onClick = { onTab(t) }, modifier = Modifier.testTag("kl-tab-${t.name.lowercase()}"),
+                icon = { TabBadge(badge, "kl-badge-${t.name.lowercase()}", selected = sel) { Icon(icon, null) } },
+                label = { Text(t.label, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal) },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = KeylineColors.AccentInk, indicatorColor = KeylineColors.Accent,
                     selectedTextColor = KeylineColors.Text, unselectedIconColor = KeylineColors.Muted, unselectedTextColor = KeylineColors.Muted))
         }

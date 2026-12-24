@@ -158,11 +158,12 @@ object JmpGuide {
      * (a friend's code, an extra-line code, or one the user typed) is never changed. The required "Your referral code" step of
      * JMP's pay-with-a-code path is never touched: a reusable code does not work there.
      */
-    fun applyOwnerCode(form: DataForm?, values: MutableMap<String, List<String>>, removed: Boolean) {
+    fun applyOwnerCode(form: DataForm?, values: MutableMap<String, List<String>>, removed: Boolean, friendCode: String? = null) {
         val f = form?.fields?.firstOrNull { it.name == "code" } ?: return
         if (f.required || f.type != FieldType.TEXT_SINGLE || removed) return
         if (values["code"].orEmpty().any { it.isNotBlank() }) return
-        values["code"] = listOf(OWNER_CODE)
+        // 2.2.39: a friend's code from an invite link replaces KeyLine's own code. Visible and removable the same way.
+        values["code"] = listOf(friendCode?.takeIf { isReusableCode(it) } ?: OWNER_CODE)
     }
 
     /** Plain-words question for a known field; JMP's own label otherwise. */
