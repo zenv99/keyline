@@ -3,7 +3,9 @@ package pc.android.phonelinkentry
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -80,9 +82,14 @@ object PhoneLinkEntry {
     @Composable
     private fun lineCounts(): Map<String, pc.android.phonelink.jmp.LineCounts> {
         val ctx = LocalContext.current.applicationContext
+        val ready by JmpRuntime.readyFlow.collectAsState()
+        if (!ready && !JmpRuntime.isWarmedUp()) {
+            LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { JmpRuntime.warmUp(ctx) } } }
+            return emptyMap()
+        }
         val v by JmpRuntime.linesVersion.collectAsState()
         val tick by JmpRuntime.phoneStateVersion.collectAsState()
-        val flow = remember(v, tick) { runCatching { JmpRuntime.lineCounts(ctx) }.getOrNull() } ?: return emptyMap()
+        val flow = remember(v, tick, ready) { runCatching { JmpRuntime.lineCounts(ctx) }.getOrNull() } ?: return emptyMap()
         val counts by flow.collectAsState(emptyMap())
         return counts
     }
@@ -96,8 +103,7 @@ object PhoneLinkEntry {
     fun phoneBadge(): Int = lineCounts().values.sumOf { it.total }
 
     fun licenseStatus(ctx: android.content.Context): String {
-        val dir = File(ctx.noBackupFilesDir, "phonelink")
-        val st = PhoneLinkStore(dir, KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1"))
+        val st = pc.android.phonelink.jmp.PhoneLinkStores.of(ctx).license
         return when (val r = runCatching { st.current() }.getOrNull()) {
             is PhoneLinkLicense.Result.Valid -> pc.android.home.AboutLicenseStatus.formatPhoneLink(r.license.endDate)
             is PhoneLinkLicense.Result.Expired -> pc.android.home.AboutLicenseStatus.formatPhoneLink(null, r.license.endDate)
@@ -192,19 +198,34 @@ object PhoneLinkEntry {
     fun Host(onBack: () -> Unit, onTabsPage: (Boolean) -> Unit = {}, openSeq: Int = 0) {
         val ctx = LocalContext.current.applicationContext
         val actCtx = LocalContext.current
-        val store = remember { PhoneLinkStore(File(ctx.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1")) }
-        val favStore = remember { pc.android.phonelink.jmp.JmpFavoritesStore(File(ctx.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1")) }
+        var storesReady by remember { mutableStateOf(JmpRuntime.isWarmedUp() && pc.android.phonelink.jmp.PhoneLinkStores.isWarmedUp(ctx)) }
+        if (!storesReady) {
+            LaunchedEffect(Unit) {
+                withContext(Dispatchers.IO) {
+                    runCatching { JmpRuntime.warmUp(ctx) }
+                    runCatching { pc.android.phonelink.jmp.PhoneLinkStores.warmUp(ctx) }
+                }
+                storesReady = true
+            }
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.fillMaxSize().background(pc.android.home.KeylineColors.Obsidian)
+            )
+            return
+        }
+        val stores = remember { pc.android.phonelink.jmp.PhoneLinkStores.of(ctx) }
+        val store = stores.license
+        val favStore = stores.favorites
         var favorites by remember { mutableStateOf(runCatching { favStore.load() }.getOrDefault(emptyList())) }
         val checkedFavs = remember { mutableSetOf<String>() }
         var favCheckTick by remember { mutableStateOf(0) }
-        val lockStore = remember { pc.android.phonelink.jmp.JmpNumberLockStore(File(ctx.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1")) }
+        val lockStore = stores.numberLock
         var lockVersion by remember { mutableStateOf(0) }
         var license by remember { mutableStateOf(runCatching { store.current() }.getOrNull()) }
         val valid = license is PhoneLinkLicense.Result.Valid
         var linesVersion by remember { mutableStateOf(0) }
-        var activeLineId by rememberSaveable { mutableStateOf(JmpRuntime.activeLineId(ctx)) }
+        var activeLineId by rememberSaveable { mutableStateOf(runCatching { JmpRuntime.activeLineId(ctx) }.getOrDefault(pc.android.phonelink.jmp.JmpMultiVault.PRIMARY_ID)) }
         val phoneTick by JmpRuntime.phoneStateVersion.collectAsState()
-        val savedLines = remember(linesVersion, phoneTick) { JmpRuntime.linesWithNumbers(ctx) }
+        val savedLines = remember(linesVersion, phoneTick) { runCatching { JmpRuntime.linesWithNumbers(ctx) }.getOrDefault(emptyList()) }
         val activeLine = savedLines.firstOrNull { it.id == activeLineId } ?: savedLines.firstOrNull()
         val jmp = remember(activeLineId) { JmpRuntime.selectLine(ctx, activeLineId) }
         val status by jmp.status.collectAsState()
@@ -219,14 +240,14 @@ object PhoneLinkEntry {
         // Screens: 0 setup, 1 unlock, 2 move, 3 texts, 4 thread, 5 JMP account, 6 command, 7 pick a number, 8 confirm, 9 done,
         // 10 get a number (easy flow, GetNumberFlow.kt). Locked users may use 1 and 10 (browsing numbers is free); JMP's
         // sign-up steps inside 10 still need a valid code (GetNumberResume).
-        val gnStore = remember { GetNumberProgressStore(File(ctx.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1")) }
+        val gnStore = stores.progress
         var gn by remember { mutableStateOf(runCatching { gnStore.load() }.getOrNull() ?: GetNumberProgress()) }
         fun saveGn(p: GetNumberProgress) { gn = p; runCatching { gnStore.save(p) } }
         fun clearGn() { gn = GetNumberProgress(); runCatching { gnStore.clear() } }
         // 2.2.22: number-list browse state lives above the screen switch, so Back from a picked number returns to the same spot.
         val gnBrowse = remember { pc.android.phonelink.GnBrowseState() }
         // 2.2.22 vc458: one-screen registration state. Email only in memory.
-        val profileStore = remember { pc.android.phonelink.PhoneLinkProfileStore(File(ctx.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(ctx, alias = "pc-phonelink-wrap-v1")) }
+        val profileStore = stores.profile
         val savedProfile = remember { runCatching { profileStore.load() }.getOrDefault(pc.android.phonelink.PhoneLinkProfile()) }
         LaunchedEffect(savedProfile) {
             if (pc.android.phonelink.GnRegMemory.name.isBlank() && savedProfile.name.isNotBlank()) pc.android.phonelink.GnRegMemory.name = savedProfile.name
@@ -657,7 +678,8 @@ object PhoneLinkEntry {
                         },
                         onUseHeld = { heldE164 ->
                             val d = heldE164.filter { it.isDigit() }.takeLast(10)
-                            saveGn(gn.copy(e164 = heldE164, pretty = "(" + d.take(3) + ") " + d.substring(3, 6) + "-" + d.substring(6), place = "", extra = "",
+                            val prettyHeld = if (d.length == 10) "(" + d.take(3) + ") " + d.substring(3, 6) + "-" + d.substring(6) else heldE164
+                            saveGn(gn.copy(e164 = heldE164, pretty = prettyHeld, place = "", extra = "",
                                 step = GetNumberStep.JMP_SETUP, jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = ""))
                         },
                         onPickAnother = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = "")) },
@@ -679,7 +701,7 @@ object PhoneLinkEntry {
             else -> {
                 val lineUis = savedLines.map { l ->
                     val c = JmpRuntime.clientFor(ctx, l.id)
-                    val hasNum = JmpRuntime.hasPhoneNumber(ctx, l.id)
+                    val hasNum = runCatching { JmpRuntime.hasPhoneNumber(ctx, l.id) }.getOrDefault(false)
                     JmpLineUi(
                         id = l.id,
                         title = if (l.number.isNotBlank()) pc.android.phonelink.jmp.JmpAddress.pretty(l.number)
@@ -748,7 +770,7 @@ object PhoneLinkEntry {
                     onShareLineDismissed = { if (pendingShareLine.value != null) pendingShareLine.value = null },
                     // 2.2.33: Refer a friend from the active Phone Link screen; Back returns here.
                     onRefer = {
-                        val numbered = savedLines.filter { JmpRuntime.hasPhoneNumber(ctx, it.id) }
+                        val numbered = savedLines.filter { runCatching { JmpRuntime.hasPhoneNumber(ctx, it.id) }.getOrDefault(false) }
                         val target = numbered.firstOrNull { it.id == activeLineId } ?: numbered.firstOrNull()
                         if (target != null) {
                             activeLineId = target.id

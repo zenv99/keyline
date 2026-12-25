@@ -269,13 +269,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.lookupItems(
         }
         l.az.forEach { (letter, list) ->
             item(key = "letter-$letter") { SectionHeader(letter.toString()) }
-            items(list, key = { "c-" + it.contactId + "-" + it.key + "-" + it.raw }) { c -> ContactResultRow(c, textsTab, noNumber, onText, onCall) }
+            itemsIndexed(list, key = { i, c -> "c-" + i + "-" + c.contactId + "-" + c.key + "-" + c.raw }) { _, c -> ContactResultRow(c, textsTab, noNumber, onText, onCall) }
         }
     } else if (searching) {
         if (!l.state.granted) item(key = "show") { ShowContactsRow(l.state.ask) }
         if (l.contacts.isNotEmpty()) {
             item(key = "contacts-h") { LookupContactsHeader() }
-            items(l.contacts, key = { "c-" + it.contactId + "-" + it.key + "-" + it.raw }) { c -> ContactResultRow(c, textsTab, noNumber, onText, onCall) }
+            itemsIndexed(l.contacts, key = { i, c -> "c-" + i + "-" + c.contactId + "-" + c.key + "-" + c.raw }) { _, c -> ContactResultRow(c, textsTab, noNumber, onText, onCall) }
         } else if (l.state.granted && l.state.loaded && l.recent.isEmpty() && PhoneNumbers.check(l.query) is NumberCheck.NotANumber) {
             item(key = "nomatch") { LookupNote(if (l.state.contacts.isEmpty()) PhoneLinkCopy.NO_CONTACTS_SHOWN else PhoneLinkCopy.NO_MATCHES, "kl-lookup-nomatch") }
         }
@@ -297,7 +297,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeContacts(
     item(key = "contacts-h") { LookupContactsHeader() }
     l.az.forEach { (letter, list) ->
         item(key = "letter-$letter") { SectionHeader(letter.toString()) }
-        items(list, key = { "c-" + it.contactId + "-" + it.key + "-" + it.raw }) { c -> ContactResultRow(c, textsTab, noNumber, onText, onCall) }
+        itemsIndexed(list, key = { i, c -> "c-" + i + "-" + c.contactId + "-" + c.key + "-" + c.raw }) { _, c -> ContactResultRow(c, textsTab, noNumber, onText, onCall) }
     }
 }
 
@@ -332,7 +332,7 @@ private fun CallsPane(calls: List<JmpCallEntry>, lineLabel: String?, noNumber: B
                     if (l.query.isNotBlank() && !typedIsShown(l)) item(key = "typed") { TypedNumberRow(l.query, noNumber, false, onText, onCall) }
                     item(key = "recent-h") { SectionHeader(PhoneLinkCopy.RECENT) }
                     if (shownCalls.isEmpty()) item(key = "recent-e") { Text(PhoneLinkCopy.NO_CALLS, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-pt-calls-empty")) }
-                    itemsIndexed(shownCalls, key = { _, c -> "r-" + c.id }) { _, c ->
+                    itemsIndexed(shownCalls, key = { i, c -> "r-" + i + "-" + c.id }) { _, c ->
                         val missed = c.dir == JmpCallEntry.Dir.MISSED
                         val title = JmpContacts.title(c.thread, names)
                         val service = c.thread == JmpAddress.SERVICE_THREAD
@@ -356,7 +356,7 @@ private fun CallsPane(calls: List<JmpCallEntry>, lineLabel: String?, noNumber: B
                         if (!l.state.granted) item(key = "show") { ShowContactsRow(l.state.ask) }
                         if (l.contacts.isNotEmpty()) {
                             item(key = "contacts-h") { LookupContactsHeader() }
-                            items(l.contacts, key = { "c-" + it.contactId + "-" + it.key + "-" + it.raw }) { c -> ContactResultRow(c, false, noNumber, onText, onCall) }
+                            itemsIndexed(l.contacts, key = { i, c -> "c-" + i + "-" + c.contactId + "-" + c.key + "-" + c.raw }) { _, c -> ContactResultRow(c, false, noNumber, onText, onCall) }
                         } else if (l.state.granted && l.state.loaded && l.recent.isEmpty() && PhoneNumbers.check(l.query) is NumberCheck.NotANumber) {
                             item(key = "nomatch") { LookupNote(if (l.state.contacts.isEmpty()) PhoneLinkCopy.NO_CONTACTS_SHOWN else PhoneLinkCopy.NO_MATCHES, "kl-lookup-nomatch") }
                         }
@@ -398,7 +398,7 @@ private fun TextsPane(texts: List<JmpText>, marks: Map<String, Long>, lineLabel:
                     if (l.query.isNotBlank() && !typedIsShown(l)) item(key = "typed") { TypedNumberRow(l.query, noNumber, true, onOpen, onCall) }
                     if (threads.isEmpty() && l.query.isBlank()) item(key = "empty") { Text(PhoneLinkCopy.NO_TEXTS, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-pt-texts-empty")) }
                     items(l.recent, key = { "t-" + it.thread }) { p ->
-                        val t = p.thread; val last = lastOf[t]!!
+                        val t = p.thread; val last = lastOf[t] ?: return@items
                         val copyNumber = LocalCopyNumber.current
                         Box(Modifier.testTag("kl-jmp-thread-$t")) {
                             ChatRow(ChatRowUi(id = t, title = if (pc.android.phonelink.jmp.JmpGroupThread.isGroup(t)) pc.android.phonelink.jmp.JmpGroupThread.displayTitle(t) else JmpContacts.title(t, names), preview = (if (last.out) "You: " else "") + last.previewSnippet(texts), time = callTime(last.atMs), unread = threadUnread(texts, marks, t)),
@@ -410,7 +410,7 @@ private fun TextsPane(texts: List<JmpText>, marks: Map<String, Long>, lineLabel:
                         if (!l.state.granted) item(key = "show") { ShowContactsRow(l.state.ask) }
                         if (l.contacts.isNotEmpty()) {
                             item(key = "contacts-h") { LookupContactsHeader() }
-                            items(l.contacts, key = { "c-" + it.contactId + "-" + it.key + "-" + it.raw }) { c -> ContactResultRow(c, true, noNumber, onOpen, onCall) }
+                            itemsIndexed(l.contacts, key = { i, c -> "c-" + i + "-" + c.contactId + "-" + c.key + "-" + c.raw }) { _, c -> ContactResultRow(c, true, noNumber, onOpen, onCall) }
                         } else if (l.state.granted && l.state.loaded && l.recent.isEmpty() && PhoneNumbers.check(l.query) is NumberCheck.NotANumber) {
                             item(key = "nomatch") { LookupNote(if (l.state.contacts.isEmpty()) PhoneLinkCopy.NO_CONTACTS_SHOWN else PhoneLinkCopy.NO_MATCHES, "kl-lookup-nomatch") }
                         }

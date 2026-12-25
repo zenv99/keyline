@@ -60,10 +60,51 @@ object JmpRuntime {
     private const val ACTION_PING = "pc.android.phonelink.jmp.KEEPALIVE"
     private const val ALARM_REQ = 0x4A4D50
 
+    /** Test hook for injecting a modelled/fake SeedWrapper; defaults to real Android Keystore. */
+    @Volatile internal var jmpWrapperFactory: (Context) -> pc.identity.SeedWrapper = { app ->
+        KeystoreSeedWrapper(app, alias = "pc-jmp-wrap-v1")
+    }
+    @Volatile private var warmedUp = false
+    val readyFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    fun isWarmedUp(): Boolean = warmedUp
+
+    /** Pre-decrypts vault + Phone Link stores and builds clients off the main thread. */
+    fun warmUp(ctx: Context) {
+        val app = ctx.applicationContext
+        appCtx = app
+        val v = vault(app)
+        v.warmUp()
+        PhoneLinkStores.warmUp(app)
+        val ls = v.lines()
+        if (ls.isEmpty()) {
+            clientFor(app, activeLineId(app))
+        } else {
+            ls.forEach { clientFor(app, it.id) }
+        }
+        warmedUp = true
+        readyFlow.value = true
+    }
+
+    /** Waits for all queued async vault and store writes to finish on disk. */
+    fun flushPendingWrites(ctx: Context? = appCtx, timeoutMs: Long = 10_000L) {
+        multiVault?.flush(timeoutMs)
+        ctx?.let { PhoneLinkStores.flush(it, timeoutMs) }
+    }
+
+    internal fun resetForTest() {
+        clients.clear()
+        multiVault = null
+        activeId = JmpMultiVault.PRIMARY_ID
+        warmedUp = false
+        readyFlow.value = false
+        jmpWrapperFactory = { app -> KeystoreSeedWrapper(app, alias = "pc-jmp-wrap-v1") }
+    }
+
     private fun vault(ctx: Context): JmpMultiVault = multiVault ?: synchronized(this) {
         multiVault ?: run {
             val app = ctx.applicationContext
-            JmpMultiVault(File(app.noBackupFilesDir, "jmp"), KeystoreSeedWrapper(app, alias = "pc-jmp-wrap-v1"))
+            JmpMultiVault(File(app.noBackupFilesDir, "jmp"), jmpWrapperFactory(app), asyncWrites = true)
                 .also { v ->
                     multiVault = v
                     v.activeLineId()?.let { activeId = it }
@@ -76,7 +117,7 @@ object JmpRuntime {
 
     private fun buildClient(ctx: Context, lineId: String): JmpClient {
         val app = ctx.applicationContext
-        val license = PhoneLinkStore(File(app.noBackupFilesDir, "phonelink"), KeystoreSeedWrapper(app, alias = "pc-phonelink-wrap-v1"))
+        val license = PhoneLinkStores.of(app).license
         val v = vault(app).vaultFor(lineId)
         return JmpClient(SmackJmpTransport(app), v, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO, licensed = { license.isActive }).also { c ->
             // 2.2.32: refuse SMS from a line with no phone number (never a fake "sent").
@@ -112,7 +153,8 @@ object JmpRuntime {
 
     fun selectLine(ctx: Context, lineId: String): JmpClient {
         activeId = lineId
-        vault(ctx).setActiveLine(lineId)
+        val v = vault(ctx)
+        if (v.activeLineId() != lineId) v.setActiveLine(lineId)
         val c = clientFor(ctx, lineId)
         wireClient(c, lineId)
         return c
@@ -233,7 +275,11 @@ object JmpRuntime {
         val v = vault(ctx)
         val line = v.lines().firstOrNull { it.id == lineId } ?: return false
         val l = lineWithNumber(ctx, line)
-        return JmpLinePhone.hasPhoneNumber(l, v.phoneMarks()[lineId], v.vaultFor(lineId).texts())
+        val mark = v.phoneMarks()[lineId]
+        // Short-circuit when the stored number or JMP's "A" mark already proves a number, and prefer in-memory texts.
+        if (JmpLinePhone.validNumber(l.number) != null || mark == JmpMultiVault.MARK_ACTIVE) return true
+        val texts = clients[lineId]?.texts?.value ?: v.vaultFor(lineId).texts()
+        return JmpLinePhone.hasPhoneNumber(l, mark, texts)
     }
 
     /** True if any saved line has a real phone number. */
@@ -249,7 +295,11 @@ object JmpRuntime {
     fun confirmedNoNumber(ctx: Context, lineId: String): Boolean {
         val v = vault(ctx)
         val line = v.lines().firstOrNull { it.id == lineId } ?: return false
-        return JmpLinePhone.confirmedNoNumber(lineWithNumber(ctx, line), v.phoneMarks()[lineId], v.vaultFor(lineId).texts())
+        val l = lineWithNumber(ctx, line)
+        val mark = v.phoneMarks()[lineId]
+        if (mark != JmpMultiVault.MARK_PENDING || JmpLinePhone.validNumber(l.number) != null) return false
+        val texts = clients[lineId]?.texts?.value ?: v.vaultFor(lineId).texts()
+        return JmpLinePhone.confirmedNoNumber(l, mark, texts)
     }
 
     /**
@@ -389,36 +439,49 @@ object JmpRuntime {
         lastRing = ring
         lastRead = read
         lastNet = JmpNet(socks?.first, socks?.second ?: 0, smpKeepIdleSec)
-        val ls = lines(ctx)
-        if (ls.isEmpty()) {
-            val c = get(ctx)
-            wireClient(c, activeLineId(ctx))
-            c.start(lastNet)
-        } else {
-            ls.forEach { line ->
-                val c = clientFor(ctx, line.id)
-                wireClient(c, line.id)
-                c.start(lastNet)
+        val app = ctx.applicationContext
+        scope.launch {
+            runCatching { warmUp(app) }
+            val ls = runCatching { lines(app) }.getOrDefault(emptyList())
+            if (ls.isEmpty()) {
+                runCatching {
+                    val c = get(app)
+                    wireClient(c, activeLineId(app))
+                    c.start(lastNet)
+                }
+            } else {
+                ls.forEach { line ->
+                    runCatching {
+                        val c = clientFor(app, line.id)
+                        wireClient(c, line.id)
+                        c.start(lastNet)
+                    }
+                }
             }
+            startAlarm(app)
         }
         if (netCallback == null) runCatching {
-            val cm = ctx.applicationContext.getSystemService(ConnectivityManager::class.java)
+            val cm = app.getSystemService(ConnectivityManager::class.java)
             val cb = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) { clients.values.forEach { it.onNetworkAvailable() } }
             }
             cm.registerDefaultNetworkCallback(cb); netCallback = cb
         }
-        startAlarm(ctx.applicationContext)
     }
 
     fun onServiceStop(ctx: Context) {
         clients.values.forEach { it.stop() }
+        flushPendingWrites(ctx)
         netCallback?.let { cb -> runCatching { ctx.applicationContext.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) } }
         netCallback = null
         stopAlarm(ctx.applicationContext)
     }
 
-    fun onForeground(fg: Boolean) { inForeground = fg; clients.values.forEach { it.setForeground(fg) } }
+    fun onForeground(fg: Boolean) {
+        inForeground = fg
+        clients.values.forEach { it.setForeground(fg) }
+        if (!fg) scope.launch { flushPendingWrites() }
+    }
 
     /** SMP traffic arrived (radio already up): ping active JMP lines early if half the interval has passed. */
     fun onRadioWake() {

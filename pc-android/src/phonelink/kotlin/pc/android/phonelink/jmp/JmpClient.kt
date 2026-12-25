@@ -78,10 +78,19 @@ data class JmpText(
 }
 
 /** Encrypted local files in noBackupFilesDir: one for the sign-in, one for texts. Wrapped with the Keystore key like the unlock code. */
-class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
+class JmpVault(
+    private val dir: File,
+    private val wrapper: SeedWrapper,
+    asyncWrites: Boolean = false,
+    executor: java.util.concurrent.ExecutorService? = null,
+) {
     internal val mediaDir: File get() = File(dir, "jmp-media")
-    private fun write(name: String, data: ByteArray) { dir.mkdirs(); val t = File(dir, "$name.tmp"); t.writeBytes(wrapper.wrap(data)); check(t.renameTo(File(dir, name))) }
-    private fun read(name: String): ByteArray? = File(dir, name).takeIf { it.exists() }?.let { f -> runCatching { wrapper.unwrap(f.readBytes()) }.getOrNull() }
+    private val store = VaultFileStore(dir, wrapper, asyncWrites, executor)
+    private fun write(name: String, data: ByteArray) = store.writeSync(name, data)
+    private fun writeAsync(name: String, data: ByteArray) { store.writeAsync(name, data, guardUnreadable = true) }
+    private fun read(name: String): ByteArray? = store.read(name)
+    fun flush(timeoutMs: Long = 10_000L) = store.flush(timeoutMs)
+    fun warmUp() { account(); texts(); readMarks(); calls(); failReasons() }
     private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
     private fun un64(s: String) = String(Base64.getDecoder().decode(s), Charsets.UTF_8)
 
@@ -91,7 +100,7 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         if (p.size != 3 || p[0] != "JA1") return null
         return runCatching { JmpAccount(un64(p[1]), un64(p[2])) }.getOrNull()
     }
-    fun saveTexts(list: List<JmpText>) = write(TEXTS, list.joinToString("\n") { t ->
+    fun saveTexts(list: List<JmpText>) = writeAsync(TEXTS, list.joinToString("\n") { t ->
         if (t.media == null && t.groupSender == null) {
             listOf("T1", b64(t.id), b64(t.thread), if (t.out) "o" else "i", b64(t.body), t.atMs.toString(), t.state.name).joinToString("|")
         } else {
@@ -120,7 +129,7 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         if (p.size != 3 || p[0] != "JA1") return null
         return runCatching { JmpAccount(un64(p[1]), un64(p[2])) }.getOrNull()
     }
-    fun clearPending() { File(dir, PENDING).delete() }
+    fun clearPending() { store.deleteSync(PENDING) }
     /**
      * Stop sharing: the line's sign-in password is being changed. The passwords the server may hold are kept here, encrypted, until a
      * later sign-in proves which one is live, and then a while longer (a server can apply a change late):
@@ -151,7 +160,7 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
             }
         }.getOrNull()
     }
-    fun clearPasswordChange() { File(dir, PWCHANGE).delete() }
+    fun clearPasswordChange() { store.deleteSync(PWCHANGE) }
     /**
      * A sign-in typed or taken from a code for a line that already has a saved sign-in. It waits here, encrypted, until a sign-in
      * proves it. The saved sign-in is replaced only by a password that worked, so a wrong, dead or unchecked one never destroys it.
@@ -162,15 +171,15 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         if (p.size != 3 || p[0] != "JA1") return null
         return runCatching { JmpAccount(un64(p[1]), un64(p[2])) }.getOrNull()
     }
-    fun clearCandidate() { File(dir, CANDIDATE).delete() }
+    fun clearCandidate() { store.deleteSync(CANDIDATE) }
     /** 2.2.18: when each thread was last read (for the My Number tab badge). Same encryption. null = never saved. */
-    fun saveReadMarks(marks: Map<String, Long>) = write(READ, marks.entries.joinToString("\n") { (k, v) -> "R1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII))
+    fun saveReadMarks(marks: Map<String, Long>) = writeAsync(READ, marks.entries.joinToString("\n") { (k, v) -> "R1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII))
     fun readMarks(): Map<String, Long>? = read(READ)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
         val p = l.split('|'); if (p.size != 3 || p[0] != "R1") return@mapNotNull null
         runCatching { un64(p[1]) to p[2].toLong() }.getOrNull()
     }?.toMap()
     /** 2.2.38: this line's call history (answered, placed, missed). Same encryption; one file, added alongside the old ones. */
-    fun saveCalls(list: List<JmpCallEntry>) = write(CALLS, list.joinToString("\n") { c ->
+    fun saveCalls(list: List<JmpCallEntry>) = writeAsync(CALLS, list.joinToString("\n") { c ->
         listOf("C1", b64(c.id), b64(c.thread), c.dir.name, c.atMs.toString(), c.durationSec.toString()).joinToString("|")
     }.toByteArray(Charsets.US_ASCII))
     fun calls(): List<JmpCallEntry> = read(CALLS)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
@@ -178,13 +187,13 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         runCatching { JmpCallEntry(un64(p[1]), un64(p[2]), JmpCallEntry.Dir.valueOf(p[3]), p[4].toLong(), p[5].toInt()) }.getOrNull()
     }?.toList() ?: emptyList()
     /** 2.2.38: why JMP refused a text (text id, kind, JMP's words). A separate file, so the saved texts keep their old format. */
-    fun saveFailReasons(m: Map<String, JmpSendFail.Reason>) = write(FAIL, m.entries.joinToString("\n") { (k, v) -> "X1|" + b64(k) + "|" + v.kind.name + "|" + b64(v.jmpText ?: "") }.toByteArray(Charsets.US_ASCII))
+    fun saveFailReasons(m: Map<String, JmpSendFail.Reason>) = writeAsync(FAIL, m.entries.joinToString("\n") { (k, v) -> "X1|" + b64(k) + "|" + v.kind.name + "|" + b64(v.jmpText ?: "") }.toByteArray(Charsets.US_ASCII))
     fun failReasons(): Map<String, JmpSendFail.Reason> = read(FAIL)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
         val p = l.split('|'); if (p.size != 4 || p[0] != "X1") return@mapNotNull null
         runCatching { un64(p[1]) to JmpSendFail.Reason(JmpSendFail.Kind.valueOf(p[2]), un64(p[3]).ifEmpty { null }) }.getOrNull()
     }?.toMap() ?: emptyMap()
     /** Sign out: removes the sign-in and the texts from this phone. */
-    fun clear() { File(dir, ACCOUNT).delete(); File(dir, TEXTS).delete(); File(dir, PENDING).delete(); File(dir, READ).delete(); File(dir, CALLS).delete(); File(dir, FAIL).delete(); File(dir, PWCHANGE).delete(); File(dir, CANDIDATE).delete() }
+    fun clear() { listOf(ACCOUNT, TEXTS, PENDING, READ, CALLS, FAIL, PWCHANGE, CANDIDATE).forEach { store.deleteSync(it) } }
     companion object { const val CANDIDATE = "jmp-candidate.v1"; const val PWCHANGE = "jmp-pwchange.v1"; const val ACCOUNT = "jmp-account.v1"; const val TEXTS = "jmp-texts.v1"; const val PENDING = "jmp-pending.v1"; const val READ = "jmp-read.v1"; const val CALLS = "jmp-calls.v1"; const val FAIL = "jmp-fail.v1" }
 }
 

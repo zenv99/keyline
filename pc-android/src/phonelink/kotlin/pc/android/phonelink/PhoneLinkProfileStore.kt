@@ -1,5 +1,6 @@
 package pc.android.phonelink
 
+import pc.android.phonelink.jmp.VaultFileStore
 import pc.identity.SeedWrapper
 import java.io.File
 import java.util.Base64
@@ -15,15 +16,17 @@ data class PhoneLinkProfile(
     val email: String = "",
 )
 
-class PhoneLinkProfileStore(private val dir: File, private val wrapper: SeedWrapper) {
-    private val file get() = File(dir, FILE)
+class PhoneLinkProfileStore(
+    private val dir: File,
+    private val wrapper: SeedWrapper,
+    asyncWrites: Boolean = false,
+    executor: java.util.concurrent.ExecutorService? = null,
+) {
+    private val store = VaultFileStore(dir, wrapper, asyncWrites, executor)
 
     fun load(): PhoneLinkProfile {
-        val f = file.takeIf { it.exists() } ?: return PhoneLinkProfile()
-        return runCatching {
-            val raw = String(wrapper.unwrap(f.readBytes()), Charsets.UTF_8)
-            decode(raw)
-        }.getOrDefault(PhoneLinkProfile())
+        val bytes = store.read(FILE) ?: return PhoneLinkProfile()
+        return runCatching { decode(String(bytes, Charsets.UTF_8)) }.getOrDefault(PhoneLinkProfile())
     }
 
     fun save(profile: PhoneLinkProfile) {
@@ -31,27 +34,22 @@ class PhoneLinkProfileStore(private val dir: File, private val wrapper: SeedWrap
             name = profile.name.replace("\n", " ").replace("\r", "").take(60),
             email = profile.email.replace("\n", "").replace("\r", "").take(120),
         )
-        dir.mkdirs()
-        val tmp = File(dir, "$FILE.tmp")
-        tmp.writeBytes(wrapper.wrap(encode(clean).toByteArray(Charsets.UTF_8)))
-        if (!tmp.renameTo(file)) {
-            file.writeBytes(tmp.readBytes())
-            tmp.delete()
-        }
+        store.writeAsync(FILE, encode(clean).toByteArray(Charsets.UTF_8), guardUnreadable = true)
     }
 
     /** 2.2.31 HOSS note: "Clear saved details" forgets the saved name and email (deletes the encrypted file). */
     fun clear() {
-        runCatching { file.delete() }
-        runCatching { File(dir, "$FILE.tmp").delete() }
+        store.deleteSync(FILE)
     }
+
+    fun flush(timeoutMs: Long = 10_000L) = store.flush(timeoutMs)
 
     companion object {
         private const val FILE = "profile.enc"
         private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
         private fun un64(s: String) = String(Base64.getDecoder().decode(s), Charsets.UTF_8)
 
-        internal fun encode(p: PhoneLinkProfile): String = "PLP1|${b64(p.name)}|${b64(p.email)}"
+        internal fun encode(p: PhoneLinkProfile): String = "PLP1|" + b64(p.name) + "|" + b64(p.email)
 
         internal fun decode(raw: String): PhoneLinkProfile {
             val parts = raw.split("|")

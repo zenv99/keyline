@@ -64,23 +64,35 @@ object JmpFavorites {
 }
 
 /** Local Keystore-wrapped file in noBackupFilesDir (separate from phonelink.v1 and chat DB). */
-class JmpFavoritesStore(private val dir: File, private val wrapper: SeedWrapper) {
-    private val file get() = File(dir, FILE)
+class JmpFavoritesStore(
+    private val dir: File,
+    private val wrapper: SeedWrapper,
+    asyncWrites: Boolean = false,
+    executor: java.util.concurrent.ExecutorService? = null,
+) {
+    private val store = VaultFileStore(dir, wrapper, asyncWrites, executor)
 
-    fun load(): List<JmpFavorite> = file.takeIf { it.exists() }?.let { f ->
-        runCatching { String(wrapper.unwrap(f.readBytes()), Charsets.UTF_8) }.getOrNull()?.let { JmpFavorites.decode(it) }
-    } ?: emptyList()
+    fun load(): List<JmpFavorite> = store.read(FILE)?.let { JmpFavorites.decode(String(it, Charsets.UTF_8)) } ?: emptyList()
 
     fun save(list: List<JmpFavorite>) {
-        dir.mkdirs(); val t = File(dir, "$FILE.tmp")
-        t.writeBytes(wrapper.wrap(JmpFavorites.encode(list).toByteArray(Charsets.UTF_8))); check(t.renameTo(file))
+        store.writeAsync(FILE, JmpFavorites.encode(list).toByteArray(Charsets.UTF_8), guardUnreadable = true)
     }
 
-    fun toggle(tel: JmpTel, nowMs: Long = System.currentTimeMillis()): List<JmpFavorite> =
-        JmpFavorites.toggle(load(), tel, nowMs).also { save(it) }
+    fun toggle(tel: JmpTel, nowMs: Long = System.currentTimeMillis()): List<JmpFavorite> {
+        val cur = store.readChecked(FILE)
+        if (cur is VaultFileStore.ReadResult.Failed) return emptyList()
+        val list = (cur as? VaultFileStore.ReadResult.Ok)?.bytes?.let { JmpFavorites.decode(String(it, Charsets.UTF_8)) } ?: emptyList()
+        return JmpFavorites.toggle(list, tel, nowMs).also { save(it) }
+    }
 
-    fun remove(e164: String): List<JmpFavorite> =
-        JmpFavorites.remove(load(), e164).also { save(it) }
+    fun remove(e164: String): List<JmpFavorite> {
+        val cur = store.readChecked(FILE)
+        if (cur is VaultFileStore.ReadResult.Failed) return emptyList()
+        val list = (cur as? VaultFileStore.ReadResult.Ok)?.bytes?.let { JmpFavorites.decode(String(it, Charsets.UTF_8)) } ?: emptyList()
+        return JmpFavorites.remove(list, e164).also { save(it) }
+    }
+
+    fun flush(timeoutMs: Long = 10_000L) = store.flush(timeoutMs)
 
     companion object { const val FILE = "jmp-favorites.v1" }
 }

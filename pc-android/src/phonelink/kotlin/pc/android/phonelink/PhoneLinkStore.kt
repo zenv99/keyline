@@ -1,5 +1,6 @@
 package pc.android.phonelink
 
+import pc.android.phonelink.jmp.VaultFileStore
 import pc.identity.SeedWrapper
 import java.io.File
 
@@ -15,7 +16,7 @@ class PhoneLinkStore(
     private val clock: () -> Long = { System.currentTimeMillis() / 1000 },
     private val publicKey: ByteArray = PhoneLinkLicense.PUBLIC_KEY,
 ) {
-    private val file get() = File(dir, FILE)
+    private val store = VaultFileStore(dir, wrapper, asyncWrites = false)
 
     /** Checks [code]. If valid, saves it (a code that ends earlier than the current one never shortens a running unlock). */
     fun unlock(code: String): PhoneLinkLicense.Result {
@@ -23,15 +24,14 @@ class PhoneLinkStore(
         if (r !is PhoneLinkLicense.Result.Valid) return r
         val cur = current() as? PhoneLinkLicense.Result.Valid
         if (cur == null || r.license.endsAt >= cur.license.endsAt) {
-            dir.mkdirs(); val tmp = File(dir, "$FILE.tmp")
-            tmp.writeBytes(wrapper.wrap((PREFIX + code.filterNot { it.isWhitespace() }).toByteArray(Charsets.US_ASCII))); check(tmp.renameTo(file))
+            store.writeSync(FILE, (PREFIX + code.filterNot { it.isWhitespace() }).toByteArray(Charsets.US_ASCII))
         }
         return current() ?: r
     }
 
     fun current(): PhoneLinkLicense.Result? {
-        if (!file.exists()) return null
-        val s = runCatching { String(wrapper.unwrap(file.readBytes()), Charsets.US_ASCII) }.getOrNull() ?: return null
+        val bytes = store.read(FILE) ?: return null
+        val s = String(bytes, Charsets.US_ASCII)
         // Old honor-system record ("PLH1|...") is not a signed code: stays locked until a code is entered. Nothing else is touched.
         if (!s.startsWith(PREFIX)) return null
         return PhoneLinkLicense.verify(s.removePrefix(PREFIX), clock(), publicKey)
@@ -39,7 +39,7 @@ class PhoneLinkStore(
 
     val isActive: Boolean get() = current() is PhoneLinkLicense.Result.Valid
 
-    fun remove() { file.delete() }
+    fun remove() { store.deleteSync(FILE) }
 
     companion object { const val FILE = "phonelink.v1"; private const val PREFIX = "PLC1|" }
 }

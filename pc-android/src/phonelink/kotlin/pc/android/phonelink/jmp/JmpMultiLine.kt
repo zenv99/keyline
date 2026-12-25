@@ -4,6 +4,8 @@ import pc.identity.SeedWrapper
 import java.io.File
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
 
 /**
  * KeyLine 2.2.23: one active JMP phone number / account line in Phone Link.
@@ -35,16 +37,19 @@ data class JmpLine(
  * manifest exists yet, it is migrated as [PRIMARY_ID] pointing directly at [dir] so existing credentials,
  * texts, and read marks are preserved intact with zero data loss.
  */
-class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
-    private fun write(name: String, data: ByteArray) {
-        dir.mkdirs()
-        val t = File(dir, "$name.tmp")
-        t.writeBytes(wrapper.wrap(data))
-        check(t.renameTo(File(dir, name)))
-    }
+class JmpMultiVault(
+    private val dir: File,
+    private val wrapper: SeedWrapper,
+    private val asyncWrites: Boolean = false,
+) {
+    private val writer: ExecutorService? = if (asyncWrites) VaultFileStore.newWriterExecutor("kl-jmp-io") else null
+    private val store = VaultFileStore(dir, wrapper, asyncWrites, writer)
+    private val vaults = ConcurrentHashMap<String, JmpVault>()
 
-    private fun read(name: String): ByteArray? =
-        File(dir, name).takeIf { it.exists() }?.let { f -> runCatching { wrapper.unwrap(f.readBytes()) }.getOrNull() }
+    private fun write(name: String, data: ByteArray, guardUnreadable: Boolean = false) =
+        store.writeSync(name, data, guardUnreadable)
+
+    private fun read(name: String): ByteArray? = store.read(name)
 
     private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
     private fun un64(s: String) = String(Base64.getDecoder().decode(s), Charsets.UTF_8)
@@ -52,27 +57,50 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
     /** Vault directory for [lineId]. [PRIMARY_ID] stays in [dir] so legacy single-number files never move or wipe. */
     fun vaultDirFor(lineId: String): File = if (lineId == PRIMARY_ID) dir else File(dir, "line-$lineId")
 
-    fun vaultFor(lineId: String): JmpVault = JmpVault(vaultDirFor(lineId), wrapper)
+    fun vaultFor(lineId: String): JmpVault = vaults.computeIfAbsent(lineId) { id ->
+        JmpVault(vaultDirFor(id), wrapper, asyncWrites, writer)
+    }
+
+    /** Pre-decrypts manifest files into memory. Call off the main thread. */
+    fun warmUp() {
+        lines()
+        phoneMarks()
+        discoveredNumbers()
+        joinedLines()
+        origins()
+        activeLineId()
+    }
+
+    /** Waits for all queued async writes (manifest and every line vault) to land on disk. */
+    fun flush(timeoutMs: Long = 10_000L) {
+        store.flush(timeoutMs)
+        vaults.values.forEach { it.flush(timeoutMs) }
+    }
 
     @Synchronized
     fun lines(): List<JmpLine> {
-        val raw = read(LINES)?.toString(Charsets.US_ASCII)
-        if (raw != null) {
-            return raw.lineSequence().mapNotNull { l ->
-                val p = l.split('|')
-                if (p.size != 6 || p[0] != "L1") return@mapNotNull null
-                runCatching {
-                    JmpLine(
-                        id = un64(p[1]),
-                        account = JmpAccount(un64(p[2]), un64(p[3])),
-                        number = un64(p[4]),
-                        label = un64(p[5]),
-                    )
-                }.getOrNull()
-            }.toList()
+        when (val res = store.readChecked(LINES)) {
+            is VaultFileStore.ReadResult.Ok -> {
+                val raw = res.bytes.toString(Charsets.US_ASCII)
+                return raw.lineSequence().mapNotNull { l ->
+                    val p = l.split('|')
+                    if (p.size != 6 || p[0] != "L1") return@mapNotNull null
+                    runCatching {
+                        JmpLine(
+                            id = un64(p[1]),
+                            account = JmpAccount(un64(p[2]), un64(p[3])),
+                            number = un64(p[4]),
+                            label = un64(p[5]),
+                        )
+                    }.getOrNull()
+                }.toList()
+            }
+            // Data safety: existing manifest failed to decrypt. Do NOT cache as empty or run legacy migration/overwrite.
+            is VaultFileStore.ReadResult.Failed -> return emptyList()
+            is VaultFileStore.ReadResult.Missing -> {}
         }
         // Zero-wipe in-place migration from single-number JmpVault
-        val legacy = JmpVault(dir, wrapper).account() ?: return emptyList()
+        val legacy = vaultFor(PRIMARY_ID).account() ?: return emptyList()
         val migrated = listOf(JmpLine(id = PRIMARY_ID, account = legacy))
         saveLines(migrated)
         if (activeLineId() == null) setActiveLine(PRIMARY_ID)
@@ -81,10 +109,11 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
 
     @Synchronized
     fun saveLines(list: List<JmpLine>) {
+        if (store.isUnreadable(LINES)) return
         val body = list.joinToString("\n") { l ->
             listOf("L1", b64(l.id), b64(l.account.jid), b64(l.account.password), b64(l.number), b64(l.label)).joinToString("|")
         }
-        write(LINES, body.toByteArray(Charsets.US_ASCII))
+        write(LINES, body.toByteArray(Charsets.US_ASCII), guardUnreadable = true)
     }
 
     @Synchronized
@@ -98,6 +127,9 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
     @Synchronized
     fun addLine(account: JmpAccount, number: String = "", label: String = "", replaceExisting: Boolean = true, keepSaved: Boolean = true): JmpLine {
         val cur = lines().toMutableList()
+        if (store.isUnreadable(LINES)) {
+            throw IllegalStateException("Refusing to overwrite unreadable lines manifest")
+        }
         val existingIdx = cur.indexOfFirst { it.account.bareJid.equals(account.bareJid, ignoreCase = true) }
         // 2.2.31 HOSS B1: shared-line invites pass replaceExisting = false, so a saved line's stored sign-in
         // (password, number, label) is never overwritten unless the user explicitly confirmed the replacement.
@@ -128,6 +160,7 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
     fun updateNumber(lineId: String, number: String) {
         if (number.isBlank()) return
         val cur = lines()
+        if (store.isUnreadable(LINES)) return
         val next = cur.map { if (it.id == lineId) it.copy(number = number) else it }
         if (next != cur) saveLines(next)
     }
@@ -135,16 +168,22 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
     @Synchronized
     fun removeLine(lineId: String) {
         val cur = lines()
+        if (store.isUnreadable(LINES)) return
         val next = cur.filterNot { it.id == lineId }
         saveLines(next)
         vaultFor(lineId).clear()
+        vaults.remove(lineId)
         // 2.2.32: a removed line's phone-number state never carries over to a later line with the same id.
         setPhoneMark(lineId, null)
         setJoined(lineId, false)
         val og = origins()
-        if (lineId in og) write(ORIGIN, (og - lineId).entries.joinToString("\n") { (k, v) -> "O1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII))
+        if (!store.isUnreadable(ORIGIN) && lineId in og) {
+            write(ORIGIN, (og - lineId).entries.joinToString("\n") { (k, v) -> "O1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII), guardUnreadable = true)
+        }
         val dn = discoveredNumbers()
-        if (lineId in dn) write(NUMS, (dn - lineId).entries.joinToString("\n") { (k, v) -> "N1|" + b64(k) + "|" + b64(v) }.toByteArray(Charsets.US_ASCII))
+        if (!store.isUnreadable(NUMS) && lineId in dn) {
+            write(NUMS, (dn - lineId).entries.joinToString("\n") { (k, v) -> "N1|" + b64(k) + "|" + b64(v) }.toByteArray(Charsets.US_ASCII), guardUnreadable = true)
+        }
         if (activeLineId() == lineId) {
             setActiveLine(next.firstOrNull()?.id)
         }
@@ -164,8 +203,9 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
     @Synchronized
     fun setPhoneMark(lineId: String, mark: String?) {
         val m = phoneMarks().toMutableMap()
+        if (store.isUnreadable(MARKS)) return
         if (mark == null) m.remove(lineId) else m[lineId] = mark
-        write(MARKS, m.entries.joinToString("\n") { (k, v) -> "M1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII))
+        write(MARKS, m.entries.joinToString("\n") { (k, v) -> "M1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII), guardUnreadable = true)
     }
 
     /**
@@ -194,8 +234,9 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
     @Synchronized
     fun setOriginIfUnknown(lineId: String, origin: String) {
         val cur = origins()
+        if (store.isUnreadable(ORIGIN)) return
         if (lineId in cur || origin !in setOf(ORIGIN_CREATED, ORIGIN_JOINED)) return
-        write(ORIGIN, (cur + (lineId to origin)).entries.joinToString("\n") { (k, v) -> "O1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII))
+        write(ORIGIN, (cur + (lineId to origin)).entries.joinToString("\n") { (k, v) -> "O1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII), guardUnreadable = true)
     }
 
     /** True if [lineId] was not recorded as made on this phone: joined from a code, or of unknown origin (added before 2.2.40). */
@@ -205,8 +246,9 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
     @Synchronized
     fun setJoined(lineId: String, joined: Boolean) {
         val cur = joinedLines()
+        if (store.isUnreadable(JOINED)) return
         val next = if (joined) cur + lineId else cur - lineId
-        if (next != cur) write(JOINED, next.joinToString("\n") { "J1|" + b64(it) }.toByteArray(Charsets.US_ASCII))
+        if (next != cur) write(JOINED, next.joinToString("\n") { "J1|" + b64(it) }.toByteArray(Charsets.US_ASCII), guardUnreadable = true)
     }
 
     /**
@@ -216,6 +258,7 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
     @Synchronized
     fun setPassword(lineId: String, password: String) {
         val cur = lines()
+        if (store.isUnreadable(LINES)) return
         val line = cur.firstOrNull { it.id == lineId } ?: return
         val acc = JmpAccount(line.account.jid, password)
         vaultFor(lineId).saveAccount(acc)   // the line's own vault is what signs in and what the share code reads: first
@@ -238,6 +281,7 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
     @Synchronized
     fun syncListPassword(lineId: String): Boolean {
         val cur = lines()
+        if (store.isUnreadable(LINES)) return false
         val line = cur.firstOrNull { it.id == lineId } ?: return false
         val acc = vaultFor(lineId).account() ?: return false
         if (!acc.bareJid.equals(line.account.bareJid, ignoreCase = true) || acc.password == line.account.password) return false
@@ -256,15 +300,17 @@ class JmpMultiVault(private val dir: File, private val wrapper: SeedWrapper) {
     @Synchronized
     fun saveDiscoveredNumber(lineId: String, number: String) {
         if (number.isBlank()) return
-        val m = discoveredNumbers() + (lineId to number)
-        write(NUMS, m.entries.joinToString("\n") { (k, v) -> "N1|" + b64(k) + "|" + b64(v) }.toByteArray(Charsets.US_ASCII))
+        val cur = discoveredNumbers()
+        if (store.isUnreadable(NUMS)) return
+        val m = cur + (lineId to number)
+        write(NUMS, m.entries.joinToString("\n") { (k, v) -> "N1|" + b64(k) + "|" + b64(v) }.toByteArray(Charsets.US_ASCII), guardUnreadable = true)
     }
 
     fun activeLineId(): String? = read(ACTIVE)?.toString(Charsets.US_ASCII)?.takeIf { it.isNotBlank() }
 
     fun setActiveLine(lineId: String?) {
-        if (lineId.isNullOrBlank()) File(dir, ACTIVE).delete()
-        else write(ACTIVE, lineId.toByteArray(Charsets.US_ASCII))
+        if (lineId.isNullOrBlank()) store.deleteAsync(ACTIVE)
+        else store.writeAsync(ACTIVE, lineId.toByteArray(Charsets.US_ASCII), guardUnreadable = false)
     }
 
     companion object {

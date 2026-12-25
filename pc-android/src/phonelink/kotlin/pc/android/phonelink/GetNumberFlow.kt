@@ -82,16 +82,19 @@ object GetNumberResume {
 }
 
 /** Saved progress: one small Keystore-wrapped file next to the unlock code (out of backups and device transfer). */
-class GetNumberProgressStore(private val dir: File, private val wrapper: SeedWrapper) {
-    private val file get() = File(dir, FILE)
-    fun load(): GetNumberProgress? = file.takeIf { it.exists() }?.let { f ->
-        runCatching { String(wrapper.unwrap(f.readBytes()), Charsets.UTF_8) }.getOrNull()?.let { GetNumberProgress.decode(it) }
-    }
+class GetNumberProgressStore(
+    private val dir: File,
+    private val wrapper: SeedWrapper,
+    asyncWrites: Boolean = false,
+    executor: java.util.concurrent.ExecutorService? = null,
+) {
+    private val store = pc.android.phonelink.jmp.VaultFileStore(dir, wrapper, asyncWrites, executor)
+    fun load(): GetNumberProgress? = store.read(FILE)?.let { GetNumberProgress.decode(String(it, Charsets.UTF_8)) }
     fun save(p: GetNumberProgress) {
-        dir.mkdirs(); val t = File(dir, "$FILE.tmp")
-        t.writeBytes(wrapper.wrap(p.encode().toByteArray(Charsets.UTF_8))); check(t.renameTo(file))
+        store.writeAsync(FILE, p.encode().toByteArray(Charsets.UTF_8), guardUnreadable = true)
     }
-    fun clear() { file.delete() }
+    fun clear() { store.deleteAsync(FILE) }
+    fun flush(timeoutMs: Long = 10_000L) = store.flush(timeoutMs)
     companion object { const val FILE = "getnumber.v1" }
 }
 

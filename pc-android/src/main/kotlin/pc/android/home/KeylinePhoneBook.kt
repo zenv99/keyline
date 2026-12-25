@@ -42,15 +42,33 @@ import java.io.File
  * in no-backup storage.
  */
 class PhoneBookStore(private val file: File, private val wrapper: () -> SeedWrapper) {
-    fun load(): PhoneBook = runCatching {
-        if (!file.exists()) PhoneBook() else PhoneBook.decode(String(wrapper().unwrap(file.readBytes()), Charsets.UTF_8))
-    }.getOrElse { PhoneBook() }
+    @Volatile private var cached: PhoneBook? = null
+    @Volatile private var unreadable = false
+    private val w by lazy { wrapper() }
+
+    fun load(): PhoneBook {
+        cached?.let { return it }
+        if (!file.exists()) return PhoneBook().also { cached = it; unreadable = false }
+        return try {
+            val b = PhoneBook.decode(String(w.unwrap(file.readBytes()), Charsets.UTF_8))
+            unreadable = false
+            cached = b
+            b
+        } catch (_: Throwable) {
+            unreadable = true
+            PhoneBook()
+        }
+    }
 
     fun save(book: PhoneBook) {
+        if (unreadable) return
         file.parentFile?.mkdirs()
         val tmp = File(file.path + ".tmp")
-        tmp.writeBytes(wrapper().wrap(book.encode().toByteArray(Charsets.UTF_8)))
-        tmp.renameTo(file)
+        tmp.writeBytes(w.wrap(book.encode().toByteArray(Charsets.UTF_8)))
+        if (tmp.renameTo(file)) {
+            cached = book
+            unreadable = false
+        }
     }
 
     companion object {

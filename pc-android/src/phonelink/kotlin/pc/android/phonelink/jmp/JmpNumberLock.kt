@@ -125,11 +125,9 @@ object JmpNumberLock {
 
 /** Local Keystore-wrapped file in noBackupFilesDir (never in backups, device transfer, or logs). */
 class JmpNumberLockStore(private val dir: File, private val wrapper: SeedWrapper) {
-    private val file get() = File(dir, FILE)
+    private val store = VaultFileStore(dir, wrapper, asyncWrites = false)
 
-    fun loadAll(): List<JmpNumberLockState> = file.takeIf { it.exists() }?.let { f ->
-        runCatching { String(wrapper.unwrap(f.readBytes()), Charsets.UTF_8) }.getOrNull()?.let { JmpNumberLock.decode(it) }
-    } ?: emptyList()
+    fun loadAll(): List<JmpNumberLockState> = store.read(FILE)?.let { JmpNumberLock.decode(String(it, Charsets.UTF_8)) } ?: emptyList()
 
     fun get(jid: String?): JmpNumberLockState? {
         if (jid.isNullOrBlank()) return null
@@ -138,11 +136,11 @@ class JmpNumberLockStore(private val dir: File, private val wrapper: SeedWrapper
     }
 
     fun put(state: JmpNumberLockState) {
-        val next = loadAll().filterNot { it.jid == state.jid.lowercase() } + state.copy(jid = state.jid.lowercase())
-        dir.mkdirs()
-        val tmp = File(dir, "$FILE.tmp")
-        tmp.writeBytes(wrapper.wrap(JmpNumberLock.encode(next).toByteArray(Charsets.UTF_8)))
-        check(tmp.renameTo(file))
+        val cur = store.readChecked(FILE)
+        if (cur is VaultFileStore.ReadResult.Failed) throw IllegalStateException("Refusing to overwrite unreadable number lock file")
+        val list = (cur as? VaultFileStore.ReadResult.Ok)?.bytes?.let { JmpNumberLock.decode(String(it, Charsets.UTF_8)) } ?: emptyList()
+        val next = list.filterNot { it.jid == state.jid.lowercase() } + state.copy(jid = state.jid.lowercase())
+        store.writeSync(FILE, JmpNumberLock.encode(next).toByteArray(Charsets.UTF_8), guardUnreadable = true)
     }
 
     companion object { const val FILE = "jmp-number-lock.v1" }
