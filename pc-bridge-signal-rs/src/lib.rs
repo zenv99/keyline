@@ -266,7 +266,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeStartQr
                 sess.emit(json!({"type": "pair_error", "message": "Could not link Signal."}));
             }
         }
-    }));
+    });
 
     if let Ok(mut bg) = session.bg_task.lock() {
         if let Some(old) = bg.take() {
@@ -315,7 +315,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeConnect
                 sess.emit(json!({"type": "logged_out", "reason": "Signal is not linked on this phone."}));
             }
         }
-    }));
+    });
     if let Ok(mut bg) = session.bg_task.lock() {
         if let Some(old) = bg.take() {
             old.abort();
@@ -581,7 +581,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeMarkRea
             };
             let _ = mgr.send_message(ServiceId::Aci(uuid.into()), rm, ts).await;
         }
-    }));
+    });
 }
 
 #[unsafe(no_mangle)]
