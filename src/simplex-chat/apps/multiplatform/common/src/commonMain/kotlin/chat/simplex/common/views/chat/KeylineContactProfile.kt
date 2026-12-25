@@ -3,7 +3,6 @@ package chat.simplex.common.views.chat
 import SectionItemView
 import SectionItemViewSpaceBetween
 import SectionDividerSpaced
-import SectionTextFooter
 import SectionView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -11,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import chat.simplex.common.model.*
@@ -62,6 +65,7 @@ fun ChatItem.isKeylineMedia(): Boolean =
 
 fun ChatItem.isKeylineDoc(): Boolean = content.msgContent is MsgContent.MCFile
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun KeylineWhatsAppContactRows(
   chat: Chat,
@@ -97,19 +101,35 @@ fun KeylineWhatsAppContactRows(
   SectionDividerSpaced()
 
   SectionView {
-    SectionItemView({
-      ModalManager.end.showModalCloseable { c ->
-        KeylineNotesEditor(chat.id, c)
+    Column(Modifier.fillMaxWidth()) {
+      SectionItemView {
+        Icon(painterResource(MR.images.ic_edit_note), "Notes", tint = MaterialTheme.colors.secondary)
+        // 2.2.40: "Notes" in the normal row text, "Private on device" beside it in smaller gray. Wraps when the screen is narrow or text is large.
+        FlowRow(Modifier.padding(start = 8.dp).weight(1f), verticalArrangement = Arrangement.Center) {
+          Text("Notes", Modifier.align(Alignment.CenterVertically))
+          Text(
+            "Private on device",
+            Modifier.padding(start = 8.dp).align(Alignment.CenterVertically).testTag("kl-profile-notes-private"),
+            color = MaterialTheme.colors.secondary,
+            style = MaterialTheme.typography.body2,
+          )
+        }
       }
-    }) {
-      Icon(painterResource(MR.images.ic_edit_note), "Notes", tint = MaterialTheme.colors.secondary)
-      Column(Modifier.padding(start = 8.dp).weight(1f)) {
-        Text("Notes")
-        if (note.isNotBlank()) Text(note, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2)
-      }
+      // 2.2.40: the note is typed right here. The text being typed is kept per contact (chat.id) and saved on every change,
+      // so spaces and line breaks stay as typed and the cursor does not jump when the saved note is read again.
+      var noteField by remember(chat.id) { mutableStateOf(TextFieldValue(note, TextRange(note.length))) }
+      OutlinedTextField(
+        value = noteField,
+        onValueChange = {
+          noteField = it
+          KeylineNotes.set(chat.id, it.text)
+        },
+        modifier = Modifier.fillMaxWidth().padding(start = DEFAULT_PADDING, end = DEFAULT_PADDING, bottom = 12.dp)
+          .heightIn(min = 96.dp).testTag("kl-profile-notes"),
+        placeholder = { Text("Type here") },
+      )
     }
   }
-  SectionTextFooter("Private notes stay on this phone. They are never sent.")
   SectionDividerSpaced()
 
   SectionView {
@@ -378,24 +398,6 @@ private fun KeylineMediaThumb(ci: ChatItem, chat: Chat, media: List<ChatItem>) {
         modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(16.dp)
       )
     }
-  }
-}
-
-@Composable
-fun KeylineNotesEditor(chatId: String, close: () -> Unit) {
-  var text by remember { mutableStateOf(KeylineNotes.get(chatId)) }
-  Column(Modifier.fillMaxWidth().padding(DEFAULT_PADDING)) {
-    AppBarTitle("Notes")
-    OutlinedTextField(
-      value = text,
-      onValueChange = {
-        text = it
-        KeylineNotes.set(chatId, it)
-      },
-      modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
-      placeholder = { Text("Private notes about this contact") }
-    )
-    Text("Only you can see this. It is never sent.", color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2, modifier = Modifier.padding(top = 8.dp))
   }
 }
 

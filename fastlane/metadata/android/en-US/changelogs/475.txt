@@ -5,3 +5,4 @@ KeyLine 2.2.40:
 - Shared line codes are checked more strictly
 - Fixed a sign-in problem after a quick stop and start
 - Stop sharing warns if someone else shared the line
+- Notes on a profile are typed right there
