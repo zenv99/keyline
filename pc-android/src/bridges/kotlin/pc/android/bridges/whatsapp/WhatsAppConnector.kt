@@ -44,13 +44,15 @@ import java.util.UUID
  *
  * Security & privacy invariants:
  * - No KeyLine server, no Matrix bridge, no phone/email registration.
- * - Session SQLite database is encrypted at rest AT ALL TIMES via modernc.org/sqlite/vfs/xts
- *   (AES-256-XTS), using a random 32-byte per-account key wrapped inside [EncryptedBridgeStore]
- *   (Android Keystore-backed AES-256-GCM). Zero plaintext session bytes ever touch disk.
- * - Every SQLite transaction (including Signal-protocol ratchet steps) is fsynced encrypted on commit,
- *   so an abrupt app kill never loses ratchet state or leaves plaintext files behind.
- * - Honors KeyLine's Tor/SOCKS proxy setting strictly: if useTorProxy is true and Tor is unavailable,
- *   refuses to connect instead of silently bypassing Tor.
+ * - Session SQLite database is opened through modernc.org/sqlite/vfs/xts (AES-256-XTS), so SQLite
+ *   writes the database and its rollback journal encrypted. The random 32-byte key is kept in
+ *   [EncryptedBridgeStore] (Android Keystore-backed AES-256-GCM). temp_store=MEMORY keeps SQLite
+ *   temp data in memory. XTS is not authenticated. Not yet verified by a build or test run.
+ * - synchronous=FULL asks SQLite to fsync each commit, so a committed ratchet step should survive
+ *   an app kill. Not yet verified by a kill test.
+ * - Tor: if Tor is on and no SOCKS proxy is ready, refuses to connect. The proxy is passed to
+ *   whatsmeow SetProxyAddress, which applies it to the websocket and to media upload/download
+ *   (whatsmeow client.go setTransport). Not yet verified with a network test.
  * - Never logs message bodies, phone numbers, JIDs, pairing codes, or QR payloads.
  */
 class WhatsAppConnector(

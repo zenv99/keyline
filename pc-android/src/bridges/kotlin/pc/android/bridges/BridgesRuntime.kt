@@ -80,13 +80,28 @@ class BridgesRuntime(
 
     fun onRadioWake() {
         connectSavedAccounts()
+        pollImessageNow()
     }
 
-    fun setOpenChat(kind: BridgeKind?, chatId: String?) {
-        openChatKey = if (kind != null && chatId != null) "${kind.id}:$chatId" else null
-        if (kind != null && chatId != null) {
-            cancelCallback?.invoke(kind.id, chatId)
+    /** Checks the Mac for new iMessage messages once, if iMessage is connected. */
+    fun pollImessageNow() {
+        val bb = blueBubbles as? BlueBubblesConnector ?: return
+        if (bb.state.value is BridgeConnectionState.Connected || bb.state.value is BridgeConnectionState.Error) {
+            scope.launch { runCatching { bb.pollOnce() } }
         }
+    }
+
+    /**
+     * iMessage has no live push here: BlueBubbles sends new messages over a socket.io
+     * connection, and KeyLine has no socket.io client, so it asks the Mac for new messages.
+     * Every 30 s while KeyLine is open on screen; every 15 min while it is in the background,
+     * plus once on each of KeyLine's existing idle wakes. In the background a new iMessage can
+     * show up to about 15 minutes late, and later if Android delays the app.
+     */
+    fun setAppVisible(visible: Boolean) {
+        val bb = blueBubbles as? BlueBubblesConnector ?: return
+        bb.setPollIntervalMs(if (visible) IMESSAGE_OPEN_POLL_MS else IMESSAGE_BG_POLL_MS)
+        if (visible) pollImessageNow()
     }
 
     internal fun connectSavedAccounts() {
@@ -142,8 +157,10 @@ class BridgesRuntime(
     }
 
     companion object {
-        // 30s background poll for BlueBubbles iMessage keeps battery usage low while still delivering messages
-        const val IMESSAGE_BG_POLL_MS = 30_000L
+        // iMessage poll while KeyLine is open on screen.
+        const val IMESSAGE_OPEN_POLL_MS = 30_000L
+        // iMessage poll while KeyLine is in the background. Matches KeyLine's 15 min idle wake.
+        const val IMESSAGE_BG_POLL_MS = 15 * 60_000L
 
         @Volatile private var instance: BridgesRuntime? = null
 

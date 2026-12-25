@@ -166,6 +166,7 @@ class SimplexService: Service() {
           pc.android.bridgesentry.BridgesEntry.onServiceStart(self,
             notify = { note -> NtfManager.displayBridgeText(note) },
             cancel = { kindId, chatId -> NtfManager.cancelBridgeText(kindId, chatId) })
+          runCatching { pc.android.bridgesentry.BridgesEntry.onForeground(self, chat.simplex.common.platform.isAppOnForeground) }
           chat.simplex.common.KeylineRadioWake.hook = {
             pc.android.phonelinkentry.PhoneLinkEntry.onRadioWake()
             pc.android.bridgesentry.BridgesEntry.onRadioWake(self)

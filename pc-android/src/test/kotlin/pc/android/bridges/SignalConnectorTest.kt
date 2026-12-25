@@ -135,6 +135,27 @@ class SignalConnectorTest {
     }
 
     @Test
+    fun torOnRefusesSignalEvenWhenSocksProxyIsReady() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = EncryptedBridgeStore(Files.createTempDirectory("kl-sig-tor2").toFile(), AesGcmBridgeCipher(ByteArray(32) { 2 }))
+        var opened = 0
+        val connector = SignalConnector(
+            store = store,
+            workDir = Files.createTempDirectory("kl-sig-work2").toFile(),
+            engineFactory = SignalEngineFactory { p, k, pr, l -> opened++; FakeEncryptedSignalEngine(p, k, pr, l) },
+            ioDispatcher = dispatcher,
+        )
+        val pair = connector.startQrPairing(newAccount(useTor = true), "127.0.0.1" to 9050)
+        assertTrue(pair is BridgeResult.Err)
+        assertEquals(SignalConnector.TOR_UNSUPPORTED, ((pair as BridgeResult.Err).error as BridgeError.ProxyUnavailable).userMessage)
+        store.saveAccount(newAccount(useTor = true), secret = "")
+        val conn = connector.connect(newAccount(useTor = true), secret = "", socksProxy = "127.0.0.1" to 9050)
+        assertTrue(conn is BridgeResult.Err)
+        assertEquals(0, opened)
+        assertTrue(connector.state.value is BridgeConnectionState.Error)
+    }
+
+    @Test
     fun qrLinkingEncryptedAtRestCrashRecoveryAndMessagingLifecycle() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val storeDir = Files.createTempDirectory("kl-sig-store").toFile()
@@ -151,9 +172,9 @@ class SignalConnectorTest {
         val events = mutableListOf<BridgeEvent>()
         val job = launch { connector.events.collect { events.add(it) } }
 
-        assertTrue(connector.startQrPairing(newAccount(useTor = true), "127.0.0.1" to 9050) is BridgeResult.Ok)
+        assertTrue(connector.startQrPairing(newAccount(useTor = false), null) is BridgeResult.Ok)
         advanceUntilIdle()
-        assertEquals("socks5h://127.0.0.1:9050", eng1!!.proxyUrl)
+        assertEquals("", eng1!!.proxyUrl)
         assertTrue(events.any { it is BridgeEvent.PairingUpdated && it.pairing is BridgePairingEvent.QrCode })
 
         eng1!!.simulatePairSuccess()
@@ -161,7 +182,7 @@ class SignalConnectorTest {
         advanceUntilIdle()
         assertTrue(connector.state.value is BridgeConnectionState.Connected)
 
-        // Zero plaintext on disk while connected
+        // Fake engine stores AES-GCM blobs; check the test marker and plain SQLite header are absent
         workDir.walkTopDown().filter { it.isFile }.forEach { f ->
             val raw = String(f.readBytes(), Charsets.ISO_8859_1)
             assertFalse(raw.contains("sig-ratchet-epoch-77-secret"))

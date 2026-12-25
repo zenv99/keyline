@@ -45,7 +45,8 @@ type Engine struct {
 // NewEngine opens (or creates) an AES-256-XTS encrypted SQLite device store at dbPath
 // using modernc.org/sqlite/vfs/xts and initializes whatsmeow.
 // dbKey must be exactly 32 random bytes stored in Android Keystore-backed EncryptedBridgeStore.
-// Zero plaintext session or journal bytes ever touch disk; every SQLite commit is fsynced encrypted.
+// The xts VFS encrypts the database file and its rollback journal; temp_store=MEMORY keeps temp data in memory.
+// XTS is not authenticated. Encryption on disk is checked by engine_test.go once the Go tests run.
 func NewEngine(dbPath string, dbKey []byte, listener EventListener) (*Engine, error) {
 	if strings.TrimSpace(dbPath) == "" {
 		return nil, errors.New("empty db path")
@@ -91,7 +92,8 @@ func NewEngine(dbPath string, dbKey []byte, listener EventListener) (*Engine, er
 }
 
 // SetProxy configures a SOCKS5 or HTTP proxy (e.g. "socks5://127.0.0.1:9050"), or "" for direct.
-// Returns an error if the proxy URL is invalid so callers never silently bypass Tor.
+// Returns an error if the proxy URL is invalid, so the caller can refuse to connect.
+// whatsmeow applies the proxy to the websocket and to media upload/download (client.go setTransport).
 func (e *Engine) SetProxy(proxyUrl string) error {
 	trimmed := strings.TrimSpace(proxyUrl)
 	if trimmed == "" {
@@ -248,7 +250,7 @@ func (e *Engine) Logout() error {
 	return err
 }
 
-// Checkpoint is a no-op because xts uses synchronous rollback journals encrypted on every commit.
+// Checkpoint is a no-op: the xts VFS does not use WAL; rollback journals are written through the encrypted VFS.
 func (e *Engine) Checkpoint() error {
 	return nil
 }

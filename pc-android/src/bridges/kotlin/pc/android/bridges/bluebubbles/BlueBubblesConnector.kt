@@ -161,7 +161,7 @@ class OkHttpBlueBubblesHttpClient(
  */
 class BlueBubblesConnector(
     private val http: BlueBubblesHttpClient = OkHttpBlueBubblesHttpClient(),
-    private val pollIntervalMs: Long = 5_000L,
+    pollIntervalMs: Long = 5_000L,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : BridgeConnector {
 
@@ -362,12 +362,28 @@ class BlueBubblesConnector(
         }
     }
 
+    @Volatile private var currentPollIntervalMs: Long = pollIntervalMs
+
+    /** Current delay between polls, in milliseconds. */
+    val pollIntervalMs: Long get() = currentPollIntervalMs
+
+    /**
+     * Changes the delay between polls. Restarts the poll loop if connected, so the new
+     * delay applies right away. 0 or less stops polling.
+     */
+    fun setPollIntervalMs(ms: Long) {
+        if (ms == currentPollIntervalMs) return
+        currentPollIntervalMs = ms
+        if (activeAccount != null) startPolling()
+    }
+
     private fun startPolling() {
         pollJob?.cancel()
-        if (pollIntervalMs <= 0L) return
+        val interval = currentPollIntervalMs
+        if (interval <= 0L) return
         pollJob = scope.launch {
             while (isActive && activeAccount != null) {
-                delay(pollIntervalMs)
+                delay(interval)
                 if (activeAccount != null) {
                     runCatching { pollOnce() }
                 }

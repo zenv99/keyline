@@ -9,8 +9,11 @@ name = "klsignal"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-presage = { path = "/workspace/pc205-bridges/whisperfish_presage/presage", default-features = false }
-presage-store-sqlite = { path = "/workspace/pc205-bridges/whisperfish_presage/presage-store-sqlite", default-features = false, features = ["bundled-sqlcipher"] }
+# presage (Whisperfish, AGPL-3.0-only), pinned to commit 81815abf15f7c7efe476f7476481a86171cd2e40 (2026-12-11).
+presage = { git = "https://github.com/whisperfish/presage", rev = "81815abf15f7c7efe476f7476481a86171cd2e40", default-features = false }
+presage-store-sqlite = { git = "https://github.com/whisperfish/presage", rev = "81815abf15f7c7efe476f7476481a86171cd2e40", default-features = false, features = ["bundled-sqlcipher"] }
+# Bundled SQLCipher with whisperfish's pure-Rust crypto provider, so Android needs no system OpenSSL (libcrypto).
+libsqlite3-sys = { git = "https://github.com/whisperfish/rusqlite", rev = "2a42b3354c9194700d08aa070f70a131a470e7dc", features = ["bundled-sqlcipher-custom-crypto"] }
 futures = "0.3"
 hex = "0.4"
 base64 = "0.22"
@@ -18,3 +21,8 @@ serde_json = "1.0"
 tokio = { version = "1.48", features = ["rt-multi-thread", "sync", "time"] }
 uuid = "1.12"
 jni = "0.21"
+
+# Cargo ignores the [patch] table of a git dependency, so repeat presage's own patch
+# (whisperfish/presage Cargo.toml at 81815abf) to build the same SQLCipher.
+[patch.crates-io]
+libsqlite3-sys = { git = "https://github.com/whisperfish/rusqlite", rev = "2a42b3354c9194700d08aa070f70a131a470e7dc" }

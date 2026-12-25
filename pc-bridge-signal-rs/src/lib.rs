@@ -2,10 +2,13 @@
 //! on-device Signal linked-device bridge.
 //!
 //! Security invariants:
-//! - Encrypted at rest from byte 0 via presage-store-sqlite's bundled SQLCipher
+//! - Stored with presage-store-sqlite's bundled SQLCipher (encrypted database file)
 //!   using a 32-byte random key stored in KeyLine's Android Keystore-backed EncryptedBridgeStore.
 //! - Zero logging of keys, UUIDs, phone numbers, QR payloads, or message bodies.
-//! - Honors KeyLine's Tor SOCKS5 proxy setting (sets ALL_PROXY / HTTPS_PROXY before network calls).
+//! - Tor: presage 81815abf and libsignal-service e4b545d build their reqwest client with no proxy
+//!   (libsignal-service src/push_service/mod.rs, PushService::new) and expose no proxy setting.
+//!   HTTP, the websocket (same client) and CDN attachment transfers therefore cannot be pointed at
+//!   a SOCKS proxy. KeyLine refuses to connect Signal while Tor is on (SignalConnector, Kotlin side).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -37,6 +40,8 @@ use uuid::Uuid;
 struct SignalSession {
     db_path: String,
     passphrase_hex: String,
+    // Kept so the JNI signature stays the same. Not used: see the Tor note at the top.
+    #[allow(dead_code)]
     proxy_url: String,
     manager: Arc<AsyncMutex<Option<Manager<SqliteStore, Registered>>>>,
     bg_task: Mutex<Option<JoinHandle<()>>>,
@@ -57,21 +62,6 @@ impl SignalSession {
                     "(Ljava/lang/String;)V",
                     &[JValue::Object(&JObject::from(jstr))],
                 );
-            }
-        }
-    }
-
-    fn apply_proxy_env(&self) {
-        // SAFETY: called under session lifecycle control before creating reqwest/push clients.
-        unsafe {
-            if self.proxy_url.is_empty() {
-                std::env::remove_var("ALL_PROXY");
-                std::env::remove_var("HTTPS_PROXY");
-                std::env::remove_var("HTTP_PROXY");
-            } else {
-                std::env::set_var("ALL_PROXY", &self.proxy_url);
-                std::env::set_var("HTTPS_PROXY", &self.proxy_url);
-                std::env::set_var("HTTP_PROXY", &self.proxy_url);
             }
         }
     }
@@ -183,7 +173,6 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeStartQr
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|_| "KeyLine".into());
 
-    session.apply_proxy_env();
     let sess = session.clone();
     let task = runtime().spawn(async move {
         let url = format!("sqlite://{}", sess.db_path);
@@ -250,7 +239,6 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeConnect
     let Some(session) = sessions().lock().ok().and_then(|m| m.get(&handle).cloned()) else {
         return 0;
     };
-    session.apply_proxy_env();
     let sess = session.clone();
     let task = runtime().spawn(async move {
         let url = format!("sqlite://{}", sess.db_path);

@@ -36,6 +36,11 @@ object BridgesEntry {
         BridgesRuntime.getOrCreate(ctx) { socksProxyProvider() }.stopBackground()
     }
 
+    /** Called by SimplexApp when KeyLine comes to the screen or leaves it. */
+    fun onForeground(ctx: Context, visible: Boolean) {
+        BridgesRuntime.getOrCreate(ctx) { socksProxyProvider() }.setAppVisible(visible)
+    }
+
     fun onRadioWake(ctx: Context) {
         BridgesRuntime.getOrCreate(ctx) { socksProxyProvider() }.onRadioWake()
     }

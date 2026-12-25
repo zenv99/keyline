@@ -44,8 +44,8 @@ import java.util.UUID
  * Security & privacy invariants:
  * - Encrypted at rest from byte 0 via presage-store-sqlite's bundled SQLCipher using a 32-byte
  *   random key wrapped inside [EncryptedBridgeStore] (Android Keystore AES-256-GCM).
- * - Honors KeyLine's Tor/SOCKS5 setting strictly: refuses to connect if useTorProxy is true and
- *   no SOCKS proxy is available (never silently bypasses Tor).
+ * - Tor: refuses to connect whenever Tor is on, because the Signal library used here has no
+ *   SOCKS proxy setting for its HTTP, websocket or attachment connections.
  * - Never logs keys, UUIDs, QR codes, or message contents.
  */
 class SignalConnector(
@@ -329,9 +329,8 @@ class SignalConnector(
         activeAccount = account
         activeProxy = if (account.useTorProxy) socksProxy else null
 
-        val proxyUrl = if (account.useTorProxy && socksProxy != null) {
-            "socks5h://${socksProxy.first}:${socksProxy.second}"
-        } else ""
+        // Signal never connects while Tor is on (validateProxy), so no proxy is passed.
+        val proxyUrl = ""
 
         val keyCopy = dbKey.copyOf()
         try {
@@ -518,8 +517,10 @@ class SignalConnector(
     }
 
     private fun validateProxy(account: BridgeAccount, socksProxy: Pair<String, Int>?): BridgeError? {
-        if (account.useTorProxy && socksProxy == null) {
-            return BridgeError.ProxyUnavailable("Tor is not ready yet. Wait a moment or turn off Tor routing.")
+        if (account.useTorProxy) {
+            // presage / libsignal-service offer no way to send HTTP, websocket or attachment
+            // traffic through a SOCKS proxy, so refuse instead of connecting outside Tor.
+            return BridgeError.ProxyUnavailable(TOR_UNSUPPORTED)
         }
         return null
     }
@@ -552,6 +553,7 @@ class SignalConnector(
 
     companion object {
         const val DEFAULT_ACCOUNT_ID = "signal-primary"
+        const val TOR_UNSUPPORTED = "Signal can't use Tor yet. Turn off Tor to use it."
         const val DB_KEY_LEN = 32
 
         fun formatVoicePreview(durationSec: Int): String {

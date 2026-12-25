@@ -19,6 +19,8 @@ object BridgesEntry {
 
     fun onServiceStop(ctx: Context) {}
 
+    fun onForeground(ctx: Context, visible: Boolean) {}
+
     fun onRadioWake(ctx: Context) {}
 
     @Composable
