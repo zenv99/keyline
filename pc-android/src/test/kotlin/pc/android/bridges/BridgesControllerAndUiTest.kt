@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -26,6 +27,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import pc.android.KeylineSamples
+import pc.android.bridges.bluebubbles.BlueBubblesConnector
+import pc.android.bridges.bluebubbles.BlueBubblesHttpClient
+import pc.android.bridges.bluebubbles.BlueBubblesHttpResponse
+import java.io.IOException
 import pc.android.bridges.store.AesGcmBridgeCipher
 import pc.android.bridges.store.EncryptedBridgeStore
 import pc.android.bridges.ui.BlueBubblesSetupScreen
@@ -222,5 +227,145 @@ class BridgesControllerAndUiTest {
         }
         rule.onNodeWithTag("kl-set-bridges").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(BridgesCopy.ROW_TITLE).assertIsDisplayed()
+    }
+
+    // ---- 2.2.41 Add contact: first iMessage to someone new (BlueBubbles POST /api/v1/chat/new) ----
+
+    private class FakeNewChatHttp : BlueBubblesHttpClient {
+        val posts = mutableListOf<Pair<String, String>>()
+        var messagesNotFound = false
+        var createResponse: () -> BlueBubblesHttpResponse = {
+            BlueBubblesHttpResponse(200, """{"status":200,"message":"Successfully created chat!","data":{"guid":"iMessage;-;+15550100142","messages":[{"guid":"m-first","dateCreated":4000}]}}""")
+        }
+        override suspend fun get(baseUrl: String, path: String, password: String, query: Map<String, String>, socksProxy: Pair<String, Int>?): BlueBubblesHttpResponse =
+            if (path.endsWith("/message") && messagesNotFound) BlueBubblesHttpResponse(404, """{"status":404}""")
+            else BlueBubblesHttpResponse(200, """{"status":200,"data":"pong"}""")
+        override suspend fun post(baseUrl: String, path: String, password: String, jsonBody: String, socksProxy: Pair<String, Int>?): BlueBubblesHttpResponse {
+            posts += path to jsonBody
+            return when (path) {
+                "/api/v1/chat/new" -> createResponse()
+                "/api/v1/chat/query" -> BlueBubblesHttpResponse(200, """{"status":200,"data":[]}""")
+                "/api/v1/message/text" -> BlueBubblesHttpResponse(200, """{"status":200,"data":{"guid":"m-next","dateCreated":5000}}""")
+                else -> BlueBubblesHttpResponse(404, "")
+            }
+        }
+    }
+
+    private suspend fun connectedNewChat(http: FakeNewChatHttp): BlueBubblesConnector {
+        val c = BlueBubblesConnector(http = http, pollIntervalMs = 0L)
+        val acc = BridgeAccount("bb-1", BridgeKind.IMESSAGE_BLUEBUBBLES, "Mac", "https://mac.example.com")
+        assertTrue(c.connect(acc, "secret") is BridgeResult.Ok)
+        return c
+    }
+
+    @Test
+    fun firstMessageToNewAddressUsesCreateChatAndReturnsServerGuid() = runTest {
+        val http = FakeNewChatHttp()
+        val c = connectedNewChat(http)
+        val sent = c.startChatWithMessage("iMessage;-;+15550100142", " Hi there ").getOrNull()
+        assertNotNull(sent)
+        assertEquals(listOf("/api/v1/chat/new"), http.posts.map { it.first })
+        val body = http.posts.single().second
+        assertTrue(body, body.contains("\"addresses\":[\"+15550100142\"]"))
+        assertTrue(body, body.contains("\"message\":\"Hi there\""))
+        assertTrue(body, body.contains("\"service\":\"iMessage\""))
+        assertTrue(body, body.contains("\"tempGuid\":\"kl-"))
+        assertTrue(body, !body.contains("method"))
+        assertEquals("iMessage;-;+15550100142", sent!!.chatId)
+        assertEquals("m-first", sent.id)
+        assertEquals(4000L, sent.timestampMs)
+    }
+
+    @Test
+    fun createChatTimeoutIsNotRetried() = runTest {
+        val http = FakeNewChatHttp()
+        http.createResponse = { throw java.io.InterruptedIOException("timeout") }
+        val c = connectedNewChat(http)
+        val res = c.startChatWithMessage("iMessage;-;+15550100142", "Hello")
+        assertTrue(res.errorOrNull() is BridgeError.NetworkUnavailable)
+        assertEquals(1, http.posts.count { it.first == "/api/v1/chat/new" })
+    }
+
+    @Test
+    fun createChatErrorsUseShortPlainWords() = runTest {
+        val http = FakeNewChatHttp()
+        val c = connectedNewChat(http)
+        http.createResponse = { BlueBubblesHttpResponse(400, """{"status":400}""") }
+        assertEquals("Check the phone number or email.", c.startChatWithMessage("iMessage;-;+15550100142", "Hello").errorOrNull()?.userMessage)
+        http.createResponse = { BlueBubblesHttpResponse(500, """{"status":500}""") }
+        assertEquals("Couldn't start this chat.", c.startChatWithMessage("iMessage;-;+15550100142", "Hello").errorOrNull()?.userMessage)
+        http.createResponse = { BlueBubblesHttpResponse(401, """{"status":401}""") }
+        assertEquals("Wrong password.", c.startChatWithMessage("iMessage;-;+15550100142", "Hello").errorOrNull()?.userMessage)
+        assertEquals(3, http.posts.count { it.first == "/api/v1/chat/new" })
+    }
+
+    @Test
+    fun controllerSendsFirstMessageViaCreateChatThenFollowsServerGuid() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val dir = Files.createTempDirectory("kl-newchat-test").toFile()
+        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 7 }))
+        val http = FakeNewChatHttp()
+        http.createResponse = {
+            BlueBubblesHttpResponse(200, """{"status":200,"data":{"guid":"any;-;+15550100142","messages":[{"guid":"m-first","dateCreated":4000}]}}""")
+        }
+        val bb = BlueBubblesConnector(http = http, pollIntervalMs = 0L)
+        val ctrl = BridgesController(store = store, blueBubbles = bb, scope = scope)
+        ctrl.onUseTorChanged(false)
+        ctrl.onServerUrlChanged("https://mac.example.com")
+        ctrl.onPasswordChanged("secret")
+        ctrl.testAndConnect()
+        scope.advanceUntilIdle()
+        assertNotNull(ctrl.ui.value.account)
+
+        ctrl.openImessageChatFromAddContact("iMessage;-;+15550100142")
+        scope.advanceUntilIdle()
+        ctrl.onComposerChanged("Hello")
+        ctrl.sendCurrentMessage()
+        scope.advanceUntilIdle()
+        assertEquals(1, http.posts.count { it.first == "/api/v1/chat/new" })
+        assertEquals(0, http.posts.count { it.first == "/api/v1/message/text" })
+        assertEquals(BridgesRoute.Conversation("any;-;+15550100142"), ctrl.ui.value.route)
+        assertEquals(listOf("Hello"), ctrl.ui.value.activeMessages.map { it.body })
+        assertTrue(ctrl.ui.value.chats.any { it.id == "any;-;+15550100142" })
+        assertTrue(ctrl.ui.value.chats.none { it.id == "iMessage;-;+15550100142" })
+
+        // Next message goes to the server guid through the normal send.
+        ctrl.onComposerChanged("Again")
+        ctrl.sendCurrentMessage()
+        scope.advanceUntilIdle()
+        assertEquals(1, http.posts.count { it.first == "/api/v1/chat/new" })
+        val normal = http.posts.filter { it.first == "/api/v1/message/text" }
+        assertEquals(1, normal.size)
+        assertTrue(normal.single().second, normal.single().second.contains("\"chatGuid\":\"any;-;+15550100142\""))
+    }
+
+    @Test
+    fun controllerTimeoutOnFirstMessageSendsCreateChatOnce() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val dir = Files.createTempDirectory("kl-newchat-timeout").toFile()
+        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 7 }))
+        val http = FakeNewChatHttp()
+        http.createResponse = { throw java.io.InterruptedIOException("timeout") }
+        val bb = BlueBubblesConnector(http = http, pollIntervalMs = 0L)
+        val ctrl = BridgesController(store = store, blueBubbles = bb, scope = scope)
+        ctrl.onUseTorChanged(false)
+        ctrl.onServerUrlChanged("https://mac.example.com")
+        ctrl.onPasswordChanged("secret")
+        ctrl.testAndConnect()
+        scope.advanceUntilIdle()
+        http.messagesNotFound = true
+        ctrl.openImessageChatFromAddContact("iMessage;-;+15550100142")
+        scope.advanceUntilIdle()
+        assertNull("a chat with no first message yet shows no error", ctrl.ui.value.errorMessage)
+        ctrl.onComposerChanged("Hello")
+        ctrl.sendCurrentMessage()
+        scope.advanceUntilIdle()
+        assertEquals(1, http.posts.count { it.first == "/api/v1/chat/new" })
+        assertEquals(0, http.posts.count { it.first == "/api/v1/message/text" })
+        assertEquals("Hello", ctrl.ui.value.composerText)
+        assertEquals(BridgesRoute.Conversation("iMessage;-;+15550100142"), ctrl.ui.value.route)
+        assertEquals("No reply from your Mac. Check it before you send again.", ctrl.ui.value.errorMessage)
     }
 }

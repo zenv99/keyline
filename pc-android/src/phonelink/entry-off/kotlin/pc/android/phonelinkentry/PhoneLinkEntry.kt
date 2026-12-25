@@ -31,4 +31,8 @@ object PhoneLinkEntry {
     const val ROW_TITLE = ""
     const val ROW_SUB = ""
     @Composable fun Host(onBack: () -> Unit, onTabsPage: (Boolean) -> Unit = {}, openSeq: Int = 0) {}
+
+    // 2.2.41 Add contact: same calls as entry-on.
+    fun hasNumber(ctx: android.content.Context): Boolean = false
+    fun openThread(ctx: android.content.Context, thread: String) { openRequest.value = true }
 }

@@ -806,4 +806,19 @@ object PhoneLinkEntry {
         }
         }
     }
+
+    // 2.2.41 Add contact: true if a line with a phone number is saved (read off the main thread).
+    fun hasNumber(ctx: Context): Boolean = runCatching { JmpRuntime.anyPhoneNumber(ctx.applicationContext) }.getOrDefault(false)
+
+    /** 2.2.41 Add contact: open My Number on [thread]'s text thread (the active line with a number). No number: My Number shows its setup. */
+    fun openThread(ctx: Context, thread: String) {
+        val app = ctx.applicationContext
+        val line = runCatching {
+            val withNumber = JmpRuntime.linesWithNumbers(app)
+            val active = JmpRuntime.activeLineId(app)
+            withNumber.firstOrNull { it.id == active } ?: withNumber.firstOrNull()
+        }.getOrNull()
+        if (line != null) pendingOpen.value = OpenTarget(line.id, thread, false)
+        openRequest.value = true
+    }
 }

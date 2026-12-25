@@ -46,6 +46,21 @@ object JmpContacts {
     /** Title for a thread or call: the contact name if known, else the number. */
     fun title(number: String, names: Map<String, String>): String =
         if (number == JmpAddress.SERVICE_THREAD) "JMP" else nameFor(number, names) ?: JmpAddress.pretty(number)
+    /**
+     * 2.2.41 Add contact: [phone] (the phone's own contacts) plus names from KeyLine's phone book [saved] (number to name),
+     * only for numbers the phone's contacts don't name. A phone contact name always wins. Entries saved without a name
+     * (name = the number) are skipped.
+     */
+    fun withSavedNames(phone: Map<String, String>, saved: List<Pair<String, String>>): Map<String, String> {
+        if (saved.isEmpty()) return phone
+        val m = HashMap(phone)
+        saved.forEach { (number, name) ->
+            val k = key(number); val n = name.trim()
+            if (k.isNotEmpty() && n.isNotEmpty() && n != number.trim() && n.filter { it.isDigit() } != k && k !in m) m[k] = n
+        }
+        return m
+    }
+
     /** Searchable list: names or digits containing [q], sorted by name. */
     fun search(names: Map<String, String>, q: String): List<Pair<String, String>> {
         val s = q.trim().lowercase(); val d = q.filter { it.isDigit() }
@@ -101,7 +116,14 @@ fun rememberContactNames(version: Int = 0): Map<String, String> {
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    LaunchedEffect(version, resumed) { names = withContext(Dispatchers.IO) { JmpContacts.loadNames(ctx) } }
+    LaunchedEffect(version, resumed) {
+        names = withContext(Dispatchers.IO) {
+            // 2.2.41 Add contact: names typed in KeyLine's own phone book fill in where the phone's contacts have none.
+            val phone = JmpContacts.loadNames(ctx)
+            val saved = runCatching { pc.android.home.PhoneBookStore.forContext(ctx).load().entries.map { it.e164 to it.name } }.getOrDefault(emptyList())
+            JmpContacts.withSavedNames(phone, saved)
+        }
+    }
     return names
 }
 

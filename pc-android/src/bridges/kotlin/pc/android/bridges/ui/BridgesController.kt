@@ -14,6 +14,7 @@ import pc.bridge.api.BridgeAccount
 import pc.bridge.api.BridgeChat
 import pc.bridge.api.BridgeConnectionState
 import pc.bridge.api.BridgeConnector
+import pc.bridge.api.BridgeError
 import pc.bridge.api.BridgeEvent
 import pc.bridge.api.BridgeKind
 import pc.bridge.api.BridgeMessage
@@ -268,7 +269,12 @@ class BridgesController(
         when (val res = blueBubbles.listChats(limit = 50)) {
             is BridgeResult.Ok -> {
                 store.saveChats(accountId, res.value)
-                _ui.update { it.copy(chats = res.value, isBusy = false) }
+                // 2.2.41 Add contact: keep a new chat opened by address that the Mac does not list yet.
+                _ui.update { cur ->
+                    val open = (cur.route as? BridgesRoute.Conversation)?.chatId
+                    val keep = cur.chats.filter { c -> c.id == open && res.value.none { it.id == c.id } }
+                    cur.copy(chats = res.value + keep, isBusy = false)
+                }
             }
             is BridgeResult.Err -> {
                 _ui.update { it.copy(isBusy = false, errorMessage = res.error.userMessage) }
@@ -287,7 +293,10 @@ class BridgesController(
                     }
                 }
                 is BridgeResult.Err -> {
-                    _ui.update { it.copy(errorMessage = res.error.userMessage) }
+                    // 2.2.41 Add contact: the Mac answers 404 for a chat that has no first message yet; that is not an error.
+                    val notStarted = (res.error as? BridgeError.ServerError)?.httpCode == 404 &&
+                        chatId.contains(";-;") && store.loadChats(accId).none { it.id == chatId }
+                    if (!notStarted) _ui.update { it.copy(errorMessage = res.error.userMessage) }
                 }
             }
         }
@@ -302,19 +311,30 @@ class BridgesController(
 
         _ui.update { it.copy(isSending = true, composerText = "", errorMessage = null) }
         scope.launch {
-            when (val res = blueBubbles.sendMessage(chatId, text)) {
+            // 2.2.41 Add contact: a chat with no saved record yet gets its first message through chat/new (sent once).
+            val bb = blueBubbles as? BlueBubblesConnector
+            val isNew = bb != null && chatId.contains(";-;") && store.loadChats(accId).none { it.id == chatId }
+            val result = if (isNew) bb!!.startChatWithMessage(chatId, text) else blueBubbles.sendMessage(chatId, text)
+            when (val res = result) {
                 is BridgeResult.Ok -> {
+                    // The server may report another guid for the new chat; use it from now on and let the open screen follow.
+                    val realId = res.value.chatId.ifBlank { chatId }
                     store.appendMessage(res.value)
-                    val refreshed = store.loadMessages(accId, chatId)
-                    val updatedChats = _ui.value.chats.map { c ->
-                        if (c.id == chatId) c.copy(lastMessagePreview = text, lastMessageAtMs = res.value.timestampMs) else c
-                    }.sortedByDescending { it.lastMessageAtMs }
+                    val refreshed = store.loadMessages(accId, realId)
+                    val renamed = _ui.value.chats.map { c ->
+                        if (c.id == chatId) c.copy(id = realId, lastMessagePreview = text, lastMessageAtMs = res.value.timestampMs) else c
+                    }
+                    val updatedChats = renamed.filterIndexed { i, c -> renamed.indexOfFirst { it.id == c.id } == i }
+                        .sortedByDescending { it.lastMessageAtMs }
                     store.saveChats(accId, updatedChats)
                     _ui.update { state ->
+                        val route = if (realId != chatId && (state.route as? BridgesRoute.Conversation)?.chatId == chatId)
+                            BridgesRoute.Conversation(realId) else state.route
                         state.copy(
                             isSending = false,
+                            route = route,
                             chats = updatedChats,
-                            messagesByChat = state.messagesByChat + (chatId to refreshed),
+                            messagesByChat = state.messagesByChat - chatId + (realId to refreshed),
                         )
                     }
                 }
@@ -329,6 +349,31 @@ class BridgesController(
                 }
             }
         }
+    }
+
+    // ---- 2.2.41 Add contact ----
+
+    /** Add contact: open iMessage setup when no Mac is linked, else its chats (the setup's own next screen). */
+    fun startImessageFromAddContact() {
+        if (_ui.value.account != null) openBlueBubblesCard() else openBlueBubblesSetup()
+    }
+
+    /**
+     * Add contact: open the iMessage chat with [chatId] (from [chatForImessageAddress]). If it is not in the chat list yet,
+     * it is shown as a new, empty chat; nothing is saved or sent until the user sends a message.
+     */
+    fun openImessageChatFromAddContact(chatId: String) {
+        val cur = _ui.value
+        val acc = cur.account
+        if (cur.chats.none { it.id == chatId } && acc != null) {
+            val address = chatId.substringAfterLast(";")
+            val placeholder = BridgeChat(
+                id = chatId, accountId = acc.id, kind = BridgeKind.IMESSAGE_BLUEBUBBLES, title = address, address = address,
+                lastMessagePreview = "", lastMessageAtMs = 0L, unreadCount = 0, isGroup = false,
+            )
+            _ui.update { it.copy(chats = it.chats + placeholder) }
+        }
+        openChat(chatId)
     }
 
     companion object {

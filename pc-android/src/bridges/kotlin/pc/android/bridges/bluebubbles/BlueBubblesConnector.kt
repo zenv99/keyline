@@ -44,6 +44,7 @@ import pc.bridge.api.BridgeMessage
 import pc.bridge.api.BridgeResult
 import pc.bridge.api.MessageDeliveryStatus
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URLEncoder
@@ -328,6 +329,79 @@ class BlueBubblesConnector(
                 }
             }
         }
+    }
+
+    /**
+     * 2.2.41 Add contact: first message to an address with no chat yet. BlueBubbles POST /api/v1/chat/new with
+     * addresses = [address], the message, service iMessage and a tempGuid (method left out = AppleScript, no Private API).
+     * On macOS 11+ the server needs a message to start a chat. Sent once: never retried here, because after a timeout the
+     * Mac may already have sent it. The returned message carries the chat guid the server reports.
+     */
+    suspend fun startChatWithMessage(chatId: String, text: String): BridgeResult<BridgeMessage> {
+        val (acc, secret) = requireActive() ?: return BridgeResult.Err(BridgeError.NetworkUnavailable("Not connected."))
+        val clean = text.trim()
+        if (clean.isEmpty()) return BridgeResult.Err(BridgeError.InvalidConfig("Message is empty."))
+        val address = chatId.substringAfterLast(";").trim()
+        if (!chatId.contains(";-;") || address.isEmpty()) return BridgeResult.Err(BridgeError.InvalidConfig("Check the phone number or email."))
+        val tempGuid = "kl-${UUID.randomUUID()}"
+        val body = buildJsonObject {
+            put("addresses", buildJsonArray { add(JsonPrimitive(address)) })
+            put("message", clean)
+            put("service", "iMessage")
+            put("tempGuid", tempGuid)
+        }.toString()
+        var noReply = false
+        val res = safeCall {
+            try {
+                http.post(acc.endpoint, "/api/v1/chat/new", secret, body, socksProxy = activeProxy)
+            } catch (e: InterruptedIOException) {
+                noReply = true
+                throw e
+            }
+        }
+        // The Mac may already have sent it, so say so instead of inviting a second send.
+        if (noReply) return BridgeResult.Err(BridgeError.NetworkUnavailable("No reply from your Mac. Check it before you send again."))
+        return when (res) {
+            is BridgeResult.Err -> res
+            is BridgeResult.Ok -> {
+                val err = mapCreateError(res.value)
+                if (err != null) BridgeResult.Err(err)
+                else runCatching { parseCreatedChat(acc.id, chatId, clean, tempGuid, res.value.body) }
+                    .fold(
+                        onSuccess = { sent ->
+                            synchronized(seenMessageIds) { seenMessageIds.add(sent.id) }
+                            BridgeResult.Ok(sent)
+                        },
+                        onFailure = { BridgeResult.Err(BridgeError.ServerError(res.value.code, "Couldn't start this chat.", it.message)) },
+                    )
+            }
+        }
+    }
+
+    private fun mapCreateError(res: BlueBubblesHttpResponse): BridgeError? = when (res.code) {
+        in 200..299 -> null
+        400 -> BridgeError.InvalidConfig("Check the phone number or email.")
+        401, 403 -> BridgeError.AuthFailed("Wrong password.")
+        404 -> BridgeError.ServerError(404, "Update BlueBubbles on your Mac.")
+        else -> BridgeError.ServerError(res.code, "Couldn't start this chat.")
+    }
+
+    /** chat/new answers with the chat: data.guid is the chat guid, data.messages holds the first message. */
+    private fun parseCreatedChat(accountId: String, chatId: String, text: String, fallbackId: String, body: String): BridgeMessage {
+        val data = json.parseToJsonElement(body).jsonObject["data"] as? JsonObject
+        val guid = data?.str("guid")?.takeIf { it.isNotBlank() } ?: chatId
+        val first = (data?.get("messages") as? JsonArray)?.firstOrNull() as? JsonObject
+        return BridgeMessage(
+            id = first?.str("guid") ?: fallbackId,
+            chatId = guid,
+            accountId = accountId,
+            kind = BridgeKind.IMESSAGE_BLUEBUBBLES,
+            senderLabel = "You",
+            body = text,
+            timestampMs = first?.long("dateCreated") ?: System.currentTimeMillis(),
+            isFromMe = true,
+            status = MessageDeliveryStatus.SENT,
+        )
     }
 
     /** Runs one poll cycle and emits ChatUpdated / MessageReceived events for new activity. */

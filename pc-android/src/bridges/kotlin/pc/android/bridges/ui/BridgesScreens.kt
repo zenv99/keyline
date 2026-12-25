@@ -96,10 +96,16 @@ object BridgesCopy {
 fun BridgesFlowScreen(
     controller: BridgesController,
     onClose: () -> Unit,
+    /** 2.2.41 Add contact: opened straight on one platform, so system back on that first screen closes (no Bridges hub). */
+    closeOnBack: Boolean = false,
 ) {
     val state by controller.ui.collectAsState()
+    // The first screen shown after the start request is applied; back there closes.
+    val landed = remember { mutableStateOf<BridgesRoute?>(null) }
+    if (landed.value == null && state.route != BridgesRoute.Hub) landed.value = state.route
     BackHandler {
-        if (!controller.navigateBack()) onClose()
+        if (closeOnBack && (landed.value == null || state.route == landed.value || state.route == BridgesRoute.Hub)) onClose()
+        else if (!controller.navigateBack()) onClose()
     }
     KeylineTheme {
         Surface(

@@ -114,6 +114,8 @@ fun KeylineHomeScreen(
     initialMoreSection: MoreSection = MoreSection.CONTACTS,
     /** 2.2.18: My Number tab on the bottom bar, left of Calls. Only when Phone Link is in the build. */
     showMyNumber: Boolean = pc.android.phonelinkentry.PhoneLinkEntry.AVAILABLE,
+    /** 2.2.41 Add contact: platforms in the picker (tests pass their own list). */
+    addContactPlatforms: List<AddContactPlatform> = addContactPlatforms(),
     /** Unread My Number texts for its badge; null = read them from Phone Link (renders and tests pass a number). */
     myNumberUnread: Int? = null,
 ) {
@@ -131,10 +133,17 @@ fun KeylineHomeScreen(
     // 2.2.39: on the Calls / Texts / Setup page the bottom tabs stay visible under My Number.
     var myNumberTabsPage by remember { mutableStateOf(false) }
     val barUnderMyNumber = showMyNumber && myNumberOpen && myNumberTabsPage
+    // 2.2.41 Add contact: the picker sits over home; it hides while My Number (setup) is open on top of it.
+    var addContactOpen by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         KeylineHomeScaffold(me, tab, onTab, query, onQuery, onProfile, onNewAction, unreadChats, missedCalls, chats, calls, numbers, contacts, settings,
             fabExpandedInitially, settingsOpenInitially, onAddNumber, initialCommMode, carrierNumberActive, onCommModeChange, transport, showGetANumber,
-            privacyChip, mesh, gear, initialMoreSection, onMenu = null, myNumber = myNumber)
+            privacyChip, mesh, gear, initialMoreSection, onMenu = null, myNumber = myNumber, onAddContact = { addContactOpen = true })
+        if (addContactOpen && !(showMyNumber && myNumberOpen)) AddContactFlow(
+            onClose = { addContactOpen = false },
+            onKeyline = { onNewAction(NewAction.NEW_CHAT) },
+            platforms = addContactPlatforms,
+        )
         if (showMyNumber && myNumberOpen) Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth().then(if (barUnderMyNumber) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
                 pc.android.phonelinkentry.PhoneLinkEntry.Host(onBack = { myNumberOpen = false }, onTabsPage = { myNumberTabsPage = it }, openSeq = myNumberOpenSeq)
@@ -173,6 +182,7 @@ private fun KeylineHomeScaffold(
     initialMoreSection: MoreSection,
     onMenu: (() -> Unit)?,
     myNumber: MyNumberTab? = null,
+    onAddContact: () -> Unit = {},
 ) {
     var fabOpen by remember { mutableStateOf(fabExpandedInitially) }
     var moreSection by rememberSaveable { mutableStateOf(initialMoreSection) }
@@ -184,7 +194,7 @@ private fun KeylineHomeScaffold(
         bottomBar = { KeylineBottomBar(tab, goTab, unreadChats, missedCalls, showNumbers = showGetANumber, myNumber = myNumber?.let { m -> MyNumberTab(m.unread) { fabOpen = false; m.onOpen() } }) },
         floatingActionButton = {
             when (tab) {
-                HomeTab.CHATS -> NewActionFab(fabOpen, { fabOpen = it }, showGetANumber = showGetANumber) { fabOpen = false; onNewAction(it) }
+                HomeTab.CHATS -> NewActionFab(fabOpen, { fabOpen = it }, showGetANumber = showGetANumber, onAddContact = onAddContact) { fabOpen = false; onNewAction(it) }
                 HomeTab.NUMBERS -> if (showGetANumber) FloatingActionButton(onAddNumber, containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk, shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.testTag("kl-fab-add-number")) { Icon(Icons.Default.Add, "Add number") }
                 else -> {}
@@ -292,11 +302,12 @@ fun TabBadge(count: Int, tag: String, selected: Boolean = false, icon: @Composab
 }
 
 @Composable
-fun NewActionFab(open: Boolean, onOpen: (Boolean) -> Unit, showGetANumber: Boolean = pc.android.KeylineFeatures.GET_A_NUMBER, onAction: (NewAction) -> Unit) {
+fun NewActionFab(open: Boolean, onOpen: (Boolean) -> Unit, showGetANumber: Boolean = pc.android.KeylineFeatures.GET_A_NUMBER, onAddContact: () -> Unit = {}, onAction: (NewAction) -> Unit) {
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AnimatedVisibility(open) {
             Column(Modifier.width(260.dp).clip(RoundedCornerShape(20.dp)).background(KeylineColors.SurfaceHigh).border(1.dp, KeylineColors.Outline, RoundedCornerShape(20.dp))
                 .padding(vertical = 6.dp).testTag("kl-new-menu")) {
+                FabItem(KeylineIcons.PersonAdd, ADD_CONTACT_LABEL, null, "kl-new-add-contact") { onOpen(false); onAddContact() }
                 FabItem(Icons.Default.Person, "New chat", null, "kl-new-chat") { onAction(NewAction.NEW_CHAT) }
                 FabItem(KeylineIcons.Qr, "Scan QR code", null, "kl-new-scan") { onAction(NewAction.SCAN_QR) }
                 FabItem(Icons.Default.Lock, "New private group", "Private" to KeylineColors.Blue, "kl-new-private-group") { onAction(NewAction.PRIVATE_GROUP) }

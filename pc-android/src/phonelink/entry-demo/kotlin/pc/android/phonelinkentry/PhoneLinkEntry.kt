@@ -71,4 +71,8 @@ object PhoneLinkEntry {
         val promoSource = remember { HouseAdSource(promoRemote) }
         PhoneLinkDemoFlow(onExit = onBack, promoSource = promoSource, promoSession = promoSession)
     }
+
+    // 2.2.41 Add contact: same calls as entry-on.
+    fun hasNumber(ctx: android.content.Context): Boolean = false
+    fun openThread(ctx: android.content.Context, thread: String) { openRequest.value = true }
 }
