@@ -138,6 +138,40 @@ class BridgesController(
     private val _ui = MutableStateFlow(BridgesUiState(whatsappAvailable = whatsapp != null, signalAvailable = signal != null))
     val ui: StateFlow<BridgesUiState> = _ui.asStateFlow()
 
+    // Unsent text and invite notes per chat, kept in memory only (never written to disk or logs), so text or an
+    // invite from one chat never shows in, or is sent to, another chat. Keyed by network and chat id.
+    private class ChatDraft(val text: String = "", val madeNote: Boolean = false, val autoNote: Boolean = false)
+    private val drafts = HashMap<Pair<BridgeKind, String>, ChatDraft>()
+    private val draftLock = Any()
+    private var inviteMakingFor: Pair<BridgeKind, String>? = null
+
+    private fun openKey(state: BridgesUiState): Pair<BridgeKind, String>? =
+        (state.route as? BridgesRoute.Conversation)?.let { state.activeKind to it.chatId }
+
+    private fun draftOf(key: Pair<BridgeKind, String>): ChatDraft = synchronized(draftLock) { drafts[key] ?: ChatDraft() }
+
+    private fun editDraft(key: Pair<BridgeKind, String>, change: (ChatDraft) -> ChatDraft) = synchronized(draftLock) {
+        val d = change(drafts[key] ?: ChatDraft())
+        if (d.text.isEmpty() && !d.madeNote && !d.autoNote) drafts.remove(key) else drafts[key] = d
+    }
+
+    /** Shows [key]'s own draft, notes and "making" state in the message box. */
+    private fun BridgesUiState.withDraft(key: Pair<BridgeKind, String>?): BridgesUiState {
+        val d = if (key == null) ChatDraft() else draftOf(key)
+        val making = key != null && synchronized(draftLock) { inviteMakingFor == key }
+        return copy(composerText = d.text, inviteMadeNote = d.madeNote, inviteAutoAcceptNote = d.autoNote, inviteMaking = making)
+    }
+
+    private fun saveOpenDraft(state: BridgesUiState) {
+        val key = openKey(state) ?: return
+        editDraft(key) { ChatDraft(state.composerText, state.inviteMadeNote, state.inviteAutoAcceptNote) }
+    }
+
+    private fun dropDrafts(kind: BridgeKind) = synchronized(draftLock) {
+        drafts.keys.removeAll { it.first == kind }
+        if (inviteMakingFor?.first == kind) inviteMakingFor = null
+    }
+
     init {
         scope.launch {
             blueBubbles.state.collect { st ->
@@ -452,30 +486,46 @@ class BridgesController(
      */
     fun inviteToKeyLine() {
         val cur = _ui.value
-        val chatId = (cur.route as? BridgesRoute.Conversation)?.chatId ?: return
+        val key = openKey(cur) ?: return
         if (KeylineBridgeInvite.alreadyIn(cur.composerText)) return
         if (!inviteInFlight.compareAndSet(false, true)) return
+        synchronized(draftLock) { inviteMakingFor = key }
         _ui.update { it.copy(inviteMaking = true, errorMessage = null) }
         scope.launch {
             val res = try { inviteLinkProvider() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
             val link = res?.link
             val ok = KeylineBridgeInvite.isKeylineLink(link)
-            _ui.update { st ->
-                val here = (st.route as? BridgesRoute.Conversation)?.chatId == chatId
-                when {
-                    !here -> st.copy(inviteMaking = false)
-                    !ok -> st.copy(inviteMaking = false, errorMessage = KeylineBridgeInvite.FAILED,
-                        inviteAutoAcceptNote = false, inviteMadeNote = false)
-                    else -> st.copy(inviteMaking = false, composerText = KeylineBridgeInvite.append(st.composerText, link!!),
-                        inviteAutoAcceptNote = res!!.autoAcceptOn, inviteMadeNote = res.madePermanentLink)
+            synchronized(draftLock) { if (inviteMakingFor == key) inviteMakingFor = null }
+            // The invite goes into the chat where Invite was tapped, even if another chat is open now.
+            if (ok && accountLinked(key.first)) {
+                editDraft(key) { d ->
+                    ChatDraft(KeylineBridgeInvite.append(d.text, link!!), d.madeNote || res!!.madePermanentLink, d.autoNote || res.autoAcceptOn)
                 }
             }
+            _ui.update { st ->
+                val here = openKey(st) == key
+                when {
+                    !ok && here -> st.withDraft(key).copy(inviteMaking = false, errorMessage = KeylineBridgeInvite.FAILED,
+                        inviteAutoAcceptNote = false, inviteMadeNote = false)
+                    else -> st.withDraft(openKey(st))
+                }
+            }
+            if (!ok) editDraft(key) { ChatDraft(it.text) }
             inviteInFlight.set(false)
         }
     }
 
+    private fun accountLinked(kind: BridgeKind): Boolean = when (kind) {
+        BridgeKind.WHATSAPP -> _ui.value.whatsappAccount != null
+        BridgeKind.SIGNAL -> _ui.value.signalAccount != null
+        else -> _ui.value.account != null
+    }
+
     fun onComposerChanged(value: String) {
-        _ui.update { it.copy(composerText = value) }
+        _ui.update { st ->
+            openKey(st)?.let { key -> editDraft(key) { ChatDraft(value, it.madeNote, it.autoNote) } }
+            st.copy(composerText = value)
+        }
     }
 
     // ---- Navigation ----
@@ -581,7 +631,8 @@ class BridgesController(
                 val acc = cur.whatsappAccount
                 val cached = if (acc != null) store.loadMessages(acc.id, chatId) else emptyList()
                 _ui.update { state ->
-                    state.copy(
+                    saveOpenDraft(state)
+                    state.withDraft(state.activeKind to chatId).copy(
                         route = BridgesRoute.Conversation(chatId),
                         whatsappMessagesByChat = state.whatsappMessagesByChat + (chatId to (state.whatsappMessagesByChat[chatId] ?: cached)),
                         errorMessage = null,
@@ -600,7 +651,8 @@ class BridgesController(
                 val acc = cur.signalAccount
                 val cached = if (acc != null) store.loadMessages(acc.id, chatId) else emptyList()
                 _ui.update { state ->
-                    state.copy(
+                    saveOpenDraft(state)
+                    state.withDraft(state.activeKind to chatId).copy(
                         route = BridgesRoute.Conversation(chatId),
                         signalMessagesByChat = state.signalMessagesByChat + (chatId to (state.signalMessagesByChat[chatId] ?: cached)),
                         errorMessage = null,
@@ -619,7 +671,8 @@ class BridgesController(
                 val acc = cur.account
                 val cached = if (acc != null) store.loadMessages(acc.id, chatId) else emptyList()
                 _ui.update { state ->
-                    state.copy(
+                    saveOpenDraft(state)
+                    state.withDraft(state.activeKind to chatId).copy(
                         route = BridgesRoute.Conversation(chatId),
                         messagesByChat = state.messagesByChat + (chatId to (state.messagesByChat[chatId] ?: cached)),
                         errorMessage = null,
@@ -644,7 +697,11 @@ class BridgesController(
             is BridgesRoute.Conversation -> BridgesRoute.ChatList
         }
         if (next !is BridgesRoute.Conversation) onActiveChatChanged(null, null)
-        _ui.update { it.copy(route = next, errorMessage = null, statusMessage = null) }
+        _ui.update {
+            saveOpenDraft(it)
+            val left = it.route is BridgesRoute.Conversation
+            (if (left) it.withDraft(null) else it).copy(route = next, errorMessage = null, statusMessage = null)
+        }
         return true
     }
 
@@ -717,8 +774,9 @@ class BridgesController(
             if (acc != null) {
                 store.deleteAccount(acc.id)
             }
+            dropDrafts(BridgeKind.IMESSAGE_BLUEBUBBLES)
             _ui.update { cur ->
-                cur.copy(
+                (if (cur.activeKind == BridgeKind.IMESSAGE_BLUEBUBBLES) cur.withDraft(null) else cur).copy(
                     route = BridgesRoute.Hub,
                     account = null,
                     connectionState = BridgeConnectionState.Disconnected,
@@ -846,8 +904,9 @@ class BridgesController(
             if (acc != null) {
                 store.deleteAccount(acc.id)
             }
+            dropDrafts(BridgeKind.WHATSAPP)
             _ui.update { cur ->
-                cur.copy(
+                (if (cur.activeKind == BridgeKind.WHATSAPP) cur.withDraft(null) else cur).copy(
                     route = BridgesRoute.Hub,
                     whatsappAccount = null,
                     whatsappConnectionState = BridgeConnectionState.Disconnected,
@@ -913,8 +972,9 @@ class BridgesController(
         scope.launch {
             sig.unlink()
             if (acc != null) store.deleteAccount(acc.id)
+            dropDrafts(BridgeKind.SIGNAL)
             _ui.update { cur ->
-                cur.copy(
+                (if (cur.activeKind == BridgeKind.SIGNAL) cur.withDraft(null) else cur).copy(
                     route = BridgesRoute.Hub,
                     signalAccount = null,
                     signalConnectionState = BridgeConnectionState.Disconnected,
@@ -1057,6 +1117,8 @@ class BridgesController(
         }
         if (accId == null) return
 
+        val key = kind to chatId
+        editDraft(key) { ChatDraft("", it.madeNote, it.autoNote) }
         _ui.update { it.copy(isSending = true, composerText = "", errorMessage = null) }
         scope.launch {
             // 2.2.41 Add contact: an iMessage chat with no saved record yet gets its first message through chat/new (sent once).
@@ -1066,11 +1128,14 @@ class BridgesController(
             when (val res = result) {
                 is BridgeResult.Ok -> applySentMessage(kind, accId, chatId, res.value)
                 is BridgeResult.Err -> {
+                    // Put the text back in the chat it was sent from, unless newer text is there now.
+                    if (accountLinked(kind)) editDraft(key) { if (it.text.isEmpty()) ChatDraft(text, it.madeNote, it.autoNote) else it }
                     _ui.update {
+                        val here = openKey(it) == key
                         it.copy(
                             isSending = false,
-                            composerText = text,
-                            errorMessage = res.error.userMessage,
+                            composerText = if (here) draftOf(key).text else it.composerText,
+                            errorMessage = if (here) res.error.userMessage else it.errorMessage,
                         )
                     }
                 }

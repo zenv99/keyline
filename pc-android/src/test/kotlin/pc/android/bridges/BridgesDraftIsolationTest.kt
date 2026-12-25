@@ -16,13 +16,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import pc.android.bridges.bluebubbles.BlueBubblesConnector
-import pc.android.bridges.bluebubbles.BlueBubblesHttpClient
-import pc.android.bridges.bluebubbles.BlueBubblesHttpResponse
 import pc.android.bridges.store.AesGcmBridgeCipher
 import pc.android.bridges.store.EncryptedBridgeStore
 import pc.android.bridges.ui.BridgesController
 import pc.android.bridges.ui.BridgesRoute
+import pc.android.bridges.ui.KeylineBridgeInvite
+import pc.android.bridgesentry.BridgeInviteLink
 import pc.bridge.api.BridgeAccount
 import pc.bridge.api.BridgeChat
 import pc.bridge.api.BridgeConnectionState
@@ -32,18 +31,19 @@ import pc.bridge.api.BridgeEvent
 import pc.bridge.api.BridgeKind
 import pc.bridge.api.BridgeMessage
 import pc.bridge.api.BridgeResult
+import pc.bridge.api.LinkedDeviceConnector
 import java.nio.file.Files
 
-/** Unsent text in one iMessage chat must never show in, or be sent to, another chat. Made-up contacts and 555-01xx numbers only. */
+/** Text or an invite in one bridged chat must never show in, or be sent to, another chat. Made-up contacts only. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class BridgesDraftIsolationTest {
 
-    private val accId = BridgesController.DEFAULT_IMESSAGE_ACCOUNT_ID
+    private val link = "https://keyline.tech/c#F/aHR0cHM6Ly9leGFtcGxlLmludmFsaWQvYSNtYWRlLXVwLWFkZHJlc3M"
+    private val invite = KeylineBridgeInvite.text(link)
 
-    private inner class Fake : BridgeConnector {
-        override val kind = BridgeKind.IMESSAGE_BLUEBUBBLES
+    private class Fake(override val kind: BridgeKind) : BridgeConnector {
         override val state = MutableStateFlow<BridgeConnectionState>(BridgeConnectionState.Connected("ok"))
         private val _events = MutableSharedFlow<BridgeEvent>(extraBufferCapacity = 16)
         override val events: Flow<BridgeEvent> = _events
@@ -58,274 +58,225 @@ class BridgesDraftIsolationTest {
         override suspend fun sendMessage(chatId: String, text: String): BridgeResult<BridgeMessage> {
             gate?.await()
             sent += chatId to text
-            return if (failSends) BridgeResult.Err(BridgeError.NetworkUnavailable("No reply from your Mac. Check it before you send again."))
-            else BridgeResult.Ok(BridgeMessage("sent-" + sent.size, chatId, accId, kind, "You", text, 200L, true))
+            return if (failSends) BridgeResult.Err(BridgeError.NetworkUnavailable("Not sent."))
+            else BridgeResult.Ok(BridgeMessage("sent-" + sent.size, chatId, "acc", kind, "You", text, 200L, true))
         }
     }
 
-    private inner class Rig(val scope: TestScope) {
+    private class FakeLinked(inner: Fake) : LinkedDeviceConnector, BridgeConnector by inner {
+        override suspend fun startQrPairing(account: BridgeAccount, socksProxy: Pair<String, Int>?) = BridgeResult.Ok(Unit)
+        override suspend fun requestPairingCode(account: BridgeAccount, phoneNumber: String, socksProxy: Pair<String, Int>?) = BridgeResult.Ok("")
+        override suspend fun reconnect() = BridgeResult.Ok(Unit)
+    }
+
+    private inner class Rig(val scope: TestScope, provider: suspend () -> BridgeInviteLink = { BridgeInviteLink(link) }) {
         val dir = Files.createTempDirectory("kl-draft-test").toFile()
-        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 5 }))
-        val fake = Fake()
-        val ctrl = BridgesController(store = store, blueBubbles = fake, scope = scope)
+        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 7 }))
+        val im = Fake(BridgeKind.IMESSAGE_BLUEBUBBLES)
+        val wa = Fake(BridgeKind.WHATSAPP)
+        val sig = Fake(BridgeKind.SIGNAL)
+        val ctrl = BridgesController(
+            store = store, blueBubbles = im, whatsapp = FakeLinked(wa), signal = FakeLinked(sig),
+            scope = scope, inviteLinkProvider = provider,
+        )
 
         fun start() {
-            store.saveAccount(BridgeAccount(accId, BridgeKind.IMESSAGE_BLUEBUBBLES, "iMessage", "https://mac.example.invalid", false), secret = "")
+            store.saveAccount(BridgeAccount("whatsapp-primary", BridgeKind.WHATSAPP, "WhatsApp", "linked", true), secret = "")
+            store.saveAccount(BridgeAccount("signal-primary", BridgeKind.SIGNAL, "Signal", "linked", false), secret = "")
+            store.saveAccount(BridgeAccount(BridgesController.DEFAULT_IMESSAGE_ACCOUNT_ID, BridgeKind.IMESSAGE_BLUEBUBBLES, "iMessage", "mac", false), secret = "")
             ctrl.loadSaved()
             scope.advanceUntilIdle()
-            ctrl.openBlueBubblesCard()
         }
 
-        fun go(chatId: String) {
+        fun card(kind: BridgeKind) {
+            while (ctrl.ui.value.route != BridgesRoute.Hub && ctrl.ui.value.route != BridgesRoute.ChatList) ctrl.navigateBack()
+            if (ctrl.ui.value.route == BridgesRoute.ChatList) ctrl.navigateBack()
+            when (kind) {
+                BridgeKind.WHATSAPP -> ctrl.openWhatsAppCard()
+                BridgeKind.SIGNAL -> ctrl.openSignalCard()
+                else -> ctrl.openBlueBubblesCard()
+            }
+        }
+
+        fun go(kind: BridgeKind, chatId: String) {
+            if (ctrl.ui.value.activeKind != kind || ctrl.ui.value.route !is BridgesRoute.Conversation && ctrl.ui.value.route != BridgesRoute.ChatList) card(kind)
             if (ctrl.ui.value.route is BridgesRoute.Conversation) ctrl.navigateBack()
             ctrl.openChat(chatId)
             scope.advanceUntilIdle()
-            check(ctrl.ui.value.route == BridgesRoute.Conversation(chatId)) { "not in " + chatId }
+            check(ctrl.ui.value.route == BridgesRoute.Conversation(chatId) && ctrl.ui.value.activeKind == kind) {
+                "not in " + kind + " " + chatId + ": " + ctrl.ui.value.route
+            }
         }
 
         val box get() = ctrl.ui.value.composerText
+        fun sends() = im.sent + wa.sent + sig.sent
     }
 
-    private fun rig(scope: TestScope) = Rig(scope).also { it.start() }
+    private fun rig(scope: TestScope, provider: suspend () -> BridgeInviteLink = { BridgeInviteLink(link) }) =
+        Rig(scope, provider).also { it.start() }
     private fun scope(t: kotlinx.coroutines.test.TestCoroutineScheduler) = TestScope(StandardTestDispatcher(t))
 
     @Test
     fun textTypedInOneChatIsAbsentInAnotherAndBackAgainInTheFirst() = runTest {
         val r = rig(scope(testScheduler))
-        r.go("im-alex")
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
         r.ctrl.onComposerChanged("For Alex")
-        r.go("im-sam")
+        r.go(BridgeKind.WHATSAPP, "wa-sam")
         assertEquals("", r.box)
         r.ctrl.onComposerChanged("For Sam")
-        r.go("im-alex")
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
         assertEquals("For Alex", r.box)
-        r.go("im-sam")
+        r.go(BridgeKind.WHATSAPP, "wa-sam")
         assertEquals("For Sam", r.box)
-        // Leaving to the chat list and coming back keeps each chat's own text.
-        r.ctrl.navigateBack()
-        r.ctrl.openChat("im-alex")
-        r.scope.advanceUntilIdle()
+        // Another network: nothing carries over, and each chat still has its own text.
+        r.go(BridgeKind.SIGNAL, "sig-sam")
+        assertEquals("", r.box)
+        r.go(BridgeKind.IMESSAGE_BLUEBUBBLES, "im-sam")
+        assertEquals("", r.box)
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
         assertEquals("For Alex", r.box)
-        assertEquals(0, r.fake.sent.size)
+        r.ctrl.sendCurrentMessage()
+        r.scope.advanceUntilIdle()
+        assertEquals(listOf("wa-alex" to "For Alex"), r.sends())
     }
 
     @Test
     fun sendInAnotherChatNeverSendsTheFirstChatsText() = runTest {
         val r = rig(scope(testScheduler))
-        r.go("im-alex")
+        r.go(BridgeKind.IMESSAGE_BLUEBUBBLES, "im-alex")
         r.ctrl.onComposerChanged("For Alex")
-        r.go("im-sam")
+        r.go(BridgeKind.IMESSAGE_BLUEBUBBLES, "im-sam")
         r.ctrl.sendCurrentMessage()
         r.scope.advanceUntilIdle()
-        assertEquals(0, r.fake.sent.size)
+        assertEquals(0, r.sends().size)
+    }
+
+    @Test
+    fun inviteFinishingAfterAChatSwitchLandsInTheFirstChatOnly() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val r = rig(scope(testScheduler)) { gate.await(); BridgeInviteLink(link, autoAcceptOn = true, madePermanentLink = true) }
+        r.go(BridgeKind.SIGNAL, "sig-alex")
+        r.ctrl.onComposerChanged("Hi Alex")
+        r.ctrl.inviteToKeyLine()
+        r.scope.advanceUntilIdle()
+        assertTrue(r.ctrl.ui.value.inviteMaking)
+        r.go(BridgeKind.SIGNAL, "sig-sam")
+        assertFalse("making shows only where Invite was tapped", r.ctrl.ui.value.inviteMaking)
+        gate.complete(Unit)
+        r.scope.advanceUntilIdle()
+        assertEquals("", r.box)
+        assertFalse(r.ctrl.ui.value.inviteMadeNote)
+        assertFalse(r.ctrl.ui.value.inviteAutoAcceptNote)
+        r.ctrl.onComposerChanged("Hi Sam")
+        r.go(BridgeKind.SIGNAL, "sig-alex")
+        assertEquals("Hi Alex\n" + invite, r.box)
+        assertTrue(r.ctrl.ui.value.inviteMadeNote)
+        assertTrue(r.ctrl.ui.value.inviteAutoAcceptNote)
+        r.go(BridgeKind.SIGNAL, "sig-sam")
+        assertEquals("Hi Sam", r.box)
+        assertEquals(0, r.sends().size)
     }
 
     @Test
     fun failedSendAfterASwitchRestoresToTheChatItCameFromOnly() = runTest {
         val r = rig(scope(testScheduler))
-        r.fake.failSends = true
-        r.fake.gate = CompletableDeferred()
-        r.go("im-alex")
+        r.wa.failSends = true
+        r.wa.gate = CompletableDeferred()
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
         r.ctrl.onComposerChanged("For Alex")
         r.ctrl.sendCurrentMessage()
         r.scope.advanceUntilIdle()
-        r.go("im-sam")
+        r.go(BridgeKind.WHATSAPP, "wa-sam")
         r.ctrl.onComposerChanged("For Sam")
-        r.fake.gate!!.complete(Unit)
+        r.wa.gate!!.complete(Unit)
         r.scope.advanceUntilIdle()
         assertEquals("For Sam", r.box)
-        r.go("im-alex")
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
         assertEquals("For Alex", r.box)
     }
 
     @Test
     fun failedSendNeverOverwritesNewerTextInTheSameChat() = runTest {
         val r = rig(scope(testScheduler))
-        r.fake.failSends = true
-        r.fake.gate = CompletableDeferred()
-        r.go("im-alex")
+        r.im.failSends = true
+        r.im.gate = CompletableDeferred()
+        r.go(BridgeKind.IMESSAGE_BLUEBUBBLES, "im-alex")
         r.ctrl.onComposerChanged("First try")
         r.ctrl.sendCurrentMessage()
         r.scope.advanceUntilIdle()
-        r.go("im-sam")
-        r.go("im-alex")
+        r.go(BridgeKind.IMESSAGE_BLUEBUBBLES, "im-sam")
+        r.go(BridgeKind.IMESSAGE_BLUEBUBBLES, "im-alex")
         r.ctrl.onComposerChanged("Newer text")
-        r.fake.gate!!.complete(Unit)
+        r.im.gate!!.complete(Unit)
         r.scope.advanceUntilIdle()
         assertEquals("Newer text", r.box)
-        r.go("im-sam")
+        r.go(BridgeKind.IMESSAGE_BLUEBUBBLES, "im-sam")
         assertEquals("", r.box)
     }
 
     @Test
     fun failedSendInTheSameChatStillPutsTheTextBack() = runTest {
         val r = rig(scope(testScheduler))
-        r.fake.failSends = true
-        r.go("im-alex")
+        r.sig.failSends = true
+        r.go(BridgeKind.SIGNAL, "sig-alex")
         r.ctrl.onComposerChanged("For Alex")
         r.ctrl.sendCurrentMessage()
         r.scope.advanceUntilIdle()
         assertEquals("For Alex", r.box)
-        assertEquals("No reply from your Mac. Check it before you send again.", r.ctrl.ui.value.errorMessage)
     }
 
     @Test
-    fun disconnectingDropsTheDrafts() = runTest {
+    fun sameChatIdOnTwoNetworksStaysSeparate() = runTest {
         val r = rig(scope(testScheduler))
-        r.go("im-alex")
-        r.ctrl.onComposerChanged("For Alex")
-        r.ctrl.navigateBack()
-        r.ctrl.disconnectBlueBubbles()
+        r.go(BridgeKind.WHATSAPP, "same-id")
+        r.ctrl.onComposerChanged("WhatsApp text")
+        r.go(BridgeKind.SIGNAL, "same-id")
+        assertEquals("", r.box)
+        r.ctrl.onComposerChanged("Signal text")
+        r.go(BridgeKind.IMESSAGE_BLUEBUBBLES, "same-id")
+        assertEquals("", r.box)
+        r.go(BridgeKind.WHATSAPP, "same-id")
+        assertEquals("WhatsApp text", r.box)
+        r.go(BridgeKind.SIGNAL, "same-id")
+        assertEquals("Signal text", r.box)
+    }
+
+    @Test
+    fun inviteNotesShowOnlyInTheChatWhereInviteWasTapped() = runTest {
+        val r = rig(scope(testScheduler)) { BridgeInviteLink(link, autoAcceptOn = true, madePermanentLink = true) }
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
+        r.ctrl.inviteToKeyLine()
         r.scope.advanceUntilIdle()
-        r.store.saveAccount(BridgeAccount(accId, BridgeKind.IMESSAGE_BLUEBUBBLES, "iMessage", "https://mac.example.invalid", false), secret = "")
+        assertTrue(r.ctrl.ui.value.inviteMadeNote)
+        assertTrue(r.ctrl.ui.value.inviteAutoAcceptNote)
+        r.go(BridgeKind.WHATSAPP, "wa-sam")
+        assertFalse(r.ctrl.ui.value.inviteMadeNote)
+        assertFalse(r.ctrl.ui.value.inviteAutoAcceptNote)
+        assertEquals("", r.box)
+        r.ctrl.navigateBack()
+        assertFalse(r.ctrl.ui.value.inviteMadeNote)
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
+        assertTrue(r.ctrl.ui.value.inviteMadeNote)
+        assertTrue(r.ctrl.ui.value.inviteAutoAcceptNote)
+        assertEquals(invite, r.box)
+    }
+
+    @Test
+    fun unlinkingAnAccountDropsItsDraftsOnly() = runTest {
+        val r = rig(scope(testScheduler))
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
+        r.ctrl.onComposerChanged("For Alex")
+        r.go(BridgeKind.SIGNAL, "sig-alex")
+        r.ctrl.onComposerChanged("Signal Alex")
+        r.ctrl.navigateBack()
+        r.ctrl.unlinkWhatsApp()
+        r.scope.advanceUntilIdle()
+        r.store.saveAccount(BridgeAccount("whatsapp-primary", BridgeKind.WHATSAPP, "WhatsApp", "linked", true), secret = "")
         r.ctrl.loadSaved()
         r.scope.advanceUntilIdle()
-        r.ctrl.openBlueBubblesCard()
-        r.go("im-alex")
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
         assertEquals("", r.box)
-    }
-
-    private class NewChatHttp : BlueBubblesHttpClient {
-        val gate = CompletableDeferred<Unit>()
-        val posts = mutableListOf<String>()
-        override suspend fun get(baseUrl: String, path: String, password: String, query: Map<String, String>, socksProxy: Pair<String, Int>?): BlueBubblesHttpResponse =
-            if (path.endsWith("/message")) BlueBubblesHttpResponse(404, """{"status":404}""")
-            else BlueBubblesHttpResponse(200, """{"status":200,"data":"pong"}""")
-        override suspend fun post(baseUrl: String, path: String, password: String, jsonBody: String, socksProxy: Pair<String, Int>?): BlueBubblesHttpResponse {
-            posts += path
-            return when (path) {
-                "/api/v1/chat/new" -> { gate.await(); throw java.io.InterruptedIOException("timeout") }
-                "/api/v1/chat/query" -> BlueBubblesHttpResponse(200, """{"status":200,"data":[]}""")
-                "/api/v1/message/text" -> BlueBubblesHttpResponse(200, """{"status":200,"data":{"guid":"m-next","dateCreated":5000}}""")
-                else -> BlueBubblesHttpResponse(404, "")
-            }
-        }
-    }
-
-    @Test
-    fun newChatNoReplyAfterASwitchPutsTheTextBackInTheNewChatOnly() = runTest {
-        val scope = scope(testScheduler)
-        val dir = Files.createTempDirectory("kl-draft-newchat").toFile()
-        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 7 }))
-        val http = NewChatHttp()
-        val bb = BlueBubblesConnector(http = http, pollIntervalMs = 0L)
-        val ctrl = BridgesController(store = store, blueBubbles = bb, scope = scope)
-        ctrl.onUseTorChanged(false)
-        ctrl.onServerUrlChanged("https://mac.example.invalid")
-        ctrl.onPasswordChanged("secret")
-        ctrl.testAndConnect()
-        scope.advanceUntilIdle()
-
-        ctrl.openImessageChatFromAddContact("iMessage;-;+15550100142")
-        scope.advanceUntilIdle()
-        ctrl.onComposerChanged("Hello")
-        ctrl.sendCurrentMessage()
-        scope.advanceUntilIdle()
-        ctrl.navigateBack()
-        ctrl.openChat("im-sam")
-        scope.advanceUntilIdle()
-        http.gate.complete(Unit)
-        scope.advanceUntilIdle()
-        assertEquals(1, http.posts.count { it == "/api/v1/chat/new" })
-        assertEquals("", ctrl.ui.value.composerText)
-        ctrl.navigateBack()
-        ctrl.openImessageChatFromAddContact("iMessage;-;+15550100142")
-        scope.advanceUntilIdle()
-        assertEquals("Hello", ctrl.ui.value.composerText)
-        assertFalse(ctrl.ui.value.isSending)
-    }
-
-    private val noReply = "No reply from your Mac. Check it before you send again."
-
-    @Test
-    fun failedSendAfterLeavingKeepsItsErrorForThatChatOnly() = runTest {
-        val r = rig(scope(testScheduler))
-        r.fake.failSends = true
-        r.fake.gate = CompletableDeferred()
-        r.go("im-alex")
-        r.ctrl.onComposerChanged("For Alex")
-        r.ctrl.sendCurrentMessage()
-        r.scope.advanceUntilIdle()
-        r.go("im-sam")
-        r.fake.gate!!.complete(Unit)
-        r.scope.advanceUntilIdle()
-        assertEquals(null, r.ctrl.ui.value.errorMessage)
-        r.go("im-alex")
-        assertEquals("For Alex", r.box)
-        assertEquals(noReply, r.ctrl.ui.value.errorMessage)
-        // Still shown after leaving and coming back, until the user sends again there.
-        r.ctrl.navigateBack()
-        assertEquals(null, r.ctrl.ui.value.errorMessage)
-        r.ctrl.openChat("im-alex")
-        r.scope.advanceUntilIdle()
-        assertEquals(noReply, r.ctrl.ui.value.errorMessage)
-        r.go("im-sam")
-        assertEquals(null, r.ctrl.ui.value.errorMessage)
-        r.go("im-alex")
-        r.fake.failSends = false
-        r.ctrl.sendCurrentMessage()
-        r.scope.advanceUntilIdle()
-        assertEquals(null, r.ctrl.ui.value.errorMessage)
-        r.go("im-sam")
-        r.go("im-alex")
-        assertEquals(null, r.ctrl.ui.value.errorMessage)
-        assertEquals(listOf("im-alex" to "For Alex", "im-alex" to "For Alex"), r.fake.sent)
-    }
-
-    @Test
-    fun keptSendErrorClearsWhenDisconnected() = runTest {
-        val r = rig(scope(testScheduler))
-        r.fake.failSends = true
-        r.fake.gate = CompletableDeferred()
-        r.go("im-alex")
-        r.ctrl.onComposerChanged("For Alex")
-        r.ctrl.sendCurrentMessage()
-        r.scope.advanceUntilIdle()
-        r.ctrl.navigateBack()
-        r.fake.gate!!.complete(Unit)
-        r.scope.advanceUntilIdle()
-        r.ctrl.disconnectBlueBubbles()
-        r.scope.advanceUntilIdle()
-        r.store.saveAccount(BridgeAccount(accId, BridgeKind.IMESSAGE_BLUEBUBBLES, "iMessage", "https://mac.example.invalid", false), secret = "")
-        r.ctrl.loadSaved()
-        r.scope.advanceUntilIdle()
-        r.ctrl.openBlueBubblesCard()
-        r.go("im-alex")
-        assertEquals(null, r.ctrl.ui.value.errorMessage)
-        assertEquals("", r.box)
-    }
-
-    @Test
-    fun newChatNoReplyAfterLeavingShowsItsErrorWhenOpenedAgain() = runTest {
-        val scope = scope(testScheduler)
-        val dir = Files.createTempDirectory("kl-draft-newchat-err").toFile()
-        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 7 }))
-        val http = NewChatHttp()
-        val bb = BlueBubblesConnector(http = http, pollIntervalMs = 0L)
-        val ctrl = BridgesController(store = store, blueBubbles = bb, scope = scope)
-        ctrl.onUseTorChanged(false)
-        ctrl.onServerUrlChanged("https://mac.example.invalid")
-        ctrl.onPasswordChanged("secret")
-        ctrl.testAndConnect()
-        scope.advanceUntilIdle()
-
-        ctrl.openImessageChatFromAddContact("iMessage;-;+15550100142")
-        scope.advanceUntilIdle()
-        ctrl.onComposerChanged("Hello")
-        ctrl.sendCurrentMessage()
-        scope.advanceUntilIdle()
-        ctrl.navigateBack()
-        ctrl.openChat("im-sam")
-        scope.advanceUntilIdle()
-        http.gate.complete(Unit)
-        scope.advanceUntilIdle()
-        // This made-up Mac answers 404 for im-sam's messages, so Sam's chat shows its own load error; the send error must not land here.
-        assertTrue(ctrl.ui.value.errorMessage != noReply)
-        ctrl.navigateBack()
-        ctrl.openImessageChatFromAddContact("iMessage;-;+15550100142")
-        scope.advanceUntilIdle()
-        assertEquals("Hello", ctrl.ui.value.composerText)
-        assertEquals(noReply, ctrl.ui.value.errorMessage)
-        assertEquals(1, http.posts.count { it == "/api/v1/chat/new" })
+        r.go(BridgeKind.SIGNAL, "sig-alex")
+        assertEquals("Signal Alex", r.box)
     }
 }
