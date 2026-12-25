@@ -388,7 +388,13 @@ class JmpClient(
                             // Guard every post-connect write under [lock]: a superseded loop that unblocks late must not touch state or vault.
                             val finish = synchronized(lock) {
                                 if (loopGen != myGen || !wanted) return@launch
-                                if (transport.connected) { pendingFirst = false; signedIn(acc, pc, cand, candTry); true } else false
+                                if (transport.connected) {
+                                    pendingFirst = false; signedIn(acc, pc, cand, candTry)
+                                    // 2.2.39: the stream may have been signed in by an earlier attempt that finished while this loop was
+                                    // starting, so no new "connected" callback comes. Say Connected only while the stream is really up.
+                                    _status.value = Status.ONLINE
+                                    true
+                                } else false
                             }
                             if (finish) return@launch
                             done = true   // 2.2.33: connect returned without a stream error but the stream is not signed in: retry, never sit idle.
