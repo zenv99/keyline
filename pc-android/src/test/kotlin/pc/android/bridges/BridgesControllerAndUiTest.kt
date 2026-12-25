@@ -211,7 +211,7 @@ class BridgesControllerAndUiTest {
         }
         rule.onNodeWithText("Alex").assertIsDisplayed()
         rule.onNodeWithTag("kl-bridges-conv-badge").assertIsDisplayed()
-        rule.onNodeWithText(BridgesCopy.IMESSAGE_PRIVACY_NOTE).assertIsDisplayed()
+        rule.onNodeWithText(BridgeKind.IMESSAGE_BLUEBUBBLES.privacyNote).assertIsDisplayed()
         rule.onNodeWithText("Hey there").assertIsDisplayed()
     }
 
