@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -232,5 +233,99 @@ class BridgesDraftIsolationTest {
         scope.advanceUntilIdle()
         assertEquals("Hello", ctrl.ui.value.composerText)
         assertFalse(ctrl.ui.value.isSending)
+    }
+
+    private val noReply = "No reply from your Mac. Check it before you send again."
+
+    @Test
+    fun failedSendAfterLeavingKeepsItsErrorForThatChatOnly() = runTest {
+        val r = rig(scope(testScheduler))
+        r.fake.failSends = true
+        r.fake.gate = CompletableDeferred()
+        r.go("im-alex")
+        r.ctrl.onComposerChanged("For Alex")
+        r.ctrl.sendCurrentMessage()
+        r.scope.advanceUntilIdle()
+        r.go("im-sam")
+        r.fake.gate!!.complete(Unit)
+        r.scope.advanceUntilIdle()
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        r.go("im-alex")
+        assertEquals("For Alex", r.box)
+        assertEquals(noReply, r.ctrl.ui.value.errorMessage)
+        // Still shown after leaving and coming back, until the user sends again there.
+        r.ctrl.navigateBack()
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        r.ctrl.openChat("im-alex")
+        r.scope.advanceUntilIdle()
+        assertEquals(noReply, r.ctrl.ui.value.errorMessage)
+        r.go("im-sam")
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        r.go("im-alex")
+        r.fake.failSends = false
+        r.ctrl.sendCurrentMessage()
+        r.scope.advanceUntilIdle()
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        r.go("im-sam")
+        r.go("im-alex")
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        assertEquals(listOf("im-alex" to "For Alex", "im-alex" to "For Alex"), r.fake.sent)
+    }
+
+    @Test
+    fun keptSendErrorClearsWhenDisconnected() = runTest {
+        val r = rig(scope(testScheduler))
+        r.fake.failSends = true
+        r.fake.gate = CompletableDeferred()
+        r.go("im-alex")
+        r.ctrl.onComposerChanged("For Alex")
+        r.ctrl.sendCurrentMessage()
+        r.scope.advanceUntilIdle()
+        r.ctrl.navigateBack()
+        r.fake.gate!!.complete(Unit)
+        r.scope.advanceUntilIdle()
+        r.ctrl.disconnectBlueBubbles()
+        r.scope.advanceUntilIdle()
+        r.store.saveAccount(BridgeAccount(accId, BridgeKind.IMESSAGE_BLUEBUBBLES, "iMessage", "https://mac.example.invalid", false), secret = "")
+        r.ctrl.loadSaved()
+        r.scope.advanceUntilIdle()
+        r.ctrl.openBlueBubblesCard()
+        r.go("im-alex")
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        assertEquals("", r.box)
+    }
+
+    @Test
+    fun newChatNoReplyAfterLeavingShowsItsErrorWhenOpenedAgain() = runTest {
+        val scope = scope(testScheduler)
+        val dir = Files.createTempDirectory("kl-draft-newchat-err").toFile()
+        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 7 }))
+        val http = NewChatHttp()
+        val bb = BlueBubblesConnector(http = http, pollIntervalMs = 0L)
+        val ctrl = BridgesController(store = store, blueBubbles = bb, scope = scope)
+        ctrl.onUseTorChanged(false)
+        ctrl.onServerUrlChanged("https://mac.example.invalid")
+        ctrl.onPasswordChanged("secret")
+        ctrl.testAndConnect()
+        scope.advanceUntilIdle()
+
+        ctrl.openImessageChatFromAddContact("iMessage;-;+15550100142")
+        scope.advanceUntilIdle()
+        ctrl.onComposerChanged("Hello")
+        ctrl.sendCurrentMessage()
+        scope.advanceUntilIdle()
+        ctrl.navigateBack()
+        ctrl.openChat("im-sam")
+        scope.advanceUntilIdle()
+        http.gate.complete(Unit)
+        scope.advanceUntilIdle()
+        // This made-up Mac answers 404 for im-sam's messages, so Sam's chat shows its own load error; the send error must not land here.
+        assertTrue(ctrl.ui.value.errorMessage != noReply)
+        ctrl.navigateBack()
+        ctrl.openImessageChatFromAddContact("iMessage;-;+15550100142")
+        scope.advanceUntilIdle()
+        assertEquals("Hello", ctrl.ui.value.composerText)
+        assertEquals(noReply, ctrl.ui.value.errorMessage)
+        assertEquals(1, http.posts.count { it == "/api/v1/chat/new" })
     }
 }

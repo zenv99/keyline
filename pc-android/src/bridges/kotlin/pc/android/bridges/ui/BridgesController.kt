@@ -82,6 +82,11 @@ class BridgesController(
 
     private fun draftOf(chatId: String): String = synchronized(draftLock) { drafts[draftKey(chatId)].orEmpty() }
 
+    // Send errors for a chat the user had left, kept in memory only, so the chat shows its own error when opened again.
+    private val sendErrors = HashMap<String, String>()
+
+    private fun sendErrorOf(chatId: String): String? = synchronized(draftLock) { sendErrors[chatId] }
+
     init {
         scope.launch {
             blueBubbles.state.collect { st ->
@@ -184,7 +189,7 @@ class BridgesController(
                 route = BridgesRoute.Conversation(chatId),
                 composerText = draftOf(chatId),
                 messagesByChat = cur.messagesByChat + (chatId to (cur.messagesByChat[chatId] ?: cached)),
-                errorMessage = null,
+                errorMessage = sendErrorOf(chatId),
             )
         }
         refreshMessages(chatId)
@@ -274,7 +279,7 @@ class BridgesController(
             if (acc != null) {
                 store.deleteAccount(acc.id)
             }
-            synchronized(draftLock) { drafts.clear() }
+            synchronized(draftLock) { drafts.clear(); sendErrors.clear() }
             _ui.update {
                 BridgesUiState(
                     route = BridgesRoute.Hub,
@@ -335,6 +340,7 @@ class BridgesController(
         if (text.isEmpty() || cur.isSending) return
 
         putDraft(chatId, "")
+        synchronized(draftLock) { sendErrors.remove(chatId) }
         _ui.update { it.copy(isSending = true, composerText = "", errorMessage = null) }
         scope.launch {
             // 2.2.41 Add contact: a chat with no saved record yet gets its first message through chat/new (sent once).
@@ -356,6 +362,7 @@ class BridgesController(
                     if (realId != chatId) synchronized(draftLock) {
                         // The chat got its server id: its draft follows it.
                         drafts.remove(draftKey(chatId))?.let { d -> drafts.putIfAbsent(draftKey(realId), d) }
+                        sendErrors.remove(chatId)?.let { e -> sendErrors.putIfAbsent(realId, e) }
                     }
                     _ui.update { state ->
                         val route = if (realId != chatId && (state.route as? BridgesRoute.Conversation)?.chatId == chatId)
@@ -371,7 +378,11 @@ class BridgesController(
                 }
                 is BridgeResult.Err -> {
                     // Put the text back in the chat it was sent from, unless newer text is there now.
-                    synchronized(draftLock) { drafts.putIfAbsent(draftKey(chatId), text) }
+                    synchronized(draftLock) {
+                        drafts.putIfAbsent(draftKey(chatId), text)
+                        // Keep the error with that chat, to show when it is opened again.
+                        if (_ui.value.account != null) sendErrors[chatId] = res.error.userMessage
+                    }
                     _ui.update {
                         val here = openChatId(it) == chatId
                         it.copy(
