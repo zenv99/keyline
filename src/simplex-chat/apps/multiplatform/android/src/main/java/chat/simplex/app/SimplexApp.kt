@@ -103,6 +103,8 @@ class SimplexApp: Application(), LifecycleEventObserver {
     deleteOldChatArchive()
     // Keyline 1.0.5: Tor ON by default (messaging via the embedded Tor's SOCKS port; calls Tor-only). Before the chat core starts.
     chat.simplex.common.views.keyline.KeylineTor.applyDefault(this)
+    // 2.2.42: bridged chats ask the app for the permanent KeyLine link through this hook.
+    pc.android.bridgesentry.BridgesEntry.inviteLinkProvider = { chat.simplex.common.views.keyline.keylinePermanentInviteLink() }
     // Keyline 1.1.0: Tor is held for messaging only while Tor is on for messages and Instant is on (or the app is open)
     chat.simplex.common.views.call.PcCallFlow.embeddedTor()?.let { tor ->
       chat.simplex.common.views.call.PcCallFlow.torDemand()?.let { chat.simplex.common.views.keyline.KeylineTor.start(this, tor, it) }

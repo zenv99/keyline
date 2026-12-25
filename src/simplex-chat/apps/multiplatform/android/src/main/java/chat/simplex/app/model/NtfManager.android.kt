@@ -492,8 +492,8 @@ object NtfManager {
   fun displayBridgeText(note: pc.android.bridgesentry.BridgeMessageNote) {
     ensureMessageChannel()
     val previewMode = appPreferences.notificationPreviewMode.get()
-    val title = pc.android.bridgesentry.BridgeNoteFormat.title(note, previewMode)
-    val content = pc.android.bridgesentry.BridgeNoteFormat.body(note, previewMode)
+    val title = pc.android.bridgesentry.BridgeNoteFormat.title(note, previewMode.orEmpty())
+    val content = pc.android.bridgesentry.BridgeNoteFormat.body(note, previewMode.orEmpty())
     val id = pc.android.bridgesentry.BridgeNoteFormat.notificationId(note.kindId, note.chatId)
     val builder = NotificationCompat.Builder(context, MessageChannel)
       .setContentTitle(title)

@@ -54,6 +54,7 @@ import chat.simplex.common.views.createProfileOnboarding
 import chat.simplex.common.views.usersettings.networkAndServers.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.*
 import pc.android.IdentityRepository
 import chat.simplex.common.KeylineBrand
@@ -722,6 +723,68 @@ private suspend fun createInviteNow(): PendingContactConnection? {
     if (r != null) { chatModel.chatsContext.updateContactConnection(chatModel.remoteHostId(), r.second); r.second }
     else { alert?.invoke(); null }
   }
+}
+
+/**
+ * 2.2.42 "Invite to KeyLine" in bridged chats: the user's permanent (reusable) KeyLine address as
+ * https://keyline.tech/c#F/<payload>, the full form, which carries the connection data itself.
+ * An existing address is reused as it is (its settings, including auto-accept, are never changed). If there is none,
+ * it is made with the same call as the "Permanent contact link" switch, which turns the permanent link on; a new
+ * address has auto-accept off by default. Never deletes or replaces an address. Link is null on failure. Never logged.
+ */
+private val keylinePermanentInviteMutex = kotlinx.coroutines.sync.Mutex()
+
+/** Result of [keylineFindPermanentAddress]: the address record and whether this call made it. */
+class KeylinePermanentAddress<T>(val rec: T?, val made: Boolean)
+
+/**
+ * Picks the permanent address for an invite. Reads only, unless there is no address at all; then it makes one.
+ * [create] returns null if the core refused (for example another screen made one meanwhile); then it reads again.
+ * There is no delete or replace step.
+ */
+suspend fun <T> keylineFindPermanentAddress(
+  cached: T?,
+  read: suspend () -> T?,
+  create: suspend () -> T?,
+): KeylinePermanentAddress<T> {
+  if (cached != null) return KeylinePermanentAddress(cached, false)
+  val existing = read()
+  if (existing != null) return KeylinePermanentAddress(existing, false)
+  val made = create()
+  if (made != null) return KeylinePermanentAddress(made, true)
+  return KeylinePermanentAddress(read(), false)
+}
+
+/** The full keyline.tech/c#F/ form of a core link, or null if it does not decode back to exactly [core]. */
+fun keylineFullInviteLink(core: String?): String? {
+  if (core.isNullOrBlank()) return null
+  val c = core.trim()
+  val full = KeylineLinks.WEB_PREFIX + "F/" + KeylineLinks.b64urlEncode(c.encodeToByteArray())
+  return full.takeIf { KeylineLinks.toCore(it) == c }
+}
+
+suspend fun keylinePermanentInviteLink(): pc.android.bridgesentry.BridgeInviteLink = keylinePermanentInviteMutex.withLock {
+  val none = pc.android.bridgesentry.BridgeInviteLink(null)
+  runCatching {
+    if (chatModel.currentUser.value == null) return@runCatching none
+    val rh = chatModel.remoteHostId()
+    val pick = keylineFindPermanentAddress<UserContactLinkRec>(
+      cached = chatModel.userAddress.value,
+      read = { chatModel.controller.apiReadUserAddress(rh) },
+      create = {
+        chatModel.controller.apiCreateUserAddress(rh)?.let { link ->
+          val sl = link.connShortLink != null
+          UserContactLinkRec(link, shortLinkDataSet = sl, shortLinkLargeDataSet = sl,
+            addressSettings = AddressSettings(businessAddress = false, autoAccept = null, autoReply = null))
+        }
+      },
+    )
+    val found = pick.rec ?: return@runCatching none
+    withContext(Dispatchers.Main) { if (chatModel.userAddress.value == null) chatModel.userAddress.value = found }
+    val share = keylineFullInviteLink(found.connLinkContact.coreUri(short = false)) ?: return@runCatching none
+    pc.android.bridgesentry.BridgeInviteLink(share, autoAcceptOn = found.addressSettings.autoAccept != null,
+      madePermanentLink = pick.made)
+  }.getOrDefault(none)
 }
 
 /**

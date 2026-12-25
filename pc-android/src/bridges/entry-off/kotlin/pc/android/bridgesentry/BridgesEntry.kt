@@ -9,6 +9,13 @@ object BridgesEntry {
     const val AVAILABLE = false
     const val ROW_TITLE = ""
     const val ROW_SUB = ""
+    /**
+     * 2.2.42: set by the app shell. Returns the user's permanent KeyLine address as https://keyline.tech/c#<payload>,
+     * creating the address only if there is none. Null if it can't be made. Never logged.
+     */
+    @Volatile
+    var inviteLinkProvider: suspend () -> BridgeInviteLink = { BridgeInviteLink(null) }
+
     @Volatile
     var socksProxyProvider: () -> Pair<String, Int>? = { null }
 

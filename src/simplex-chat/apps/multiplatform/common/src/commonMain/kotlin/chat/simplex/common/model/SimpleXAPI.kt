@@ -2368,6 +2368,9 @@ object ChatController {
     return null
   }
 
+  /** 2.2.42: the current profile's permanent address from the local database, or null if there is none. Reads only. */
+  suspend fun apiReadUserAddress(rh: Long?): UserContactLinkRec? = apiGetUserAddress(rh)
+
   suspend fun apiDeleteUserAddress(rh: Long?): User? {
     val userId = try { currentUserId("apiDeleteUserAddress") } catch (e: Exception) { return null }
     val r = sendCmdWithRetry(rh, CC.ApiDeleteMyAddress(userId))

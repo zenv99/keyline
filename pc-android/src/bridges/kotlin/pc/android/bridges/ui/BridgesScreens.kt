@@ -256,6 +256,7 @@ fun BridgesFlowScreen(
                     onPickImage = if (state.activeKind == BridgeKind.WHATSAPP || state.activeKind == BridgeKind.SIGNAL) ({ imagePicker.launch("image/*") }) else null,
                     onPickVoice = if (state.activeKind == BridgeKind.WHATSAPP || state.activeKind == BridgeKind.SIGNAL) ({ voicePicker.launch("audio/*") }) else null,
                     loadMediaBytes = controller::loadMediaBytes,
+                    onInvite = controller::inviteToKeyLine,
                 )
             }
         }
@@ -1215,6 +1216,7 @@ fun BridgedConversationScreen(
     onPickImage: (() -> Unit)? = null,
     onPickVoice: (() -> Unit)? = null,
     loadMediaBytes: ((accountId: String, mediaId: String) -> ByteArray?)? = null,
+    onInvite: (() -> Unit)? = null,
 ) {
     val chat = state.activeChat
     val messages = state.activeMessages
@@ -1276,6 +1278,32 @@ fun BridgedConversationScreen(
         }
 
         Spacer(Modifier.height(8.dp))
+
+        // 2.2.42: puts an invite with the user's permanent KeyLine link into the box. Never sends.
+        if (onInvite != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(
+                    onClick = onInvite,
+                    enabled = !state.inviteMaking && !state.isSending,
+                    modifier = Modifier.testTag("kl-bridges-invite-btn"),
+                ) {
+                    Text(KeylineBridgeInvite.BUTTON, color = accent, fontSize = 14.sp)
+                }
+                if (state.inviteMaking) {
+                    Text(KeylineBridgeInvite.MAKING, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-bridges-invite-making"))
+                }
+            }
+            if (state.inviteMadeNote) {
+                Text(KeylineBridgeInvite.MADE_NOTE, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-bridges-invite-made"))
+            }
+            if (state.inviteAutoAcceptNote) {
+                Text(KeylineBridgeInvite.AUTO_ACCEPT_NOTE, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-bridges-invite-autoaccept"))
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),

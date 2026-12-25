@@ -78,6 +78,11 @@ data class BridgesUiState(
     val errorMessage: String? = null,
     val composerText: String = "",
     val isSending: Boolean = false,
+    // 2.2.42: "Making your link…" while the permanent KeyLine link is read or made.
+    val inviteMaking: Boolean = false,
+    // 2.2.42: one-line notes under the Invite button after the invite went into the box.
+    val inviteAutoAcceptNote: Boolean = false,
+    val inviteMadeNote: Boolean = false,
 ) {
     val isConnected: Boolean
         get() = connectionState is BridgeConnectionState.Connected
@@ -126,6 +131,9 @@ class BridgesController(
     private val socksProxyProvider: () -> Pair<String, Int>? = { null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val onActiveChatChanged: (BridgeKind?, String?) -> Unit = { _, _ -> },
+    // 2.2.42: gives the user's permanent KeyLine address as https://keyline.tech/c#... (set by the app through BridgesEntry).
+    private val inviteLinkProvider: suspend () -> pc.android.bridgesentry.BridgeInviteLink =
+        { pc.android.bridgesentry.BridgeInviteLink(null) },
 ) {
     private val _ui = MutableStateFlow(BridgesUiState(whatsappAvailable = whatsapp != null, signalAvailable = signal != null))
     val ui: StateFlow<BridgesUiState> = _ui.asStateFlow()
@@ -433,6 +441,37 @@ class BridgesController(
 
     fun onWhatsAppPhoneChanged(value: String) {
         _ui.update { it.copy(whatsappPhoneInput = value, errorMessage = null, statusMessage = null) }
+    }
+
+    private val inviteInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * 2.2.42 "Invite to KeyLine": puts the invite text and the user's permanent KeyLine link into the message box.
+     * Never sends. Keeps any draft and adds the invite after it. A second tap while the link is being made, or when the
+     * invite is already in the box, does nothing. If the link can't be made, the box stays as it was.
+     */
+    fun inviteToKeyLine() {
+        val cur = _ui.value
+        val chatId = (cur.route as? BridgesRoute.Conversation)?.chatId ?: return
+        if (KeylineBridgeInvite.alreadyIn(cur.composerText)) return
+        if (!inviteInFlight.compareAndSet(false, true)) return
+        _ui.update { it.copy(inviteMaking = true, errorMessage = null) }
+        scope.launch {
+            val res = try { inviteLinkProvider() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+            val link = res?.link
+            val ok = KeylineBridgeInvite.isKeylineLink(link)
+            _ui.update { st ->
+                val here = (st.route as? BridgesRoute.Conversation)?.chatId == chatId
+                when {
+                    !here -> st.copy(inviteMaking = false)
+                    !ok -> st.copy(inviteMaking = false, errorMessage = KeylineBridgeInvite.FAILED,
+                        inviteAutoAcceptNote = false, inviteMadeNote = false)
+                    else -> st.copy(inviteMaking = false, composerText = KeylineBridgeInvite.append(st.composerText, link!!),
+                        inviteAutoAcceptNote = res!!.autoAcceptOn, inviteMadeNote = res.madePermanentLink)
+                }
+            }
+            inviteInFlight.set(false)
+        }
     }
 
     fun onComposerChanged(value: String) {
