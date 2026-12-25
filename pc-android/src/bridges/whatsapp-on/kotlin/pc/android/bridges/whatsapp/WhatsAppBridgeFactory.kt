@@ -13,12 +13,12 @@ object WhatsAppBridgeFactory {
     const val AVAILABLE = true
 
     fun create(ctx: Context, store: EncryptedBridgeStore): WhatsAppConnector {
-        val workDir = File(ctx.noBackupFilesDir, "pc-bridges/wa-work")
+        val dbDir = File(ctx.noBackupFilesDir, "pc-bridges/wa-db")
         return WhatsAppConnector(
             store = store,
-            workDir = workDir,
-            engineFactory = WhatsAppEngineFactory { dbPath, listener ->
-                val nativeEngine = Klwhatsapp.newEngine(dbPath) { eventJson ->
+            workDir = dbDir,
+            engineFactory = WhatsAppEngineFactory { dbPath, dbKey, listener ->
+                val nativeEngine = Klwhatsapp.newEngine(dbPath, dbKey) { eventJson ->
                     if (eventJson != null) listener.onEventJson(eventJson)
                 }
                 GomobileWhatsAppEngine(nativeEngine)

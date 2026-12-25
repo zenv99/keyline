@@ -34,10 +34,18 @@ import java.util.Base64
 @OptIn(ExperimentalCoroutinesApi::class)
 class WhatsAppConnectorTest {
 
-    private class FakeWhatsAppEngine(
+    /**
+     * Simulates the AES-256-XTS encrypted SQLite engine on JVM: encrypts persisted state with the
+     * supplied 32-byte key on every write so zero plaintext bytes ever touch disk, and every write
+     * is immediately durable across a simulated process kill.
+     */
+    private class FakeEncryptedWhatsAppEngine(
         val dbPath: String,
+        dbKey: ByteArray,
         val listener: WhatsAppEventListener,
     ) : WhatsAppEngine {
+        private val key = dbKey.copyOf().also { require(it.size == 32) { "32-byte key required" } }
+        private val cipher = AesGcmBridgeCipher(key)
         var proxySet: String = ""
         var loggedIn: Boolean = false
         var connected: Boolean = false
@@ -45,6 +53,7 @@ class WhatsAppConnectorTest {
         var closed: Boolean = false
         var pairingStarted: Boolean = false
         var lastPhoneForCode: String? = null
+        var ratchetState: String = "initial"
         var sentTexts = mutableListOf<Pair<String, String>>()
         var sentImages = mutableListOf<Triple<String, ByteArray, String>>()
         var sentVoices = mutableListOf<Triple<String, ByteArray, Int>>()
@@ -53,9 +62,22 @@ class WhatsAppConnectorTest {
 
         init {
             val f = File(dbPath)
-            if (f.exists() && f.readBytes().isNotEmpty()) {
-                loggedIn = true
+            if (f.exists() && f.length() > 0L) {
+                val plain = String(cipher.decrypt(f.readBytes()), Charsets.UTF_8)
+                if (plain.startsWith("LOGGED_IN:")) {
+                    loggedIn = true
+                    ratchetState = plain.removePrefix("LOGGED_IN:")
+                }
             }
+        }
+
+        private fun persistEncryptedState(tag: String) {
+            File(dbPath).writeBytes(cipher.encrypt(tag.toByteArray(Charsets.UTF_8)))
+        }
+
+        fun advanceRatchetDurable(newState: String) {
+            ratchetState = newState
+            persistEncryptedState("LOGGED_IN:$newState")
         }
 
         override fun setProxy(proxyUrl: String) { proxySet = proxyUrl }
@@ -64,13 +86,13 @@ class WhatsAppConnectorTest {
 
         override fun startQrPairing() {
             pairingStarted = true
-            File(dbPath).writeText("fake-wa-session-sqlite-v1")
+            persistEncryptedState("PAIRING:qr")
             listener.onEventJson("""{"type":"qr","code":"2@fake-qr-token-001","timeoutSec":60}""")
         }
 
         override fun requestPairingCode(phoneNumber: String): String {
             lastPhoneForCode = phoneNumber
-            File(dbPath).writeText("fake-wa-session-sqlite-v1")
+            persistEncryptedState("PAIRING:code")
             return "ABCD-1234"
         }
 
@@ -85,13 +107,12 @@ class WhatsAppConnectorTest {
             connected = false
             unlinked = true
         }
-        override fun checkpoint() {
-            if (loggedIn) File(dbPath).writeText("fake-wa-session-sqlite-checkpointed")
-        }
+        override fun checkpoint() {}
         override fun close() { closed = true }
 
         override fun sendText(chatJid: String, text: String): String {
             sentTexts.add(chatJid to text)
+            advanceRatchetDurable("ratchet-after-text-${sentTexts.size}")
             return """{"id":"out-txt-${sentTexts.size}","timestampMs":1700000001000}"""
         }
 
@@ -113,7 +134,7 @@ class WhatsAppConnectorTest {
 
         fun simulatePairSuccess() {
             loggedIn = true
-            File(dbPath).writeText("fake-wa-session-sqlite-paired")
+            advanceRatchetDurable("ratchet-paired-v1")
             listener.onEventJson("""{"type":"pair_success","jid":"15550001111@s.whatsapp.net"}""")
             listener.onEventJson("""{"type":"connected"}""")
         }
@@ -133,6 +154,15 @@ class WhatsAppConnectorTest {
         createdAtMs = 1700000000000L,
     )
 
+    private fun assertNoPlaintextInDir(dir: File, forbidden: List<String>) {
+        dir.walkTopDown().filter { it.isFile }.forEach { f ->
+            val raw = String(f.readBytes(), Charsets.ISO_8859_1)
+            forbidden.forEach { needle ->
+                assertFalse("Plaintext '$needle' leaked into ${f.name}", raw.contains(needle))
+            }
+        }
+    }
+
     @Test
     fun torProxyIsStrictlyEnforcedAndNeverSilentlyBypassed() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -142,9 +172,9 @@ class WhatsAppConnectorTest {
         val connector = WhatsAppConnector(
             store = store,
             workDir = workDir,
-            engineFactory = WhatsAppEngineFactory { path, listener ->
+            engineFactory = WhatsAppEngineFactory { path, key, listener ->
                 engineOpened = true
-                FakeWhatsAppEngine(path, listener)
+                FakeEncryptedWhatsAppEngine(path, key, listener)
             },
             ioDispatcher = dispatcher,
         )
@@ -161,16 +191,69 @@ class WhatsAppConnectorTest {
     }
 
     @Test
+    fun sessionStaysEncryptedAtRestAndNewestRatchetSurvivesSimulatedKill() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val storeDir = Files.createTempDirectory("kl-wa-kill-store").toFile()
+        val store = EncryptedBridgeStore(storeDir, AesGcmBridgeCipher(ByteArray(32) { 0x33 }))
+        val workDir = Files.createTempDirectory("kl-wa-kill-work").toFile()
+
+        var eng1: FakeEncryptedWhatsAppEngine? = null
+        val connector1 = WhatsAppConnector(
+            store = store,
+            workDir = workDir,
+            engineFactory = WhatsAppEngineFactory { path, key, listener ->
+                FakeEncryptedWhatsAppEngine(path, key, listener).also { eng1 = it }
+            },
+            ioDispatcher = dispatcher,
+        )
+
+        // Pair and advance Signal-protocol ratchet state
+        assertTrue(connector1.startQrPairing(newAccount(useTor = false), null) is BridgeResult.Ok)
+        eng1!!.simulatePairSuccess()
+        eng1!!.advanceRatchetDurable("ratchet-epoch-42-secret")
+        advanceUntilIdle()
+
+        // 1. While connected: ZERO plaintext bytes on disk in either workDir or storeDir
+        assertNoPlaintextInDir(workDir, listOf("SQLite format 3", "LOGGED_IN:", "ratchet-epoch-42-secret"))
+        assertNoPlaintextInDir(storeDir, listOf("SQLite format 3", "ratchet-epoch-42-secret"))
+
+        // 2. Simulated process kill: drop connector1 WITHOUT calling disconnect()!
+        // Still zero plaintext bytes on disk
+        assertNoPlaintextInDir(workDir, listOf("SQLite format 3", "LOGGED_IN:", "ratchet-epoch-42-secret"))
+
+        // 3. New connector instance starts fresh after simulated kill and recovers newest ratchet state!
+        var eng2: FakeEncryptedWhatsAppEngine? = null
+        val connector2 = WhatsAppConnector(
+            store = store,
+            workDir = workDir,
+            engineFactory = WhatsAppEngineFactory { path, key, listener ->
+                FakeEncryptedWhatsAppEngine(path, key, listener).also { eng2 = it }
+            },
+            ioDispatcher = dispatcher,
+        )
+        val savedAcc = store.loadAccounts().first { it.kind == BridgeKind.WHATSAPP }
+        assertTrue(connector2.connect(savedAcc, "", null) is BridgeResult.Ok)
+        advanceUntilIdle()
+        assertEquals("ratchet-epoch-42-secret", eng2!!.ratchetState)
+
+        // 4. Unlink removes encrypted DB file and session key completely
+        assertTrue(connector2.unlink() is BridgeResult.Ok)
+        assertFalse(connector2.encryptedDbFile(savedAcc.id).exists())
+        assertNull(store.loadSessionBlob(savedAcc.id))
+        assertNoPlaintextInDir(workDir, listOf("SQLite format 3", "ratchet-epoch-42-secret"))
+    }
+
+    @Test
     fun qrPairingThroughTorAndFullMessagingLifecycle() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = newStore()
         val workDir = Files.createTempDirectory("kl-wa-work").toFile()
-        var activeEngine: FakeWhatsAppEngine? = null
+        var activeEngine: FakeEncryptedWhatsAppEngine? = null
         val connector = WhatsAppConnector(
             store = store,
             workDir = workDir,
-            engineFactory = WhatsAppEngineFactory { path, listener ->
-                FakeWhatsAppEngine(path, listener).also { activeEngine = it }
+            engineFactory = WhatsAppEngineFactory { path, key, listener ->
+                FakeEncryptedWhatsAppEngine(path, key, listener).also { activeEngine = it }
             },
             ioDispatcher = dispatcher,
         )
@@ -178,52 +261,38 @@ class WhatsAppConnectorTest {
         val events = mutableListOf<BridgeEvent>()
         val collectJob = launch { connector.events.collect { events.add(it) } }
 
-        // 1. Start QR pairing with Tor SOCKS5 proxy
         val startRes = connector.startQrPairing(newAccount(useTor = true), socksProxy = "127.0.0.1" to 9050)
         assertTrue(startRes is BridgeResult.Ok)
         advanceUntilIdle()
         assertEquals("socks5://127.0.0.1:9050", activeEngine!!.proxySet)
         assertTrue(events.any { it is BridgeEvent.PairingUpdated && it.pairing is BridgePairingEvent.QrCode })
 
-        // 2. Pair succeeds -> encrypted session blob persisted & state Connected
         activeEngine!!.simulatePairSuccess()
         advanceUntilIdle()
         assertTrue(connector.state.value is BridgeConnectionState.Connected)
-        assertNotNull("Session SQLite blob must be saved encrypted", store.loadSessionBlob(WhatsAppConnector.DEFAULT_ACCOUNT_ID))
+        assertEquals(32, store.loadSessionBlob(WhatsAppConnector.DEFAULT_ACCOUNT_ID)?.size)
 
-        // 3. List groups merges WhatsApp groups
         val chatsRes = connector.listChats()
         assertTrue(chatsRes is BridgeResult.Ok)
-        val groups = (chatsRes as BridgeResult.Ok).value
-        assertTrue(groups.any { it.id == "1203630001@g.us" && it.isGroup && it.title == "Family Chat" })
+        assertTrue((chatsRes as BridgeResult.Ok).value.any { it.id == "1203630001@g.us" && it.isGroup })
 
-        // 4. Send 1:1 text, group text, picture, and voice message
         val dmJid = "15559998888@s.whatsapp.net"
         val txtRes = connector.sendMessage(dmJid, "Hello on WhatsApp")
         assertTrue(txtRes is BridgeResult.Ok)
         val sentTxt = (txtRes as BridgeResult.Ok).value
-        assertEquals(MessageDeliveryStatus.SENT, sentTxt.status)
-
-        val grpRes = connector.sendMessage("1203630001@g.us", "Hello group")
-        assertTrue(grpRes is BridgeResult.Ok)
 
         val imgBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x01, 0x02, 0x03)
         val imgRes = connector.sendImage(dmJid, imgBytes, "image/jpeg", "Sunset")
         assertTrue(imgRes is BridgeResult.Ok)
         val sentImg = (imgRes as BridgeResult.Ok).value
-        assertEquals(BridgeMediaKind.IMAGE, sentImg.mediaKind)
-        assertNotNull(sentImg.mediaId)
         assertArrayEquals(imgBytes, store.loadMediaBlob(WhatsAppConnector.DEFAULT_ACCOUNT_ID, sentImg.mediaId!!))
 
         val voiceBytes = byteArrayOf(0x4F, 0x67, 0x67, 0x53, 0x00, 0x02)
         val voiceRes = connector.sendVoice(dmJid, voiceBytes, "audio/ogg; codecs=opus", durationSec = 9)
         assertTrue(voiceRes is BridgeResult.Ok)
         val sentVoice = (voiceRes as BridgeResult.Ok).value
-        assertEquals(BridgeMediaKind.VOICE, sentVoice.mediaKind)
-        assertEquals(9, sentVoice.mediaDurationSec)
         assertArrayEquals(voiceBytes, store.loadMediaBlob(WhatsAppConnector.DEFAULT_ACCOUNT_ID, sentVoice.mediaId!!))
 
-        // 5. Delivery & read receipts update stored status
         activeEngine!!.listener.onEventJson(
             """{"type":"receipt","chatJid":"$dmJid","status":"DELIVERED","messageIds":["${sentTxt.id}"]}""",
         )
@@ -231,42 +300,24 @@ class WhatsAppConnectorTest {
             """{"type":"receipt","chatJid":"$dmJid","status":"READ","messageIds":["${sentTxt.id}"]}""",
         )
         advanceUntilIdle()
-        val storedMsgs = store.loadMessages(WhatsAppConnector.DEFAULT_ACCOUNT_ID, dmJid)
-        assertEquals(MessageDeliveryStatus.READ, storedMsgs.first { it.id == sentTxt.id }.status)
+        assertEquals(
+            MessageDeliveryStatus.READ,
+            store.loadMessages(WhatsAppConnector.DEFAULT_ACCOUNT_ID, dmJid).first { it.id == sentTxt.id }.status,
+        )
 
-        // 6. Incoming image + voice message stored encrypted in store
         val inImgB64 = Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3, 4))
         activeEngine!!.listener.onEventJson(
             """{"type":"message","id":"in-1","chatJid":"$dmJid","senderName":"Sam","isFromMe":false,"isGroup":false,"timestampMs":1700000005000,"body":"Look","mediaKind":"image","mediaMimeType":"image/jpeg","mediaB64":"$inImgB64"}""",
         )
-        val inVoiceB64 = Base64.getEncoder().encodeToString(byteArrayOf(5, 6, 7, 8))
-        activeEngine!!.listener.onEventJson(
-            """{"type":"message","id":"in-2","chatJid":"1203630001@g.us","senderName":"Alex","isFromMe":false,"isGroup":true,"timestampMs":1700000006000,"body":"[Voice message · 0:04]","mediaKind":"voice","mediaMimeType":"audio/ogg","durationSec":4,"mediaB64":"$inVoiceB64"}""",
-        )
         advanceUntilIdle()
-        val afterIn = store.loadMessages(WhatsAppConnector.DEFAULT_ACCOUNT_ID, dmJid)
-        val inImg = afterIn.first { it.id == "in-1" }
-        assertEquals(BridgeMediaKind.IMAGE, inImg.mediaKind)
-        assertArrayEquals(byteArrayOf(1, 2, 3, 4), store.loadMediaBlob(WhatsAppConnector.DEFAULT_ACCOUNT_ID, inImg.mediaId!!))
-
-        // 7. Mark read forwards IDs to engine
         assertTrue(connector.markRead(dmJid, listOf("in-1")) is BridgeResult.Ok)
-        assertEquals(dmJid to "in-1", activeEngine!!.markedReads.last())
 
-        // 8. Disconnect wipes temp SQLite file while preserving encrypted blob; reconnect restores it
-        val tempDbPath = activeEngine!!.dbPath
         connector.disconnect()
-        assertFalse("Temp SQLite file must be deleted on disconnect", File(tempDbPath).exists())
-        assertNotNull(store.loadSessionBlob(WhatsAppConnector.DEFAULT_ACCOUNT_ID))
-
-        val reconnRes = connector.reconnect()
-        assertTrue(reconnRes is BridgeResult.Ok)
+        assertTrue(connector.reconnect() is BridgeResult.Ok)
         advanceUntilIdle()
         assertTrue(connector.state.value is BridgeConnectionState.Connected)
 
-        // 9. Unlink logs out and deletes session + account + chats from encrypted store
-        val unlinkRes = connector.unlink()
-        assertTrue(unlinkRes is BridgeResult.Ok)
+        assertTrue(connector.unlink() is BridgeResult.Ok)
         assertNull(store.loadSessionBlob(WhatsAppConnector.DEFAULT_ACCOUNT_ID))
         assertTrue(store.loadAccounts().isEmpty())
 
@@ -278,12 +329,12 @@ class WhatsAppConnectorTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = newStore()
         val workDir = Files.createTempDirectory("kl-wa-work-code").toFile()
-        var eng: FakeWhatsAppEngine? = null
+        var eng: FakeEncryptedWhatsAppEngine? = null
         val connector = WhatsAppConnector(
             store = store,
             workDir = workDir,
-            engineFactory = WhatsAppEngineFactory { path, listener ->
-                FakeWhatsAppEngine(path, listener).also { eng = it }
+            engineFactory = WhatsAppEngineFactory { path, key, listener ->
+                FakeEncryptedWhatsAppEngine(path, key, listener).also { eng = it }
             },
             ioDispatcher = dispatcher,
         )

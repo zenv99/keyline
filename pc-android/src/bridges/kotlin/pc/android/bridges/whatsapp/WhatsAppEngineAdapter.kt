@@ -29,7 +29,10 @@ interface WhatsAppEngine : Closeable {
     fun listGroupsJson(): String
 }
 
-/** Factory that opens a [WhatsAppEngine] backed by a local SQLite path. */
+/**
+ * Factory that opens a [WhatsAppEngine] backed by an AES-256-XTS encrypted SQLite file.
+ * [dbKey] is a 32-byte key stored encrypted inside [pc.android.bridges.store.EncryptedBridgeStore].
+ */
 fun interface WhatsAppEngineFactory {
-    fun open(dbPath: String, listener: WhatsAppEventListener): WhatsAppEngine
+    fun open(dbPath: String, dbKey: ByteArray, listener: WhatsAppEventListener): WhatsAppEngine
 }

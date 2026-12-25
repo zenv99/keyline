@@ -106,6 +106,7 @@ class BridgesController(
     private val whatsapp: LinkedDeviceConnector? = null,
     private val socksProxyProvider: () -> Pair<String, Int>? = { null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val onActiveChatChanged: (BridgeKind?, String?) -> Unit = { _, _ -> },
 ) {
     private val _ui = MutableStateFlow(BridgesUiState(whatsappAvailable = whatsapp != null))
     val ui: StateFlow<BridgesUiState> = _ui.asStateFlow()
@@ -408,6 +409,7 @@ class BridgesController(
 
     fun openChat(chatId: String) {
         val cur = _ui.value
+        onActiveChatChanged(cur.activeKind, chatId)
         when (cur.activeKind) {
             BridgeKind.WHATSAPP -> {
                 val acc = cur.whatsappAccount
@@ -454,6 +456,7 @@ class BridgesController(
             BridgesRoute.ChatList -> BridgesRoute.Hub
             is BridgesRoute.Conversation -> BridgesRoute.ChatList
         }
+        if (next !is BridgesRoute.Conversation) onActiveChatChanged(null, null)
         _ui.update { it.copy(route = next, errorMessage = null, statusMessage = null) }
         return true
     }

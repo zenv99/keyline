@@ -85,13 +85,13 @@ object BridgesCopy {
     const val HUB_SUB = "Chat with other apps from KeyLine."
 
     const val IMESSAGE_TITLE = "iMessage"
-    const val IMESSAGE_PRIVACY_NOTE = "Needs your own always-on Mac"
-    const val IMESSAGE_SETUP_NOTE = "Needs your own always-on Mac. Not KeyLine private chats."
+    const val IMESSAGE_PRIVACY_NOTE = "Needs a Mac that stays on"
+    const val IMESSAGE_SETUP_NOTE = "Uses a Mac that stays on. Not KeyLine private chats."
 
     const val WHATSAPP_TITLE = "WhatsApp"
-    const val WHATSAPP_SUB = "Link as a companion device"
-    const val WHATSAPP_STATUS = "Ready"
-    const val WHATSAPP_PRIVACY_NOTE = "Relayed through WhatsApp. Not KeyLine private chats."
+    const val WHATSAPP_SUB = "Link with QR or phone code"
+    const val WHATSAPP_STATUS = "Link"
+    const val WHATSAPP_PRIVACY_NOTE = "Uses WhatsApp servers. Not KeyLine private chats."
     const val WHATSAPP_WARN_TITLE = "Before you link WhatsApp"
     const val WHATSAPP_WARN_BAN = "WhatsApp may ban accounts that use unofficial apps."
     const val WHATSAPP_WARN_14D = "Keep WhatsApp installed and open it at least every 14 days."
@@ -251,7 +251,7 @@ fun BridgesHubScreen(
         val imessageBadge = when {
             state.isConnected -> "Connected"
             state.account != null -> "Saved"
-            else -> "Ready"
+            else -> "Set up"
         }
         val imessageBadgeColor = if (state.isConnected) KeylineColors.Accent else KeylineColors.Blue
 
@@ -303,7 +303,7 @@ fun BridgesHubScreen(
 
         BridgeCard(
             title = BridgesCopy.SIGNAL_TITLE,
-            subtitle = "Link as a companion device",
+            subtitle = "Link with QR code",
             badgeText = BridgesCopy.SIGNAL_STATUS,
             badgeColor = KeylineColors.Dim,
             enabled = false,

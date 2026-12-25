@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 	_ "modernc.org/sqlite"
+	"modernc.org/sqlite/vfs/xts"
 )
 
 // EventListener receives JSON-encoded bridge events on Android/JVM.
@@ -30,41 +32,59 @@ type EventListener interface {
 
 // Engine wraps one whatsmeow linked-device session.
 type Engine struct {
-	mu       sync.Mutex
-	db       *sql.DB
-	cli      *whatsmeow.Client
-	listener EventListener
-	pairMu   sync.Mutex
-	pairStop context.CancelFunc
-	qrReady  chan struct{}
+	mu        sync.Mutex
+	db        *sql.DB
+	vfsCloser io.Closer
+	cli       *whatsmeow.Client
+	listener  EventListener
+	pairMu    sync.Mutex
+	pairStop  context.CancelFunc
+	qrReady   chan struct{}
 }
 
-// NewEngine opens (or creates) the SQLite device store at dbPath and initializes whatsmeow.
-// The caller is responsible for encrypting/decrypting dbPath at rest using KeyLine's EncryptedBridgeStore.
-func NewEngine(dbPath string, listener EventListener) (*Engine, error) {
+// NewEngine opens (or creates) an AES-256-XTS encrypted SQLite device store at dbPath
+// using modernc.org/sqlite/vfs/xts and initializes whatsmeow.
+// dbKey must be exactly 32 random bytes stored in Android Keystore-backed EncryptedBridgeStore.
+// Zero plaintext session or journal bytes ever touch disk; every SQLite commit is fsynced encrypted.
+func NewEngine(dbPath string, dbKey []byte, listener EventListener) (*Engine, error) {
 	if strings.TrimSpace(dbPath) == "" {
 		return nil, errors.New("empty db path")
 	}
-	dsn := "file:" + dbPath + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
-	db, err := sql.Open("sqlite", dsn)
+	if len(dbKey) != xts.KeySize {
+		return nil, errors.New("db key must be 32 bytes")
+	}
+	keyCopy := make([]byte, len(dbKey))
+	copy(keyCopy, dbKey)
+	vfsName, vfsCloser, err := xts.Register("", keyCopy)
+	clear(keyCopy)
 	if err != nil {
 		return nil, err
 	}
+	dsn := fmt.Sprintf("file:%s?vfs=%s&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=temp_store(MEMORY)&_pragma=synchronous(FULL)", dbPath, vfsName)
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		_ = vfsCloser.Close()
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
 	container := sqlstore.NewWithDB(db, "sqlite3", nil)
 	if err := container.Upgrade(context.Background()); err != nil {
 		_ = db.Close()
+		_ = vfsCloser.Close()
 		return nil, err
 	}
 	device, err := container.GetFirstDevice(context.Background())
 	if err != nil {
 		_ = db.Close()
+		_ = vfsCloser.Close()
 		return nil, err
 	}
 	cli := whatsmeow.NewClient(device, nil)
 	e := &Engine{
-		db:       db,
-		cli:      cli,
-		listener: listener,
+		db:        db,
+		vfsCloser: vfsCloser,
+		cli:       cli,
+		listener:  listener,
 	}
 	cli.AddEventHandler(e.handleEvent)
 	return e, nil
@@ -228,18 +248,12 @@ func (e *Engine) Logout() error {
 	return err
 }
 
-// Checkpoint flushes SQLite WAL to the main DB file so the caller can encrypt the file cleanly.
+// Checkpoint is a no-op because xts uses synchronous rollback journals encrypted on every commit.
 func (e *Engine) Checkpoint() error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.db == nil {
-		return nil
-	}
-	_, err := e.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
-	return err
+	return nil
 }
 
-// Close disconnects and closes the underlying SQLite handle.
+// Close disconnects, closes the encrypted SQLite handle, and unregisters the XTS VFS.
 func (e *Engine) Close() {
 	e.Disconnect()
 	e.mu.Lock()
@@ -247,6 +261,10 @@ func (e *Engine) Close() {
 	if e.db != nil {
 		_ = e.db.Close()
 		e.db = nil
+	}
+	if e.vfsCloser != nil {
+		_ = e.vfsCloser.Close()
+		e.vfsCloser = nil
 	}
 }
 

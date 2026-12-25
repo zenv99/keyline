@@ -454,6 +454,42 @@ object NtfManager {
     pruneSummary(setOf(id))   // 2.2.38: the stack and the launcher dot follow what is left
   }
 
+
+  /** KeyLine Bridges (WhatsApp, iMessage, Signal): same channel, preview setting and lock-screen privacy as KeyLine messages. */
+  fun displayBridgeText(note: pc.android.bridgesentry.BridgeMessageNote) {
+    ensureMessageChannel()
+    val previewMode = appPreferences.notificationPreviewMode.get()
+    val title = pc.android.bridgesentry.BridgeNoteFormat.title(note, previewMode)
+    val content = pc.android.bridgesentry.BridgeNoteFormat.body(note, previewMode)
+    val id = pc.android.bridgesentry.BridgeNoteFormat.notificationId(note.kindId, note.chatId)
+    val builder = NotificationCompat.Builder(context, MessageChannel)
+      .setContentTitle(title)
+      .setContentText(content)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setGroup(MessageGroup)
+      .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+      .setSmallIcon(R.drawable.ntf_icon)
+      .setColor(0x88FFFF)
+      .setAutoCancel(true)
+      .setContentIntent(chatPendingIntent(ShowChatsAction, null, null))
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setPublicVersion(pcPublicVersion(MessageChannel, pc.android.bridgesentry.BridgeNoteFormat.publicText()))
+    with(NotificationManagerCompat.from(context)) {
+      if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+        keylinePost("bridge text") {
+          notify(id, builder.build())
+          postSummary(pc.android.phonelinkentry.PhoneLineTaps.Live(id, System.currentTimeMillis(), null))
+        }
+      } else keylineNoPermission("bridge text")
+    }
+  }
+
+  fun cancelBridgeText(kindId: String, chatId: String) {
+    val id = pc.android.bridgesentry.BridgeNoteFormat.notificationId(kindId, chatId)
+    runCatching { manager.cancel(id) }
+    pruneSummary(setOf(id))
+  }
+
   /** 2.2.38: tap target for a phone-line notification. Extras are ids only, never a message. */
   private fun phoneLinePendingIntent(target: pc.android.phonelinkentry.PhoneLineTaps.Target, requestCode: Int): PendingIntent {
     return pc.android.phonelinkentry.PhoneLineTaps.pendingIntent(context, MainActivity::class.java, target, requestCode)

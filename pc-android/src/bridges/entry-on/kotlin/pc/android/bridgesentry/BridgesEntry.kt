@@ -1,18 +1,18 @@
 package pc.android.bridgesentry
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import pc.android.bridges.bluebubbles.BlueBubblesConnector
-import pc.android.bridges.store.KeystoreBridgeCipher
+import pc.android.bridges.BridgesRuntime
 import pc.android.bridges.ui.BridgesController
 import pc.android.bridges.ui.BridgesCopy
 import pc.android.bridges.ui.BridgesFlowScreen
-import pc.android.bridges.whatsapp.WhatsAppBridgeFactory
 
 /**
- * Settings entry for KeyLine Bridges (-Pkeyline.bridges=true, default on).
+ * Settings & background service entry for KeyLine Bridges (-Pkeyline.bridges=true, default on).
+ * Reuses KeyLine's existing SimplexService foreground service (no second permanent notification).
  * When built with -Pkeyline.bridges=false, entry-off replaces this with AVAILABLE = false.
  */
 object BridgesEntry {
@@ -24,23 +24,41 @@ object BridgesEntry {
     @Volatile
     var socksProxyProvider: () -> Pair<String, Int>? = { null }
 
+    fun onServiceStart(
+        ctx: Context,
+        notify: (BridgeMessageNote) -> Unit,
+        cancel: (kindId: String, chatId: String) -> Unit = { _, _ -> },
+    ) {
+        BridgesRuntime.getOrCreate(ctx) { socksProxyProvider() }.startBackground(notify, cancel)
+    }
+
+    fun onServiceStop(ctx: Context) {
+        BridgesRuntime.getOrCreate(ctx) { socksProxyProvider() }.stopBackground()
+    }
+
+    fun onRadioWake(ctx: Context) {
+        BridgesRuntime.getOrCreate(ctx) { socksProxyProvider() }.onRadioWake()
+    }
+
     @Composable
     fun Host(onBack: () -> Unit) {
         val ctx = LocalContext.current.applicationContext
-        val controller = remember {
-            val store = KeystoreBridgeCipher.forContext(ctx)
-            val blueBubbles = BlueBubblesConnector()
-            val whatsapp = WhatsAppBridgeFactory.create(ctx, store)
+        val runtime = remember { BridgesRuntime.getOrCreate(ctx) { socksProxyProvider() } }
+        val controller = remember(runtime) {
             BridgesController(
-                store = store,
-                blueBubbles = blueBubbles,
-                whatsapp = whatsapp,
+                store = runtime.store,
+                blueBubbles = runtime.blueBubbles,
+                whatsapp = runtime.whatsapp,
                 socksProxyProvider = { socksProxyProvider() },
+                onActiveChatChanged = { kind, chatId -> runtime.setOpenChat(kind, chatId) },
             )
         }
         LaunchedEffect(controller) {
             controller.loadSaved()
         }
-        BridgesFlowScreen(controller = controller, onClose = onBack)
+        BridgesFlowScreen(controller = controller, onClose = {
+            runtime.setOpenChat(null, null)
+            onBack()
+        })
     }
 }

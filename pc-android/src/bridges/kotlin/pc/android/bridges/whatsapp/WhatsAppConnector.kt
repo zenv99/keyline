@@ -34,7 +34,8 @@ import pc.bridge.api.BridgeResult
 import pc.bridge.api.LinkedDeviceConnector
 import pc.bridge.api.MessageDeliveryStatus
 import java.io.File
-import java.io.RandomAccessFile
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
 
@@ -43,9 +44,11 @@ import java.util.UUID
  *
  * Security & privacy invariants:
  * - No KeyLine server, no Matrix bridge, no phone/email registration.
- * - Session SQLite database and media attachments are encrypted at rest inside [EncryptedBridgeStore].
- * - Temporary working SQLite file is owner-only (0600), kept under private storage, and overwritten+deleted
- *   on disconnect, unlink, or logout.
+ * - Session SQLite database is encrypted at rest AT ALL TIMES via modernc.org/sqlite/vfs/xts
+ *   (AES-256-XTS), using a random 32-byte per-account key wrapped inside [EncryptedBridgeStore]
+ *   (Android Keystore-backed AES-256-GCM). Zero plaintext session bytes ever touch disk.
+ * - Every SQLite transaction (including Signal-protocol ratchet steps) is fsynced encrypted on commit,
+ *   so an abrupt app kill never loses ratchet state or leaves plaintext files behind.
  * - Honors KeyLine's Tor/SOCKS proxy setting strictly: if useTorProxy is true and Tor is unavailable,
  *   refuses to connect instead of silently bypassing Tor.
  * - Never logs message bodies, phone numbers, JIDs, pairing codes, or QR payloads.
@@ -55,6 +58,7 @@ class WhatsAppConnector(
     private val workDir: File,
     private val engineFactory: WhatsAppEngineFactory,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val rng: SecureRandom = SecureRandom(),
 ) : LinkedDeviceConnector {
 
     override val kind: BridgeKind = BridgeKind.WHATSAPP
@@ -71,7 +75,6 @@ class WhatsAppConnector(
     @Volatile private var engine: WhatsAppEngine? = null
     @Volatile private var activeAccount: BridgeAccount? = null
     @Volatile private var activeProxy: Pair<String, Int>? = null
-    @Volatile private var sessionTempFile: File? = null
 
     override suspend fun testConnection(
         endpoint: String,
@@ -90,7 +93,7 @@ class WhatsAppConnector(
         }
         updateState(account.id, BridgeConnectionState.Connecting)
         try {
-            val eng = prepareEngine(account, socksProxy, loadExistingSession = false)
+            val eng = prepareEngine(account, socksProxy, resetSession = true)
             eng.startQrPairing()
             BridgeResult.Ok(Unit)
         } catch (e: CancellationException) {
@@ -109,7 +112,7 @@ class WhatsAppConnector(
     ): BridgeResult<String> = withContext(ioDispatcher) {
         val digits = normalizePhoneDigits(phoneNumber)
             ?: return@withContext BridgeResult.Err(
-                BridgeError.InvalidConfig("Enter your phone number with country code (example: +15551234567)."),
+                BridgeError.InvalidConfig("Enter a phone number with country code (example: +15551234567)."),
             )
         val proxyErr = validateProxy(account, socksProxy)
         if (proxyErr != null) {
@@ -118,7 +121,7 @@ class WhatsAppConnector(
         }
         updateState(account.id, BridgeConnectionState.Connecting)
         try {
-            val eng = prepareEngine(account, socksProxy, loadExistingSession = false)
+            val eng = prepareEngine(account, socksProxy, resetSession = true)
             val code = eng.requestPairingCode(digits).trim()
             if (code.isEmpty()) {
                 val err = BridgeError.NetworkUnavailable("WhatsApp did not return a pairing code.")
@@ -146,15 +149,16 @@ class WhatsAppConnector(
             updateState(account.id, BridgeConnectionState.Error(proxyErr))
             return@withContext BridgeResult.Err(proxyErr)
         }
-        val savedSession = store.loadSessionBlob(account.id)
-        if (savedSession == null || savedSession.isEmpty()) {
+        val dbKey = store.loadSessionBlob(account.id)
+        val dbFile = encryptedDbFile(account.id)
+        if (dbKey == null || dbKey.size != DB_KEY_LEN || !dbFile.exists()) {
             val err = BridgeError.AuthFailed("WhatsApp is not linked on this phone.")
             updateState(account.id, BridgeConnectionState.Error(err))
             return@withContext BridgeResult.Err(err)
         }
         updateState(account.id, BridgeConnectionState.Connecting)
         try {
-            val eng = prepareEngine(account, socksProxy, loadExistingSession = true)
+            val eng = prepareEngine(account, socksProxy, resetSession = false)
             if (!eng.isLoggedIn()) {
                 val err = BridgeError.AuthFailed("WhatsApp session expired. Link again.")
                 updateState(account.id, BridgeConnectionState.Error(err))
@@ -180,12 +184,10 @@ class WhatsAppConnector(
     override suspend fun disconnect() = withContext(ioDispatcher) {
         val accId = activeAccount?.id
         synchronized(lock) {
-            persistSessionLocked(accId)
             runCatching { engine?.cancelPairing() }
             runCatching { engine?.disconnect() }
             runCatching { engine?.close() }
             engine = null
-            wipeTempSessionLocked()
         }
         if (accId != null) {
             updateState(accId, BridgeConnectionState.Disconnected)
@@ -201,7 +203,9 @@ class WhatsAppConnector(
             runCatching { engine?.logout() }
             runCatching { engine?.close() }
             engine = null
-            wipeTempSessionLocked()
+            if (accId != null) {
+                deleteEncryptedDbFilesLocked(accId)
+            }
         }
         if (accId != null) {
             store.deleteAccount(accId)
@@ -268,7 +272,6 @@ class WhatsAppConnector(
                 )
                 store.appendMessage(msg)
                 upsertChatPreview(acc.id, chatId, clean, ts, isGroup = chatId.endsWith("@g.us"))
-                synchronized(lock) { persistSessionLocked(acc.id) }
                 BridgeResult.Ok(msg)
             } catch (e: CancellationException) {
                 throw e
@@ -313,7 +316,6 @@ class WhatsAppConnector(
             )
             store.appendMessage(msg)
             upsertChatPreview(acc.id, chatId, preview, ts, isGroup = chatId.endsWith("@g.us"))
-            synchronized(lock) { persistSessionLocked(acc.id) }
             BridgeResult.Ok(msg)
         } catch (e: CancellationException) {
             throw e
@@ -360,7 +362,6 @@ class WhatsAppConnector(
             )
             store.appendMessage(msg)
             upsertChatPreview(acc.id, chatId, preview, ts, isGroup = chatId.endsWith("@g.us"))
-            synchronized(lock) { persistSessionLocked(acc.id) }
             BridgeResult.Ok(msg)
         } catch (e: CancellationException) {
             throw e
@@ -389,38 +390,48 @@ class WhatsAppConnector(
     private fun prepareEngine(
         account: BridgeAccount,
         socksProxy: Pair<String, Int>?,
-        loadExistingSession: Boolean,
+        resetSession: Boolean,
     ): WhatsAppEngine = synchronized(lock) {
         runCatching { engine?.cancelPairing() }
         runCatching { engine?.disconnect() }
         runCatching { engine?.close() }
         engine = null
-        wipeTempSessionLocked()
 
         workDir.mkdirs()
-        val tempFile = File(workDir, "wa-session-${account.id.hashCode().toUInt()}.db")
-        if (loadExistingSession) {
-            val plain = store.loadSessionBlob(account.id)
-            if (plain != null && plain.isNotEmpty()) {
-                tempFile.writeBytes(plain)
+        val dbFile = encryptedDbFile(account.id)
+        val dbKey: ByteArray = if (resetSession) {
+            deleteEncryptedDbFilesLocked(account.id)
+            ByteArray(DB_KEY_LEN).also { key ->
+                rng.nextBytes(key)
+                store.saveSessionBlob(account.id, key)
             }
         } else {
-            tempFile.delete()
+            val existingKey = store.loadSessionBlob(account.id)
+            require(existingKey != null && existingKey.size == DB_KEY_LEN) {
+                "Missing encrypted WhatsApp session key"
+            }
+            existingKey
         }
-        restrictOwnerOnly(tempFile)
-        sessionTempFile = tempFile
+
         activeAccount = account
         activeProxy = if (account.useTorProxy) socksProxy else null
 
-        val eng = engineFactory.open(tempFile.absolutePath) { eventJson ->
-            handleNativeEvent(account.id, eventJson)
+        val keyCopy = dbKey.copyOf()
+        try {
+            val eng = engineFactory.open(dbFile.absolutePath, keyCopy) { eventJson ->
+                handleNativeEvent(account.id, eventJson)
+            }
+            restrictOwnerOnly(dbFile)
+            val proxyUrl = if (account.useTorProxy && socksProxy != null) {
+                "socks5://${socksProxy.first}:${socksProxy.second}"
+            } else ""
+            eng.setProxy(proxyUrl)
+            engine = eng
+            eng
+        } finally {
+            keyCopy.fill(0)
+            dbKey.fill(0)
         }
-        val proxyUrl = if (account.useTorProxy && socksProxy != null) {
-            "socks5://${socksProxy.first}:${socksProxy.second}"
-        } else ""
-        eng.setProxy(proxyUrl)
-        engine = eng
-        eng
     }
 
     internal fun handleNativeEvent(accountId: String, rawJson: String) {
@@ -433,17 +444,17 @@ class WhatsAppConnector(
                     _events.tryEmit(BridgeEvent.PairingUpdated(accountId, BridgePairingEvent.QrCode(code, timeout)))
                 }
             }
-            "qr_timeout" -> {
+            "qr_timeout", "pair_error" -> {
+                val msg = obj.str("message").orEmpty().ifBlank { "QR code expired. Try again." }
                 _events.tryEmit(
                     BridgeEvent.PairingUpdated(
                         accountId,
-                        BridgePairingEvent.Failed(BridgeError.NetworkUnavailable("QR code expired. Tap to try again.")),
+                        BridgePairingEvent.Failed(BridgeError.NetworkUnavailable(msg)),
                     ),
                 )
             }
-            "pair_success" -> {
+            "pair_success", "paired" -> {
                 val jid = obj.str("jid").orEmpty()
-                synchronized(lock) { persistSessionLocked(accountId) }
                 val acc = activeAccount
                 if (acc != null) {
                     val updated = acc.copy(endpoint = jid.ifBlank { acc.endpoint })
@@ -453,19 +464,17 @@ class WhatsAppConnector(
                 _events.tryEmit(BridgeEvent.PairingUpdated(accountId, BridgePairingEvent.Linked(jid, "WhatsApp")))
             }
             "connected" -> {
-                synchronized(lock) { persistSessionLocked(accountId) }
                 updateState(accountId, BridgeConnectionState.Connected("WhatsApp"))
             }
             "disconnected" -> {
-                synchronized(lock) { persistSessionLocked(accountId) }
                 updateState(accountId, BridgeConnectionState.Disconnected)
             }
             "logged_out" -> {
-                val reason = obj.str("reason").orEmpty().ifBlank { "Unlinked from your phone." }
+                val reason = obj.str("reason").orEmpty().ifBlank { "Unlinked from phone." }
                 synchronized(lock) {
                     runCatching { engine?.close() }
                     engine = null
-                    wipeTempSessionLocked()
+                    deleteEncryptedDbFilesLocked(accountId)
                 }
                 store.deleteSessionBlob(accountId)
                 updateState(accountId, BridgeConnectionState.Error(BridgeError.AuthFailed("WhatsApp was unlinked. Link again.")))
@@ -476,9 +485,6 @@ class WhatsAppConnector(
             "error" -> {
                 val msg = obj.str("message").orEmpty().ifBlank { "WhatsApp connection error." }
                 updateState(accountId, BridgeConnectionState.Error(BridgeError.NetworkUnavailable(msg)))
-            }
-            "history_sync" -> {
-                synchronized(lock) { persistSessionLocked(accountId) }
             }
         }
     }
@@ -544,7 +550,6 @@ class WhatsAppConnector(
         )
         _events.tryEmit(BridgeEvent.ChatUpdated(chat))
         _events.tryEmit(BridgeEvent.MessageReceived(msg))
-        synchronized(lock) { persistSessionLocked(accountId) }
     }
 
     private fun handleReceiptEvent(accountId: String, obj: JsonObject) {
@@ -591,35 +596,23 @@ class WhatsAppConnector(
         return updated
     }
 
-    private fun persistSessionLocked(accountId: String?) {
-        val id = accountId ?: return
-        val file = sessionTempFile ?: return
-        if (!file.exists()) return
-        runCatching { engine?.checkpoint() }
-        runCatching {
-            val bytes = file.readBytes()
-            if (bytes.isNotEmpty()) {
-                store.saveSessionBlob(id, bytes)
-            }
-        }
+    internal fun encryptedDbFile(accountId: String): File {
+        val hash = MessageDigest.getInstance("SHA-256")
+            .digest(accountId.toByteArray(Charsets.UTF_8))
+            .take(12)
+            .joinToString("") { "%02x".format(it) }
+        return File(workDir, "wa-session-$hash.xtsdb")
     }
 
-    private fun wipeTempSessionLocked() {
-        val file = sessionTempFile ?: return
-        sessionTempFile = null
-        listOf(file, File("${file.absolutePath}-wal"), File("${file.absolutePath}-shm")).forEach { f ->
-            if (f.exists()) {
-                runCatching {
-                    val len = f.length().coerceAtMost(8L * 1024L * 1024L).toInt()
-                    if (len > 0) {
-                        RandomAccessFile(f, "rw").use { raf ->
-                            raf.seek(0)
-                            raf.write(ByteArray(len))
-                        }
-                    }
-                }
-                f.delete()
-            }
+    private fun deleteEncryptedDbFilesLocked(accountId: String) {
+        val base = encryptedDbFile(accountId)
+        listOf(
+            base,
+            File("${base.absolutePath}-journal"),
+            File("${base.absolutePath}-wal"),
+            File("${base.absolutePath}-shm"),
+        ).forEach { f ->
+            if (f.exists()) f.delete()
         }
     }
 
@@ -675,7 +668,7 @@ class WhatsAppConnector(
             msg.contains("proxy", ignoreCase = true) || msg.contains("socks", ignoreCase = true) ->
                 BridgeError.ProxyUnavailable("Could not reach WhatsApp through Tor.")
             msg.contains("phone number", ignoreCase = true) ->
-                BridgeError.InvalidConfig("Enter your phone number with country code.")
+                BridgeError.InvalidConfig("Enter a phone number with country code.")
             msg.contains("not linked", ignoreCase = true) || msg.contains("logged out", ignoreCase = true) ->
                 BridgeError.AuthFailed("WhatsApp is not linked on this phone.")
             else -> BridgeError.NetworkUnavailable(fallback)
@@ -694,6 +687,7 @@ class WhatsAppConnector(
 
     companion object {
         const val DEFAULT_ACCOUNT_ID = "whatsapp-primary"
+        const val DB_KEY_LEN = 32
 
         /** Strip formatting and validate an E.164 phone number (7..15 digits, no leading '+'). */
         fun normalizePhoneDigits(raw: String): String? {

@@ -14,19 +14,19 @@ enum class BridgeKind(
         id = "imessage_bluebubbles",
         displayName = "iMessage",
         badgeLabel = "iMessage",
-        privacyNote = "Needs your own always-on Mac. Not KeyLine private chats.",
+        privacyNote = "Uses a Mac that stays on. Not KeyLine private chats.",
     ),
     WHATSAPP(
         id = "whatsapp",
         displayName = "WhatsApp",
         badgeLabel = "WhatsApp",
-        privacyNote = "Relayed through WhatsApp. Not KeyLine private chats.",
+        privacyNote = "Uses WhatsApp servers. Not KeyLine private chats.",
     ),
     SIGNAL(
         id = "signal",
         displayName = "Signal",
         badgeLabel = "Signal",
-        privacyNote = "Relayed through Signal. Not KeyLine private chats.",
+        privacyNote = "Uses Signal servers. Not KeyLine private chats.",
     );
 
     companion object {
