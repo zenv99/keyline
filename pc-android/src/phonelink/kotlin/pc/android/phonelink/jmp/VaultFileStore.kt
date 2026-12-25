@@ -14,6 +14,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * In-memory cache and ordered atomic file writer for Keystore-wrapped files.
@@ -46,9 +47,14 @@ class VaultFileStore(
         object Delete : PendingOp()
     }
 
+    private class CachedEntry(val entry: Entry, val version: Long)
+
+    private val canonDir: String = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+    private fun fileKey(name: String): String = "$canonDir\u0000$name"
+
     private val cacheLock = Any()
     private val ioLock = Any()
-    private val cache = HashMap<String, Entry>()
+    private val cache = HashMap<String, CachedEntry>()
     private val unreadable = HashSet<String>()
     private val pending = HashMap<String, PendingOp>()
     private val scheduled = HashSet<String>()
@@ -56,45 +62,57 @@ class VaultFileStore(
 
     /** Reads [name], decrypting at most once into memory. A failed decrypt is never cached as empty. */
     fun readChecked(name: String): ReadResult {
+        val key = fileKey(name)
+        val ver = versionOf(key)
         synchronized(cacheLock) {
-            when (val e = cache[name]) {
-                is Entry.Missing -> return ReadResult.Missing
-                is Entry.Data -> return ReadResult.Ok(e.bytes)
-                null -> {}
+            val c = cache[name]
+            if (c != null && c.version == ver) {
+                return when (val e = c.entry) {
+                    is Entry.Missing -> ReadResult.Missing
+                    is Entry.Data -> ReadResult.Ok(e.bytes)
+                }
             }
         }
         val f = File(dir, name)
         if (!f.exists()) {
             synchronized(cacheLock) {
-                when (val e = cache[name]) {
-                    is Entry.Data -> return ReadResult.Ok(e.bytes)
-                    is Entry.Missing -> return ReadResult.Missing
-                    null -> {
-                        cache[name] = Entry.Missing
-                        unreadable.remove(name)
-                        return ReadResult.Missing
+                val curVer = versionOf(key)
+                val c = cache[name]
+                if (c != null && c.version == curVer) {
+                    return when (val e = c.entry) {
+                        is Entry.Data -> ReadResult.Ok(e.bytes)
+                        is Entry.Missing -> ReadResult.Missing
                     }
                 }
+                if (curVer == ver) {
+                    cache[name] = CachedEntry(Entry.Missing, ver)
+                    unreadable.remove(name)
+                }
+                return ReadResult.Missing
             }
         }
         val plain = try {
             wrapper.unwrap(f.readBytes())
         } catch (_: Throwable) {
             synchronized(cacheLock) {
-                if (name !in cache) unreadable.add(name)
+                if (cache[name]?.version != versionOf(key)) unreadable.add(name)
             }
             return ReadResult.Failed
         }
         synchronized(cacheLock) {
             unreadable.remove(name)
-            return when (val e = cache[name]) {
-                is Entry.Data -> ReadResult.Ok(e.bytes)
-                is Entry.Missing -> ReadResult.Missing
-                null -> {
-                    cache[name] = Entry.Data(plain)
-                    ReadResult.Ok(plain)
+            val curVer = versionOf(key)
+            val c = cache[name]
+            if (c != null && c.version == curVer) {
+                return when (val e = c.entry) {
+                    is Entry.Data -> ReadResult.Ok(e.bytes)
+                    is Entry.Missing -> ReadResult.Missing
                 }
             }
+            if (curVer == ver) {
+                cache[name] = CachedEntry(Entry.Data(plain), ver)
+            }
+            return ReadResult.Ok(plain)
         }
     }
 
@@ -112,7 +130,7 @@ class VaultFileStore(
         val copy = data.copyOf()
         synchronized(cacheLock) {
             if (guardUnreadable && name in unreadable) return false
-            cache[name] = Entry.Data(copy)
+            cache[name] = CachedEntry(Entry.Data(copy), bumpVersion(fileKey(name)))
             unreadable.remove(name)
             if (asyncWrites) {
                 pending[name] = PendingOp.Write(copy)
@@ -137,7 +155,7 @@ class VaultFileStore(
             if (guardUnreadable && name in unreadable) {
                 throw IllegalStateException("Refusing to overwrite unreadable encrypted file: $name")
             }
-            cache[name] = Entry.Data(copy)
+            cache[name] = CachedEntry(Entry.Data(copy), bumpVersion(fileKey(name)))
             unreadable.remove(name)
             pending.remove(name)
         }
@@ -159,7 +177,7 @@ class VaultFileStore(
 
     fun deleteAsync(name: String) {
         synchronized(cacheLock) {
-            cache[name] = Entry.Missing
+            cache[name] = CachedEntry(Entry.Missing, bumpVersion(fileKey(name)))
             unreadable.remove(name)
             if (asyncWrites) {
                 pending[name] = PendingOp.Delete
@@ -174,7 +192,7 @@ class VaultFileStore(
 
     fun deleteSync(name: String) {
         synchronized(cacheLock) {
-            cache[name] = Entry.Missing
+            cache[name] = CachedEntry(Entry.Missing, bumpVersion(fileKey(name)))
             unreadable.remove(name)
             pending.remove(name)
         }
@@ -224,6 +242,9 @@ class VaultFileStore(
     }
 
     companion object {
+        private val fileVersions = ConcurrentHashMap<String, AtomicLong>()
+        private fun versionOf(key: String): Long = fileVersions[key]?.get() ?: 0L
+        private fun bumpVersion(key: String): Long = fileVersions.computeIfAbsent(key) { AtomicLong(0L) }.incrementAndGet()
         fun newWriterExecutor(threadName: String): ExecutorService = Executors.newSingleThreadExecutor { r ->
             Thread(r, threadName).apply { isDaemon = true }
         }

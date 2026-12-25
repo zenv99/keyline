@@ -33,8 +33,20 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w360dp-h780dp-night-xxhdpi")
 class Keyline241SoundsUiTest {
-  @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
-  private val pics = File("/workspace/kl2241-sounds/pics").apply { mkdirs() }
+  private val composeRule = createAndroidComposeRule<ComponentActivity>()
+  private val registerActivityRule = object : org.junit.rules.ExternalResource() {
+    override fun before() {
+      val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
+      val info = android.content.pm.ActivityInfo().apply {
+        name = ComponentActivity::class.java.name
+        packageName = ctx.packageName
+      }
+      org.robolectric.Shadows.shadowOf(ctx.packageManager).addOrUpdateActivity(info)
+    }
+  }
+  @get:Rule val ruleChain: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(registerActivityRule).around(composeRule)
+  private val rule get() = composeRule
+  private val pics: File? = System.getenv("KEYLINE_SCREENSHOT_DIR")?.takeIf { it.isNotBlank() }?.let { File(it).apply { mkdirs() } }
   private lateinit var dir: File
 
   private fun mediaReady() {
@@ -68,7 +80,8 @@ class Keyline241SoundsUiTest {
         rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }
       }
     }
-    File(pics, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    val outDir = pics ?: return
+    File(outDir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
   }
 
   @Test fun message_picker_lists_default_with_play_and_saves_choice() {

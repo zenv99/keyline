@@ -116,9 +116,13 @@ class PhoneLinkPaymentTest {
             assertFalse("${f.path} talks to a server", net.containsMatchIn(f.readText()))
         } }
         val archon = Regex("""keyline\.tech|archon|workers\.dev|unlock\.|OkHttp|HttpURLConnection|java\.net\.URL\b""", RegexOption.IGNORE_CASE)
-        // 2.2.18 number search (owner OK, Dec 17, 2026): JmpPick.kt may read JMP's own public list over HTTPS, and nothing else.
-        roots.forEach { r -> r.walkTopDown().filter { it.isFile && it.path.contains("/phonelink/jmp/") && it.name != "JmpPick.kt" }.forEach { f ->
+        // 2.2.18 number search (owner OK, Dec 17, 2026): JmpPick.kt may read JMP's own public list over HTTPS.
+        // 2.2.41 media (XEP-0363): JmpMedia.kt may upload/download MMS media over HTTPS directly with the user's XMPP server, never Archon.
+        roots.forEach { r -> r.walkTopDown().filter { it.isFile && it.path.contains("/phonelink/jmp/") && it.name != "JmpPick.kt" && it.name != "JmpMedia.kt" }.forEach { f ->
             assertFalse("${f.path} reaches an Archon server or HTTP", archon.containsMatchIn(f.readText()))
+        } }
+        roots.forEach { r -> r.walkTopDown().filter { it.isFile && it.name == "JmpMedia.kt" }.forEach { f ->
+            assertFalse("${f.path} reaches an Archon server", Regex("""keyline\.tech|archon|workers\.dev|unlock\.""", RegexOption.IGNORE_CASE).containsMatchIn(f.readText()))
         } }
         roots.forEach { r -> r.walkTopDown().filter { it.isFile && it.name == "JmpPick.kt" }.forEach { f ->
             val t = f.readText()

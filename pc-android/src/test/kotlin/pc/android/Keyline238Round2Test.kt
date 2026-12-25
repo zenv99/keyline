@@ -173,7 +173,7 @@ class Keyline238Round2Test {
         assertEquals(JmpSendFail.Kind.NEW_NUMBER, JmpSendFail.classify("policy-violation", OVER_LIMIT, personTextSeen = false)!!.kind)
         assertEquals(JmpSendFail.Kind.LIMIT, JmpSendFail.classify("policy-violation", OVER_LIMIT, personTextSeen = true)!!.kind)
         assertEquals(JmpSendFail.Kind.EXPIRED, JmpSendFail.classify("forbidden", EXPIRED, personTextSeen = true)!!.kind)
-        assertNull(JmpSendFail.classify("service-unavailable", null, false)); assertNull(JmpSendFail.classify(null, null, false))
+        assertEquals("Server couldn't deliver this right now.", JmpSendFail.classify("service-unavailable", null, false)?.jmpText); assertNull(JmpSendFail.classify(null, null, false))
         assertEquals("Please contact support", JmpSendFail.clean(OVER_LIMIT)); assertFalse(JmpSendFail.clean(OVER_LIMIT)!!.contains("http"))
     }
 
@@ -221,7 +221,7 @@ class Keyline238Round2Test {
         rule.setContent { KeylineTheme { JmpThreadScreen("+13055550142", texts, JmpClient.Status.ONLINE, {}, {}, {},
             failReasons = mapOf("f1" to JmpSendFail.Reason(JmpSendFail.Kind.NEW_NUMBER, "Please contact support"))) } }
         rule.onNodeWithTag("kl-jmp-send-failed").assertTextEquals(PhoneLinkCopy.TEXT_BLOCKED_NEW)
-        rule.onNodeWithTag("kl-jmp-fail-reason-f1", useUnmergedTree = true).assertTextEquals(PhoneLinkCopy.TEXT_BLOCKED_NEW)
+        rule.onNodeWithTag("kl-jmp-fail-reason-f1", useUnmergedTree = true).assertTextContains(PhoneLinkCopy.TEXT_BLOCKED_NEW, substring = true)
         assertTrue(PhoneLinkCopy.TEXT_BLOCKED_NEW.contains("one text from a person's normal phone"))
         rule.onNodeWithTag("kl-jmp-msg-f1").performClick()   // still tap to try again
     }

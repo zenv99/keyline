@@ -55,7 +55,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w411dp-h891dp-night-xxhdpi")
 class KeylinePlusMenuClose231 {
-  private val phase = System.getenv("KL231_PHASE") ?: "before"
+  private val phase = System.getenv("KL231_PHASE") ?: "after"
   @Before fun setUp() {
     androidAppContext = ApplicationProvider.getApplicationContext()
     // Test JVM is x86_64 and the chat core is arm64 only: load a stand-in that answers markdown parsing.

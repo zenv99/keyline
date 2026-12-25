@@ -207,6 +207,7 @@ object PhoneLinkEntry {
                 }
                 storesReady = true
             }
+            BackHandler(onBack = onBack)
             androidx.compose.foundation.layout.Box(
                 androidx.compose.ui.Modifier.fillMaxSize().background(pc.android.home.KeylineColors.Obsidian)
             )
