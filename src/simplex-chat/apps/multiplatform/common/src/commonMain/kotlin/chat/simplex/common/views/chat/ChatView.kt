@@ -20,6 +20,10 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
 import dev.icerock.moko.resources.compose.painterResource
 import dev.icerock.moko.resources.compose.stringResource
@@ -330,7 +334,14 @@ fun ChatView(
                   }
                   ComposeView(
                     rhId = remoteHostId.value, chatModel, chatsCtx, Chat(remoteHostId = chatRh, chatInfo = chatInfo, chatItems = emptyList()), composeState, showCommandsMenu, attachmentOption,
-                    showChooseAttachment = { scope.launch { attachmentBottomSheetState.show() } },
+                    showChooseAttachment = {
+                      // KeyLine: with the plus menu open, plus closes it (unless this same tap already closed it).
+                      if (PcBranding.KEYLINE && keylineAttachBarTapClosed) keylineAttachBarTapClosed = false
+                      else scope.launch {
+                        if (PcBranding.KEYLINE && attachmentBottomSheetState.targetValue != ModalBottomSheetValue.Hidden) attachmentBottomSheetState.hide()
+                        else attachmentBottomSheetState.show()
+                      }
+                    },
                     focusRequester = focusRequester
                   )
                 }
@@ -975,6 +986,12 @@ private fun startChatCallNow(remoteHostId: Long?, chatInfo: ChatInfo, media: Cal
 var keylineAttachCardHeightPx: Int = 0
 var keylineAttachReservedBelowPx: Int = 0
 
+/** KeyLine: a touch on the compose bar closed the open plus menu; the plus click of that same tap must not reopen it. */
+var keylineAttachBarTapClosed: Boolean = false
+
+/** KeyLine: closes the open plus menu. Provided to the compose bar, which is drawn above the menu. */
+val LocalKeylineCloseAttachMenu = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun ChatLayout(
   chatsCtx: ChatModel.ChatsContext,
@@ -1049,7 +1066,14 @@ fun ChatLayout(
       )
   ) {
     val composeViewHeight = remember { mutableStateOf(0.dp) }
+    val klDensity = LocalDensity.current
     val klSheet = PcBranding.KEYLINE
+    val oneHandUI = remember { appPrefs.oneHandUI.state }
+    val chatBottomBar = remember { appPrefs.chatBottomBar.state }
+    val composeViewFocusRequester = remember { if (appPlatform.isDesktop) FocusRequester() else null }
+    // KeyLine: the compose bar is drawn after (above) the plus menu, so the menu's transparent part and its dim
+    // stop at the top of the bar and the bar takes taps directly.
+    Box(Modifier.fillMaxSize()) {
     ModalBottomSheetLayout(
       scrimColor = Color.Black.copy(alpha = 0.12F),
       sheetElevation = 0.dp,
@@ -1109,9 +1133,6 @@ fun ChatLayout(
         val remoteHostId = remember { remoteHostId }.value
         val chat = remember { chat }.value
         val chatInfo = chat?.chatInfo
-        val oneHandUI = remember { appPrefs.oneHandUI.state }
-        val chatBottomBar = remember { appPrefs.chatBottomBar.state }
-        val composeViewFocusRequester = remember { if (appPlatform.isDesktop) FocusRequester() else null }
         AdaptingBottomPaddingLayout(Modifier, CHAT_COMPOSE_LAYOUT_ID, composeViewHeight) {
           if (chat != null) {
             val selectionManager = LocalSelectionManager.current
@@ -1165,54 +1186,59 @@ fun ChatLayout(
               }
             }
           }
-          if (chatsCtx.contentTag == MsgContentTag.Report) {
-            Column(
-              Modifier
-                .layoutId(CHAT_COMPOSE_LAYOUT_ID)
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .imePadding()
-            ) {
-              AnimatedVisibility(selectedChatItems.value != null) {
-                if (chatInfo != null) {
-                  SelectedItemsButtonsToolbar(
-                    chatsCtx = chatsCtx,
-                    selectedChatItems = selectedChatItems,
-                    chatInfo = chatInfo,
-                    deleteItems = { _ ->
-                      val itemIds = selectedChatItems.value
-                      val questionText = generalGetString(MR.strings.delete_messages_cannot_be_undone_warning)
-                      if (itemIds != null) {
-                        deleteMessagesAlertDialog(itemIds.sorted(), questionText = questionText, forAll = false, deleteMessages = { ids, _ ->
-                          deleteMessages(remoteHostId, chatInfo, ids, false, moderate = false) {
-                            selectedChatItems.value = null
-                          }
-                        })
-                      }
-                    },
-                    archiveItems = { archiveItems(remoteHostId, chatInfo, selectedChatItems) },
-                    moderateItems = {},
-                    forwardItems = {}
-                  )
+          if (klSheet) {
+            // KeyLine: keeps the compose bar's space for the message list; the bar itself is drawn above the menu.
+            Spacer(Modifier.layoutId(CHAT_COMPOSE_LAYOUT_ID).align(Alignment.BottomCenter).height(composeViewHeight.value))
+          } else {
+            if (chatsCtx.contentTag == MsgContentTag.Report) {
+              Column(
+                Modifier
+                  .layoutId(CHAT_COMPOSE_LAYOUT_ID)
+                  .align(Alignment.BottomCenter)
+                  .navigationBarsPadding()
+                  .imePadding()
+              ) {
+                AnimatedVisibility(selectedChatItems.value != null) {
+                  if (chatInfo != null) {
+                    SelectedItemsButtonsToolbar(
+                      chatsCtx = chatsCtx,
+                      selectedChatItems = selectedChatItems,
+                      chatInfo = chatInfo,
+                      deleteItems = { _ ->
+                        val itemIds = selectedChatItems.value
+                        val questionText = generalGetString(MR.strings.delete_messages_cannot_be_undone_warning)
+                        if (itemIds != null) {
+                          deleteMessagesAlertDialog(itemIds.sorted(), questionText = questionText, forAll = false, deleteMessages = { ids, _ ->
+                            deleteMessages(remoteHostId, chatInfo, ids, false, moderate = false) {
+                              selectedChatItems.value = null
+                            }
+                          })
+                        }
+                      },
+                      archiveItems = { archiveItems(remoteHostId, chatInfo, selectedChatItems) },
+                      moderateItems = {},
+                      forwardItems = {}
+                    )
+                  }
+                }
+                if (oneHandUI.value) {
+                  // That's placeholder to take some space for bottom app bar in oneHandUI
+                  Box(Modifier.height(AppBarHeight * fontSizeSqrtMultiplier))
                 }
               }
-              if (oneHandUI.value) {
-                // That's placeholder to take some space for bottom app bar in oneHandUI
-                Box(Modifier.height(AppBarHeight * fontSizeSqrtMultiplier))
+            } else {
+              Box(
+                Modifier
+                  .layoutId(CHAT_COMPOSE_LAYOUT_ID)
+                  .align(Alignment.BottomCenter)
+                  .imePadding()
+                  .navigationBarsPadding()
+                  // Keyline 1.0.3-test: the keyboard must never cover the Message bar (pads only what imePadding missed)
+                  .then(if (PcBranding.KEYLINE) Modifier.keylineKeyboardGapFix() else Modifier)
+                  .then(if (oneHandUI.value && chatBottomBar.value) Modifier.padding(bottom = AppBarHeight * fontSizeSqrtMultiplier) else Modifier)
+              ) {
+                composeView(composeViewFocusRequester)
               }
-            }
-          } else {
-            Box(
-              Modifier
-                .layoutId(CHAT_COMPOSE_LAYOUT_ID)
-                .align(Alignment.BottomCenter)
-                .imePadding()
-                .navigationBarsPadding()
-                // Keyline 1.0.3-test: the keyboard must never cover the Message bar (pads only what imePadding missed)
-                .then(if (PcBranding.KEYLINE) Modifier.keylineKeyboardGapFix() else Modifier)
-                .then(if (oneHandUI.value && chatBottomBar.value) Modifier.padding(bottom = AppBarHeight * fontSizeSqrtMultiplier) else Modifier)
-            ) {
-              composeView(composeViewFocusRequester)
             }
           }
         }
@@ -1290,6 +1316,85 @@ fun ChatLayout(
                 SupportChatsCountToolbar(chatInfo, reportsCount, supportUnreadCount, withStatusBar = false, showReports, showSupportChats)
               }
             }
+          }
+        }
+      }
+    }
+    }
+    if (klSheet) {
+      val klRemoteHostId = remoteHostId.value
+      val chatInfo = chat.value?.chatInfo
+      if (chatsCtx.contentTag == MsgContentTag.Report) {
+        Column(
+          Modifier
+            .align(Alignment.BottomCenter)
+            .navigationBarsPadding()
+            .imePadding()
+        ) {
+          AnimatedVisibility(selectedChatItems.value != null) {
+            if (chatInfo != null) {
+              SelectedItemsButtonsToolbar(
+                chatsCtx = chatsCtx,
+                selectedChatItems = selectedChatItems,
+                chatInfo = chatInfo,
+                deleteItems = { _ ->
+                  val itemIds = selectedChatItems.value
+                  val questionText = generalGetString(MR.strings.delete_messages_cannot_be_undone_warning)
+                  if (itemIds != null) {
+                    deleteMessagesAlertDialog(itemIds.sorted(), questionText = questionText, forAll = false, deleteMessages = { ids, _ ->
+                      deleteMessages(klRemoteHostId, chatInfo, ids, false, moderate = false) {
+                        selectedChatItems.value = null
+                      }
+                    })
+                  }
+                },
+                archiveItems = { archiveItems(klRemoteHostId, chatInfo, selectedChatItems) },
+                moderateItems = {},
+                forwardItems = {}
+              )
+            }
+          }
+          if (oneHandUI.value) {
+            // That's placeholder to take some space for bottom app bar in oneHandUI
+            Box(Modifier.height(AppBarHeight * fontSizeSqrtMultiplier))
+          }
+        }
+      } else {
+        Box(
+          Modifier
+            .align(Alignment.BottomCenter)
+            // Measure the whole bar including its keyboard and nav-bar padding, as the old layout did.
+            // The bar sits on the bottom edge, so its full height is the distance from its top to the bottom of the screen.
+            .onGloballyPositioned { klBar ->
+              var klRoot = klBar
+              while (true) { klRoot = klRoot.parentLayoutCoordinates ?: break }
+              val klFullPx = (klRoot.size.height - klBar.boundsInRoot().top).coerceAtLeast(0f)
+              composeViewHeight.value = with(klDensity) { klFullPx.toDp() }
+            }
+            .imePadding()
+            .navigationBarsPadding()
+            // Keyline 1.0.3-test: the keyboard must never cover the Message bar (pads only what imePadding missed)
+            .then(if (PcBranding.KEYLINE) Modifier.keylineKeyboardGapFix() else Modifier)
+            .then(if (oneHandUI.value && chatBottomBar.value) Modifier.padding(bottom = AppBarHeight * fontSizeSqrtMultiplier) else Modifier)
+            .pointerInput(Unit) {
+              // A touch anywhere on the bar closes the open plus menu. Seen on the first pass and not consumed,
+              // so the box, plus, mic or Send under the finger still gets it.
+              awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (attachmentBottomSheetState.targetValue != ModalBottomSheetValue.Hidden) {
+                  keylineAttachBarTapClosed = true
+                  scope.launch { attachmentBottomSheetState.hide() }
+                }
+                do {
+                  val e = awaitPointerEvent(PointerEventPass.Final)
+                } while (e.changes.any { it.pressed })
+                keylineAttachBarTapClosed = false
+              }
+            }
+        ) {
+          val closeMenu: () -> Unit = { if (attachmentBottomSheetState.targetValue != ModalBottomSheetValue.Hidden) scope.launch { attachmentBottomSheetState.hide() } }
+          CompositionLocalProvider(LocalKeylineCloseAttachMenu provides closeMenu) {
+            composeView(composeViewFocusRequester)
           }
         }
       }

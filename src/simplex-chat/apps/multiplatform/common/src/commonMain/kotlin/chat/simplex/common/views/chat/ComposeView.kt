@@ -1515,6 +1515,7 @@ fun ComposeView(
     placeholder: String? = null,
     sendToConnect: (() -> Unit)? = null
   ) {
+    val klCloseAttachMenu = LocalKeylineCloseAttachMenu.current
     val timedMessageAllowed = remember(chat.chatInfo) { chat.chatInfo.featureEnabled(ChatFeature.TimedMessages) }
     val sendButtonColor =
       if (chat.chatInfo.incognito)
@@ -1543,6 +1544,8 @@ fun ComposeView(
       placeholder = if (userCantSendReason.value != null) "" else placeholder ?: composeState.value.placeholder,
       sendMessage = { ttl ->
         val t = ttl ?: if (composeState.value.preview is ComposePreview.MediaPreview) mediaTtl.value else null
+        // KeyLine: keyboard Send also closes the open plus menu (the Send button's touch already does).
+        if (PcBranding.KEYLINE && composeState.value.sendEnabled()) klCloseAttachMenu?.invoke()
         sendMessage(t)
         resetLinkPreview()
       },
