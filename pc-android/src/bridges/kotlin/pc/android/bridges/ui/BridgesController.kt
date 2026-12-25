@@ -391,8 +391,10 @@ class BridgesController(
         }
         if (sig != null && signal != null) {
             scope.launch {
-                val proxy = if (sig.useTorProxy) socksProxyProvider() else null
-                if (signal.connect(sig, secret = "", socksProxy = proxy) is BridgeResult.Ok) {
+                // Signal cannot use Tor. Follow the app Tor state, not the removed Signal switch.
+                val proxy = socksProxyProvider()
+                val live = sig.copy(useTorProxy = proxy != null)
+                if (signal.connect(live, secret = "", socksProxy = proxy) is BridgeResult.Ok) {
                     refreshChatsInternal(BridgeKind.SIGNAL, sig.id)
                 }
             }
@@ -826,23 +828,22 @@ class BridgesController(
     fun startSignalQrPairing() {
         val sig = signal ?: return
         val cur = _ui.value
-        val proxy = if (cur.signalUseTorProxy) socksProxyProvider() else null
-        if (cur.signalUseTorProxy && proxy == null) {
-            _ui.update { it.copy(errorMessage = "Tor is not ready yet.", statusMessage = null) }
-            return
-        }
+        // Signal cannot use Tor. If KeyLine Tor is on, refuse instead of connecting outside it.
+        val proxy = socksProxyProvider()
+        val torOn = proxy != null
         val account = cur.signalAccount ?: BridgeAccount(
             id = SignalConnector.DEFAULT_ACCOUNT_ID,
             kind = BridgeKind.SIGNAL,
             label = "Signal",
             endpoint = "",
-            useTorProxy = cur.signalUseTorProxy,
+            useTorProxy = torOn,
             createdAtMs = System.currentTimeMillis(),
         )
         _ui.update { it.copy(isBusy = true, signalQrData = null, statusMessage = "Getting QR code...", errorMessage = null) }
         scope.launch {
-            if (sig.startQrPairing(account.copy(useTorProxy = cur.signalUseTorProxy), proxy) is BridgeResult.Err) {
-                _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = "Could not start Signal QR link.") }
+            when (val res = sig.startQrPairing(account.copy(useTorProxy = torOn), proxy)) {
+                is BridgeResult.Err -> _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = res.error.userMessage) }
+                is BridgeResult.Ok -> Unit
             }
         }
     }
@@ -851,12 +852,8 @@ class BridgesController(
         val sig = signal ?: return
         val cur = _ui.value
         val acc = cur.signalAccount ?: return
-        val proxy = if (cur.signalUseTorProxy) socksProxyProvider() else null
-        if (cur.signalUseTorProxy && proxy == null) {
-            _ui.update { it.copy(errorMessage = "Tor is not ready yet.", statusMessage = null) }
-            return
-        }
-        val updated = acc.copy(useTorProxy = cur.signalUseTorProxy)
+        val proxy = socksProxyProvider()
+        val updated = acc.copy(useTorProxy = proxy != null)
         store.saveAccount(updated, secret = "")
         _ui.update { it.copy(signalAccount = updated, isBusy = true, statusMessage = "Reconnecting...", errorMessage = null) }
         scope.launch {

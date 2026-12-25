@@ -541,7 +541,7 @@ class SignalConnector(
     }
 
     private fun validateProxy(account: BridgeAccount, socksProxy: Pair<String, Int>?): BridgeError? {
-        if (account.useTorProxy) {
+        if (account.useTorProxy || socksProxy != null) {
             // presage / libsignal-service offer no way to send HTTP, websocket or attachment
             // traffic through a SOCKS proxy, so refuse instead of connecting outside Tor.
             return BridgeError.ProxyUnavailable(TOR_UNSUPPORTED)

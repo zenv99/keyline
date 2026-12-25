@@ -125,7 +125,7 @@ object BridgesCopy {
     const val SIGNAL_WARN_PRIVACY = "These chats are not KeyLine private chats."
     const val SIGNAL_LINK_TITLE = "Link Signal"
     const val SIGNAL_QR_HELP = "In Signal: Linked devices > Link new device."
-    const val SIGNAL_TOR_SUB = "Use KeyLine Tor for Signal traffic"
+    const val SIGNAL_NO_TOR = "Signal can't use Tor yet. Turn off Tor to use it."
     const val SIGNAL_UNLINK = "Unlink Signal"
     const val SIGNAL_CHATS_TITLE = "Signal chats"
     const val SIGNAL_NO_CHATS = "No Signal chats yet."
@@ -230,7 +230,6 @@ fun BridgesFlowScreen(
                 BridgesRoute.SignalLink -> SignalLinkScreen(
                     state = state,
                     onBack = { if (!controller.navigateBack()) onClose() },
-                    onTorChange = controller::onSignalUseTorChanged,
                     onStartQr = controller::startSignalQrPairing,
                     onReconnect = controller::reconnectSignal,
                     onOpenChats = controller::openSignalCard,
@@ -467,7 +466,6 @@ fun SignalWarningScreen(
 fun SignalLinkScreen(
     state: BridgesUiState,
     onBack: () -> Unit,
-    onTorChange: (Boolean) -> Unit,
     onStartQr: () -> Unit,
     onReconnect: () -> Unit,
     onOpenChats: () -> Unit,
@@ -491,30 +489,12 @@ fun SignalLinkScreen(
 
         PrivacyNoticeBanner(BridgesCopy.SIGNAL_PRIVACY_NOTE)
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(KeylineColors.Surface)
-                .clickable { onTorChange(!state.signalUseTorProxy) }
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .testTag("kl-sig-tor-row"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(BridgesCopy.TOR_TOGGLE_TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text(BridgesCopy.SIGNAL_TOR_SUB, color = KeylineColors.Muted, fontSize = 12.sp)
-            }
-            Switch(
-                checked = state.signalUseTorProxy,
-                onCheckedChange = onTorChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = KeylineColors.AccentInk,
-                    checkedTrackColor = KeylineColors.Accent,
-                ),
-                modifier = Modifier.testTag("kl-sig-tor-switch"),
-            )
-        }
+        Text(
+            BridgesCopy.SIGNAL_NO_TOR,
+            color = KeylineColors.Muted,
+            fontSize = 13.sp,
+            modifier = Modifier.testTag("kl-sig-no-tor"),
+        )
 
         if (!isLinked) {
             Text(BridgesCopy.SIGNAL_QR_HELP, color = KeylineColors.Muted, fontSize = 13.sp)

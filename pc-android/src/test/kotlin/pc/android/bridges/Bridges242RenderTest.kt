@@ -74,7 +74,7 @@ class Bridges242RenderTest {
     fun r1_hub_screen() {
         show {
             BridgesHubScreen(
-                state = BridgesUiState(whatsappAvailable = true),
+                state = BridgesUiState(whatsappAvailable = true, signalAvailable = true),
                 onBack = {},
                 onOpenImessage = {},
                 onOpenImessageSetup = {},
@@ -229,7 +229,6 @@ class Bridges242RenderTest {
                     statusMessage = "Scan this code in Signal.",
                 ),
                 onBack = {},
-                onTorChange = {},
                 onStartQr = {},
                 onReconnect = {},
                 onOpenChats = {},

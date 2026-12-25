@@ -1,6 +1,7 @@
 package pc.android.bridges
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -352,5 +353,46 @@ class BridgesControllerAndUiTest {
         scope.advanceUntilIdle()
         assertEquals(0, imessage.sendCalls)
         assertEquals(1, signalInner.sendCalls)
+    }
+
+    @Test
+    fun signalLinkScreenHasNoTorSwitchAndSaysSignalCannotUseTor() {
+        rule.setContent {
+            KeylineTheme {
+                pc.android.bridges.ui.SignalLinkScreen(
+                    state = BridgesUiState(
+                        route = BridgesRoute.SignalLink,
+                        activeKind = BridgeKind.SIGNAL,
+                        signalAvailable = true,
+                        signalUseTorProxy = true,
+                    ),
+                    onBack = {},
+                    onStartQr = {},
+                    onReconnect = {},
+                    onOpenChats = {},
+                    onUnlink = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("kl-sig-tor-switch").assertDoesNotExist()
+        rule.onNodeWithTag("kl-sig-tor-row").assertDoesNotExist()
+        rule.onNodeWithText("Route through Tor").assertDoesNotExist()
+        rule.onNodeWithText(BridgesCopy.SIGNAL_NO_TOR).assertIsDisplayed()
+    }
+
+    @Test
+    fun hubShowsLinkForSignalWhenEngineIsInTheBuild() {
+        rule.setContent {
+            KeylineTheme {
+                BridgesHubScreen(
+                    state = BridgesUiState(whatsappAvailable = true, signalAvailable = true),
+                    onBack = {},
+                    onOpenImessage = {},
+                    onOpenImessageSetup = {},
+                )
+            }
+        }
+        rule.onNodeWithText(BridgesCopy.SIGNAL_LINK_STATUS).assertIsDisplayed()
+        rule.onNodeWithText(BridgesCopy.SIGNAL_STATUS).assertDoesNotExist()
     }
 }
