@@ -1,0 +1,8 @@
+KeyLine 2.2.41:
+- Plain call failure reasons and step-by-step call log in My Number
+- Pictures, voice messages, voicemail and links in My Number texts
+- My Number storage moved off the main thread to prevent freezes
+- Tapping + again or the message box closes the chat plus menu
+- Choose ring and message sounds with Play preview
+- Add contact platform picker in the plus menu
+- Keep unsent text and failed-send warnings in bridged chats
