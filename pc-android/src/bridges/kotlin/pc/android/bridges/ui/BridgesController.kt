@@ -67,6 +67,21 @@ class BridgesController(
     private val _ui = MutableStateFlow(BridgesUiState())
     val ui: StateFlow<BridgesUiState> = _ui.asStateFlow()
 
+    // Unsent text per chat, kept in memory only (never written to disk or logs), so text from one chat
+    // never shows in, or is sent to, another chat. Keyed by network and chat id.
+    private val drafts = HashMap<Pair<BridgeKind, String>, String>()
+    private val draftLock = Any()
+
+    private fun draftKey(chatId: String) = BridgeKind.IMESSAGE_BLUEBUBBLES to chatId
+
+    private fun openChatId(state: BridgesUiState): String? = (state.route as? BridgesRoute.Conversation)?.chatId
+
+    private fun putDraft(chatId: String, text: String) = synchronized(draftLock) {
+        if (text.isEmpty()) drafts.remove(draftKey(chatId)) else drafts[draftKey(chatId)] = text
+    }
+
+    private fun draftOf(chatId: String): String = synchronized(draftLock) { drafts[draftKey(chatId)].orEmpty() }
+
     init {
         scope.launch {
             blueBubbles.state.collect { st ->
@@ -132,7 +147,10 @@ class BridgesController(
     }
 
     fun onComposerChanged(value: String) {
-        _ui.update { it.copy(composerText = value) }
+        _ui.update {
+            openChatId(it)?.let { id -> putDraft(id, value) }
+            it.copy(composerText = value)
+        }
     }
 
     fun openBlueBubblesCard() {
@@ -161,8 +179,10 @@ class BridgesController(
         val acc = _ui.value.account
         val cached = if (acc != null) store.loadMessages(acc.id, chatId) else emptyList()
         _ui.update { cur ->
+            openChatId(cur)?.let { putDraft(it, cur.composerText) }
             cur.copy(
                 route = BridgesRoute.Conversation(chatId),
+                composerText = draftOf(chatId),
                 messagesByChat = cur.messagesByChat + (chatId to (cur.messagesByChat[chatId] ?: cached)),
                 errorMessage = null,
             )
@@ -179,7 +199,11 @@ class BridgesController(
             BridgesRoute.ChatList -> BridgesRoute.Hub
             is BridgesRoute.Conversation -> BridgesRoute.ChatList
         }
-        _ui.update { it.copy(route = next, errorMessage = null, statusMessage = null) }
+        _ui.update {
+            val leaving = openChatId(it)
+            if (leaving != null) putDraft(leaving, it.composerText)
+            it.copy(route = next, composerText = if (leaving != null) "" else it.composerText, errorMessage = null, statusMessage = null)
+        }
         return true
     }
 
@@ -250,6 +274,7 @@ class BridgesController(
             if (acc != null) {
                 store.deleteAccount(acc.id)
             }
+            synchronized(draftLock) { drafts.clear() }
             _ui.update {
                 BridgesUiState(
                     route = BridgesRoute.Hub,
@@ -309,6 +334,7 @@ class BridgesController(
         val text = cur.composerText.trim()
         if (text.isEmpty() || cur.isSending) return
 
+        putDraft(chatId, "")
         _ui.update { it.copy(isSending = true, composerText = "", errorMessage = null) }
         scope.launch {
             // 2.2.41 Add contact: a chat with no saved record yet gets its first message through chat/new (sent once).
@@ -327,11 +353,16 @@ class BridgesController(
                     val updatedChats = renamed.filterIndexed { i, c -> renamed.indexOfFirst { it.id == c.id } == i }
                         .sortedByDescending { it.lastMessageAtMs }
                     store.saveChats(accId, updatedChats)
+                    if (realId != chatId) synchronized(draftLock) {
+                        // The chat got its server id: its draft follows it.
+                        drafts.remove(draftKey(chatId))?.let { d -> drafts.putIfAbsent(draftKey(realId), d) }
+                    }
                     _ui.update { state ->
                         val route = if (realId != chatId && (state.route as? BridgesRoute.Conversation)?.chatId == chatId)
                             BridgesRoute.Conversation(realId) else state.route
                         state.copy(
                             isSending = false,
+                            composerText = if (realId != chatId && route != state.route) draftOf(realId) else state.composerText,
                             route = route,
                             chats = updatedChats,
                             messagesByChat = state.messagesByChat - chatId + (realId to refreshed),
@@ -339,11 +370,14 @@ class BridgesController(
                     }
                 }
                 is BridgeResult.Err -> {
+                    // Put the text back in the chat it was sent from, unless newer text is there now.
+                    synchronized(draftLock) { drafts.putIfAbsent(draftKey(chatId), text) }
                     _ui.update {
+                        val here = openChatId(it) == chatId
                         it.copy(
                             isSending = false,
-                            composerText = text,
-                            errorMessage = res.error.userMessage,
+                            composerText = if (here) draftOf(chatId) else it.composerText,
+                            errorMessage = if (here) res.error.userMessage else it.errorMessage,
                         )
                     }
                 }
