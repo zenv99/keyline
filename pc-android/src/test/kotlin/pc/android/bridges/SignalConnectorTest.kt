@@ -222,7 +222,9 @@ class SignalConnectorTest {
             ioDispatcher = dispatcher,
         )
         val savedAcc = store.loadAccounts().first { it.kind == BridgeKind.SIGNAL }
-        assertTrue(connector2.connect(savedAcc, "", "127.0.0.1" to 9050) is BridgeResult.Ok)
+        // Signal refuses any SOCKS proxy (Tor block), so recovery reconnects with Tor off, as the app does.
+        assertFalse(savedAcc.useTorProxy)
+        assertTrue(connector2.connect(savedAcc, "", null) is BridgeResult.Ok)
         advanceUntilIdle()
         assertEquals("sig-ratchet-2", eng2!!.ratchetState)
 

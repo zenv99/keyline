@@ -237,7 +237,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeStartQr
             }
         };
 
-        let (tx, rx) = oneshot::channel();
+        let (tx, rx) = oneshot::channel::<url::Url>();
         let sess_qr = sess.clone();
         let qr_task = tokio::task::spawn_local(async move {
             if let Ok(link_url) = rx.await {
@@ -439,7 +439,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeSendTex
         return std::ptr::null_mut();
     };
     let ts = now_ms();
-    let res: Result<serde_json::Value, String> = block_on_local(|| async {
+    let res: Result<serde_json::Value, String> = block_on_local(move || async move {
         let mut guard = session.manager.lock().await;
         let mgr = guard.as_mut().ok_or_else(|| "Signal is not connected.".to_string())?;
         let dm = DataMessage {
@@ -499,7 +499,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeSendAtt
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     let ts = now_ms();
-    let res: Result<serde_json::Value, String> = block_on_local(|| async {
+    let res: Result<serde_json::Value, String> = block_on_local(move || async move {
         let mut guard = session.manager.lock().await;
         let mgr = guard.as_mut().ok_or_else(|| "Signal is not connected.".to_string())?;
         let spec = AttachmentSpec {
@@ -618,8 +618,8 @@ fn normalize_e164(raw: &str) -> Option<String> {
 
 fn service_chat_id(id: ServiceId) -> String {
     match id {
-        ServiceId::Pni(pni) => format!("pni:{}", pni.raw_uuid()),
-        ServiceId::Aci(aci) => aci.raw_uuid().to_string(),
+        ServiceId::Pni(pni) => format!("pni:{}", Uuid::from(pni)),
+        ServiceId::Aci(aci) => Uuid::from(aci).to_string(),
     }
 }
 
@@ -653,7 +653,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeLookupP
         let out = json!({"error": "Enter a phone number with country code."}).to_string();
         return env.new_string(out).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut());
     };
-    let res: Result<serde_json::Value, String> = block_on_local(|| async {
+    let res: Result<serde_json::Value, String> = block_on_local(move || async move {
         let mut guard = session.manager.lock().await;
         let mgr = guard.as_mut().ok_or_else(|| "Signal is not connected.".to_string())?;
         let found = mgr

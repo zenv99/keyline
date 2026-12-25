@@ -1,0 +1,7 @@
+Vendored from https://github.com/whisperfish/rusqlite at rev 2a42b3354c9194700d08aa070f70a131a470e7dc
+(libsqlite3-sys 0.36.0 and sqlcipher-crypto-provider), unchanged except one portability fix:
+
+libsqlite3-sys/src/sqlcipher_custom_crypto.rs: the three SQLCipher provider callbacks that return
+"const char*" (get_provider_name, get_cipher, get_provider_version) returned *const i8. On Android
+arm64, C "char" is unsigned, so the generated bindings expect *const u8 and the Android build failed
+with E0308. They now return *const core::ffi::c_char, which matches on every target.

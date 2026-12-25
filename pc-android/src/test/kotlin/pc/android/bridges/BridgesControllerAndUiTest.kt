@@ -1,10 +1,13 @@
 package pc.android.bridges
 
+import androidx.compose.ui.semantics.SemanticsProperties
+
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -374,9 +377,9 @@ class BridgesControllerAndUiTest {
                 )
             }
         }
-        rule.onNodeWithTag("kl-sig-tor-switch").assertDoesNotExist()
-        rule.onNodeWithTag("kl-sig-tor-row").assertDoesNotExist()
-        rule.onNodeWithText("Route through Tor").assertDoesNotExist()
+        rule.onAllNodesWithTag("kl-sig-tor-switch").assertCountEquals(0)
+        rule.onAllNodesWithTag("kl-sig-tor-row").assertCountEquals(0)
+        rule.onAllNodesWithText("Route through Tor").assertCountEquals(0)
         rule.onNodeWithText(BridgesCopy.SIGNAL_NO_TOR).assertIsDisplayed()
     }
 
@@ -392,7 +395,12 @@ class BridgesControllerAndUiTest {
                 )
             }
         }
-        rule.onNodeWithText(BridgesCopy.SIGNAL_LINK_STATUS).assertIsDisplayed()
-        rule.onNodeWithText(BridgesCopy.SIGNAL_STATUS).assertDoesNotExist()
+        // WhatsApp shows the same "Link" badge, so check the Signal card itself.
+        val signalCard = rule.onNodeWithTag("kl-bridge-card-signal")
+        signalCard.assertIsDisplayed()
+        // The card merges its children into its own text, so read that text.
+        val signalTexts = signalCard.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        assertTrue(signalTexts.contains(BridgesCopy.SIGNAL_LINK_STATUS))
+        assertFalse(signalTexts.contains(BridgesCopy.SIGNAL_STATUS))
     }
 }
