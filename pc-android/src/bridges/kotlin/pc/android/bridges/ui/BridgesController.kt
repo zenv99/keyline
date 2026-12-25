@@ -145,6 +145,14 @@ class BridgesController(
     private val draftLock = Any()
     private var inviteMakingFor: Pair<BridgeKind, String>? = null
 
+    // Send errors for a chat the user had left, kept in memory only, so the chat shows its own error when opened again.
+    private val sendErrors = HashMap<Pair<BridgeKind, String>, String>()
+
+    private fun sendErrorOf(key: Pair<BridgeKind, String>): String? = synchronized(draftLock) { sendErrors[key] }
+
+    // The kept send error of the chat on screen, if any. A chat list refresh must not wipe it.
+    private fun keptSendErrorOnScreen(state: BridgesUiState): String? = openKey(state)?.let { sendErrorOf(it) }
+
     private fun openKey(state: BridgesUiState): Pair<BridgeKind, String>? =
         (state.route as? BridgesRoute.Conversation)?.let { state.activeKind to it.chatId }
 
@@ -169,6 +177,7 @@ class BridgesController(
 
     private fun dropDrafts(kind: BridgeKind) = synchronized(draftLock) {
         drafts.keys.removeAll { it.first == kind }
+        sendErrors.keys.removeAll { it.first == kind }
         if (inviteMakingFor?.first == kind) inviteMakingFor = null
     }
 
@@ -635,7 +644,7 @@ class BridgesController(
                     state.withDraft(state.activeKind to chatId).copy(
                         route = BridgesRoute.Conversation(chatId),
                         whatsappMessagesByChat = state.whatsappMessagesByChat + (chatId to (state.whatsappMessagesByChat[chatId] ?: cached)),
-                        errorMessage = null,
+                        errorMessage = sendErrorOf(state.activeKind to chatId),
                     )
                 }
                 refreshMessages(chatId)
@@ -655,7 +664,7 @@ class BridgesController(
                     state.withDraft(state.activeKind to chatId).copy(
                         route = BridgesRoute.Conversation(chatId),
                         signalMessagesByChat = state.signalMessagesByChat + (chatId to (state.signalMessagesByChat[chatId] ?: cached)),
-                        errorMessage = null,
+                        errorMessage = sendErrorOf(state.activeKind to chatId),
                     )
                 }
                 refreshMessages(chatId)
@@ -675,7 +684,7 @@ class BridgesController(
                     state.withDraft(state.activeKind to chatId).copy(
                         route = BridgesRoute.Conversation(chatId),
                         messagesByChat = state.messagesByChat + (chatId to (state.messagesByChat[chatId] ?: cached)),
-                        errorMessage = null,
+                        errorMessage = sendErrorOf(state.activeKind to chatId),
                     )
                 }
                 refreshMessages(chatId)
@@ -1014,7 +1023,7 @@ class BridgesController(
             BridgeKind.SIGNAL -> signal ?: return
             else -> blueBubbles
         }
-        _ui.update { it.copy(isBusy = true, errorMessage = null) }
+        _ui.update { it.copy(isBusy = true, errorMessage = keptSendErrorOnScreen(it)) }
         when (val res = connector.listChats(limit = 50)) {
             is BridgeResult.Ok -> {
                 store.saveChats(accountId, res.value)
@@ -1038,7 +1047,7 @@ class BridgesController(
                 }
             }
             is BridgeResult.Err -> {
-                _ui.update { it.copy(isBusy = false, errorMessage = res.error.userMessage) }
+                _ui.update { it.copy(isBusy = false, errorMessage = keptSendErrorOnScreen(it) ?: res.error.userMessage) }
             }
         }
     }
@@ -1119,6 +1128,7 @@ class BridgesController(
 
         val key = kind to chatId
         editDraft(key) { ChatDraft("", it.madeNote, it.autoNote) }
+        synchronized(draftLock) { sendErrors.remove(key) }
         _ui.update { it.copy(isSending = true, composerText = "", errorMessage = null) }
         scope.launch {
             // 2.2.41 Add contact: an iMessage chat with no saved record yet gets its first message through chat/new (sent once).
@@ -1129,7 +1139,11 @@ class BridgesController(
                 is BridgeResult.Ok -> applySentMessage(kind, accId, chatId, res.value)
                 is BridgeResult.Err -> {
                     // Put the text back in the chat it was sent from, unless newer text is there now.
-                    if (accountLinked(kind)) editDraft(key) { if (it.text.isEmpty()) ChatDraft(text, it.madeNote, it.autoNote) else it }
+                    if (accountLinked(kind)) {
+                        editDraft(key) { if (it.text.isEmpty()) ChatDraft(text, it.madeNote, it.autoNote) else it }
+                        // Keep the error with that chat, to show when it is opened again.
+                        synchronized(draftLock) { sendErrors[key] = res.error.userMessage }
+                    }
                     _ui.update {
                         val here = openKey(it) == key
                         it.copy(

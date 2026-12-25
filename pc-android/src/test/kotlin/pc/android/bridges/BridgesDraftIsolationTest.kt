@@ -279,4 +279,64 @@ class BridgesDraftIsolationTest {
         r.go(BridgeKind.SIGNAL, "sig-alex")
         assertEquals("Signal Alex", r.box)
     }
+
+    @Test
+    fun failedSendAfterLeavingKeepsItsErrorForThatChatOnly() = runTest {
+        val r = rig(scope(testScheduler))
+        r.wa.failSends = true
+        r.wa.gate = CompletableDeferred()
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
+        r.ctrl.onComposerChanged("For Alex")
+        r.ctrl.sendCurrentMessage()
+        r.scope.advanceUntilIdle()
+        r.go(BridgeKind.WHATSAPP, "wa-sam")
+        r.wa.gate!!.complete(Unit)
+        r.scope.advanceUntilIdle()
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        // Same chat id on another network does not get the error.
+        r.go(BridgeKind.SIGNAL, "wa-alex")
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
+        assertEquals("For Alex", r.box)
+        assertEquals("Not sent.", r.ctrl.ui.value.errorMessage)
+        // Still shown after leaving and coming back, until the user sends again there.
+        r.ctrl.navigateBack()
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        r.ctrl.openChat("wa-alex")
+        r.scope.advanceUntilIdle()
+        assertEquals("Not sent.", r.ctrl.ui.value.errorMessage)
+        r.go(BridgeKind.WHATSAPP, "wa-sam")
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
+        r.wa.failSends = false
+        r.ctrl.sendCurrentMessage()
+        r.scope.advanceUntilIdle()
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        r.go(BridgeKind.WHATSAPP, "wa-sam")
+        r.go(BridgeKind.WHATSAPP, "wa-alex")
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        assertEquals(listOf("wa-alex" to "For Alex", "wa-alex" to "For Alex"), r.sends())
+    }
+
+    @Test
+    fun keptSendErrorClearsWhenThatAccountIsUnlinked() = runTest {
+        val r = rig(scope(testScheduler))
+        r.im.failSends = true
+        r.im.gate = CompletableDeferred()
+        r.go(BridgeKind.IMESSAGE_BLUEBUBBLES, "im-alex")
+        r.ctrl.onComposerChanged("For Alex")
+        r.ctrl.sendCurrentMessage()
+        r.scope.advanceUntilIdle()
+        r.ctrl.navigateBack()
+        r.im.gate!!.complete(Unit)
+        r.scope.advanceUntilIdle()
+        r.ctrl.disconnectBlueBubbles()
+        r.scope.advanceUntilIdle()
+        r.store.saveAccount(BridgeAccount(BridgesController.DEFAULT_IMESSAGE_ACCOUNT_ID, BridgeKind.IMESSAGE_BLUEBUBBLES, "iMessage", "mac", false), secret = "")
+        r.ctrl.loadSaved()
+        r.scope.advanceUntilIdle()
+        r.go(BridgeKind.IMESSAGE_BLUEBUBBLES, "im-alex")
+        assertEquals(null, r.ctrl.ui.value.errorMessage)
+        assertEquals("", r.box)
+    }
 }
