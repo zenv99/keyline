@@ -25,7 +25,8 @@ fail() { echo "SIGNAL BUILD STOPPED: $*" >&2; exit 2; }
 command -v perl >/dev/null || fail "perl missing (needed by some C build scripts)."
 command -v make >/dev/null || fail "make missing."
 
-export PATH="$TOOLS/cmake-4.5.2-linux-x86_64/bin:$CARGO_HOME/bin:$PATH"
+# protobuf-parse (libsignal-account-keys) finds protoc on PATH only, so put its folder on PATH too.
+export PATH="$TOOLS/protoc-37.1/bin:$TOOLS/cmake-4.5.2-linux-x86_64/bin:$CARGO_HOME/bin:$PATH"
 export PROTOC="$PROTOC_BIN"
 export CMAKE="$CMAKE_BIN"
 
