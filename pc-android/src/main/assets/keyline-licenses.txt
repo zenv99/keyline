@@ -893,3 +893,8 @@ APACHE-2.0: LICENSE
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+BRIDGES LIBRARIES (2)
+
+go.mau.fi/whatsmeow: Mozilla Public License 2.0 (MPL-2.0), Copyright Tulir Asokan / Beeper contributors (https://github.com/tulir/whatsmeow)
+modernc.org/sqlite: BSD-3-Clause License (https://modernc.org/sqlite)

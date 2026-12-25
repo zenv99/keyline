@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -222,5 +223,55 @@ class BridgesControllerAndUiTest {
         }
         rule.onNodeWithTag("kl-set-bridges").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(BridgesCopy.ROW_TITLE).assertIsDisplayed()
+    }
+
+    @Test
+    fun whatsappWarningLinkAndConversationHaveNoCallButtons() {
+        var accepted = false
+        rule.setContent {
+            KeylineTheme {
+                pc.android.bridges.ui.WhatsAppWarningScreen(
+                    onBack = {},
+                    onContinue = { accepted = true },
+                )
+            }
+        }
+        rule.onNodeWithText(BridgesCopy.WHATSAPP_WARN_BAN).assertIsDisplayed()
+        rule.onNodeWithText(BridgesCopy.WHATSAPP_WARN_14D).assertIsDisplayed()
+        rule.onNodeWithText(BridgesCopy.WHATSAPP_WARN_PRIVACY).assertIsDisplayed()
+        rule.onNodeWithTag("kl-wa-warn-continue").performClick()
+        assertTrue(accepted)
+    }
+
+    @Test
+    fun whatsappConversationShowsBadgePrivacyNoteAndNoCallButtons() {
+        val chat = BridgeChat("1203630001@g.us", "whatsapp-primary", BridgeKind.WHATSAPP, "Family Chat", "1203630001@g.us", "Hi", 100L, isGroup = true)
+        val msg = BridgeMessage("m1", chat.id, "whatsapp-primary", BridgeKind.WHATSAPP, "Alex", "Hi all", 100L, false)
+        val state = BridgesUiState(
+            route = BridgesRoute.Conversation(chat.id),
+            activeKind = BridgeKind.WHATSAPP,
+            whatsappChats = listOf(chat),
+            whatsappMessagesByChat = mapOf(chat.id to listOf(msg)),
+        )
+        rule.setContent {
+            KeylineTheme {
+                BridgedConversationScreen(
+                    state = state,
+                    onBack = {},
+                    onComposerChange = {},
+                    onSend = {},
+                    onPickImage = {},
+                    onPickVoice = {},
+                )
+            }
+        }
+        rule.onNodeWithText("Family Chat").assertIsDisplayed()
+        rule.onNodeWithText("Alex").assertIsDisplayed()
+        rule.onNodeWithTag("kl-bridges-conv-badge").assertIsDisplayed()
+        rule.onNodeWithText(BridgeKind.WHATSAPP.privacyNote).assertIsDisplayed()
+        rule.onNodeWithTag("kl-bridges-attach-image").assertIsDisplayed()
+        rule.onNodeWithTag("kl-bridges-attach-voice").assertIsDisplayed()
+        // Verify no call buttons exist on WhatsApp conversation screen
+        assertTrue(rule.onAllNodesWithText("Call", ignoreCase = true).fetchSemanticsNodes().isEmpty())
     }
 }

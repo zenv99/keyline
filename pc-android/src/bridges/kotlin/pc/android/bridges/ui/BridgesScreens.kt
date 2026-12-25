@@ -1,6 +1,10 @@
 package pc.android.bridges.ui
 
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +27,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
@@ -50,7 +56,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -60,24 +70,53 @@ import androidx.compose.ui.unit.sp
 import pc.android.home.KeylineColors
 import pc.android.home.KeylineTheme
 import pc.android.home.SettingsBackTitle
+import pc.android.ui.QrCode
 import pc.bridge.api.BridgeChat
-import pc.bridge.api.BridgeConnectionState
 import pc.bridge.api.BridgeKind
+import pc.bridge.api.BridgeMediaKind
 import pc.bridge.api.BridgeMessage
+import pc.bridge.api.MessageDeliveryStatus
 
 /** Short plain-English UI strings for KeyLine Bridges. */
 object BridgesCopy {
     const val ROW_TITLE = "Bridges"
-    const val ROW_SUB = "iMessage and other apps"
+    const val ROW_SUB = "iMessage, WhatsApp, and other apps"
     const val HUB_TITLE = "Bridges"
     const val HUB_SUB = "Chat with other apps from KeyLine."
+
     const val IMESSAGE_TITLE = "iMessage"
-    const val IMESSAGE_PRIVACY_NOTE = "Relayed through your Mac"
-    const val IMESSAGE_SETUP_NOTE = "Relayed through your Mac. Not KeyLine E2E."
+    const val IMESSAGE_PRIVACY_NOTE = "Needs your own always-on Mac"
+    const val IMESSAGE_SETUP_NOTE = "Needs your own always-on Mac. Not KeyLine private chats."
+
     const val WHATSAPP_TITLE = "WhatsApp"
-    const val WHATSAPP_STATUS = "Coming in 2.2.27"
+    const val WHATSAPP_SUB = "Link as a companion device"
+    const val WHATSAPP_STATUS = "Ready"
+    const val WHATSAPP_PRIVACY_NOTE = "Relayed through WhatsApp. Not KeyLine private chats."
+    const val WHATSAPP_WARN_TITLE = "Before you link WhatsApp"
+    const val WHATSAPP_WARN_BAN = "WhatsApp may ban accounts that use unofficial apps."
+    const val WHATSAPP_WARN_14D = "Keep WhatsApp installed and open it at least every 14 days."
+    const val WHATSAPP_WARN_PRIVACY = "These chats are not KeyLine private chats."
+    const val WHATSAPP_WARN_CONTINUE = "I understand, continue"
+    const val WHATSAPP_LINK_TITLE = "Link WhatsApp"
+    const val WHATSAPP_QR_TAB = "QR code"
+    const val WHATSAPP_CODE_TAB = "Phone code"
+    const val WHATSAPP_QR_HELP = "In WhatsApp: Linked devices > Link a device."
+    const val WHATSAPP_CODE_HELP = "In WhatsApp: Linked devices > Link with phone number."
+    const val WHATSAPP_GET_QR = "Get QR code"
+    const val WHATSAPP_GET_CODE = "Get pairing code"
+    const val WHATSAPP_PHONE_LABEL = "Phone number"
+    const val WHATSAPP_PHONE_HINT = "+15551234567"
+    const val WHATSAPP_TOR_SUB = "Use KeyLine Tor for WhatsApp traffic"
+    const val WHATSAPP_RECONNECT = "Reconnect"
+    const val WHATSAPP_OPEN_CHATS = "Open chats"
+    const val WHATSAPP_UNLINK = "Unlink WhatsApp"
+    const val WHATSAPP_CHATS_TITLE = "WhatsApp chats"
+    const val WHATSAPP_NO_CHATS = "No WhatsApp chats yet."
+    const val WHATSAPP_COMPOSER_HINT = "WhatsApp..."
+
     const val SIGNAL_TITLE = "Signal"
     const val SIGNAL_STATUS = "Planned"
+
     const val SETUP_TITLE = "iMessage setup"
     const val FIELD_URL = "Mac server URL"
     const val FIELD_URL_HINT = "https://your-mac.example.com"
@@ -98,6 +137,33 @@ fun BridgesFlowScreen(
     onClose: () -> Unit,
 ) {
     val state by controller.ui.collectAsState()
+    val context = LocalContext.current
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    controller.sendCurrentImage(bytes, mime, caption = state.composerText.trim())
+                    controller.onComposerChanged("")
+                }
+            }
+        }
+    }
+
+    val voicePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val mime = context.contentResolver.getType(uri) ?: "audio/ogg"
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    controller.sendCurrentVoice(bytes, mime, durationSec = 5)
+                }
+            }
+        }
+    }
+
     BackHandler {
         if (!controller.navigateBack()) onClose()
     }
@@ -113,6 +179,8 @@ fun BridgesFlowScreen(
                     onBack = onClose,
                     onOpenImessage = controller::openBlueBubblesCard,
                     onOpenImessageSetup = controller::openBlueBubblesSetup,
+                    onOpenWhatsApp = controller::openWhatsAppCard,
+                    onOpenWhatsAppSetup = controller::openWhatsAppSettings,
                 )
                 BridgesRoute.BlueBubblesSetup -> BlueBubblesSetupScreen(
                     state = state,
@@ -123,10 +191,26 @@ fun BridgesFlowScreen(
                     onConnect = controller::testAndConnect,
                     onDisconnect = controller::disconnectBlueBubbles,
                 )
+                BridgesRoute.WhatsAppWarning -> WhatsAppWarningScreen(
+                    onBack = { if (!controller.navigateBack()) onClose() },
+                    onContinue = controller::acceptWhatsAppWarning,
+                )
+                BridgesRoute.WhatsAppLink -> WhatsAppLinkScreen(
+                    state = state,
+                    onBack = { if (!controller.navigateBack()) onClose() },
+                    onModeChange = controller::onWhatsAppPairingModeChanged,
+                    onPhoneChange = controller::onWhatsAppPhoneChanged,
+                    onTorChange = controller::onWhatsAppUseTorChanged,
+                    onStartQr = controller::startWhatsAppQrPairing,
+                    onRequestCode = controller::requestWhatsAppPairingCode,
+                    onReconnect = controller::reconnectWhatsApp,
+                    onOpenChats = controller::openWhatsAppCard,
+                    onUnlink = controller::unlinkWhatsApp,
+                )
                 BridgesRoute.ChatList -> BridgedChatsScreen(
                     state = state,
                     onBack = { if (!controller.navigateBack()) onClose() },
-                    onOpenSettings = controller::openBlueBubblesSetup,
+                    onOpenSettings = controller::openActiveSettings,
                     onRefresh = controller::refreshChats,
                     onOpenChat = controller::openChat,
                 )
@@ -135,6 +219,9 @@ fun BridgesFlowScreen(
                     onBack = { if (!controller.navigateBack()) onClose() },
                     onComposerChange = controller::onComposerChanged,
                     onSend = controller::sendCurrentMessage,
+                    onPickImage = if (state.activeKind == BridgeKind.WHATSAPP) ({ imagePicker.launch("image/*") }) else null,
+                    onPickVoice = if (state.activeKind == BridgeKind.WHATSAPP) ({ voicePicker.launch("audio/*") }) else null,
+                    loadMediaBytes = controller::loadMediaBytes,
                 )
             }
         }
@@ -147,6 +234,8 @@ fun BridgesHubScreen(
     onBack: () -> Unit,
     onOpenImessage: () -> Unit,
     onOpenImessageSetup: () -> Unit,
+    onOpenWhatsApp: () -> Unit = {},
+    onOpenWhatsAppSetup: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -183,14 +272,33 @@ fun BridgesHubScreen(
             } else null,
         )
 
+        val waBadge = when {
+            !state.whatsappAvailable -> "Disabled"
+            state.isWhatsAppConnected -> "Connected"
+            state.whatsappAccount != null -> "Linked"
+            else -> BridgesCopy.WHATSAPP_STATUS
+        }
+        val waBadgeColor = when {
+            !state.whatsappAvailable -> KeylineColors.Muted
+            state.isWhatsAppConnected -> KeylineColors.Accent
+            else -> KeylineColors.Accent
+        }
+
         BridgeCard(
             title = BridgesCopy.WHATSAPP_TITLE,
-            subtitle = "Link your phone with a QR code",
-            badgeText = BridgesCopy.WHATSAPP_STATUS,
-            badgeColor = KeylineColors.Muted,
-            enabled = false,
+            subtitle = BridgesCopy.WHATSAPP_SUB,
+            badgeText = waBadge,
+            badgeColor = waBadgeColor,
+            enabled = state.whatsappAvailable,
             tag = "kl-bridge-card-whatsapp",
-            onClick = {},
+            onClick = onOpenWhatsApp,
+            trailing = if (state.whatsappAccount != null) {
+                {
+                    IconButton(onClick = onOpenWhatsAppSetup, modifier = Modifier.testTag("kl-bridge-whatsapp-gear")) {
+                        Icon(Icons.Default.Settings, contentDescription = "WhatsApp settings", tint = KeylineColors.Muted)
+                    }
+                }
+            } else null,
         )
 
         BridgeCard(
@@ -202,6 +310,335 @@ fun BridgesHubScreen(
             tag = "kl-bridge-card-signal",
             onClick = {},
         )
+    }
+}
+
+@Composable
+fun WhatsAppWarningScreen(
+    onBack: () -> Unit,
+    onContinue: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("kl-wa-warning"),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        SettingsBackTitle(BridgesCopy.WHATSAPP_WARN_TITLE, onBack = onBack, backTag = "kl-wa-warn-back")
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(KeylineColors.Surface)
+                .border(1.dp, KeylineColors.Outline, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            WarningBullet(BridgesCopy.WHATSAPP_WARN_BAN)
+            WarningBullet(BridgesCopy.WHATSAPP_WARN_14D)
+            WarningBullet(BridgesCopy.WHATSAPP_WARN_PRIVACY)
+        }
+
+        Button(
+            onClick = onContinue,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = KeylineColors.Accent,
+                contentColor = KeylineColors.AccentInk,
+            ),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("kl-wa-warn-continue"),
+        ) {
+            Text(BridgesCopy.WHATSAPP_WARN_CONTINUE, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
+
+        OutlinedButton(
+            onClick = onBack,
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = KeylineColors.Muted),
+            modifier = Modifier.fillMaxWidth().height(46.dp).testTag("kl-wa-warn-cancel"),
+        ) {
+            Text("Cancel", fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun WarningBullet(text: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(KeylineColors.Accent),
+        )
+        Text(text, color = KeylineColors.Text, fontSize = 15.sp, lineHeight = 21.sp)
+    }
+}
+
+@Composable
+fun WhatsAppLinkScreen(
+    state: BridgesUiState,
+    onBack: () -> Unit,
+    onModeChange: (WhatsAppPairingMode) -> Unit,
+    onPhoneChange: (String) -> Unit,
+    onTorChange: (Boolean) -> Unit,
+    onStartQr: () -> Unit,
+    onRequestCode: () -> Unit,
+    onReconnect: () -> Unit,
+    onOpenChats: () -> Unit,
+    onUnlink: () -> Unit,
+) {
+    val isLinked = state.whatsappAccount != null
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("kl-wa-link"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SettingsBackTitle(
+            if (isLinked) BridgesCopy.WHATSAPP_TITLE else BridgesCopy.WHATSAPP_LINK_TITLE,
+            onBack = onBack,
+            backTag = "kl-wa-link-back",
+        )
+
+        PrivacyNoticeBanner(BridgesCopy.WHATSAPP_PRIVACY_NOTE)
+
+        // Tor toggle
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(KeylineColors.Surface)
+                .clickable { onTorChange(!state.whatsappUseTorProxy) }
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("kl-wa-tor-row"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(BridgesCopy.TOR_TOGGLE_TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(BridgesCopy.WHATSAPP_TOR_SUB, color = KeylineColors.Muted, fontSize = 12.sp)
+            }
+            Switch(
+                checked = state.whatsappUseTorProxy,
+                onCheckedChange = onTorChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = KeylineColors.AccentInk,
+                    checkedTrackColor = KeylineColors.Accent,
+                ),
+                modifier = Modifier.testTag("kl-wa-tor-switch"),
+            )
+        }
+
+        if (!isLinked) {
+            // Mode selector: QR code vs Phone pairing code
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ModePill(
+                    label = BridgesCopy.WHATSAPP_QR_TAB,
+                    selected = state.whatsappPairingMode == WhatsAppPairingMode.QR,
+                    tag = "kl-wa-tab-qr",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onModeChange(WhatsAppPairingMode.QR) },
+                )
+                ModePill(
+                    label = BridgesCopy.WHATSAPP_CODE_TAB,
+                    selected = state.whatsappPairingMode == WhatsAppPairingMode.PHONE_CODE,
+                    tag = "kl-wa-tab-code",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onModeChange(WhatsAppPairingMode.PHONE_CODE) },
+                )
+            }
+
+            if (state.whatsappPairingMode == WhatsAppPairingMode.QR) {
+                Text(BridgesCopy.WHATSAPP_QR_HELP, color = KeylineColors.Muted, fontSize = 13.sp)
+                state.whatsappQrData?.let { qr ->
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("kl-wa-qr-box"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        QrCode(text = qr, label = "WhatsApp pairing QR code", size = 210.dp)
+                    }
+                }
+                Button(
+                    onClick = onStartQr,
+                    enabled = !state.isBusy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = KeylineColors.Accent,
+                        contentColor = KeylineColors.AccentInk,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("kl-wa-get-qr-btn"),
+                ) {
+                    if (state.isBusy) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = KeylineColors.AccentInk, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        if (state.whatsappQrData != null) "Refresh QR code" else BridgesCopy.WHATSAPP_GET_QR,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                    )
+                }
+            } else {
+                Text(BridgesCopy.WHATSAPP_CODE_HELP, color = KeylineColors.Muted, fontSize = 13.sp)
+                OutlinedTextField(
+                    value = state.whatsappPhoneInput,
+                    onValueChange = onPhoneChange,
+                    label = { Text(BridgesCopy.WHATSAPP_PHONE_LABEL) },
+                    placeholder = { Text(BridgesCopy.WHATSAPP_PHONE_HINT, color = KeylineColors.Dim) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = KeylineColors.Accent,
+                        unfocusedBorderColor = KeylineColors.Outline,
+                        focusedContainerColor = KeylineColors.Surface,
+                        unfocusedContainerColor = KeylineColors.Surface,
+                        focusedTextColor = KeylineColors.Text,
+                        unfocusedTextColor = KeylineColors.Text,
+                        focusedLabelColor = KeylineColors.Accent,
+                        unfocusedLabelColor = KeylineColors.Muted,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("kl-wa-phone-input"),
+                )
+                state.whatsappPairingCode?.let { code ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(KeylineColors.Surface)
+                            .border(1.dp, KeylineColors.Accent, RoundedCornerShape(14.dp))
+                            .padding(vertical = 16.dp)
+                            .testTag("kl-wa-pairing-code"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            code,
+                            color = KeylineColors.Accent,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 3.sp,
+                        )
+                    }
+                }
+                Button(
+                    onClick = onRequestCode,
+                    enabled = !state.isBusy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = KeylineColors.Accent,
+                        contentColor = KeylineColors.AccentInk,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("kl-wa-get-code-btn"),
+                ) {
+                    if (state.isBusy) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = KeylineColors.AccentInk, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(BridgesCopy.WHATSAPP_GET_CODE, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                }
+            }
+        } else {
+            // Linked account controls
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(KeylineColors.Surface)
+                    .padding(14.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (state.isWhatsAppConnected) "Connected" else "Linked (offline)",
+                        color = if (state.isWhatsAppConnected) KeylineColors.Accent else KeylineColors.Text,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Keep WhatsApp open on your phone at least every 14 days.",
+                        color = KeylineColors.Muted,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+
+            Button(
+                onClick = onOpenChats,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = KeylineColors.Accent,
+                    contentColor = KeylineColors.AccentInk,
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("kl-wa-open-chats-btn"),
+            ) {
+                Text(BridgesCopy.WHATSAPP_OPEN_CHATS, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            }
+
+            OutlinedButton(
+                onClick = onReconnect,
+                enabled = !state.isBusy,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = KeylineColors.Text),
+                modifier = Modifier.fillMaxWidth().height(46.dp).testTag("kl-wa-reconnect-btn"),
+            ) {
+                Text(BridgesCopy.WHATSAPP_RECONNECT, fontWeight = FontWeight.Medium)
+            }
+
+            OutlinedButton(
+                onClick = onUnlink,
+                enabled = !state.isBusy,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = KeylineColors.Red),
+                modifier = Modifier.fillMaxWidth().height(46.dp).testTag("kl-wa-unlink-btn"),
+            ) {
+                Text(BridgesCopy.WHATSAPP_UNLINK, fontWeight = FontWeight.Medium)
+            }
+        }
+
+        state.statusMessage?.let { msg ->
+            Text(msg, color = KeylineColors.Accent, fontSize = 13.sp, modifier = Modifier.testTag("kl-wa-status"))
+        }
+
+        state.errorMessage?.let { err ->
+            Text(err, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-wa-error"))
+        }
+    }
+}
+
+@Composable
+private fun ModePill(
+    label: String,
+    selected: Boolean,
+    tag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val bg = if (selected) KeylineColors.Accent else KeylineColors.Surface
+    val fg = if (selected) KeylineColors.AccentInk else KeylineColors.Muted
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .border(1.dp, if (selected) KeylineColors.Accent else KeylineColors.Outline, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -405,6 +842,12 @@ fun BridgedChatsScreen(
     onRefresh: () -> Unit,
     onOpenChat: (String) -> Unit,
 ) {
+    val isWhatsApp = state.activeKind == BridgeKind.WHATSAPP
+    val title = if (isWhatsApp) BridgesCopy.WHATSAPP_CHATS_TITLE else BridgesCopy.CHATS_TITLE
+    val privacy = if (isWhatsApp) BridgesCopy.WHATSAPP_PRIVACY_NOTE else BridgesCopy.IMESSAGE_PRIVACY_NOTE
+    val emptyText = if (isWhatsApp) BridgesCopy.WHATSAPP_NO_CHATS else BridgesCopy.NO_CHATS
+    val chats = state.visibleChats
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -420,7 +863,7 @@ fun BridgedChatsScreen(
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = KeylineColors.Text)
             }
             Text(
-                BridgesCopy.CHATS_TITLE,
+                title,
                 color = KeylineColors.Text,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -434,22 +877,22 @@ fun BridgedChatsScreen(
             }
         }
 
-        PrivacyNoticeBanner(BridgesCopy.IMESSAGE_PRIVACY_NOTE)
+        PrivacyNoticeBanner(privacy)
 
         state.errorMessage?.let { err ->
             Text(err, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-bridges-chats-error"))
         }
 
-        if (state.chats.isEmpty()) {
+        if (chats.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(BridgesCopy.NO_CHATS, color = KeylineColors.Muted, fontSize = 15.sp, modifier = Modifier.testTag("kl-bridges-chats-empty"))
+                Text(emptyText, color = KeylineColors.Muted, fontSize = 15.sp, modifier = Modifier.testTag("kl-bridges-chats-empty"))
             }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(state.chats, key = { it.id }) { chat ->
+                items(chats, key = { it.id }) { chat ->
                     BridgedChatRow(chat = chat, onClick = { onOpenChat(chat.id) })
                 }
             }
@@ -457,8 +900,14 @@ fun BridgedChatsScreen(
     }
 }
 
+private fun badgeColorFor(kind: BridgeKind): Color = when (kind) {
+    BridgeKind.WHATSAPP -> KeylineColors.Accent
+    else -> KeylineColors.Blue
+}
+
 @Composable
 private fun BridgedChatRow(chat: BridgeChat, onClick: () -> Unit) {
+    val accent = badgeColorFor(chat.kind)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -473,12 +922,12 @@ private fun BridgedChatRow(chat: BridgeChat, onClick: () -> Unit) {
             modifier = Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(KeylineColors.Blue.copy(alpha = 0.18f)),
+                .background(accent.copy(alpha = 0.18f)),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 chat.title.firstOrNull()?.uppercase() ?: "?",
-                color = KeylineColors.Blue,
+                color = accent,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp,
             )
@@ -495,7 +944,10 @@ private fun BridgedChatRow(chat: BridgeChat, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                BridgePill(text = chat.kind.badgeLabel, color = KeylineColors.Blue)
+                BridgePill(text = chat.kind.badgeLabel, color = accent)
+                if (chat.isGroup) {
+                    BridgePill(text = "Group", color = KeylineColors.Muted)
+                }
             }
             if (chat.lastMessagePreview.isNotBlank()) {
                 Text(
@@ -516,10 +968,15 @@ fun BridgedConversationScreen(
     onBack: () -> Unit,
     onComposerChange: (String) -> Unit,
     onSend: () -> Unit,
+    onPickImage: (() -> Unit)? = null,
+    onPickVoice: (() -> Unit)? = null,
+    loadMediaBytes: ((accountId: String, mediaId: String) -> ByteArray?)? = null,
 ) {
     val chat = state.activeChat
     val messages = state.activeMessages
-    val kind = chat?.kind ?: BridgeKind.IMESSAGE_BLUEBUBBLES
+    val kind = chat?.kind ?: state.activeKind
+    val accent = badgeColorFor(kind)
+    val hint = if (kind == BridgeKind.WHATSAPP) BridgesCopy.WHATSAPP_COMPOSER_HINT else BridgesCopy.COMPOSER_HINT
 
     Column(
         modifier = Modifier
@@ -527,6 +984,7 @@ fun BridgedConversationScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("kl-bridges-conversation"),
     ) {
+        // Header: no call buttons (WhatsApp whatsmeow has no calls)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -544,7 +1002,7 @@ fun BridgedConversationScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            BridgePill(text = kind.badgeLabel, color = KeylineColors.Blue, modifier = Modifier.testTag("kl-bridges-conv-badge"))
+            BridgePill(text = kind.badgeLabel, color = accent, modifier = Modifier.testTag("kl-bridges-conv-badge"))
         }
 
         Spacer(Modifier.height(6.dp))
@@ -560,7 +1018,12 @@ fun BridgedConversationScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(messages, key = { it.id }) { msg ->
-                BridgedMessageBubble(msg)
+                BridgedMessageBubble(
+                    message = msg,
+                    showSender = (chat?.isGroup == true) && !msg.isFromMe,
+                    accent = accent,
+                    loadMediaBytes = loadMediaBytes,
+                )
             }
         }
 
@@ -569,16 +1032,42 @@ fun BridgedConversationScreen(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            if (onPickImage != null) {
+                IconButton(
+                    onClick = onPickImage,
+                    enabled = !state.isSending,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(KeylineColors.Surface)
+                        .testTag("kl-bridges-attach-image"),
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Attach picture", tint = KeylineColors.Muted)
+                }
+            }
+            if (onPickVoice != null) {
+                IconButton(
+                    onClick = onPickVoice,
+                    enabled = !state.isSending,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(KeylineColors.Surface)
+                        .testTag("kl-bridges-attach-voice"),
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = "Send voice message", tint = KeylineColors.Muted)
+                }
+            }
             OutlinedTextField(
                 value = state.composerText,
                 onValueChange = onComposerChange,
-                placeholder = { Text(BridgesCopy.COMPOSER_HINT, color = KeylineColors.Dim) },
+                placeholder = { Text(hint, color = KeylineColors.Dim) },
                 singleLine = true,
                 shape = RoundedCornerShape(22.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = KeylineColors.Blue,
+                    focusedBorderColor = accent,
                     unfocusedBorderColor = KeylineColors.Outline,
                     focusedContainerColor = KeylineColors.Surface,
                     unfocusedContainerColor = KeylineColors.Surface,
@@ -593,7 +1082,7 @@ fun BridgedConversationScreen(
                 modifier = Modifier
                     .size(46.dp)
                     .clip(CircleShape)
-                    .background(if (state.composerText.isNotBlank()) KeylineColors.Blue else KeylineColors.SurfaceHigh)
+                    .background(if (state.composerText.isNotBlank()) accent else KeylineColors.SurfaceHigh)
                     .testTag("kl-bridges-send-btn"),
             ) {
                 Icon(
@@ -607,12 +1096,27 @@ fun BridgedConversationScreen(
 }
 
 @Composable
-private fun BridgedMessageBubble(message: BridgeMessage) {
+private fun BridgedMessageBubble(
+    message: BridgeMessage,
+    showSender: Boolean,
+    accent: Color,
+    loadMediaBytes: ((accountId: String, mediaId: String) -> ByteArray?)?,
+) {
     val align = if (message.isFromMe) Alignment.End else Alignment.Start
-    val bg = if (message.isFromMe) KeylineColors.Blue else KeylineColors.Surface
+    val bg = if (message.isFromMe) accent else KeylineColors.Surface
     val fg = if (message.isFromMe) KeylineColors.Obsidian else KeylineColors.Text
+    val subFg = if (message.isFromMe) KeylineColors.Obsidian.copy(alpha = 0.72f) else KeylineColors.Muted
 
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = align) {
+        if (showSender && message.senderLabel.isNotBlank()) {
+            Text(
+                message.senderLabel,
+                color = KeylineColors.Muted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 6.dp, bottom = 2.dp),
+            )
+        }
         Box(
             modifier = Modifier
                 .widthIn(max = 280.dp)
@@ -620,7 +1124,62 @@ private fun BridgedMessageBubble(message: BridgeMessage) {
                 .background(bg)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            Text(message.body, color = fg, fontSize = 15.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (message.mediaKind == BridgeMediaKind.IMAGE) {
+                    val bmp = remember(message.accountId, message.mediaId) {
+                        val id = message.mediaId ?: return@remember null
+                        val bytes = loadMediaBytes?.invoke(message.accountId, id) ?: return@remember null
+                        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+                    }
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "Picture",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp)
+                                .clip(RoundedCornerShape(10.dp)),
+                        )
+                    } else {
+                        Text("Picture", color = subFg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                } else if (message.mediaKind == BridgeMediaKind.VOICE) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.PlayArrow,
+                            contentDescription = "Voice message",
+                            tint = fg,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(message.body, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+
+                if (message.mediaKind != BridgeMediaKind.VOICE && message.body.isNotBlank()) {
+                    Text(message.body, color = fg, fontSize = 15.sp)
+                }
+
+                if (message.isFromMe) {
+                    val statusGlyph = when (message.status) {
+                        MessageDeliveryStatus.SENDING -> "..."
+                        MessageDeliveryStatus.SENT -> "✓"
+                        MessageDeliveryStatus.DELIVERED -> "✓✓"
+                        MessageDeliveryStatus.READ -> "✓✓ Read"
+                        MessageDeliveryStatus.FAILED -> "Failed"
+                    }
+                    Text(
+                        statusGlyph,
+                        color = if (message.status == MessageDeliveryStatus.FAILED) KeylineColors.Red else subFg,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.align(Alignment.End),
+                    )
+                }
+            }
         }
     }
 }

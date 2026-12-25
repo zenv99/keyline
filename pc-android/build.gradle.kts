@@ -37,11 +37,18 @@ android {
     } else { sourceSets["main"].java.srcDirs("src/phonelink/entry-off/kotlin"); sourceSets["test"].java.srcDirs("src/phonelink/kotlin", "src/phonelink/demo/kotlin") }
     // KeyLine Max Compatibility bridges (src/bridges): on by default; disable with -Pkeyline.bridges=false.
     val bridgesEnabled = project.findProperty("keyline.bridges")?.toString() != "false"
+    val waAarFile = file("libs/klwhatsapp.aar")
+    val waBridgeFlag = project.findProperty("keyline.whatsappBridge")?.toString()
+    val whatsappBridgeEnabled = bridgesEnabled && (waBridgeFlag == "true" || (waBridgeFlag != "false" && waAarFile.exists()))
     if (bridgesEnabled) {
-        sourceSets["main"].java.srcDirs("src/bridges/kotlin", "src/bridges/entry-on/kotlin")
+        sourceSets["main"].java.srcDirs(
+            "src/bridges/kotlin",
+            "src/bridges/entry-on/kotlin",
+            if (whatsappBridgeEnabled) "src/bridges/whatsapp-on/kotlin" else "src/bridges/whatsapp-off/kotlin",
+        )
     } else {
         sourceSets["main"].java.srcDirs("src/bridges/entry-off/kotlin")
-        sourceSets["test"].java.srcDirs("src/bridges/kotlin")
+        sourceSets["test"].java.srcDirs("src/bridges/kotlin", "src/bridges/whatsapp-off/kotlin")
     }
     if (project.findProperty("keyline.plus") == "true") {
         sourceSets["main"].java.srcDirs("src/plus/kotlin")
@@ -57,6 +64,12 @@ android {
 
 dependencies {
     implementation(project(":pc-bridge-api"))
+    val bridgesOn = project.findProperty("keyline.bridges")?.toString() != "false"
+    val waAar = file("libs/klwhatsapp.aar")
+    val waFlag = project.findProperty("keyline.whatsappBridge")?.toString()
+    if (bridgesOn && (waFlag == "true" || (waFlag != "false" && waAar.exists()))) {
+        implementation(files(waAar))
+    }
     // same audited crypto as pc-identity (no new crypto)
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     // embedded Tor for private calls: Guardian Project tor-android (C tor 0.4.8 LTS; 0.4.9.x AARs need compileSdk 37, on Maven Central, F-Droid friendly; pulls jtorctl)

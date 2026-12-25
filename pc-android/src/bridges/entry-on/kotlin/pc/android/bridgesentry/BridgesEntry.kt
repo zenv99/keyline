@@ -9,6 +9,7 @@ import pc.android.bridges.store.KeystoreBridgeCipher
 import pc.android.bridges.ui.BridgesController
 import pc.android.bridges.ui.BridgesCopy
 import pc.android.bridges.ui.BridgesFlowScreen
+import pc.android.bridges.whatsapp.WhatsAppBridgeFactory
 
 /**
  * Settings entry for KeyLine Bridges (-Pkeyline.bridges=true, default on).
@@ -28,10 +29,12 @@ object BridgesEntry {
         val ctx = LocalContext.current.applicationContext
         val controller = remember {
             val store = KeystoreBridgeCipher.forContext(ctx)
-            val connector = BlueBubblesConnector()
+            val blueBubbles = BlueBubblesConnector()
+            val whatsapp = WhatsAppBridgeFactory.create(ctx, store)
             BridgesController(
                 store = store,
-                blueBubbles = connector,
+                blueBubbles = blueBubbles,
+                whatsapp = whatsapp,
                 socksProxyProvider = { socksProxyProvider() },
             )
         }

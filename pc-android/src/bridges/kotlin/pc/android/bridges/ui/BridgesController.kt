@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pc.android.bridges.bluebubbles.BlueBubblesConnector
 import pc.android.bridges.store.EncryptedBridgeStore
+import pc.android.bridges.whatsapp.WhatsAppConnector
 import pc.bridge.api.BridgeAccount
 import pc.bridge.api.BridgeChat
 import pc.bridge.api.BridgeConnectionState
@@ -17,53 +18,96 @@ import pc.bridge.api.BridgeConnector
 import pc.bridge.api.BridgeEvent
 import pc.bridge.api.BridgeKind
 import pc.bridge.api.BridgeMessage
+import pc.bridge.api.BridgePairingEvent
 import pc.bridge.api.BridgeResult
+import pc.bridge.api.LinkedDeviceConnector
 
 /** Navigation destination inside the KeyLine Bridges flow. */
 sealed class BridgesRoute {
     data object Hub : BridgesRoute()
     data object BlueBubblesSetup : BridgesRoute()
+    data object WhatsAppWarning : BridgesRoute()
+    data object WhatsAppLink : BridgesRoute()
     data object ChatList : BridgesRoute()
     data class Conversation(val chatId: String) : BridgesRoute()
 }
 
-/** Immutable UI state for the Bridges hub, setup, chat list, and conversation screens. */
+enum class WhatsAppPairingMode {
+    QR,
+    PHONE_CODE,
+}
+
+/** Immutable UI state for the Bridges hub, setup/linking, chat list, and conversation screens. */
 data class BridgesUiState(
     val route: BridgesRoute = BridgesRoute.Hub,
+    val activeKind: BridgeKind = BridgeKind.IMESSAGE_BLUEBUBBLES,
+    // iMessage (BlueBubbles)
     val account: BridgeAccount? = null,
     val connectionState: BridgeConnectionState = BridgeConnectionState.Disconnected,
     val serverUrlInput: String = "",
     val passwordInput: String = "",
     val useTorProxy: Boolean = true,   // 2.2.27: "Route through Tor" starts ON for a new setup
+    val chats: List<BridgeChat> = emptyList(),
+    val messagesByChat: Map<String, List<BridgeMessage>> = emptyMap(),
+    // WhatsApp (on-device linked device via whatsmeow)
+    val whatsappAvailable: Boolean = true,
+    val whatsappAccount: BridgeAccount? = null,
+    val whatsappConnectionState: BridgeConnectionState = BridgeConnectionState.Disconnected,
+    val whatsappUseTorProxy: Boolean = true,
+    val whatsappPairingMode: WhatsAppPairingMode = WhatsAppPairingMode.QR,
+    val whatsappQrData: String? = null,
+    val whatsappPhoneInput: String = "",
+    val whatsappPairingCode: String? = null,
+    val whatsappChats: List<BridgeChat> = emptyList(),
+    val whatsappMessagesByChat: Map<String, List<BridgeMessage>> = emptyMap(),
+    // Shared UI state
     val isBusy: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
-    val chats: List<BridgeChat> = emptyList(),
-    val messagesByChat: Map<String, List<BridgeMessage>> = emptyMap(),
     val composerText: String = "",
     val isSending: Boolean = false,
 ) {
     val isConnected: Boolean
         get() = connectionState is BridgeConnectionState.Connected
 
+    val isWhatsAppConnected: Boolean
+        get() = whatsappConnectionState is BridgeConnectionState.Connected
+
+    val visibleChats: List<BridgeChat>
+        get() = when (activeKind) {
+            BridgeKind.WHATSAPP -> whatsappChats
+            else -> chats
+        }
+
     val activeChat: BridgeChat?
-        get() = (route as? BridgesRoute.Conversation)?.let { r -> chats.firstOrNull { it.id == r.chatId } }
+        get() = (route as? BridgesRoute.Conversation)?.let { r ->
+            visibleChats.firstOrNull { it.id == r.chatId }
+                ?: chats.firstOrNull { it.id == r.chatId }
+                ?: whatsappChats.firstOrNull { it.id == r.chatId }
+        }
 
     val activeMessages: List<BridgeMessage>
-        get() = (route as? BridgesRoute.Conversation)?.let { r -> messagesByChat[r.chatId].orEmpty() } ?: emptyList()
+        get() = (route as? BridgesRoute.Conversation)?.let { r ->
+            when (activeKind) {
+                BridgeKind.WHATSAPP -> whatsappMessagesByChat[r.chatId]
+                else -> messagesByChat[r.chatId]
+            } ?: messagesByChat[r.chatId] ?: whatsappMessagesByChat[r.chatId]
+        }.orEmpty()
 }
 
 /**
  * Pure Kotlin controller / ViewModel for KeyLine Bridges.
- * Coordinates [EncryptedBridgeStore] and [BridgeConnector] without touching the main chat-core database.
+ * Coordinates [EncryptedBridgeStore], [BlueBubblesConnector], and [LinkedDeviceConnector] (WhatsApp)
+ * without touching the main chat-core database.
  */
 class BridgesController(
     private val store: EncryptedBridgeStore,
     private val blueBubbles: BridgeConnector,
+    private val whatsapp: LinkedDeviceConnector? = null,
     private val socksProxyProvider: () -> Pair<String, Int>? = { null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
-    private val _ui = MutableStateFlow(BridgesUiState())
+    private val _ui = MutableStateFlow(BridgesUiState(whatsappAvailable = whatsapp != null))
     val ui: StateFlow<BridgesUiState> = _ui.asStateFlow()
 
     init {
@@ -74,49 +118,187 @@ class BridgesController(
         }
         scope.launch {
             blueBubbles.events.collect { event ->
-                when (event) {
-                    is BridgeEvent.ChatUpdated -> {
-                        val accountId = _ui.value.account?.id ?: return@collect
-                        val updated = (_ui.value.chats.filterNot { it.id == event.chat.id } + event.chat)
-                            .sortedByDescending { it.lastMessageAtMs }
-                        store.saveChats(accountId, updated)
-                        _ui.update { it.copy(chats = updated) }
-                    }
-                    is BridgeEvent.MessageReceived -> {
-                        store.appendMessage(event.message)
-                        val refreshed = store.loadMessages(event.message.accountId, event.message.chatId)
-                        _ui.update { cur ->
-                            cur.copy(messagesByChat = cur.messagesByChat + (event.message.chatId to refreshed))
-                        }
-                    }
-                    else -> Unit
+                handleImessageEvent(event)
+            }
+        }
+        if (whatsapp != null) {
+            scope.launch {
+                whatsapp.state.collect { st ->
+                    _ui.update { it.copy(whatsappConnectionState = st) }
+                }
+            }
+            scope.launch {
+                whatsapp.events.collect { event ->
+                    handleWhatsAppEvent(event)
                 }
             }
         }
     }
 
-    /** Load any saved iMessage bridge account and cached chats from the encrypted store. */
+    private fun handleImessageEvent(event: BridgeEvent) {
+        when (event) {
+            is BridgeEvent.ChatUpdated -> {
+                val accountId = _ui.value.account?.id ?: return
+                val updated = (_ui.value.chats.filterNot { it.id == event.chat.id } + event.chat)
+                    .sortedByDescending { it.lastMessageAtMs }
+                store.saveChats(accountId, updated)
+                _ui.update { it.copy(chats = updated) }
+            }
+            is BridgeEvent.MessageReceived -> {
+                store.appendMessage(event.message)
+                val refreshed = store.loadMessages(event.message.accountId, event.message.chatId)
+                _ui.update { cur ->
+                    cur.copy(messagesByChat = cur.messagesByChat + (event.message.chatId to refreshed))
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun handleWhatsAppEvent(event: BridgeEvent) {
+        when (event) {
+            is BridgeEvent.PairingUpdated -> when (val p = event.pairing) {
+                is BridgePairingEvent.QrCode -> {
+                    _ui.update {
+                        it.copy(
+                            isBusy = false,
+                            whatsappQrData = p.qrData,
+                            statusMessage = "Scan this code in WhatsApp.",
+                            errorMessage = null,
+                        )
+                    }
+                }
+                is BridgePairingEvent.PairingCode -> {
+                    _ui.update {
+                        it.copy(
+                            isBusy = false,
+                            whatsappPairingCode = p.code,
+                            statusMessage = "Enter this code in WhatsApp.",
+                            errorMessage = null,
+                        )
+                    }
+                }
+                is BridgePairingEvent.Linked -> {
+                    val existing = _ui.value.whatsappAccount ?: BridgeAccount(
+                        id = event.accountId,
+                        kind = BridgeKind.WHATSAPP,
+                        label = "WhatsApp",
+                        endpoint = p.deviceId,
+                        useTorProxy = _ui.value.whatsappUseTorProxy,
+                        createdAtMs = System.currentTimeMillis(),
+                    )
+                    val linked = existing.copy(endpoint = p.deviceId.ifBlank { existing.endpoint })
+                    store.saveAccount(linked, secret = "")
+                    _ui.update {
+                        it.copy(
+                            whatsappAccount = linked,
+                            whatsappQrData = null,
+                            whatsappPairingCode = null,
+                            isBusy = false,
+                            statusMessage = "Linked",
+                            errorMessage = null,
+                            activeKind = BridgeKind.WHATSAPP,
+                            route = BridgesRoute.ChatList,
+                        )
+                    }
+                    refreshChats()
+                }
+                is BridgePairingEvent.Failed -> {
+                    _ui.update {
+                        it.copy(
+                            isBusy = false,
+                            whatsappQrData = null,
+                            statusMessage = null,
+                            errorMessage = p.error.userMessage,
+                        )
+                    }
+                }
+            }
+            is BridgeEvent.ChatUpdated -> {
+                val accId = _ui.value.whatsappAccount?.id ?: event.chat.accountId
+                val updated = (_ui.value.whatsappChats.filterNot { it.id == event.chat.id } + event.chat)
+                    .sortedByDescending { it.lastMessageAtMs }
+                store.saveChats(accId, updated)
+                _ui.update { it.copy(whatsappChats = updated) }
+            }
+            is BridgeEvent.MessageReceived -> {
+                val refreshed = store.loadMessages(event.message.accountId, event.message.chatId)
+                _ui.update { cur ->
+                    cur.copy(whatsappMessagesByChat = cur.whatsappMessagesByChat + (event.message.chatId to refreshed))
+                }
+            }
+            is BridgeEvent.MessageStatusChanged -> {
+                val accId = _ui.value.whatsappAccount?.id ?: return
+                val refreshed = store.loadMessages(accId, event.chatId)
+                _ui.update { cur ->
+                    cur.copy(whatsappMessagesByChat = cur.whatsappMessagesByChat + (event.chatId to refreshed))
+                }
+            }
+            is BridgeEvent.LoggedOut -> {
+                _ui.update {
+                    it.copy(
+                        whatsappQrData = null,
+                        whatsappPairingCode = null,
+                        statusMessage = null,
+                        errorMessage = "WhatsApp was unlinked. Link again.",
+                    )
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    /** Load any saved bridge accounts and cached chats from the encrypted store. */
     fun loadSaved() {
-        val saved = store.loadAccounts().firstOrNull { it.kind == BridgeKind.IMESSAGE_BLUEBUBBLES } ?: return
-        val cachedChats = store.loadChats(saved.id)
-        val cachedMsgs = cachedChats.associate { c -> c.id to store.loadMessages(saved.id, c.id) }
+        val accounts = store.loadAccounts()
+        val imessage = accounts.firstOrNull { it.kind == BridgeKind.IMESSAGE_BLUEBUBBLES }
+        val wa = accounts.firstOrNull { it.kind == BridgeKind.WHATSAPP }
+
+        val bbChats = imessage?.let { store.loadChats(it.id) }.orEmpty()
+        val bbMsgs = imessage?.let { acc -> bbChats.associate { c -> c.id to store.loadMessages(acc.id, c.id) } }.orEmpty()
+
+        val waChats = wa?.let { store.loadChats(it.id) }.orEmpty()
+        val waMsgs = wa?.let { acc -> waChats.associate { c -> c.id to store.loadMessages(acc.id, c.id) } }.orEmpty()
+
         _ui.update {
             it.copy(
-                account = saved,
-                serverUrlInput = saved.endpoint,
-                useTorProxy = saved.useTorProxy,
-                chats = cachedChats,
-                messagesByChat = cachedMsgs,
+                account = imessage ?: it.account,
+                serverUrlInput = imessage?.endpoint ?: it.serverUrlInput,
+                useTorProxy = imessage?.useTorProxy ?: it.useTorProxy,
+                chats = bbChats,
+                messagesByChat = bbMsgs,
+                whatsappAccount = wa ?: it.whatsappAccount,
+                whatsappUseTorProxy = wa?.useTorProxy ?: it.whatsappUseTorProxy,
+                whatsappChats = waChats,
+                whatsappMessagesByChat = waMsgs,
             )
         }
-        val secret = store.loadSecret(saved.id) ?: return
-        scope.launch {
-            val proxy = if (saved.useTorProxy) socksProxyProvider() else null
-            if (blueBubbles.connect(saved, secret, proxy) is BridgeResult.Ok) {
-                refreshChatsInternal(saved.id)
+
+        if (imessage != null) {
+            val secret = store.loadSecret(imessage.id)
+            if (secret != null) {
+                scope.launch {
+                    val proxy = if (imessage.useTorProxy) socksProxyProvider() else null
+                    if (blueBubbles.connect(imessage, secret, proxy) is BridgeResult.Ok) {
+                        refreshChatsInternal(BridgeKind.IMESSAGE_BLUEBUBBLES, imessage.id)
+                    }
+                }
+            }
+        }
+        if (wa != null && whatsapp != null) {
+            scope.launch {
+                val proxy = if (wa.useTorProxy) socksProxyProvider() else null
+                if (whatsapp.connect(wa, secret = "", socksProxy = proxy) is BridgeResult.Ok) {
+                    refreshChatsInternal(BridgeKind.WHATSAPP, wa.id)
+                }
             }
         }
     }
+
+    fun loadMediaBytes(accountId: String, mediaId: String): ByteArray? =
+        store.loadMediaBlob(accountId, mediaId)
+
+    // ---- Input handlers ----
 
     fun onServerUrlChanged(value: String) {
         _ui.update { it.copy(serverUrlInput = value, errorMessage = null, statusMessage = null) }
@@ -130,14 +312,35 @@ class BridgesController(
         _ui.update { it.copy(useTorProxy = enabled, errorMessage = null) }
     }
 
+    fun onWhatsAppUseTorChanged(enabled: Boolean) {
+        _ui.update { it.copy(whatsappUseTorProxy = enabled, errorMessage = null) }
+    }
+
+    fun onWhatsAppPairingModeChanged(mode: WhatsAppPairingMode) {
+        _ui.update { it.copy(whatsappPairingMode = mode, errorMessage = null, statusMessage = null) }
+    }
+
+    fun onWhatsAppPhoneChanged(value: String) {
+        _ui.update { it.copy(whatsappPhoneInput = value, errorMessage = null, statusMessage = null) }
+    }
+
     fun onComposerChanged(value: String) {
         _ui.update { it.copy(composerText = value) }
     }
 
+    // ---- Navigation ----
+
     fun openBlueBubblesCard() {
         val cur = _ui.value
         val next = if (cur.account != null) BridgesRoute.ChatList else BridgesRoute.BlueBubblesSetup
-        _ui.update { it.copy(route = next, errorMessage = null, statusMessage = null) }
+        _ui.update {
+            it.copy(
+                activeKind = BridgeKind.IMESSAGE_BLUEBUBBLES,
+                route = next,
+                errorMessage = null,
+                statusMessage = null,
+            )
+        }
         if (next == BridgesRoute.ChatList && cur.account != null && cur.isConnected) {
             refreshChats()
         }
@@ -147,6 +350,7 @@ class BridgesController(
         val acc = _ui.value.account
         _ui.update {
             it.copy(
+                activeKind = BridgeKind.IMESSAGE_BLUEBUBBLES,
                 route = BridgesRoute.BlueBubblesSetup,
                 serverUrlInput = acc?.endpoint ?: it.serverUrlInput,
                 useTorProxy = acc?.useTorProxy ?: it.useTorProxy,
@@ -156,17 +360,87 @@ class BridgesController(
         }
     }
 
-    fun openChat(chatId: String) {
-        val acc = _ui.value.account
-        val cached = if (acc != null) store.loadMessages(acc.id, chatId) else emptyList()
-        _ui.update { cur ->
-            cur.copy(
-                route = BridgesRoute.Conversation(chatId),
-                messagesByChat = cur.messagesByChat + (chatId to (cur.messagesByChat[chatId] ?: cached)),
+    fun openWhatsAppCard() {
+        val cur = _ui.value
+        if (!cur.whatsappAvailable) return
+        val next = if (cur.whatsappAccount != null) BridgesRoute.ChatList else BridgesRoute.WhatsAppWarning
+        _ui.update {
+            it.copy(
+                activeKind = BridgeKind.WHATSAPP,
+                route = next,
                 errorMessage = null,
+                statusMessage = null,
             )
         }
-        refreshMessages(chatId)
+        if (next == BridgesRoute.ChatList && cur.whatsappAccount != null) {
+            refreshChats()
+        }
+    }
+
+    fun acceptWhatsAppWarning() {
+        _ui.update {
+            it.copy(
+                activeKind = BridgeKind.WHATSAPP,
+                route = BridgesRoute.WhatsAppLink,
+                errorMessage = null,
+                statusMessage = null,
+            )
+        }
+    }
+
+    fun openWhatsAppSettings() {
+        _ui.update {
+            it.copy(
+                activeKind = BridgeKind.WHATSAPP,
+                route = BridgesRoute.WhatsAppLink,
+                errorMessage = null,
+                statusMessage = null,
+            )
+        }
+    }
+
+    fun openActiveSettings() {
+        when (_ui.value.activeKind) {
+            BridgeKind.WHATSAPP -> openWhatsAppSettings()
+            else -> openBlueBubblesSetup()
+        }
+    }
+
+    fun openChat(chatId: String) {
+        val cur = _ui.value
+        when (cur.activeKind) {
+            BridgeKind.WHATSAPP -> {
+                val acc = cur.whatsappAccount
+                val cached = if (acc != null) store.loadMessages(acc.id, chatId) else emptyList()
+                _ui.update { state ->
+                    state.copy(
+                        route = BridgesRoute.Conversation(chatId),
+                        whatsappMessagesByChat = state.whatsappMessagesByChat + (chatId to (state.whatsappMessagesByChat[chatId] ?: cached)),
+                        errorMessage = null,
+                    )
+                }
+                refreshMessages(chatId)
+                val unreadIds = (cur.whatsappMessagesByChat[chatId] ?: cached)
+                    .filter { !it.isFromMe }
+                    .takeLast(10)
+                    .map { it.id }
+                if (unreadIds.isNotEmpty() && whatsapp != null) {
+                    scope.launch { whatsapp.markRead(chatId, unreadIds) }
+                }
+            }
+            else -> {
+                val acc = cur.account
+                val cached = if (acc != null) store.loadMessages(acc.id, chatId) else emptyList()
+                _ui.update { state ->
+                    state.copy(
+                        route = BridgesRoute.Conversation(chatId),
+                        messagesByChat = state.messagesByChat + (chatId to (state.messagesByChat[chatId] ?: cached)),
+                        errorMessage = null,
+                    )
+                }
+                refreshMessages(chatId)
+            }
+        }
     }
 
     /** Returns true if navigation was handled internally, false if the host should close Bridges. */
@@ -175,6 +449,8 @@ class BridgesController(
         val next = when (cur.route) {
             BridgesRoute.Hub -> return false
             BridgesRoute.BlueBubblesSetup -> if (cur.account != null) BridgesRoute.ChatList else BridgesRoute.Hub
+            BridgesRoute.WhatsAppWarning -> BridgesRoute.Hub
+            BridgesRoute.WhatsAppLink -> if (cur.whatsappAccount != null) BridgesRoute.ChatList else BridgesRoute.Hub
             BridgesRoute.ChatList -> BridgesRoute.Hub
             is BridgesRoute.Conversation -> BridgesRoute.ChatList
         }
@@ -182,7 +458,8 @@ class BridgesController(
         return true
     }
 
-    /** Test connection, save encrypted credentials, connect, and open bridged chats on success. */
+    // ---- iMessage actions ----
+
     fun testAndConnect() {
         val cur = _ui.value
         val url = BlueBubblesConnector.normalizeServerUrl(cur.serverUrlInput)
@@ -227,6 +504,7 @@ class BridgesController(
                     store.saveAccount(account, secret)
                     _ui.update {
                         it.copy(
+                            activeKind = BridgeKind.IMESSAGE_BLUEBUBBLES,
                             account = account,
                             serverUrlInput = url,
                             passwordInput = "",
@@ -236,7 +514,7 @@ class BridgesController(
                             route = BridgesRoute.ChatList,
                         )
                     }
-                    refreshChatsInternal(account.id)
+                    refreshChatsInternal(BridgeKind.IMESSAGE_BLUEBUBBLES, account.id)
                 }
             }
         }
@@ -249,26 +527,183 @@ class BridgesController(
             if (acc != null) {
                 store.deleteAccount(acc.id)
             }
-            _ui.update {
-                BridgesUiState(
+            _ui.update { cur ->
+                cur.copy(
                     route = BridgesRoute.Hub,
+                    account = null,
+                    connectionState = BridgeConnectionState.Disconnected,
+                    chats = emptyList(),
+                    messagesByChat = emptyMap(),
+                    serverUrlInput = "",
+                    passwordInput = "",
                     statusMessage = "Disconnected",
+                    errorMessage = null,
                 )
             }
         }
     }
 
-    fun refreshChats() {
-        val accId = _ui.value.account?.id ?: return
-        scope.launch { refreshChatsInternal(accId) }
+    // ---- WhatsApp actions ----
+
+    fun startWhatsAppQrPairing() {
+        val wa = whatsapp ?: return
+        val cur = _ui.value
+        val proxy = if (cur.whatsappUseTorProxy) socksProxyProvider() else null
+        if (cur.whatsappUseTorProxy && proxy == null) {
+            _ui.update { it.copy(errorMessage = "Tor is not ready yet.", statusMessage = null) }
+            return
+        }
+        val account = cur.whatsappAccount ?: BridgeAccount(
+            id = WhatsAppConnector.DEFAULT_ACCOUNT_ID,
+            kind = BridgeKind.WHATSAPP,
+            label = "WhatsApp",
+            endpoint = "",
+            useTorProxy = cur.whatsappUseTorProxy,
+            createdAtMs = System.currentTimeMillis(),
+        )
+        _ui.update {
+            it.copy(
+                isBusy = true,
+                whatsappQrData = null,
+                whatsappPairingCode = null,
+                statusMessage = "Getting QR code...",
+                errorMessage = null,
+            )
+        }
+        scope.launch {
+            when (val res = wa.startQrPairing(account.copy(useTorProxy = cur.whatsappUseTorProxy), proxy)) {
+                is BridgeResult.Err -> {
+                    _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = res.error.userMessage) }
+                }
+                is BridgeResult.Ok -> Unit
+            }
+        }
     }
 
-    private suspend fun refreshChatsInternal(accountId: String) {
+    fun requestWhatsAppPairingCode() {
+        val wa = whatsapp ?: return
+        val cur = _ui.value
+        val proxy = if (cur.whatsappUseTorProxy) socksProxyProvider() else null
+        if (cur.whatsappUseTorProxy && proxy == null) {
+            _ui.update { it.copy(errorMessage = "Tor is not ready yet.", statusMessage = null) }
+            return
+        }
+        val account = cur.whatsappAccount ?: BridgeAccount(
+            id = WhatsAppConnector.DEFAULT_ACCOUNT_ID,
+            kind = BridgeKind.WHATSAPP,
+            label = "WhatsApp",
+            endpoint = "",
+            useTorProxy = cur.whatsappUseTorProxy,
+            createdAtMs = System.currentTimeMillis(),
+        )
+        _ui.update {
+            it.copy(
+                isBusy = true,
+                whatsappPairingCode = null,
+                statusMessage = "Getting pairing code...",
+                errorMessage = null,
+            )
+        }
+        scope.launch {
+            when (val res = wa.requestPairingCode(account.copy(useTorProxy = cur.whatsappUseTorProxy), cur.whatsappPhoneInput, proxy)) {
+                is BridgeResult.Err -> {
+                    _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = res.error.userMessage) }
+                }
+                is BridgeResult.Ok -> {
+                    _ui.update {
+                        it.copy(
+                            isBusy = false,
+                            whatsappPairingCode = res.value,
+                            statusMessage = "Enter this code in WhatsApp.",
+                            errorMessage = null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun reconnectWhatsApp() {
+        val wa = whatsapp ?: return
+        val cur = _ui.value
+        val acc = cur.whatsappAccount ?: return
+        val proxy = if (cur.whatsappUseTorProxy) socksProxyProvider() else null
+        if (cur.whatsappUseTorProxy && proxy == null) {
+            _ui.update { it.copy(errorMessage = "Tor is not ready yet.", statusMessage = null) }
+            return
+        }
+        val updatedAcc = acc.copy(useTorProxy = cur.whatsappUseTorProxy)
+        store.saveAccount(updatedAcc, secret = "")
+        _ui.update { it.copy(whatsappAccount = updatedAcc, isBusy = true, statusMessage = "Reconnecting...", errorMessage = null) }
+        scope.launch {
+            when (val res = wa.connect(updatedAcc, secret = "", socksProxy = proxy)) {
+                is BridgeResult.Err -> {
+                    _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = res.error.userMessage) }
+                }
+                is BridgeResult.Ok -> {
+                    _ui.update { it.copy(isBusy = false, statusMessage = "Connected", errorMessage = null) }
+                    refreshChatsInternal(BridgeKind.WHATSAPP, updatedAcc.id)
+                }
+            }
+        }
+    }
+
+    fun unlinkWhatsApp() {
+        val wa = whatsapp ?: return
+        val acc = _ui.value.whatsappAccount
+        scope.launch {
+            wa.unlink()
+            if (acc != null) {
+                store.deleteAccount(acc.id)
+            }
+            _ui.update { cur ->
+                cur.copy(
+                    route = BridgesRoute.Hub,
+                    whatsappAccount = null,
+                    whatsappConnectionState = BridgeConnectionState.Disconnected,
+                    whatsappChats = emptyList(),
+                    whatsappMessagesByChat = emptyMap(),
+                    whatsappQrData = null,
+                    whatsappPairingCode = null,
+                    whatsappPhoneInput = "",
+                    statusMessage = "WhatsApp unlinked",
+                    errorMessage = null,
+                )
+            }
+        }
+    }
+
+    // ---- Shared chat & messaging ----
+
+    fun refreshChats() {
+        val cur = _ui.value
+        when (cur.activeKind) {
+            BridgeKind.WHATSAPP -> {
+                val accId = cur.whatsappAccount?.id ?: return
+                scope.launch { refreshChatsInternal(BridgeKind.WHATSAPP, accId) }
+            }
+            else -> {
+                val accId = cur.account?.id ?: return
+                scope.launch { refreshChatsInternal(BridgeKind.IMESSAGE_BLUEBUBBLES, accId) }
+            }
+        }
+    }
+
+    private suspend fun refreshChatsInternal(kind: BridgeKind, accountId: String) {
+        val connector: BridgeConnector = when (kind) {
+            BridgeKind.WHATSAPP -> whatsapp ?: return
+            else -> blueBubbles
+        }
         _ui.update { it.copy(isBusy = true, errorMessage = null) }
-        when (val res = blueBubbles.listChats(limit = 50)) {
+        when (val res = connector.listChats(limit = 50)) {
             is BridgeResult.Ok -> {
                 store.saveChats(accountId, res.value)
-                _ui.update { it.copy(chats = res.value, isBusy = false) }
+                _ui.update { state ->
+                    when (kind) {
+                        BridgeKind.WHATSAPP -> state.copy(whatsappChats = res.value, isBusy = false)
+                        else -> state.copy(chats = res.value, isBusy = false)
+                    }
+                }
             }
             is BridgeResult.Err -> {
                 _ui.update { it.copy(isBusy = false, errorMessage = res.error.userMessage) }
@@ -277,17 +712,35 @@ class BridgesController(
     }
 
     fun refreshMessages(chatId: String) {
-        val accId = _ui.value.account?.id ?: return
-        scope.launch {
-            when (val res = blueBubbles.listMessages(chatId, limit = 50)) {
-                is BridgeResult.Ok -> {
-                    store.saveMessages(accId, chatId, res.value)
-                    _ui.update { cur ->
-                        cur.copy(messagesByChat = cur.messagesByChat + (chatId to res.value))
+        val cur = _ui.value
+        when (cur.activeKind) {
+            BridgeKind.WHATSAPP -> {
+                val accId = cur.whatsappAccount?.id ?: return
+                val wa = whatsapp ?: return
+                scope.launch {
+                    when (val res = wa.listMessages(chatId, limit = 50)) {
+                        is BridgeResult.Ok -> {
+                            store.saveMessages(accId, chatId, res.value)
+                            _ui.update { state ->
+                                state.copy(whatsappMessagesByChat = state.whatsappMessagesByChat + (chatId to res.value))
+                            }
+                        }
+                        is BridgeResult.Err -> _ui.update { it.copy(errorMessage = res.error.userMessage) }
                     }
                 }
-                is BridgeResult.Err -> {
-                    _ui.update { it.copy(errorMessage = res.error.userMessage) }
+            }
+            else -> {
+                val accId = cur.account?.id ?: return
+                scope.launch {
+                    when (val res = blueBubbles.listMessages(chatId, limit = 50)) {
+                        is BridgeResult.Ok -> {
+                            store.saveMessages(accId, chatId, res.value)
+                            _ui.update { state ->
+                                state.copy(messagesByChat = state.messagesByChat + (chatId to res.value))
+                            }
+                        }
+                        is BridgeResult.Err -> _ui.update { it.copy(errorMessage = res.error.userMessage) }
+                    }
                 }
             }
         }
@@ -296,28 +749,18 @@ class BridgesController(
     fun sendCurrentMessage() {
         val cur = _ui.value
         val chatId = (cur.route as? BridgesRoute.Conversation)?.chatId ?: return
-        val accId = cur.account?.id ?: return
         val text = cur.composerText.trim()
         if (text.isEmpty() || cur.isSending) return
 
+        val kind = cur.activeKind
+        val accId = if (kind == BridgeKind.WHATSAPP) cur.whatsappAccount?.id else cur.account?.id
+        val connector: BridgeConnector = if (kind == BridgeKind.WHATSAPP) whatsapp ?: return else blueBubbles
+        if (accId == null) return
+
         _ui.update { it.copy(isSending = true, composerText = "", errorMessage = null) }
         scope.launch {
-            when (val res = blueBubbles.sendMessage(chatId, text)) {
-                is BridgeResult.Ok -> {
-                    store.appendMessage(res.value)
-                    val refreshed = store.loadMessages(accId, chatId)
-                    val updatedChats = _ui.value.chats.map { c ->
-                        if (c.id == chatId) c.copy(lastMessagePreview = text, lastMessageAtMs = res.value.timestampMs) else c
-                    }.sortedByDescending { it.lastMessageAtMs }
-                    store.saveChats(accId, updatedChats)
-                    _ui.update { state ->
-                        state.copy(
-                            isSending = false,
-                            chats = updatedChats,
-                            messagesByChat = state.messagesByChat + (chatId to refreshed),
-                        )
-                    }
-                }
+            when (val res = connector.sendMessage(chatId, text)) {
+                is BridgeResult.Ok -> applySentMessage(kind, accId, chatId, res.value)
                 is BridgeResult.Err -> {
                     _ui.update {
                         it.copy(
@@ -327,6 +770,64 @@ class BridgesController(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    fun sendCurrentImage(bytes: ByteArray, mimeType: String, caption: String = "") {
+        val cur = _ui.value
+        val chatId = (cur.route as? BridgesRoute.Conversation)?.chatId ?: return
+        if (cur.activeKind != BridgeKind.WHATSAPP || cur.isSending) return
+        val accId = cur.whatsappAccount?.id ?: return
+        val wa = whatsapp ?: return
+
+        _ui.update { it.copy(isSending = true, errorMessage = null) }
+        scope.launch {
+            when (val res = wa.sendImage(chatId, bytes, mimeType, caption)) {
+                is BridgeResult.Ok -> applySentMessage(BridgeKind.WHATSAPP, accId, chatId, res.value)
+                is BridgeResult.Err -> _ui.update { it.copy(isSending = false, errorMessage = res.error.userMessage) }
+            }
+        }
+    }
+
+    fun sendCurrentVoice(bytes: ByteArray, mimeType: String, durationSec: Int) {
+        val cur = _ui.value
+        val chatId = (cur.route as? BridgesRoute.Conversation)?.chatId ?: return
+        if (cur.activeKind != BridgeKind.WHATSAPP || cur.isSending) return
+        val accId = cur.whatsappAccount?.id ?: return
+        val wa = whatsapp ?: return
+
+        _ui.update { it.copy(isSending = true, errorMessage = null) }
+        scope.launch {
+            when (val res = wa.sendVoice(chatId, bytes, mimeType, durationSec)) {
+                is BridgeResult.Ok -> applySentMessage(BridgeKind.WHATSAPP, accId, chatId, res.value)
+                is BridgeResult.Err -> _ui.update { it.copy(isSending = false, errorMessage = res.error.userMessage) }
+            }
+        }
+    }
+
+    private fun applySentMessage(kind: BridgeKind, accId: String, chatId: String, sent: BridgeMessage) {
+        if (kind != BridgeKind.WHATSAPP) {
+            store.appendMessage(sent)
+        }
+        val refreshed = store.loadMessages(accId, chatId)
+        val currentChats = if (kind == BridgeKind.WHATSAPP) _ui.value.whatsappChats else _ui.value.chats
+        val updatedChats = currentChats.map { c ->
+            if (c.id == chatId) c.copy(lastMessagePreview = sent.body, lastMessageAtMs = sent.timestampMs) else c
+        }.sortedByDescending { it.lastMessageAtMs }
+        store.saveChats(accId, updatedChats)
+        _ui.update { state ->
+            when (kind) {
+                BridgeKind.WHATSAPP -> state.copy(
+                    isSending = false,
+                    whatsappChats = updatedChats,
+                    whatsappMessagesByChat = state.whatsappMessagesByChat + (chatId to refreshed),
+                )
+                else -> state.copy(
+                    isSending = false,
+                    chats = updatedChats,
+                    messagesByChat = state.messagesByChat + (chatId to refreshed),
+                )
             }
         }
     }
