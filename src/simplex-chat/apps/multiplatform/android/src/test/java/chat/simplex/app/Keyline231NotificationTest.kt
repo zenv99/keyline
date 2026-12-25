@@ -18,8 +18,8 @@ class Keyline231NotificationTest {
     assertTrue("ensureCallChannel exists", ntf.contains("private fun ensureCallChannel()"))
     assertTrue("notifyCallInvitation calls ensureCallChannel", ntf.contains("fun notifyCallInvitation") && ntf.contains("ensureCallChannel()"))
     assertTrue("notifyJmpCall uses PhoneLinkRingPolicy.shouldUseForegroundShortcut", ntf.contains("PhoneLinkRingPolicy.shouldUseForegroundShortcut(isAppOnForeground, keyguardLocked, screenOff)"))
-    assertTrue("notifyCallInvitation logs via keylinePost", ntf.contains("keylinePost(\"call\", CallChannel)"))
-    assertTrue("notifyJmpCall logs via keylinePost", ntf.contains("keylinePost(\"jmp call\", CallChannel)"))
+    assertTrue("notifyCallInvitation logs via keylinePost", ntf.contains("keylinePost(\"call\", callChannel)"))
+    assertTrue("notifyJmpCall logs via keylinePost", ntf.contains("keylinePost(\"jmp call\", callChannel)"))
   }
 
   @Test fun manifest_registers_keyline_share_line_scheme() {

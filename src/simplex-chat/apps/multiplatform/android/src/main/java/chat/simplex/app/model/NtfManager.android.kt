@@ -79,6 +79,35 @@ object NtfManager {
     if (manager.getNotificationChannel(MessageChannel) == null && manager.areNotificationsEnabled()) createNtfChannelsMaybeShowAlert()
   }
 
+  // 2.2.41: a chosen message sound or ring plays from its own sound channel ("<base>.snd.<hash>"), because Android fixes a
+  // channel's sound once it exists. With nothing chosen these return the base channel, so nothing changes.
+  private fun isMessageChannel(id: String?): Boolean = pc.android.sounds.KeylineSoundChannels.isFamily(id, MessageChannel)
+
+  /** True when a sound channel of this family exists (a choice was made earlier), so going back to Default cleans it up. */
+  private fun hasSoundChannels(base: String): Boolean =
+    android.os.Build.VERSION.SDK_INT >= 26 && runCatching { manager.notificationChannels.any { pc.android.sounds.KeylineSoundChannels.isSoundChannel(it.id, base) } }.getOrDefault(false)
+
+  /** Message channel for the saved message sound (KeyLine messages and My Number texts). */
+  private fun messageChannelNow(): String {
+    if (!chat.simplex.common.PcBranding.KEYLINE) return MessageChannel
+    val uri = pc.android.sounds.KeylineSoundChoices.messageSound(context).uri
+    if (uri == null && !hasSoundChannels(MessageChannel)) return MessageChannel
+    return pc.android.sounds.KeylineSoundChannels.channelFor(
+      context, manager, MessageChannel, uri, setOfNotNull(uri), { messageNotificationChannel() }, pc.android.sounds.KeylineSoundChannels.messageAttrs()
+    )
+  }
+
+  /** Call channel for a ring choice. [contactId] null = My Number call, which uses the global ring. */
+  private fun callChannelNow(contactId: Long?): String {
+    if (!chat.simplex.common.PcBranding.KEYLINE) return CallChannel
+    val uri = pc.android.sounds.KeylineSoundChoices.ringFor(context, contactId).uri
+    if (uri == null && !hasSoundChannels(CallChannel)) return CallChannel
+    return pc.android.sounds.KeylineSoundChannels.channelFor(
+      context, manager, CallChannel, uri, pc.android.sounds.KeylineSoundChoices.allRingUris(context), { callNotificationChannel(CallChannel, generalGetString(MR.strings.ntf_channel_calls)) },
+      pc.android.sounds.KeylineSoundChannels.callAttrs()
+    )
+  }
+
   /** 2.2.31 (PC-181): restore the call channel if missing (e.g. permission granted after init). */
   private fun ensureCallChannel() {
     if (manager.getNotificationChannel(CallChannel) == null && manager.areNotificationsEnabled()) createNtfChannelsMaybeShowAlert()
@@ -86,7 +115,7 @@ object NtfManager {
 
   /** Message notifications on screen (not the group summary), for the launcher count. */
   private fun activeMessageCount(): Int =
-    runCatching { manager.activeNotifications.count { it.notification.channelId == MessageChannel && it.id != 0 } }.getOrDefault(0)
+    runCatching { manager.activeNotifications.count { isMessageChannel(it.notification.channelId) && it.id != 0 } }.getOrDefault(0)
 
   private fun callNotificationChannel(channelId: String, channelName: String): NotificationChannel {
     val callChannel = NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_HIGH)
@@ -111,7 +140,7 @@ object NtfManager {
    */
   private fun liveMessages(cancelling: Set<Int> = emptySet(), justPosted: pc.android.phonelinkentry.PhoneLineTaps.Live? = null): List<pc.android.phonelinkentry.PhoneLineTaps.Live> {
     val fromSystem = runCatching {
-      manager.activeNotifications.filter { it.notification.channelId == MessageChannel && it.id != 0 && it.id !in cancelling }
+      manager.activeNotifications.filter { isMessageChannel(it.notification.channelId) && it.id != 0 && it.id !in cancelling }
         .map { pc.android.phonelinkentry.PhoneLineTaps.Live(it.id, it.postTime, pc.android.phonelinkentry.PhoneLineTaps.fromExtras(it.notification.extras)) }
     }.getOrDefault(emptyList())
     return if (justPosted == null) fromSystem else fromSystem.filter { it.id != justPosted.id } + justPosted
@@ -124,7 +153,7 @@ object NtfManager {
   }
 
   /** The group summary for the message notifications; its number is the launcher count. A stack of phone-line notifications opens My Number, any other stack the chat list. */
-  private fun messageSummary(count: Int, target: pc.android.phonelinkentry.PhoneLineTaps.Target? = null) = NotificationCompat.Builder(context, MessageChannel)
+  private fun messageSummary(count: Int, target: pc.android.phonelinkentry.PhoneLineTaps.Target? = null) = NotificationCompat.Builder(context, messageChannelNow())
     .setSmallIcon(R.drawable.ntf_icon)
     .setColor(0x88FFFF)
     .setGroup(MessageGroup)
@@ -143,7 +172,7 @@ object NtfManager {
    */
   private fun pruneSummary(cancelling: Set<Int>) {
     val ids = runCatching {
-      manager.activeNotifications.filter { it.notification.channelId == MessageChannel }.map { it.id }
+      manager.activeNotifications.filter { isMessageChannel(it.notification.channelId) }.map { it.id }
     }.getOrDefault(emptyList())
     val left = KeylineNtfSummary.messagesLeft(ids, cancelling)
     // 2.2.38: the refreshed summary keeps pointing at what is left (phone-line only: My Number; otherwise the chat list).
@@ -185,6 +214,7 @@ object NtfManager {
     if (!user.showNotifications) { chat.simplex.common.KeylineDeliveryLog.log("ntf", "skip $ref profile alerts off"); return }
     if (chat.simplex.common.PcBranding.KEYLINE && KeylineBlocked.isBlocked(chatId)) { chat.simplex.common.KeylineDeliveryLog.log("ntf", "skip $ref blocked"); return }
     ensureMessageChannel()
+    val msgChannel = messageChannelNow()
     Log.d(TAG, "notifyMessageReceived $chatId")
     val now = Clock.System.now().toEpochMilliseconds()
     val recentNotification = (now - prevNtfTime.getOrDefault(user.userId to chatId, 0) < msgNtfTimeoutMs)
@@ -206,7 +236,7 @@ object NtfManager {
       image == null || previewMode == NotificationPreviewMode.HIDDEN.name -> BitmapFactory.decodeResource(context.resources, R.drawable.icon)
       else -> base64ToBitmap(image).asAndroidBitmap()
     }
-    val builder = NotificationCompat.Builder(context, MessageChannel)
+    val builder = NotificationCompat.Builder(context, msgChannel)
       .setContentTitle(title)
       .setContentText(content)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -225,7 +255,7 @@ object NtfManager {
       .setSilent(if (actions.isEmpty() && !chat.simplex.common.PcBranding.KEYLINE) recentNotification else false)
       // pc hardening (M6): on a locked screen show only a generic public version, never the name or text
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-      .setPublicVersion(pcPublicVersion(MessageChannel, if (chat.simplex.common.PcBranding.KEYLINE) newText else generalGetString(MR.strings.notification_preview_new_message)))
+      .setPublicVersion(pcPublicVersion(msgChannel, if (chat.simplex.common.PcBranding.KEYLINE) newText else generalGetString(MR.strings.notification_preview_new_message)))
 
     for (action in actions) {
       val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -242,7 +272,7 @@ object NtfManager {
     with(NotificationManagerCompat.from(context)) {
       // using cInfo.id only shows one notification per chat and updates it when the message arrives
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        keylinePost("message $ref") {
+        keylinePost("message $ref", msgChannel) {
           notify(chatId.hashCode(), builder.build())
           postSummary(pc.android.phonelinkentry.PhoneLineTaps.Live(chatId.hashCode(), System.currentTimeMillis(), null))
         }
@@ -296,6 +326,7 @@ object NtfManager {
   fun notifyCallInvitation(invitation: RcvCallInvitation): Boolean {
     if (chat.simplex.common.PcBranding.KEYLINE && KeylineBlocked.isBlocked(invitation.contact.id)) return false
     ensureCallChannel()
+    val callChannel = callChannelNow(invitation.contact.contactId)
     val keyguardManager = getKeyguardManager(context)
     Log.d(
       TAG,
@@ -317,7 +348,7 @@ object NtfManager {
       if ((keyguardManager.isKeyguardLocked || screenOff) && appPreferences.callOnLockScreen.get() != CallOnLockScreen.DISABLE) {
         val fullScreenIntent = Intent(context, CallActivity::class.java)
         val fullScreenPendingIntent = PendingIntent.getActivity(context, 0, fullScreenIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        NotificationCompat.Builder(context, CallChannel)
+        NotificationCompat.Builder(context, callChannel)
           .setFullScreenIntent(fullScreenPendingIntent, true)
           .also { b ->
             // Keyline 2.0: Android 14+ without the full-screen permission shows this as a heads-up instead of opening CallActivity.
@@ -327,7 +358,7 @@ object NtfManager {
       } else {
         val soundUri = Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + context.packageName + "/raw/ring_once")
         val fullScreenPendingIntent = PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        NotificationCompat.Builder(context, CallChannel)
+        NotificationCompat.Builder(context, callChannel)
           .setContentIntent(chatPendingIntent(OpenChatAction, invitation.user.userId, invitation.contact.id))
           .setFullScreenIntent(fullScreenPendingIntent, true)
           .setSound(soundUri)
@@ -368,13 +399,13 @@ object NtfManager {
       .setColor(0x88FFFF)
       .setAutoCancel(true)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-      .setPublicVersion(pcPublicVersion(CallChannel, text))
+      .setPublicVersion(pcPublicVersion(callChannel, text))
     val notification = ntfBuilder.build()
     // This makes notification sound and vibration repeat endlessly
     notification.flags = notification.flags or NotificationCompat.FLAG_INSISTENT
     with(NotificationManagerCompat.from(context)) {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        keylinePost("call", CallChannel) { notify(CallNotificationId, notification) }
+        keylinePost("call", callChannel) { notify(CallNotificationId, notification) }
       } else keylineNoPermission("call")
     }
     return true
@@ -386,7 +417,8 @@ object NtfManager {
 
   fun showMessage(title: String, text: String) {
     ensureMessageChannel()
-    val builder = NotificationCompat.Builder(context, MessageChannel)
+    val msgChannel = messageChannelNow()
+    val builder = NotificationCompat.Builder(context, msgChannel)
       .setContentTitle(title)
       .setContentText(text)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -402,7 +434,7 @@ object NtfManager {
 
     with(NotificationManagerCompat.from(context)) {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        keylinePost("text alert") {
+        keylinePost("text alert", msgChannel) {
           notify("MESSAGE".hashCode(), builder.build())
           postSummary(pc.android.phonelinkentry.PhoneLineTaps.Live("MESSAGE".hashCode(), System.currentTimeMillis(), null))
         }
@@ -417,12 +449,13 @@ object NtfManager {
    */
   fun displayJmpText(note: pc.android.phonelinkentry.PhoneLineNote) {
     ensureMessageChannel()
+    val msgChannel = messageChannelNow()
     val previewMode = appPreferences.notificationPreviewMode.get()
     val hidden = previewMode == NotificationPreviewMode.HIDDEN.name
     val target = pc.android.phonelinkentry.PhoneLineTaps.Target(note.lineId, note.thread, note.missedCall).let { if (note.missedCall) it.copy(thread = null) else it }
     val title = pc.android.phonelinkentry.PhoneLineNoteIds.title(note, hidden)
     val content = pc.android.phonelinkentry.PhoneLineNoteIds.body(note, hidden, previewMode == NotificationPreviewMode.MESSAGE.name)
-    val builder = NotificationCompat.Builder(context, MessageChannel)
+    val builder = NotificationCompat.Builder(context, msgChannel)
       .setContentTitle(title)
       .setContentText(content)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -434,12 +467,12 @@ object NtfManager {
       .setContentIntent(phoneLinePendingIntent(target, pc.android.phonelinkentry.PhoneLineNoteIds.tapCode(note.lineId, note.thread, note.missedCall)))
       .addExtras(pc.android.phonelinkentry.PhoneLineTaps.extras(target))   // ids only; the stack summary reads them
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-      .setPublicVersion(pcPublicVersion(MessageChannel, if (note.missedCall) "Missed call" else "New text"))
+      .setPublicVersion(pcPublicVersion(msgChannel, if (note.missedCall) "Missed call" else "New text"))
     pc.android.phonelinkentry.PhoneLineNoteIds.lineSubtext(note, hidden)?.let { builder.setSubText(it) }
     val id = if (note.missedCall) pc.android.phonelinkentry.PhoneLineNoteIds.missedId(note.lineId, note.thread) else pc.android.phonelinkentry.PhoneLineNoteIds.textId(note.lineId, note.thread)
     with(NotificationManagerCompat.from(context)) {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        keylinePost("jmp text") {
+        keylinePost("jmp text", msgChannel) {
           notify(id, builder.build())
           postSummary(pc.android.phonelinkentry.PhoneLineTaps.Live(id, System.currentTimeMillis(), target))
         }
@@ -466,6 +499,7 @@ object NtfManager {
   fun notifyJmpCall(number: String?, lineId: String) {
     if (number == null) { manager.cancel(JmpCallNotificationId); return }
     ensureCallChannel()
+    val callChannel = callChannelNow(null)
     val cls = pc.android.phonelinkentry.PhoneLinkEntry.CALL_ACTIVITY
     // 2.2.38: the ringing line travels with every action, so Answer / Decline / the call screen use that line's call.
     fun screen(action: String) = Intent().setClassName(context, cls).setAction(action).putExtra("lineId", lineId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -484,7 +518,7 @@ object NtfManager {
     val title = if (hidden) "Incoming call" else pretty
     val body = "Phone call via JMP"
     val caller = CallNotificationStyle.person(title, BitmapFactory.decodeResource(context.resources, R.drawable.icon))
-    val n = NotificationCompat.Builder(context, CallChannel)
+    val n = NotificationCompat.Builder(context, callChannel)
       .setFullScreenIntent(full, true)
       .setContentIntent(full)
       .setStyle(CallNotificationStyle.incoming(caller, decline, answer, false))
@@ -497,11 +531,11 @@ object NtfManager {
       .setColor(0x88FFFF)
       .setOngoing(true)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-      .setPublicVersion(pcPublicVersion(CallChannel, "Incoming call"))
+      .setPublicVersion(pcPublicVersion(callChannel, "Incoming call"))
       .build()
     n.flags = n.flags or NotificationCompat.FLAG_INSISTENT
     if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-      keylinePost("jmp call", CallChannel) { NotificationManagerCompat.from(context).notify(JmpCallNotificationId, n) }
+      keylinePost("jmp call", callChannel) { NotificationManagerCompat.from(context).notify(JmpCallNotificationId, n) }
     } else keylineNoPermission("jmp call")
   }
 

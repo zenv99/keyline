@@ -27,8 +27,8 @@ class Keyline238NotificationWiringTest {
     val s = ntf
     assertTrue(s.contains("PhoneLineNoteIds.title(note, hidden)")); assertTrue(s.contains("PhoneLineNoteIds.body(note, hidden, previewMode == NotificationPreviewMode.MESSAGE.name)"))
     assertTrue(s.contains(".setVisibility(NotificationCompat.VISIBILITY_PRIVATE)"))
-    assertTrue(s.contains("setPublicVersion(pcPublicVersion(MessageChannel,"))
-    assertTrue(s.contains("keylinePost(\"jmp text\")"))
+    assertTrue(s.contains("setPublicVersion(pcPublicVersion(msgChannel,"))
+    assertTrue(s.contains("keylinePost(\"jmp text\", msgChannel)"))
   }
 
   @Test fun tapping_opens_the_thread_or_calls_tab_on_that_line_not_just_the_chat_list() {
@@ -86,6 +86,6 @@ class Keyline238NotificationWiringTest {
   @Test fun the_old_texts_and_calls_notification_strings_are_kept() {
     val s = ntf
     assertTrue(s.contains("PhoneLinkRingPolicy.shouldUseForegroundShortcut(isAppOnForeground, keyguardLocked, screenOff)"))
-    assertTrue(s.contains("keylinePost(\"jmp call\", CallChannel)"))
+    assertTrue(s.contains("keylinePost(\"jmp call\", callChannel)"))
   }
 }

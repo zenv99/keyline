@@ -23,7 +23,7 @@ class Keyline2212BadgeBackTest {
     val s = ntf
     // every message builder, the public version and the cancel filters use the same (new) channel constant
     assertEquals(0, Regex("Builder\\(context, \"chat\\.simplex").findAll(s).count())
-    assertTrue(s.contains("pcPublicVersion(MessageChannel,"))
+    assertTrue(s.contains("pcPublicVersion(msgChannel,"))
     assertEquals(1, Regex("fun messageSummary\\(count: Int, target:").findAll(s).count())   // 2.2.38: the summary also takes its tap target
     // the summary and (2.2.14) each message notification carry the count
     assertEquals(2, Regex("\\.setNumber\\(count\\)").findAll(s).count())

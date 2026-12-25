@@ -269,6 +269,9 @@ dependencies {
     testImplementation("com.google.android.exoplayer:exoplayer:2.19.1") // 2.2.10 video viewer test: same version as :common
     testImplementation("fr.acinq.secp256k1:secp256k1-kmp-jni-jvm:0.19.0") // 1.0.2 connect-path test: host JNI for the username directory
     testImplementation("androidx.test:core:1.6.1")
+    // 2.2.41 sound picker tests: click Play / Stop in the pickers (test only, not in the app)
+    testImplementation("androidx.compose.ui:ui-test-junit4:1.8.2")
+    debugImplementation("androidx.compose.ui:ui-test-manifest:1.8.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     //androidTestImplementation("androidx.compose.ui:ui-test-junit4:$compose_version")

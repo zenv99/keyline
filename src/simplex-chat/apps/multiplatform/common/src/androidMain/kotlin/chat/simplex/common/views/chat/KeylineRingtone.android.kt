@@ -95,6 +95,7 @@ private var previewRingtone: android.media.Ringtone? = null
 private var previewJob: Job? = null
 
 private fun stopRingtonePreview() {
+  previewPlaying = false
   previewJob?.cancel()
   previewJob = null
   try { previewPlayer?.stop() } catch (_: Exception) {}
@@ -115,7 +116,15 @@ private fun startRingtonePreview(
   stopRingtonePreview()
   val clipMs = durationMs.coerceIn(500, KeylineRingtoneChoice.MAX_CLIP_MS).toLong()
   if (uri.isNullOrBlank()) {
-    SoundPlayer.start(scope, sound = true)
+    // 2.2.41: a missing or unreadable default ring must not crash the picker on Play.
+    try {
+      SoundPlayer.start(scope, sound = true)
+    } catch (_: Exception) {
+      runCatching { SoundPlayer.stop() }
+      onFinished()
+      return
+    }
+    previewPlaying = true
     previewJob = scope.launch {
       delay(clipMs.coerceAtMost(4_000L))
       stopRingtonePreview()
@@ -151,6 +160,7 @@ private fun startRingtonePreview(
       return
     }
   }
+  previewPlaying = true
   previewJob = scope.launch {
     delay(clipMs)
     stopRingtonePreview()
@@ -181,6 +191,7 @@ actual fun KeylineRingtonePicker(contactId: Long?, close: () -> Unit) {
     } else {
       playingId = id
       startRingtonePreview(scope, uri, startMs, durationMs) {
+        previewPlaying = false
         if (playingId == id) playingId = null
       }
     }
@@ -358,4 +369,91 @@ private fun loadSongs(): List<SongRow> {
     }
   } catch (_: Exception) {}
   return out
+}
+
+
+actual val keylineMessageSoundRevision: State<Int>
+  get() = messageSoundRevHolder
+
+private val messageSoundRevHolder = mutableStateOf(0)
+
+actual fun keylineMessageSoundLabel(): String =
+  runCatching { pc.android.sounds.KeylineSoundChoices.messageSound(androidAppContext).let { if (it.uri == null) "Default" else it.label } }.getOrDefault("Default")
+
+/** For tests: true while a picker sample is playing. */
+fun keylineSoundPreviewPlaying(): Boolean = previewPlaying
+
+@Volatile private var previewPlaying = false
+
+private fun notificationSounds(): List<SongRow> {
+  val out = mutableListOf<SongRow>()
+  try {
+    val rm = RingtoneManager(androidAppContext)
+    rm.setType(RingtoneManager.TYPE_NOTIFICATION)
+    val c = rm.cursor
+    while (c.moveToNext()) {
+      val title = c.getString(RingtoneManager.TITLE_COLUMN_INDEX) ?: continue
+      val uri = rm.getRingtoneUri(c.position)?.toString() ?: continue
+      out.add(SongRow(uri, title, 5_000))
+    }
+  } catch (_: Exception) {}
+  return out
+}
+
+@Composable
+actual fun KeylineMessageSoundPicker(close: () -> Unit) {
+  val ctx = androidAppContext
+  var current by remember { mutableStateOf(runCatching { pc.android.sounds.KeylineSoundChoices.messageSound(ctx).uri }.getOrNull()) }
+  val tones = remember { notificationSounds() }
+  var playingId by remember { mutableStateOf<String?>(null) }
+  val scope = rememberCoroutineScope()
+  val phoneDefault = remember { runCatching { RingtoneManager.getActualDefaultRingtoneUri(ctx, RingtoneManager.TYPE_NOTIFICATION)?.toString() }.getOrNull() }
+
+  DisposableEffect(Unit) {
+    onDispose { stopRingtonePreview(); previewPlaying = false }
+  }
+
+  fun toggle(id: String, uri: String?) {
+    if (playingId == id) {
+      stopRingtonePreview()
+      previewPlaying = false
+      playingId = null
+    } else {
+      playingId = id
+      startRingtonePreview(scope, uri, 0, 4_000) {
+        previewPlaying = false
+        if (playingId == id) playingId = null
+      }
+    }
+  }
+
+  fun choose(uri: String?, label: String) {
+    stopRingtonePreview()
+    previewPlaying = false
+    playingId = null
+    runCatching { pc.android.sounds.KeylineSoundChoices.setMessageSound(ctx, pc.android.sounds.KeylineSoundChoice(uri, label = label)) }
+    current = uri
+    messageSoundRevHolder.value++
+  }
+
+  ColumnWithScrollBar {
+    Spacer(Modifier.height(12.dp))
+    AppBarTitle("Message sound")
+    SectionItem(
+      title = "Default",
+      selected = current == null,
+      playing = playingId == "default",
+      onPreview = { toggle("default", phoneDefault) },
+    ) { choose(null, "Default") }
+    tones.forEach { row ->
+      SectionItem(
+        title = row.title,
+        selected = current == row.uri,
+        playing = playingId == row.uri,
+        onPreview = { toggle(row.uri, row.uri) },
+      ) { choose(row.uri, row.title) }
+    }
+    Spacer(Modifier.height(24.dp))
+    TextButton(onClick = { stopRingtonePreview(); previewPlaying = false; close() }, modifier = Modifier.padding(DEFAULT_PADDING)) { Text("Done") }
+  }
 }

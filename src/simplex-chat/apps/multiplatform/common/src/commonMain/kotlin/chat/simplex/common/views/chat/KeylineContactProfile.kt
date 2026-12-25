@@ -187,9 +187,9 @@ fun KeylineWhatsAppContactRows(
         KeylineRingtonePicker(contact.contactId, c)
       }
     }) {
-      Icon(painterResource(MR.images.ic_music_note), "Custom notifications", tint = MaterialTheme.colors.secondary)
+      Icon(painterResource(MR.images.ic_music_note), "Ringtone", tint = MaterialTheme.colors.secondary)
       Column(Modifier.padding(start = 8.dp).weight(1f)) {
-        Text("Custom notifications")
+        Text("Ringtone")
         Text(ringtone.label, color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }

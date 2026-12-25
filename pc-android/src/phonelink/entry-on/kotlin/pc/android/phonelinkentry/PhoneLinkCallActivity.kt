@@ -52,6 +52,9 @@ class PhoneLinkCallActivity : ComponentActivity() {
     private lateinit var audio: AudioManager
     private var ownsMode = false
     private var ringtone: Ringtone? = null
+    /** 2.2.41: chosen ring (Default ringtone) played with its trim; null when the phone default ring is used. */
+    private var chosenRing: android.media.MediaPlayer? = null
+    private var chosenRingJob: kotlinx.coroutines.Job? = null
     private var afterMic: (() -> Unit)? = null
     private var localError by mutableStateOf<JmpCall?>(null)
     /** 2.2.38: the line this call screen belongs to (from the intent or the ringing line), not just the saved selected line. */
@@ -189,7 +192,10 @@ class PhoneLinkCallActivity : ComponentActivity() {
     /** Ring while incoming (the notification rings when KeyLine is in the background); call audio mode and speaker while in a call. */
     private fun route(c: JmpCall?) {
         val ringing = c?.state == JmpCall.State.INCOMING
-        if (ringing && ringtone == null && pc.android.phonelink.PhoneLinkRingPolicy.shouldPlayRingtoneSound(audio.ringerMode)) runCatching {
+        // 2.2.41: the chosen ring, unless it is missing or unreadable; then the phone default ring as before.
+        val chosen = if (ringing && ringtone == null && chosenRing == null) chosenRingToPlay() else null
+        if (chosen != null) startChosenRing(chosen)
+        else if (ringing && ringtone == null && chosenRing == null && pc.android.phonelink.PhoneLinkRingPolicy.shouldPlayRingtoneSound(audio.ringerMode)) runCatching {
             ringtone = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))?.also {
                 it.audioAttributes = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
@@ -198,11 +204,69 @@ class PhoneLinkCallActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT >= 28) it.isLooping = true
                 it.play()
             }
-        } else if (!ringing) { runCatching { ringtone?.stop() }; ringtone = null }
+        } else if (!ringing) { runCatching { ringtone?.stop() }; ringtone = null; stopChosenRing() }
         val inCall = c != null && c.live && !ringing && c.sid == calls.call.value?.sid
         if (inCall && !ownsMode) { audio.mode = AudioManager.MODE_IN_COMMUNICATION; ownsMode = true }
         speaker(inCall && c?.speaker == true)
         if (!inCall && ownsMode) { audio.mode = AudioManager.MODE_NORMAL; ownsMode = false }
+    }
+
+    /** The saved global ring when one is chosen and can be opened, else null (phone default ring). */
+    private fun chosenRingToPlay(): pc.android.sounds.KeylineSoundChoice? {
+        val c = runCatching { pc.android.sounds.KeylineSoundChoices.globalRing(this) }.getOrNull() ?: return null
+        val uri = c.uri?.takeIf { it.isNotBlank() && it != pc.android.sounds.KeylineSoundChoices.SILENT } ?: return null
+        val readable = runCatching { contentResolver.openAssetFileDescriptor(android.net.Uri.parse(uri), "r")?.use { true } ?: false }.getOrDefault(false)
+        return if (readable) c else null
+    }
+
+    /**
+     * Plays the chosen ring in the trim saved with it, repeating. Silent or vibrate: no sound, like the phone default ring.
+     * Do Not Disturb: no sound unless calls may ring (repeat callers, starred contacts), as the system decides for calls.
+     */
+    private fun startChosenRing(c: pc.android.sounds.KeylineSoundChoice) {
+        val normal = pc.android.phonelink.PhoneLinkRingPolicy.shouldPlayRingtoneSound(audio.ringerMode)
+        val dndAllows = runCatching {
+            val nm = getSystemService(android.app.NotificationManager::class.java)
+            when (nm.currentInterruptionFilter) {
+                android.app.NotificationManager.INTERRUPTION_FILTER_ALL, android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN -> true
+                android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY ->
+                    nm.notificationPolicy.priorityCategories and android.app.NotificationManager.Policy.PRIORITY_CATEGORY_CALLS != 0
+                else -> false
+            }
+        }.getOrDefault(true)
+        val player = runCatching {
+            android.media.MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                setDataSource(this@PhoneLinkCallActivity, android.net.Uri.parse(c.uri))
+                prepare()
+            }
+        }.getOrNull()
+        if (player == null) {
+            // Could not open it after all: phone default ring.
+            if (normal) runCatching {
+                ringtone = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))?.also {
+                    it.audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+                    if (Build.VERSION.SDK_INT >= 28) it.isLooping = true
+                    it.play()
+                }
+            }
+            return
+        }
+        chosenRing = player
+        val clip = c.durationMs.coerceIn(500, 30_000).toLong()
+        chosenRingJob = lifecycleScope.launch {
+            while (chosenRing === player) {
+                if (normal && dndAllows) runCatching { player.seekTo(c.startMs); player.start() }
+                delay(clip)
+                runCatching { if (player.isPlaying) player.pause() }
+            }
+        }
+    }
+
+    private fun stopChosenRing() {
+        chosenRingJob?.cancel(); chosenRingJob = null
+        chosenRing?.let { p -> runCatching { p.stop() }; runCatching { p.release() } }
+        chosenRing = null
     }
 
     private fun speaker(on: Boolean) = runCatching {
@@ -217,6 +281,7 @@ class PhoneLinkCallActivity : ComponentActivity() {
 
     override fun onDestroy() {
         runCatching { ringtone?.stop() }; ringtone = null
+        stopChosenRing()
         engine?.let { e -> calls.detach(e); if (isFinishing && calls.call.value?.live == true) calls.hangUp(); e.destroy() }
         engine = null
         if (ownsMode) { speaker(false); audio.mode = AudioManager.MODE_NORMAL; ownsMode = false }

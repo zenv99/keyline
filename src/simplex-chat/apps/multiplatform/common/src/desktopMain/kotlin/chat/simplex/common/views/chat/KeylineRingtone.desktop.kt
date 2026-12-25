@@ -18,6 +18,18 @@ actual fun keylineStopIncomingRing() {
   SoundPlayer.stop()
 }
 
+actual fun keylineMessageSoundLabel(): String = "Default"
+
+actual val keylineMessageSoundRevision: androidx.compose.runtime.State<Int> = androidx.compose.runtime.mutableStateOf(0)
+
+@Composable
+actual fun KeylineMessageSoundPicker(close: () -> Unit) {
+  ColumnWithScrollBar {
+    AppBarTitle("Message sound")
+    Text("The message sound can be chosen on an Android phone.", Modifier.padding(DEFAULT_PADDING))
+  }
+}
+
 @Composable
 actual fun KeylineRingtonePicker(contactId: Long?, close: () -> Unit) {
   ColumnWithScrollBar {

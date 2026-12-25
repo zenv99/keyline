@@ -104,5 +104,15 @@ object KeylineRingtones {
 expect fun keylineStartIncomingRing(scope: CoroutineScope, sound: Boolean, contactId: Long?)
 expect fun keylineStopIncomingRing()
 
+/** 2.2.41: pick the sound for message alerts (KeyLine messages and My Number texts). Each sound has Play / Stop. */
+@Composable
+expect fun KeylineMessageSoundPicker(close: () -> Unit)
+
+/** 2.2.41: name of the saved message sound, "Default" when none is chosen. */
+expect fun keylineMessageSoundLabel(): String
+
+/** 2.2.41: changes whenever the message sound is saved, so settings rows refresh. */
+expect val keylineMessageSoundRevision: androidx.compose.runtime.State<Int>
+
 @Composable
 expect fun KeylineRingtonePicker(contactId: Long?, close: () -> Unit)

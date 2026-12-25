@@ -72,6 +72,6 @@ class Keyline2214NtfCountTest {
     assertTrue(n.substringAfter("fun cancelNotificationsForReadChats").substringBefore("fun displayNotification").contains("ntfCount.reset(id)"))
     assertTrue(n.substringAfter("fun cancelAllNotifications").contains("ntfCount.resetAll()"))
     // lock-screen text counts too
-    assertTrue(n.contains("pcPublicVersion(MessageChannel, if (chat.simplex.common.PcBranding.KEYLINE) newText"))
+    assertTrue(n.contains("pcPublicVersion(msgChannel, if (chat.simplex.common.PcBranding.KEYLINE) newText"))
   }
 }
