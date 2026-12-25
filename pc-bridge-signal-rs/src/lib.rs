@@ -23,7 +23,7 @@ use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jint, jlong, jstring};
 use presage::libsignal_service::configuration::SignalServers;
 use presage::libsignal_service::content::{Content, ContentBody, DataMessage, ReceiptMessage};
-use presage::libsignal_service::prelude::proto::attachment_pointer;
+use presage::libsignal_service::proto::attachment_pointer;
 use presage::libsignal_service::protocol::ServiceId;
 use presage::libsignal_service::sender::AttachmentSpec;
 use presage::manager::Registered;
@@ -32,7 +32,6 @@ use presage::model::messages::Received;
 use presage::Manager;
 use presage_store_sqlite::SqliteStore;
 use serde_json::json;
-use tokio::runtime::Runtime;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
@@ -67,15 +66,63 @@ impl SignalSession {
     }
 }
 
-fn runtime() -> &'static Runtime {
-    static RT: OnceLock<Runtime> = OnceLock::new();
-    RT.get_or_init(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .expect("tokio runtime")
+// presage futures are not Send (they hold thread-local RNGs and store trait objects),
+// so all async work runs on one thread with a current-thread runtime and a LocalSet.
+type LocalJob = Box<dyn FnOnce() + Send>;
+
+fn local_jobs() -> &'static tokio::sync::mpsc::UnboundedSender<LocalJob> {
+    static TX: OnceLock<tokio::sync::mpsc::UnboundedSender<LocalJob>> = OnceLock::new();
+    TX.get_or_init(|| {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<LocalJob>();
+        std::thread::Builder::new()
+            .name("klsignal".into())
+            .spawn(move || {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("tokio runtime");
+                let local = tokio::task::LocalSet::new();
+                local.block_on(&rt, async move {
+                    while let Some(job) = rx.recv().await {
+                        job();
+                    }
+                });
+            })
+            .expect("klsignal thread");
+        tx
     })
+}
+
+fn spawn_local_task<F, Fut>(make: F) -> JoinHandle<()>
+where
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = ()> + 'static,
+{
+    let (tx, rx) = std::sync::mpsc::channel();
+    local_jobs()
+        .send(Box::new(move || {
+            let handle = tokio::task::spawn_local(make());
+            let _ = tx.send(handle);
+        }))
+        .expect("klsignal thread stopped");
+    rx.recv().expect("klsignal task start")
+}
+
+fn block_on_local<F, Fut, T>(make: F) -> T
+where
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = T> + 'static,
+    T: Send + 'static,
+{
+    let (tx, rx) = std::sync::mpsc::channel();
+    local_jobs()
+        .send(Box::new(move || {
+            tokio::task::spawn_local(async move {
+                let _ = tx.send(make().await);
+            });
+        }))
+        .expect("klsignal thread stopped");
+    rx.recv().expect("klsignal task result")
 }
 
 fn sessions() -> &'static Mutex<HashMap<i64, Arc<SignalSession>>> {
@@ -174,7 +221,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeStartQr
         .unwrap_or_else(|_| "KeyLine".into());
 
     let sess = session.clone();
-    let task = runtime().spawn(async move {
+    let task = spawn_local_task(move || async move {
         let url = format!("sqlite://{}", sess.db_path);
         let store = match SqliteStore::open_with_passphrase(
             &url,
@@ -192,7 +239,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeStartQr
 
         let (tx, rx) = oneshot::channel();
         let sess_qr = sess.clone();
-        let qr_task = tokio::spawn(async move {
+        let qr_task = tokio::task::spawn_local(async move {
             if let Ok(link_url) = rx.await {
                 sess_qr.emit(json!({
                     "type": "qr",
@@ -219,7 +266,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeStartQr
                 sess.emit(json!({"type": "pair_error", "message": "Could not link Signal."}));
             }
         }
-    });
+    }));
 
     if let Ok(mut bg) = session.bg_task.lock() {
         if let Some(old) = bg.take() {
@@ -240,7 +287,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeConnect
         return 0;
     };
     let sess = session.clone();
-    let task = runtime().spawn(async move {
+    let task = spawn_local_task(move || async move {
         let url = format!("sqlite://{}", sess.db_path);
         let store = match SqliteStore::open_with_passphrase(
             &url,
@@ -268,7 +315,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeConnect
                 sess.emit(json!({"type": "logged_out", "reason": "Signal is not linked on this phone."}));
             }
         }
-    });
+    }));
     if let Ok(mut bg) = session.bg_task.lock() {
         if let Some(old) = bg.take() {
             old.abort();
@@ -303,7 +350,7 @@ async fn handle_received_content(
     content: Content,
 ) {
     let sender = content.metadata.sender.raw_uuid().to_string();
-    let ts = content.metadata.timestamp;
+    let ts = content.metadata.client_timestamp.timestamp_millis().max(0) as u64;
     match content.body {
         ContentBody::DataMessage(dm) => {
             let is_group = dm.group_v2.is_some();
@@ -355,8 +402,8 @@ async fn handle_received_content(
         }
         ContentBody::ReceiptMessage(rm) => {
             let status = match rm.r#type {
-                Some(t) if t == presage::libsignal_service::content::receipt_message::Type::Read as i32 => "READ",
-                Some(t) if t == presage::libsignal_service::content::receipt_message::Type::Delivery as i32 => "DELIVERED",
+                Some(t) if t == presage::libsignal_service::proto::receipt_message::Type::Read as i32 => "READ",
+                Some(t) if t == presage::libsignal_service::proto::receipt_message::Type::Delivery as i32 => "DELIVERED",
                 _ => return,
             };
             let ids: Vec<String> = rm.timestamp.iter().map(|t| format!("sig-{t}")).collect();
@@ -392,7 +439,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeSendTex
         return std::ptr::null_mut();
     };
     let ts = now_ms();
-    let res: Result<serde_json::Value, String> = runtime().block_on(async {
+    let res: Result<serde_json::Value, String> = block_on_local(|| async {
         let mut guard = session.manager.lock().await;
         let mgr = guard.as_mut().ok_or_else(|| "Signal is not connected.".to_string())?;
         let dm = DataMessage {
@@ -452,7 +499,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeSendAtt
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     let ts = now_ms();
-    let res: Result<serde_json::Value, String> = runtime().block_on(async {
+    let res: Result<serde_json::Value, String> = block_on_local(|| async {
         let mut guard = session.manager.lock().await;
         let mgr = guard.as_mut().ok_or_else(|| "Signal is not connected.".to_string())?;
         let spec = AttachmentSpec {
@@ -525,16 +572,16 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeMarkRea
     }
     let Ok(uuid) = Uuid::parse_str(&recip) else { return };
     let ts = now_ms();
-    runtime().spawn(async move {
+    spawn_local_task(move || async move {
         let mut guard = session.manager.lock().await;
         if let Some(mgr) = guard.as_mut() {
             let rm = ReceiptMessage {
-                r#type: Some(presage::libsignal_service::content::receipt_message::Type::Read as i32),
+                r#type: Some(presage::libsignal_service::proto::receipt_message::Type::Read as i32),
                 timestamp: timestamps,
             };
             let _ = mgr.send_message(ServiceId::Aci(uuid.into()), rm, ts).await;
         }
-    });
+    }));
 }
 
 #[unsafe(no_mangle)]
@@ -560,7 +607,7 @@ mod tests {
 
     #[tokio::test]
     async fn sqlcipher_store_is_encrypted_at_rest_and_rejects_wrong_key() {
-        let dir = std::env::temp_dir().join(format!("klsignal-test-{}", Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("klsignal-test-{}", Uuid::from_u128(now_ms() as u128 ^ (std::process::id() as u128) << 64)));
         std::fs::create_dir_all(&dir).unwrap();
         let db_path = dir.join("signal.sqlcipher");
         let path_str = db_path.to_str().unwrap();
