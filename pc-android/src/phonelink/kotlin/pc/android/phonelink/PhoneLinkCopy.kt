@@ -581,10 +581,40 @@ object PhoneLinkCopy {
     const val TEXT_BLOCKED_LIMIT = "JMP stopped this text. Try again later, or text JMP support."
     const val TEXT_BLOCKED_EXPIRED = "JMP says this line has expired. Top up, then try again."
     const val TEXT_BLOCKED_OTHER = "JMP says:"
+    const val TEXT_SENT = "Sent"
+    const val TEXT_DELIVERED = "Delivered"
+    const val MEDIA_PHOTO = "Photo"
+    const val MEDIA_VOICE = "Voice message"
+    const val MEDIA_FILE = "File"
+    const val MEDIA_PLAY = "Play"
+    const val MEDIA_SAVED = "Saved."
+    const val SAVE_MEDIA = "Save"
+    const val SHARE_MEDIA = "Share"
+    const val ATTACH_PHOTO = "Add photo"
+    const val VOICE_RECORD = "Voice message"
+    const val VOICE_STOP = "Stop"
+    const val VOICE_SEND = "Send"
+    const val VOICE_CANCEL = "Cancel"
+    const val VOICE_FAILED = "Couldn't record audio."
+    const val VOICE_HOLD_HINT = "Hold to record"
+    const val VOICE_SLIDE_CANCEL = "Slide to cancel"
+    const val VOICEMAIL_LABEL = "Voicemail"
+    const val VOICEMAIL_TRANSCRIPT = "Transcript"
+    const val LOAD_MEDIA_PROMPT = "Tap to load (site sees connection)"
+    const val TAP_TO_LOAD_TRUSTED = "Tap to load"
+    const val LOADING_MEDIA = "Loading..."
+    const val GROUP_READ_ONLY = "Group texts can't be replied to yet."
+    const val FAIL_UPLOAD_UNSUPPORTED = "Server doesn't support sending media."
+    const val FAIL_MEDIA_TOO_LARGE = "File is too large to send."
+    const val FAIL_UPLOAD_FAILED = "Upload failed. Tap to try again."
+
     fun blockedText(r: pc.android.phonelink.jmp.JmpSendFail.Reason): String = when (r.kind) {
         pc.android.phonelink.jmp.JmpSendFail.Kind.NEW_NUMBER -> TEXT_BLOCKED_NEW
         pc.android.phonelink.jmp.JmpSendFail.Kind.LIMIT -> TEXT_BLOCKED_LIMIT
         pc.android.phonelink.jmp.JmpSendFail.Kind.EXPIRED -> TEXT_BLOCKED_EXPIRED
+        pc.android.phonelink.jmp.JmpSendFail.Kind.UPLOAD_UNSUPPORTED -> FAIL_UPLOAD_UNSUPPORTED
+        pc.android.phonelink.jmp.JmpSendFail.Kind.MEDIA_TOO_LARGE -> FAIL_MEDIA_TOO_LARGE
+        pc.android.phonelink.jmp.JmpSendFail.Kind.UPLOAD_FAILED -> r.jmpText ?: FAIL_UPLOAD_FAILED
         pc.android.phonelink.jmp.JmpSendFail.Kind.OTHER -> r.jmpText?.let { "$TEXT_BLOCKED_OTHER $it" } ?: TEXT_FAILED_BANNER
     }
     const val REFER_COPY_INVITE = "Copy invite"
@@ -611,7 +641,14 @@ object PhoneLinkCopy {
     val CALL_STRINGS: List<String> = listOf(CALL, CALL_TITLE, CALL_CALLING, CALL_RINGING, CALL_INCOMING, CALL_CONNECTING, CALL_ENDED, CALL_FAILED,
         CALL_ANSWER, CALL_DECLINE, CALL_HANG_UP, CALL_MUTE, CALL_SPEAKER, CALL_KEYPAD, CALL_CLOSE, CALL_MIC_OFF, CALL_OFFLINE)
 
-    val NEW_STRINGS: List<String> get() = CALL_STRINGS + ONB_STRINGS + TABS_STRINGS + V238_STRINGS + listOf(
+    val V241_MEDIA_STRINGS: List<String> get() = listOf(
+        TEXT_SENT, TEXT_DELIVERED, MEDIA_PHOTO, MEDIA_VOICE, MEDIA_FILE, MEDIA_PLAY, MEDIA_SAVED,
+        SAVE_MEDIA, SHARE_MEDIA, ATTACH_PHOTO, VOICE_RECORD, VOICE_STOP, VOICE_SEND, VOICE_CANCEL,
+        VOICE_FAILED, VOICE_HOLD_HINT, VOICE_SLIDE_CANCEL, VOICEMAIL_LABEL, VOICEMAIL_TRANSCRIPT, LOAD_MEDIA_PROMPT, TAP_TO_LOAD_TRUSTED,
+        LOADING_MEDIA, GROUP_READ_ONLY, FAIL_UPLOAD_UNSUPPORTED, FAIL_MEDIA_TOO_LARGE, FAIL_UPLOAD_FAILED,
+    )
+
+    val NEW_STRINGS: List<String> get() = CALL_STRINGS + ONB_STRINGS + TABS_STRINGS + V238_STRINGS + V241_MEDIA_STRINGS + listOf(
         MONTHLY_TITLE, PLAN_1M, SAVE_YEARLY, NEW_RENEW, ROW_PHONE_LINK_PRICE_MONTH, COSTS_TITLE,
         CODE_LABEL, CODE_UNLOCK, CODE_BAD, CODE_EXPIRED, PAY_NOTE, NO_911_NOTICE, NEW_HAVE_KEY, NEW_KEY_LABEL, NEW_UNLOCK, NEW_KEY_BAD, NEW_KEY_ENDED, NEW_TEST_MODE, NEW_COMING_SOON, NEW_MOVE_BUTTON, NEW_AD_FREE,
         MOVE_INTRO, MOVE_WHERE, MOVE_KEEP, MOVE_AFTER, MOVE_REPLACES, GN_PAY_JMP_OTHER_NOTE, GN_PAY_JMP_OTHER_BTN, MOVE_TEXTNOW, MOVE_GOOGLE_VOICE, MOVE_CARRIER, MOVE_OTHER, MOVE_SIGN_UP, MOVE_LNP, MOVE_TIME,

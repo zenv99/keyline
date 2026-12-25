@@ -36,6 +36,14 @@ interface JmpTransport {
         fun onJingle(fromJid: String, childXml: String): Boolean = false
         /** 2.2.38: a carbons element (XEP-0280) with the outer stanza's sender; the client checks it is really from us. */
         fun onCarbon(outerFrom: String?, carbonXml: String, outerDelayed: Boolean = false) {}
+        /** 2.2.41: incoming message that may carry OOB/SIMS media, voicemail subject, or group addressing. */
+        fun onMediaMessage(
+            fromJid: String, body: String?, oobUrl: String?, oobDesc: String?, subject: String?, stanzaId: String?,
+            mimeHint: String? = null, sizeHint: Long = 0L, nameHint: String? = null,
+            isGroup: Boolean = false, groupAddresses: List<String> = emptyList(),
+        ) { if (body != null && !isGroup) onMessage(fromJid, body, stanzaId) }
+        /** 2.2.41: XEP-0184 delivery receipt (<received xmlns='urn:xmpp:receipts' id='...'/>). */
+        fun onDeliveryReceipt(fromJid: String, receiptId: String) {}
     }
     var listener: Listener?
     /** Connects and signs in (resuming if possible). Throws [JmpAuthException] for a wrong JID or password. */
@@ -44,6 +52,8 @@ interface JmpTransport {
     val connected: Boolean
     /** Sends a chat message with stanza id [id] (acks and errors come back with it). */
     fun send(toJid: String, body: String, id: String)
+    /** 2.2.41: sends a chat message carrying XEP-0066 OOB media + XEP-0184 receipt request. */
+    fun sendMedia(toJid: String, body: String, oobUrl: String, id: String) = send(toJid, body, id)
     /** One IQ round trip; [childXml] is the IQ child, the result is the response child ("" for an empty result). */
     fun iq(toJid: String, type: String, childXml: String, timeoutMs: Long = 30_000): String
     /** XEP-0352: active while KeyLine is on screen, inactive in the background (if the server supports it). */
@@ -59,13 +69,17 @@ interface JmpTransport {
 class JmpAuthException(msg: String) : Exception(msg)
 class JmpIqException(val condition: String, msg: String) : Exception(msg)
 
-/** A text in a thread. [thread] is the other side's E.164 number, or [JmpAddress.SERVICE_THREAD]. */
-data class JmpText(val id: String, val thread: String, val out: Boolean, val body: String, val atMs: Long, val state: State) {
-    enum class State { SENDING, SENT, FAILED, RECEIVED }
+/** A text or media message in a thread. [thread] is the other side's E.164 number, [JmpAddress.SERVICE_THREAD], or a group key. */
+data class JmpText(
+    val id: String, val thread: String, val out: Boolean, val body: String, val atMs: Long, val state: State,
+    val media: JmpMedia? = null, val groupSender: String? = null,
+) {
+    enum class State { SENDING, SENT, DELIVERED, FAILED, RECEIVED }
 }
 
 /** Encrypted local files in noBackupFilesDir: one for the sign-in, one for texts. Wrapped with the Keystore key like the unlock code. */
 class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
+    internal val mediaDir: File get() = File(dir, "jmp-media")
     private fun write(name: String, data: ByteArray) { dir.mkdirs(); val t = File(dir, "$name.tmp"); t.writeBytes(wrapper.wrap(data)); check(t.renameTo(File(dir, name))) }
     private fun read(name: String): ByteArray? = File(dir, name).takeIf { it.exists() }?.let { f -> runCatching { wrapper.unwrap(f.readBytes()) }.getOrNull() }
     private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
@@ -78,11 +92,26 @@ class JmpVault(private val dir: File, private val wrapper: SeedWrapper) {
         return runCatching { JmpAccount(un64(p[1]), un64(p[2])) }.getOrNull()
     }
     fun saveTexts(list: List<JmpText>) = write(TEXTS, list.joinToString("\n") { t ->
-        listOf("T1", b64(t.id), b64(t.thread), if (t.out) "o" else "i", b64(t.body), t.atMs.toString(), t.state.name).joinToString("|")
+        if (t.media == null && t.groupSender == null) {
+            listOf("T1", b64(t.id), b64(t.thread), if (t.out) "o" else "i", b64(t.body), t.atMs.toString(), t.state.name).joinToString("|")
+        } else {
+            val mStr = t.media?.let { JmpMediaCodec.encode(it) } ?: ""
+            val gStr = t.groupSender ?: ""
+            listOf("T2", b64(t.id), b64(t.thread), if (t.out) "o" else "i", b64(t.body), t.atMs.toString(), t.state.name, b64(mStr), b64(gStr)).joinToString("|")
+        }
     }.toByteArray(Charsets.US_ASCII))
     fun texts(): List<JmpText> = read(TEXTS)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
-        val p = l.split('|'); if (p.size != 7 || p[0] != "T1") return@mapNotNull null
-        runCatching { JmpText(un64(p[1]), un64(p[2]), p[3] == "o", un64(p[4]), p[5].toLong(), JmpText.State.valueOf(p[6])) }.getOrNull()
+        val p = l.split('|')
+        when {
+            p.size == 7 && p[0] == "T1" -> runCatching {
+                JmpText(un64(p[1]), un64(p[2]), p[3] == "o", un64(p[4]), p[5].toLong(), JmpText.State.valueOf(p[6]))
+            }.getOrNull()
+            p.size == 9 && p[0] == "T2" -> runCatching {
+                val mRaw = un64(p[7]); val gRaw = un64(p[8]).takeIf { it.isNotEmpty() }
+                JmpText(un64(p[1]), un64(p[2]), p[3] == "o", un64(p[4]), p[5].toLong(), JmpText.State.valueOf(p[6]), JmpMediaCodec.decode(mRaw), gRaw)
+            }.getOrNull()
+            else -> null
+        }
     }?.toList() ?: emptyList()
     /** A sign-in KeyLine just made (in-app sign-up) whose registration answer hasn't come back yet. Same encryption. */
     fun savePending(a: JmpAccount) = write(PENDING, ("JA1|" + b64(a.jid) + "|" + b64(a.password)).toByteArray(Charsets.US_ASCII))
@@ -197,6 +226,13 @@ class JmpClient(
     private val _texts = MutableStateFlow(vault.texts())
     val texts: StateFlow<List<JmpText>> = _texts
     @Volatile var notifier: JmpNotifier? = null
+    /** 2.2.41: HTTPS media uploader/downloader (uses Tor SOCKS5 when net.viaTor is true). Overridable in tests. */
+    @Volatile var mediaHttp: JmpMediaHttp = JmpMediaHttp()
+    val mediaDir: File get() = vault.mediaDir
+    @Volatile private var cachedUpload: Pair<String, JmpHttpUpload.UploadService?>? = null
+    val uploadHost: String? get() = cachedUpload?.second?.jid?.lowercase()
+    private val _downloadingMedia = MutableStateFlow<Set<String>>(emptySet())
+    val downloadingMedia: StateFlow<Set<String>> = _downloadingMedia
     /**
      * 2.2.32: false when this line has no phone number yet. Then SMS is refused (send/retry/outbox return nothing or
      * mark the text FAILED) instead of leaving a text that looks sent. Set by JmpRuntime.
@@ -609,18 +645,88 @@ class JmpClient(
     }
 
     override fun onMessage(fromJid: String, body: String, stanzaId: String?) {
-        val thread = JmpAddress.threadFor(fromJid) ?: return   // KeyLine is not a general XMPP client: only JMP
-        if (body.isBlank()) return
-        lastTrafficMs = clock()
-        receive(thread, body, stanzaId, clock())
+        onMediaMessage(fromJid, body, null, null, null, stanzaId)
     }
 
-    /** One received text, from the direct copy or a carbon. A duplicate gives no second row, alert or unread. */
-    private fun receive(thread: String, body: String, id: String?, atMs: Long) {
-        val fresh = add(JmpText(id ?: newId(), thread, false, body, atMs, JmpText.State.RECEIVED), dupWindowMs = if (id == null) DUP_WINDOW_MS else 0L)
+    override fun onMediaMessage(
+        fromJid: String, body: String?, oobUrl: String?, oobDesc: String?, subject: String?, stanzaId: String?,
+        mimeHint: String?, sizeHint: Long, nameHint: String?, isGroup: Boolean, groupAddresses: List<String>,
+    ) {
+        val bareFrom = fromJid.substringBefore('/').lowercase()
+        val domainFrom = bareFrom.substringAfter('@', "")
+        val isGatewaySubdomain = domainFrom == JmpAddress.GATEWAY || domainFrom.endsWith("." + JmpAddress.GATEWAY)
+        val groupThread: String? = when {
+            isGroup && groupAddresses.size >= 2 && isGatewaySubdomain -> JmpGroupThread.forParticipants(groupAddresses)
+            isGroup && isGatewaySubdomain -> JmpGroupThread.forRoom(fromJid)
+            else -> null
+        }
+        val thread = groupThread ?: JmpAddress.threadFor(fromJid) ?: return   // KeyLine is not a general XMPP client: only JMP
+        val groupSender: String? = if (groupThread != null) {
+            val res = fromJid.substringAfter('/', "").takeIf { it.isNotEmpty() }
+            val senderNum = JmpAddress.threadFor(fromJid)?.takeIf { it != JmpAddress.SERVICE_THREAD }
+            senderNum?.let { JmpAddress.pretty(it) } ?: res ?: bareFrom.substringBefore('@')
+        } else null
+
+        val parsed = JmpOob.parseIncoming(body, oobUrl, oobDesc, subject, mimeHint, sizeHint, nameHint) ?: return
+        lastTrafficMs = clock()
+        val at = clock()
+        if (parsed.isTranscriptOnly) {
+            attachVoicemailTranscript(thread, parsed.body, stanzaId, at, groupSender)
+            return
+        }
+        receive(thread, parsed.body, stanzaId, at, parsed.media, groupSender)
+    }
+
+    private fun attachVoicemailTranscript(thread: String, transcript: String, id: String?, atMs: Long, groupSender: String?) {
+        val attached = synchronized(lock) {
+            val cur = _texts.value
+            val idx = cur.indexOfLast {
+                it.thread == thread && !it.out && it.media?.kind == JmpMedia.Kind.VOICEMAIL &&
+                    it.media.transcript.isNullOrBlank() && kotlin.math.abs(atMs - it.atMs) <= 600_000L
+            }
+            if (idx >= 0) {
+                val orig = cur[idx]
+                val updated = orig.copy(media = orig.media!!.copy(transcript = transcript))
+                val next = cur.toMutableList().also { it[idx] = updated }
+                _texts.value = next; runCatching { vault.saveTexts(next) }
+                true
+            } else false
+        }
+        if (!attached) {
+            val media = JmpMedia(kind = JmpMedia.Kind.VOICEMAIL, transcript = transcript)
+            receive(thread, "", id, atMs, media, groupSender)
+        }
+    }
+
+    /** One received text or media item, from the direct copy or a carbon. A duplicate gives no second row, alert or unread. */
+    private fun receive(thread: String, body: String, id: String?, atMs: Long, media: JmpMedia? = null, groupSender: String? = null) {
+        val itemId = id ?: newId()
+        val item = JmpText(itemId, thread, false, body, atMs, JmpText.State.RECEIVED, media, groupSender)
+        val fresh = add(item, dupWindowMs = if (id == null) DUP_WINDOW_MS else 0L)
         if (!fresh) return
+        val preview = body.ifBlank {
+            when (media?.kind) {
+                JmpMedia.Kind.IMAGE -> "Photo"
+                JmpMedia.Kind.AUDIO -> "Voice message"
+                JmpMedia.Kind.VOICEMAIL -> "Voicemail"
+                JmpMedia.Kind.FILE -> "File"
+                null -> ""
+            }
+        }
         // On screen = this thread is open AND the app is in front with the screen on (2.2.38).
-        if (openThread == thread && onScreen) markRead(thread) else notifier?.onText(thread, body)
+        if (openThread == thread && onScreen) markRead(thread) else if (preview.isNotEmpty()) notifier?.onText(thread, preview)
+        val url = media?.url
+        if (url != null && JmpMediaPolicy.isTrustedHost(url, vault.account()?.domain, uploadHost)) {
+            downloadMedia(itemId, allowUntrusted = false)
+        }
+    }
+
+    override fun onDeliveryReceipt(fromJid: String, receiptId: String) {
+        JmpAddress.threadFor(fromJid) ?: return
+        lastTrafficMs = clock()
+        update(receiptId) {
+            if (it.out && (it.state == JmpText.State.SENDING || it.state == JmpText.State.SENT)) it.copy(state = JmpText.State.DELIVERED) else it
+        }
     }
 
     /** 2.2.38: whether Message Carbons are on for this stream (set after the server confirmed). */
@@ -644,13 +750,19 @@ class JmpClient(
         val late = c.delayed || outerDelayed   // a stored copy: the delay stamp may sit on the inner message, the forward or the outer message
         if (c.sent) {
             val thread = JmpAddress.threadFor(c.to) ?: return
-            val body = c.body?.takeIf { it.isNotBlank() }
-            if (body != null) add(JmpText(c.id ?: newId(), thread, true, body, at, JmpText.State.SENT), dupWindowMs = if (c.id == null) DUP_WINDOW_MS else 0L)   // no alert, no unread
+            val parsed = JmpOob.parseIncoming(c.body, c.oobUrl, c.oobDesc, c.subject)
+            if (parsed != null && !parsed.isTranscriptOnly) {
+                add(JmpText(c.id ?: newId(), thread, true, parsed.body, at, JmpText.State.SENT, parsed.media), dupWindowMs = if (c.id == null) DUP_WINDOW_MS else 0L)   // no alert, no unread
+            }
             if (!late) c.jmi.forEach { calls.onJmiSent(c.to, it) }
         } else {
             val thread = JmpAddress.threadFor(c.from) ?: return
-            val body = c.body?.takeIf { it.isNotBlank() }
-            if (body != null) receive(thread, body, c.id, at)
+            c.receiptId?.let { rid -> onDeliveryReceipt(c.from, rid) }
+            val parsed = JmpOob.parseIncoming(c.body, c.oobUrl, c.oobDesc, c.subject)
+            if (parsed != null) {
+                if (parsed.isTranscriptOnly) attachVoicemailTranscript(thread, parsed.body, c.id, at, null)
+                else receive(thread, parsed.body, c.id, at, parsed.media)
+            }
             // A stored (delayed) copy never starts a ring. A live one is the same call as the direct copy: the call manager ignores a repeated sid.
             if (!late) c.jmi.forEach { calls.onJmi(c.from, it) }
         }
@@ -734,15 +846,161 @@ class JmpClient(
         setReason(id, null)
         update(id) { it.copy(state = JmpText.State.SENDING) }; if (transport.connected) scope.launch(io) { sendNow(t) } }
 
-    private fun sendNow(t: JmpText) {
-        if (!phoneNumberOk()) { update(t.id) { it.copy(state = JmpText.State.FAILED) }; return }
-        try {
-            transport.send(JmpAddress.jidFor(t.thread), t.body, t.id)
-            lastTrafficMs = clock()
-        } catch (e: Exception) { /* stays SENDING; goes again on the next sign-in */ }
+    /** 2.2.41: queues a photo or voice message for [number] (E.164). Persisted before upload so restart mid-send resumes. */
+    fun sendMedia(number: String, localFile: File, mime: String, kind: JmpMedia.Kind, caption: String = "", durationMs: Long = 0L): JmpText? {
+        if (!phoneNumberOk()) return null
+        val n = JmpAddress.normalize(number) ?: return null
+        if (!localFile.exists() || localFile.length() <= 0L) return null
+        val cap = caption.trim()
+        val media = JmpMedia(kind = kind, mime = mime, localPath = localFile.absolutePath, sizeBytes = localFile.length(), durationMs = durationMs, name = localFile.name)
+        val t = JmpText(newId(), n, true, cap, clock(), JmpText.State.SENDING, media)
+        add(t)
+        if (transport.connected) scope.launch(io) { sendNow(t) }
+        return t
     }
 
-    private fun flushOutbox() { _texts.value.filter { it.out && it.state == JmpText.State.SENDING }.forEach { sendNow(it) } }
+    /** 2.2.41: downloads an incoming media attachment over HTTPS + Tor/proxy. Untrusted hosts require allowUntrusted=true. */
+    fun downloadMedia(textId: String, allowUntrusted: Boolean = false) { scope.launch(io) { downloadMediaSync(textId, allowUntrusted) } }
+
+    internal fun downloadMediaSync(textId: String, allowUntrusted: Boolean = false): Boolean {
+        val item = _texts.value.firstOrNull { it.id == textId } ?: return false
+        val media = item.media ?: return false
+        val url = media.url ?: return false
+        if (media.hasLocalFile) return true
+        if (!JmpMediaPolicy.isHttpsUrl(url)) return false
+        val trusted = JmpMediaPolicy.isTrustedHost(url, vault.account()?.domain, uploadHost)
+        if (!trusted && !allowUntrusted) return false
+        synchronized(lock) {
+            if (textId in _downloadingMedia.value) return false
+            _downloadingMedia.value = _downloadingMedia.value + textId
+        }
+        return try {
+            val ext = when (media.kind) { JmpMedia.Kind.IMAGE -> "img"; JmpMedia.Kind.AUDIO, JmpMedia.Kind.VOICEMAIL -> "aud"; JmpMedia.Kind.FILE -> "bin" }
+            val dest = File(mediaDir, "dl_" + textId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(36) + "." + ext)
+            val dl = mediaHttp.download(url, dest, JmpMediaPolicy.MAX_DOWNLOAD_BYTES, net)
+            val resolvedKind = if (media.kind == JmpMedia.Kind.VOICEMAIL) JmpMedia.Kind.VOICEMAIL else JmpOob.classifyKind(dl.mime, url, media.name)
+            updateAny(textId) { cur ->
+                val m = cur.media ?: return@updateAny cur
+                cur.copy(media = m.copy(kind = resolvedKind, localPath = dl.file.absolutePath, mime = dl.mime, sizeBytes = dl.sizeBytes))
+            }
+            true
+        } catch (_: Exception) { false } finally {
+            synchronized(lock) { _downloadingMedia.value = _downloadingMedia.value - textId }
+        }
+    }
+
+    private fun discoverUploadService(): JmpHttpUpload.UploadService? {
+        val domain = vault.account()?.domain ?: return null
+        val cached = cachedUpload
+        if (cached != null && cached.first == domain) return cached.second
+        val found = runCatching {
+            val itemsXml = transport.iq(domain, "get", JmpHttpUpload.DISCO_ITEMS_REQUEST, 15_000)
+            for (jid in JmpHttpUpload.parseDiscoItems(itemsXml)) {
+                val infoXml = runCatching { transport.iq(jid, "get", JmpHttpUpload.DISCO_INFO_REQUEST, 15_000) }.getOrNull() ?: continue
+                JmpHttpUpload.parseUploadInfo(jid, infoXml)?.let { return@runCatching it }
+            }
+            runCatching { transport.iq(domain, "get", JmpHttpUpload.DISCO_INFO_REQUEST, 15_000) }.getOrNull()?.let { JmpHttpUpload.parseUploadInfo(domain, it) }
+        }.getOrNull()
+        cachedUpload = domain to found
+        return found
+    }
+
+    private fun markMediaFailed(id: String, kind: JmpSendFail.Kind, detail: String? = null) {
+        update(id) { it.copy(state = JmpText.State.FAILED) }
+        setReason(id, JmpSendFail.Reason(kind, detail))
+    }
+
+    /** Returns true if the stanza (text or media) was handed to the transport. */
+    private fun sendNow(t: JmpText): Boolean {
+        if (!phoneNumberOk()) { update(t.id) { it.copy(state = JmpText.State.FAILED) }; return false }
+        if (JmpGroupThread.isGroup(t.thread)) { update(t.id) { it.copy(state = JmpText.State.FAILED) }; return false }
+        val cur = _texts.value.firstOrNull { it.id == t.id } ?: t
+        val media = cur.media
+        if (media == null) {
+            try {
+                transport.send(JmpAddress.jidFor(cur.thread), cur.body, cur.id)
+                lastTrafficMs = clock()
+            } catch (_: Exception) { /* stays SENDING; goes again on the next sign-in */ return false }
+            return true
+        }
+        var url = media.url
+        if (url == null) {
+            val file = media.localPath?.let { File(it) }
+            if (file == null || !file.exists() || file.length() <= 0L) { markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
+            val size = file.length()
+            val maxMms = if (media.kind == JmpMedia.Kind.IMAGE) JmpMediaPolicy.MAX_MMS_IMAGE_BYTES.toLong() else JmpMediaPolicy.MAX_MMS_AUDIO_BYTES.toLong()
+            if (size > maxMms) { markMediaFailed(cur.id, JmpSendFail.Kind.MEDIA_TOO_LARGE); return false }
+            val svc = discoverUploadService()
+            if (svc == null) {
+                if (!transport.connected) return false
+                markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_UNSUPPORTED)
+                return false
+            }
+            if (svc.maxFileSize != null && size > svc.maxFileSize) { markMediaFailed(cur.id, JmpSendFail.Kind.MEDIA_TOO_LARGE); return false }
+            val mime = media.mime ?: if (media.kind == JmpMedia.Kind.IMAGE) "image/jpeg" else "audio/mp4"
+            val ext = when (mime) { "image/jpeg" -> "jpg"; "image/png" -> "png"; "audio/mp4" -> "m4a"; "audio/mpeg" -> "mp3"; else -> "bin" }
+            val slot = try {
+                val xml = transport.iq(svc.jid, "get", JmpHttpUpload.buildSlotRequest("media." + ext, size, mime), 20_000)
+                JmpHttpUpload.parseSlot(xml) ?: run { markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
+            } catch (e: JmpIqException) {
+                val kind = if (e.condition == "not-acceptable" || e.condition == "resource-constraint") JmpSendFail.Kind.MEDIA_TOO_LARGE else JmpSendFail.Kind.UPLOAD_FAILED
+                markMediaFailed(cur.id, kind, JmpSendFail.clean(e.message))
+                return false
+            } catch (_: Exception) { return false }
+            try {
+                mediaHttp.upload(slot, file, mime, net)
+            } catch (e: JmpMediaHttp.HttpStatusException) {
+                markMediaFailed(cur.id, if (e.code == 413) JmpSendFail.Kind.MEDIA_TOO_LARGE else JmpSendFail.Kind.UPLOAD_FAILED)
+                return false
+            } catch (_: Exception) { return false }
+            url = slot.getUrl
+            update(cur.id) { item -> item.copy(media = item.media?.copy(url = url)) }
+        }
+        try {
+            transport.sendMedia(JmpAddress.jidFor(cur.thread), url, url, cur.id)
+            lastTrafficMs = clock()
+        } catch (_: Exception) { /* stays SENDING; goes again on the next sign-in */ return false }
+        sendCaption(cur.id)
+        return true
+    }
+
+    /**
+     * 2.2.41: the caption of a picture or voice message goes out as a separate text with id "<media id>:cap".
+     * Whether it was already queued is decided by that id (saved with the texts, so it survives a restart), never by
+     * matching words: the same caption twice, or a typed text with the same words, must both arrive.
+     * The caption is saved BEFORE the captionSent marker, so a restart in between still finds the saved caption.
+     */
+    private fun sendCaption(mediaId: String) {
+        val cur = _texts.value.firstOrNull { it.id == mediaId && it.out } ?: return
+        val media = cur.media ?: return
+        if (cur.body.isBlank() || cur.body == media.url) return
+        val capId = mediaId + CAPTION_SUFFIX
+        val cap = _texts.value.firstOrNull { it.id == capId && it.out }
+        if (cap == null) {
+            if (media.captionSent) return   // queued earlier and no longer saved: never send it again
+            val newCap = JmpText(capId, cur.thread, true, cur.body, clock(), JmpText.State.SENDING)
+            add(newCap)
+        }
+        if (!media.captionSent) update(mediaId) { item -> item.copy(media = item.media?.copy(captionSent = true)) }
+        val now = _texts.value.firstOrNull { it.id == capId && it.out } ?: return
+        if (now.state == JmpText.State.SENDING && transport.connected) sendNow(now)
+    }
+
+    private fun flushOutbox() {
+        val pending = _texts.value.filter { it.out && it.state == JmpText.State.SENDING }
+        val handled = HashSet<String>()   // captions already handled by their media message in this flush
+        for (t in pending) {
+            if (t.id in handled) continue
+            val ok = sendNow(t)
+            if (ok && t.media != null) handled += t.id + CAPTION_SUFFIX
+        }
+        // Media already sent (SENT/DELIVERED) whose caption was never queued, e.g. the app stopped right after the media went out.
+        _texts.value.filter { t ->
+            t.out && t.media != null && !t.media.url.isNullOrEmpty() && !t.media.captionSent &&
+                (t.state == JmpText.State.SENT || t.state == JmpText.State.DELIVERED) &&
+                t.body.isNotBlank() && t.body != t.media.url
+        }.forEach { sendCaption(it.id) }
+    }
 
     /** 2.2.24: ensures XMPP is connecting and waits up to [timeoutMs] for ONLINE (stops early on auth/locked/signed-out). */
     suspend fun awaitOnline(timeoutMs: Long = 35_000L): Boolean {
@@ -831,6 +1089,9 @@ class JmpClient(
     private fun update(id: String, f: (JmpText) -> JmpText) = synchronized(lock) {
         val l = _texts.value.map { if (it.id == id && it.out) f(it) else it }; if (l != _texts.value) { _texts.value = l; vault.saveTexts(l) }
     }
+    private fun updateAny(id: String, f: (JmpText) -> JmpText) = synchronized(lock) {
+        val l = _texts.value.map { if (it.id == id) f(it) else it }; if (l != _texts.value) { _texts.value = l; vault.saveTexts(l) }
+    }
 
     companion object { const val COMMAND_IQ_TIMEOUT_MS = 45_000L
         const val RECONNECT_ONLINE_MS = 20_000L
@@ -838,5 +1099,7 @@ class JmpClient(
         /** 2.2.38: a text without a stanza id is the same text as one already saved if it has the same body from the same thread within this long. With an id, only the id counts. */
         const val DUP_WINDOW_MS = 10_000L
         /** 2.2.32 HOSS B1: no-id error bounces only affect outgoing texts this recent. */
-        const val ERROR_FALLBACK_WINDOW_MS = 60_000L }
+        const val ERROR_FALLBACK_WINDOW_MS = 60_000L
+        /** 2.2.41: id suffix of the separate text that carries a media message's caption. */
+        const val CAPTION_SUFFIX = ":cap" }
 }

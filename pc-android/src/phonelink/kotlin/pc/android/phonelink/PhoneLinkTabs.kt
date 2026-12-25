@@ -401,7 +401,7 @@ private fun TextsPane(texts: List<JmpText>, marks: Map<String, Long>, lineLabel:
                         val t = p.thread; val last = lastOf[t]!!
                         val copyNumber = LocalCopyNumber.current
                         Box(Modifier.testTag("kl-jmp-thread-$t")) {
-                            ChatRow(ChatRowUi(id = t, title = JmpContacts.title(t, names), preview = (if (last.out) "You: " else "") + last.body, time = callTime(last.atMs), unread = threadUnread(texts, marks, t)),
+                            ChatRow(ChatRowUi(id = t, title = if (pc.android.phonelink.jmp.JmpGroupThread.isGroup(t)) pc.android.phonelink.jmp.JmpGroupThread.displayTitle(t) else JmpContacts.title(t, names), preview = (if (last.out) "You: " else "") + last.previewSnippet(texts), time = callTime(last.atMs), unread = threadUnread(texts, marks, t)),
                                 onClick = { onOpen(t) }, onLongClick = if (t == JmpAddress.SERVICE_THREAD) null else ({ copyNumber(t) }),
                                     onLongClickLabel = if (t == JmpAddress.SERVICE_THREAD) null else PhoneTextClip.COPY_NUMBER)
                         }

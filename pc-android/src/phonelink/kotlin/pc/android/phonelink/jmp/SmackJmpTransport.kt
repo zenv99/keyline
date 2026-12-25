@@ -148,8 +148,31 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
             val id = m.stanzaId
             if (m.type == Message.Type.error) { listener?.onSendErrorFrom(id, m.error?.condition?.toString(), m.from?.toString(), m.error?.descriptiveText) }
             else {
-                val body = m.body; val from = m.from?.toString()
-                if (body != null && from != null) listener?.onMessage(from, body, id)
+                val body = m.body; val from = m.from?.toString(); val subject = m.subject
+                val extXmls = m.extensions.map { it.toXML().toString() }
+                if (from != null) {
+                    // 2.2.41: XEP-0184 delivery receipts
+                    JmpOob.extractReceiptId(extXmls)?.let { rid -> listener?.onDeliveryReceipt(from, rid) }
+                    // 2.2.41: OOB / SIMS / Voicemail / Group texts / normal chat texts
+                    val media = JmpOob.extractFromXmlElements(extXmls)
+                    val groupAddrs = JmpOob.extractGroupAddresses(extXmls)
+                    val isGroup = m.type == Message.Type.groupchat || groupAddrs.isNotEmpty()
+                    if (body != null || media != null || subject != null) {
+                        listener?.onMediaMessage(
+                            fromJid = from,
+                            body = body,
+                            oobUrl = media?.url,
+                            oobDesc = media?.desc,
+                            subject = subject,
+                            stanzaId = id,
+                            mimeHint = media?.mime,
+                            sizeHint = media?.size ?: 0L,
+                            nameHint = media?.name,
+                            isGroup = isGroup,
+                            groupAddresses = groupAddrs,
+                        )
+                    }
+                }
                 // 2.2.38: carbons (XEP-0280). The client checks the outer sender is our own account; forged ones are dropped there.
                 // A stored copy carries a delay stamp on the OUTER message; pass that on so an old call copy can never ring.
                 val outerDelayed = m.getExtension(DELAY_QNAME) != null
@@ -200,8 +223,25 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
 
     override fun send(toJid: String, body: String, id: String) {
         val c = conn ?: throw IllegalStateException("offline")
-        val m = c.stanzaFactory.buildMessageStanza().to(JidCreate.from(toJid)).ofType(Message.Type.chat).setBody(body).build()
+        val m = c.stanzaFactory.buildMessageStanza().to(JidCreate.from(toJid)).ofType(Message.Type.chat)
+            .setBody(body)
+            .addExtension(RawElement.of(JmpOob.buildReceiptRequestXml()))
+            .build()
         // Our id instead of Smack's, so acks and errors map back to the text.
+        val msg = org.jivesoftware.smack.packet.StanzaBuilder.buildMessageFrom(m, id).build()
+        val sm = c.isSmEnabled
+        if (sm) c.addStanzaIdAcknowledgedListener(id) { listener?.onAcked(id) }
+        c.sendStanza(msg)
+        if (!sm) listener?.onAcked(id)
+    }
+
+    override fun sendMedia(toJid: String, body: String, oobUrl: String, id: String) {
+        val c = conn ?: throw IllegalStateException("offline")
+        val m = c.stanzaFactory.buildMessageStanza().to(JidCreate.from(toJid)).ofType(Message.Type.chat)
+            .setBody(body)
+            .addExtension(RawElement.of(JmpOob.buildOobXml(oobUrl)))
+            .addExtension(RawElement.of(JmpOob.buildReceiptRequestXml()))
+            .build()
         val msg = org.jivesoftware.smack.packet.StanzaBuilder.buildMessageFrom(m, id).build()
         val sm = c.isSmEnabled
         if (sm) c.addStanzaIdAcknowledgedListener(id) { listener?.onAcked(id) }
@@ -277,6 +317,7 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
             ProviderManager.addIQProvider("jingle", JINGLE_NS, RawIq.Provider)
             ProviderManager.addIQProvider("services", pc.android.phonelink.jmp.call.ExtDisco.NS, RawIq.Provider)
             ProviderManager.addIQProvider("query", JmpIbr.NS, RawIq.Provider)   // in-app sign-up (XEP-0077)
+            ProviderManager.addIQProvider("slot", JmpHttpUpload.NS_UPLOAD, RawIq.Provider)   // 2.2.41: XEP-0363 HTTP upload
             ready = true
         }
     }

@@ -214,6 +214,7 @@ object PhoneLinkEntry {
         }
         val texts by jmp.texts.collectAsState()
         val failReasons by jmp.failReasons.collectAsState()
+        val downloadingMedia by jmp.downloadingMedia.collectAsState()
         var account by remember { mutableStateOf(jmp.account?.bareJid) }
         // Screens: 0 setup, 1 unlock, 2 move, 3 texts, 4 thread, 5 JMP account, 6 command, 7 pick a number, 8 confirm, 9 done,
         // 10 get a number (easy flow, GetNumberFlow.kt). Locked users may use 1 and 10 (browsing numbers is free); JMP's
@@ -395,6 +396,23 @@ object PhoneLinkEntry {
                 JmpThreadScreen(thread, texts, status, onSend = { jmp.send(thread, it) }, onRetry = { jmp.retry(it) }, onBack = { screen = 0 },
                     onCall = { ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, thread, activeLine?.id)) },
                     failReasons = failReasons,
+                    onSendImage = { uri, caption ->
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            val prep = pc.android.phonelink.jmp.JmpImagePrep.prepareFromUri(ctx, uri, jmp.mediaDir)
+                            if (prep != null) jmp.sendMedia(thread, prep.file, prep.mime, pc.android.phonelink.jmp.JmpMedia.Kind.IMAGE, caption)
+                        }
+                    },
+                    onSendVoice = { file, dur ->
+                        jmp.sendMedia(thread, file, "audio/mp4", pc.android.phonelink.jmp.JmpMedia.Kind.AUDIO, durationMs = dur)
+                    },
+                    onLoadMedia = { id -> jmp.downloadMedia(id, allowUntrusted = true) },
+                    onSaveMedia = { item -> pc.android.phonelink.JmpMediaActions.saveToDevice(ctx, item) },
+                    onShareMedia = { item -> pc.android.phonelink.JmpMediaActions.shareFile(ctx, item) },
+                    onOpenLink = { url -> pc.android.phonelink.JmpMediaActions.openHttpsLink(ctx, url) },
+                    downloadingMedia = downloadingMedia,
+                    ownDomain = account?.substringAfter('@')?.substringBefore('/'),
+                    uploadHost = jmp.uploadHost,
+                    mediaDir = jmp.mediaDir,
                     noNumber = activeLine?.let { !JmpRuntime.hasPhoneNumber(ctx, it.id) } == true,
                     onPickNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
                     lineLabel = activeLine?.let { l -> if (l.number.isNotBlank()) pc.android.phonelink.jmp.JmpAddress.pretty(l.number) else l.label.ifBlank { null } },

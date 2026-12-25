@@ -80,12 +80,28 @@ class PhoneLinkJmpBuiltInTest {
         rule.onNodeWithTag("kl-jmp-new-number").performTextClearance(); rule.onNodeWithTag("kl-jmp-new-number").performTextInput("305 555 0199")
         rule.onNodeWithTag("kl-jmp-new").performClick(); assertEquals("+13055550199", openedThread)
     }
+
+    /** 2.2.41: the My Number message box is an Android EditText (keyboard Send / dictation send), so tests type into it directly. */
+    private fun jmpInput(): android.widget.EditText {
+        fun find(v: android.view.View): android.widget.EditText? = when (v) {
+            is android.widget.EditText -> v
+            is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
+            else -> null
+        }
+        val e = find(rule.activity.window.decorView)
+        assertNotNull("My Number message box (EditText) should be on screen", e)
+        return e!!
+    }
+
     @Test fun thread_sends_and_retries() {
         val sent = mutableListOf<String>(); val retried = mutableListOf<String>()
         val texts = listOf(JmpText("b", "+13055550142", true, "Hello", 2_000, JmpText.State.FAILED))
         rule.setContent { KeylineTheme { JmpThreadScreen("+13055550142", texts, JmpClient.Status.ONLINE, { sent += it }, { retried += it }, {}) } }
         rule.onNodeWithTag("kl-jmp-msg-b").performClick(); assertEquals(listOf("b"), retried)   // 2.2.32: banner repeats the same text
-        rule.onNodeWithTag("kl-jmp-msg-input").performTextInput("On my way")
+        rule.onNodeWithTag("kl-jmp-msg-input").assertExists()
+        rule.runOnUiThread { jmpInput().text.append("On my way") }   // typed into the box
+        rule.waitForIdle()
+        assertEquals("On my way", jmpInput().text.toString())
         rule.onNodeWithTag("kl-jmp-send").performClick(); assertEquals(listOf("On my way"), sent)
     }
     @Test fun command_screen_renders_jmp_forms_and_needs_a_tap_for_each_step() {

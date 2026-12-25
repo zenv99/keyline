@@ -202,7 +202,11 @@ fun JmpOnboardCard(jmp: JmpStepUi, ui: JmpOnboardUi) = Column(verticalArrangemen
 }
 
 private fun timeOf(ms: Long): String = SimpleDateFormat(if (System.currentTimeMillis() - ms < 86_400_000L) "HH:mm" else "MMM d", Locale.US).format(Date(ms))
-private fun threadTitle(t: String) = if (t == JmpAddress.SERVICE_THREAD) "JMP" else JmpAddress.pretty(t)
+private fun threadTitle(t: String) = when {
+    t == JmpAddress.SERVICE_THREAD -> "JMP"
+    pc.android.phonelink.jmp.JmpGroupThread.isGroup(t) -> pc.android.phonelink.jmp.JmpGroupThread.displayTitle(t)
+    else -> JmpAddress.pretty(t)
+}
 
 @Composable
 internal fun JmpTop(title: String, tag: String, onBack: () -> Unit, status: JmpClient.Status? = null, titleModifier: Modifier? = null) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -261,8 +265,8 @@ fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (Stri
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(JmpContacts.title(t, names), color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text((if (last.out) "You: " else "") + last.body, color = KeylineColors.Muted, fontSize = 14.sp, maxLines = 1)
+                        Text(if (pc.android.phonelink.jmp.JmpGroupThread.isGroup(t)) pc.android.phonelink.jmp.JmpGroupThread.displayTitle(t) else JmpContacts.title(t, names), color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text((if (last.out) "You: " else "") + last.previewSnippet(texts), color = KeylineColors.Muted, fontSize = 14.sp, maxLines = 1)
                     }
                     Text(timeOf(last.atMs), color = KeylineColors.Dim, fontSize = 12.sp)
                 }
@@ -279,22 +283,48 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     /** 2.2.33: opens the share sheet with the KeyLine invite. Never sends a text. */
     onInviteKeyline: (() -> Unit)? = null,
     /** 2.2.38: why JMP refused each failed text (text id to reason), shown in plain words. */
-    failReasons: Map<String, pc.android.phonelink.jmp.JmpSendFail.Reason> = emptyMap()) {
+    failReasons: Map<String, pc.android.phonelink.jmp.JmpSendFail.Reason> = emptyMap(),
+    /** 2.2.41: picture & voice sending, media loading/saving/sharing, and tappable https links. */
+    onSendImage: ((android.net.Uri, String) -> Unit)? = null,
+    onSendVoice: ((java.io.File, Long) -> Unit)? = null,
+    onLoadMedia: ((String) -> Unit)? = null,
+    onSaveMedia: ((JmpText) -> Unit)? = null,
+    onShareMedia: ((JmpText) -> Unit)? = null,
+    onOpenLink: ((String) -> Unit)? = null,
+    downloadingMedia: Set<String> = emptySet(),
+    ownDomain: String? = null,
+    uploadHost: String? = null,
+    mediaDir: java.io.File? = null) {
+    val ctx = LocalContext.current
+    val isGroup = pc.android.phonelink.jmp.JmpGroupThread.isGroup(thread)
     val list = remember(texts, thread) { texts.filter { it.thread == thread }.sortedBy { it.atMs } }
+    // 2.2.41: a caption is shown once, under its picture. Its separate record stays saved; the banner above still sees it.
+    val hiddenCaptions = remember(list) { hiddenCaptionIds(list) }
+    val shown = remember(list, hiddenCaptions) { if (hiddenCaptions.isEmpty()) list else list.filter { it.id !in hiddenCaptions } }
     var msg by rememberSaveable { mutableStateOf("") }
     val state = rememberLazyListState()
+    val openLink: (String) -> Unit = onOpenLink ?: { url -> JmpMediaActions.openHttpsLink(ctx, url) }
+    val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null && onSendImage != null) {
+            val caption = msg.trim()
+            onSendImage(uri, caption)
+            msg = ""
+        }
+    }
     LaunchedEffect(list.size) { if (list.isNotEmpty()) state.scrollToItem(list.size - 1) }
     CompositionLocalProvider(LocalCopyNumber provides rememberCopyNumber()) {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 16.dp).testTag("kl-jmp-thread-screen"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth()) {
             Column {
-                JmpTop(JmpContacts.title(thread, LocalContactNames.current), "kl-jmp-thread", onBack, status,
-                    titleModifier = Modifier.holdToCopyNumber(thread).testTag("kl-jmp-thread-title-hold"))
+                JmpTop(if (isGroup) pc.android.phonelink.jmp.JmpGroupThread.displayTitle(thread) else JmpContacts.title(thread, LocalContactNames.current), "kl-jmp-thread", onBack, status,
+                    titleModifier = if (isGroup) null else Modifier.holdToCopyNumber(thread).testTag("kl-jmp-thread-title-hold"))
                 if (!lineLabel.isNullOrBlank()) {
                     Text(lineLabel, color = KeylineColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-line-label"))
                 }
             }
-            if (thread != JmpAddress.SERVICE_THREAD) Row(Modifier.align(Alignment.TopEnd), verticalAlignment = Alignment.CenterVertically) {
+            if (thread != JmpAddress.SERVICE_THREAD && !isGroup) Row(Modifier.align(Alignment.TopEnd), verticalAlignment = Alignment.CenterVertically) {
                 if (onCall != null && !noNumber) Box(Modifier.size(48.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh)
                     .clickable(onClick = onCall).testTag("kl-jmp-call"), contentAlignment = Alignment.Center) {
                     Icon(CallIcons.Call, PhoneLinkCopy.CALL, tint = KeylineColors.Accent, modifier = Modifier.size(24.dp))
@@ -324,26 +354,66 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
             Text(why?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED_BANNER, color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-send-failed"))
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(list, key = { (if (it.out) "o" else "i") + it.id }) { t ->
+            items(shown, key = { (if (it.out) "o" else "i") + it.id }) { t ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (t.out) Arrangement.End else Arrangement.Start) {
-                    HoldTextMenu(t.body, t.id, modifier = Modifier.testTag("kl-jmp-msg-${t.id}"), onTap = { onRetry(t.id) }, tapEnabled = t.state == JmpText.State.FAILED && !noNumber) { selecting ->
+                    val copyable = t.body.ifBlank { t.media?.transcript.orEmpty() }
+                    // A caption that failed to send shows its failure on the picture, and a tap there tries the caption again.
+                    val failedCaption = if (t.out && t.media != null && t.id + JMP_CAPTION_SUFFIX in hiddenCaptions)
+                        captionRecordOf(list, t.id)?.takeIf { it.state == JmpText.State.FAILED } else null
+                    val bubbleFailed = t.state == JmpText.State.FAILED || failedCaption != null
+                    HoldTextMenu(copyable, t.id, modifier = Modifier.testTag("kl-jmp-msg-" + t.id), onTap = { onRetry(if (t.state != JmpText.State.FAILED && failedCaption != null) failedCaption.id else t.id) }, tapEnabled = bubbleFailed && !noNumber) { selecting ->
                     Column(Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(18.dp)).background(if (t.out) SentBubble else KeylineColors.SurfaceHigh)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        if (selecting) SelectableBody(t.body, t.id) else Text(t.body, color = KeylineColors.Text, fontSize = 15.sp)
-                        Text(when (t.state) { JmpText.State.SENDING -> PhoneLinkCopy.TEXT_SENDING; JmpText.State.FAILED -> PhoneLinkCopy.TEXT_FAILED; else -> timeOf(t.atMs) },
-                            color = if (t.state == JmpText.State.FAILED) KeylineColors.Red else KeylineColors.Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.End))
-                        if (t.state == JmpText.State.FAILED) failReasons[t.id]?.let { Text(PhoneLinkCopy.blockedText(it), color = KeylineColors.Red, fontSize = 12.sp, modifier = Modifier.testTag("kl-jmp-fail-reason-${t.id}")) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!t.groupSender.isNullOrBlank()) {
+                            Text(t.groupSender, color = KeylineColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (t.media != null) {
+                            val trusted = pc.android.phonelink.jmp.JmpMediaPolicy.isTrustedHost(t.media.url, ownDomain, uploadHost)
+                            JmpMediaBubble(
+                                text = t, media = t.media, isDownloading = t.id in downloadingMedia, isTrusted = trusted,
+                                onLoadMedia = { onLoadMedia?.invoke(t.id) },
+                                onSaveMedia = onSaveMedia?.let { fn -> { fn(t) } },
+                                onShareMedia = onShareMedia?.let { fn -> { fn(t) } },
+                            )
+                        }
+                        if (t.body.isNotBlank() && t.body != t.media?.url) {
+                            if (selecting) SelectableBody(t.body, t.id) else JmpLinkText(t.body, openLink)
+                        }
+                        val shownState = if (failedCaption != null && t.state != JmpText.State.FAILED) JmpText.State.FAILED else t.state
+                        val statusLabel = when (shownState) {
+                            JmpText.State.SENDING -> PhoneLinkCopy.TEXT_SENDING
+                            JmpText.State.SENT -> if (t.out) PhoneLinkCopy.TEXT_SENT + " · " + timeOf(t.atMs) else timeOf(t.atMs)
+                            JmpText.State.DELIVERED -> PhoneLinkCopy.TEXT_DELIVERED + " · " + timeOf(t.atMs)
+                            JmpText.State.FAILED -> PhoneLinkCopy.TEXT_FAILED
+                            JmpText.State.RECEIVED -> timeOf(t.atMs)
+                        }
+                        // One failure line on the message: JMP's reason when there is one, else "Not sent. Tap to try again."
+                        val failLine: Pair<String, String>? = when {
+                            t.state == JmpText.State.FAILED -> (failReasons[t.id]?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED) to ("kl-jmp-fail-reason-" + t.id)
+                            failedCaption != null -> (failReasons[failedCaption.id]?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED) to ("kl-jmp-caption-failed-" + t.id)
+                            else -> null
+                        }
+                        if (failLine == null) Text(statusLabel,
+                            color = KeylineColors.Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.End).testTag("kl-jmp-status-" + t.id))
+                        else Text(failLine.first + " · " + timeOf(t.atMs),
+                            color = KeylineColors.Red, fontSize = 11.sp, modifier = Modifier.align(Alignment.End).testTag(failLine.second))
                     }
                     }
                 }
             }
         }
         // 2.2.33 HOSS P0-5.5: the invite moved out of the thread into the header overflow (see below).
-        if (thread != JmpAddress.SERVICE_THREAD && !noNumber) Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { field(msg, { msg = it }, PhoneLinkCopy.MSG_HINT, "kl-jmp-msg-input", singleLine = false) }
-            IconButton({ if (msg.isNotBlank()) { onSend(msg); msg = "" } }, Modifier.testTag("kl-jmp-send"), enabled = msg.isNotBlank()) {
-                Icon(Icons.Default.Send, PhoneLinkCopy.SEND, tint = if (msg.isNotBlank()) KeylineColors.Accent else KeylineColors.Dim)
-            }
+        if (isGroup) {
+            Text(PhoneLinkCopy.GROUP_READ_ONLY, color = KeylineColors.Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp).testTag("kl-jmp-group-readonly"))
+        } else if (thread != JmpAddress.SERVICE_THREAD && !noNumber) {
+            JmpComposeBar(
+                msg = msg,
+                onMsgChange = { msg = it },
+                onSendText = { if (msg.isNotBlank()) { onSend(msg); msg = "" } },
+                onPickPhoto = onSendImage?.let { { photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
+                onSendVoice = onSendVoice,
+                mediaDir = mediaDir ?: java.io.File(ctx.noBackupFilesDir, "jmp-media"),
+            )
         }
     }
     }

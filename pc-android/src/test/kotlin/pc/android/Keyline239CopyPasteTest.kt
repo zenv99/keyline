@@ -44,6 +44,18 @@ class Keyline239CopyPasteTest {
     }
 
     private fun clip() = cm.primaryClip!!.getItemAt(0).text.toString()
+
+    /** 2.2.41: the My Number message box is an Android EditText (keyboard Send / dictation send), so tests paste into it directly. */
+    private fun jmpInput(): android.widget.EditText {
+        fun find(v: android.view.View): android.widget.EditText? = when (v) {
+            is android.widget.EditText -> v
+            is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
+            else -> null
+        }
+        val e = find(rule.activity.window.decorView)
+        assertNotNull("My Number message box (EditText) should be on screen", e)
+        return e!!
+    }
     private fun hold(tag: String) { rule.onNodeWithTag(tag).performTouchInput { longClick() }; rule.waitForIdle() }
 
     @Test fun hold_and_copy_puts_the_exact_body_on_the_clipboard() {
@@ -131,16 +143,63 @@ class Keyline239CopyPasteTest {
     @Test fun multi_line_paste_in_the_message_box_stays_whole_and_is_not_sent() {
         thread()
         val multi = "Line one\nLine two\n\nLine four"
-        pasteInto("kl-jmp-msg-input", multi)
-        rule.onNodeWithTag("kl-jmp-msg-input").assertTextContains("Line one", substring = true)
-        rule.onNodeWithTag("kl-jmp-msg-input").assertTextContains("Line four", substring = true)
+        rule.onNodeWithTag("kl-jmp-msg-input").assertExists()
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("t", multi))
+        var pasted = false
+        rule.runOnUiThread { pasted = jmpInput().onTextContextMenuItem(android.R.id.paste) }   // the Paste item of the long-press menu
+        rule.waitForIdle()
+        assertTrue("paste was handled by the box", pasted)
+        val box = jmpInput().text.toString()
+        assertTrue(box.contains("Line one"))
+        assertTrue(box.contains("Line four"))
+        assertEquals(multi, box)
         assertTrue("paste never sends", sent.isEmpty())
+    }
+
+    private val tabsOpened = mutableListOf<String>()
+    private val tabsCalled = mutableListOf<String>()
+
+    @Composable private fun tabsContent() {
+        KeylineTheme {
+            CompositionLocalProvider(
+                LocalContactNames provides TabsFixture.names,
+                LocalPhoneContactsOverride provides PhoneContactsState(true, true, emptyList()) {},
+            ) {
+                PhoneLinkTabsScreen(PhoneTab.CALLS, {}, {}, JmpClient.Status.ONLINE, TabsFixture.oneLine, {}, TabsFixture.oneLine.firstOrNull { it.selected }?.label, false, {},
+                    TabsFixture.texts, TabsFixture.marks, TabsFixture.calls, 1, 2, { tabsOpened += it }, { tabsCalled += it }, {},
+                    chooseContact = null, setup = {})
+            }
+        }
     }
 
     @Test fun message_box_offers_paste_and_the_number_search_accepts_a_formatted_paste() {
         val cfg = rule.onNodeWithTag("kl-jmp-msg-input")
-        thread()
+        var showTabs by mutableStateOf(false)
+        rule.setContent {
+            if (!showTabs) KeylineTheme { CompositionLocalProvider(LocalContactNames provides mapOf("5555550101" to "Ann Lee")) {
+                JmpThreadScreen(peer, texts, JmpClient.Status.ONLINE, { sent.add(it) }, { retried.add(it) }, {}, onCall = {})
+            } } else tabsContent()
+        }
+        rule.waitForIdle()
         cfg.assertExists()
-        assertTrue(rule.onNodeWithTag("kl-jmp-msg-input").fetchSemanticsNode().config.contains(SemanticsActions.PasteText))
+        val box = jmpInput()
+        assertTrue("the box can be edited", box.onCheckIsTextEditor() && box.isEnabled)
+        assertTrue("long-press menu is available", box.isLongClickable)
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("t", "pasted words"))
+        var pasted = false
+        rule.runOnUiThread { box.requestFocus(); pasted = box.onTextContextMenuItem(android.R.id.paste) }
+        rule.waitForIdle()
+        assertTrue("paste is allowed in the box", pasted)
+        assertEquals("pasted words", jmpInput().text.toString())
+
+        // The number search on the Calls tab accepts a pasted formatted number (same check as Keyline239LookupUiTest).
+        rule.runOnUiThread { showTabs = true }
+        rule.waitForIdle()
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("n", "(555) 555-0188"))
+        rule.onNodeWithTag("kl-search-input").performSemanticsAction(SemanticsActions.PasteText); rule.waitForIdle()
+        rule.onNodeWithTag("kl-pt-call-number").assertIsDisplayed()
+        assertTrue("paste never calls or texts", tabsOpened.isEmpty() && tabsCalled.isEmpty())
+        rule.onNodeWithTag("kl-pt-call-number-text").performClick()
+        assertEquals(listOf("+15555550188"), tabsOpened)
     }
 }

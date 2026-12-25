@@ -44,7 +44,10 @@ object JmpCarbons {
      * What another phone of ours received or sent. [from] / [to] are the inner message's JIDs, [jmi] its JMI elements
      * (call signalling) as XML, [delayed] true if either the forward or the inner message has a delay stamp.
      */
-    class Carbon(val sent: Boolean, val from: String, val to: String, val id: String?, val body: String?, val stampMs: Long?, val delayed: Boolean, val jmi: List<String>)
+    class Carbon(
+        val sent: Boolean, val from: String, val to: String, val id: String?, val body: String?, val stampMs: Long?, val delayed: Boolean, val jmi: List<String>,
+        val oobUrl: String? = null, val oobDesc: String? = null, val subject: String? = null, val receiptId: String? = null,
+    )
 
     fun bare(jid: String?): String = (jid ?: "").substringBefore('/').lowercase()
 
@@ -75,8 +78,14 @@ object JmpCarbons {
         val delay = kids(fwd).firstOrNull { it.namespaceURI == DELAY_NS } ?: kids(msg).firstOrNull { it.namespaceURI == DELAY_NS }
         val stamp = delay?.getAttribute("stamp")?.let { parseStamp(it) }
         val body = kid(msg, "body")?.textContent
+        val subject = kid(msg, "subject")?.textContent
         val jmi = kids(msg).filter { it.namespaceURI == pc.android.phonelink.jmp.call.JNs.JMI }.mapNotNull { runCatching { serialize(it) }.getOrNull() }
-        return Carbon(sent, from, to, msg.getAttribute("id").takeIf { it.isNotEmpty() }, body, stamp, delay != null, jmi)
+        val oobEl = kids(msg).firstOrNull { it.namespaceURI == JmpOob.NS_OOB }
+        val oobUrl = oobEl?.let { kid(it, "url")?.textContent?.trim()?.takeIf { u -> u.isNotEmpty() } }
+        val oobDesc = oobEl?.let { kid(it, "desc")?.textContent?.trim()?.takeIf { d -> d.isNotEmpty() } }
+        val receiptEl = kids(msg).firstOrNull { it.namespaceURI == JmpOob.NS_RECEIPTS && (it.localName ?: it.nodeName) == "received" }
+        val receiptId = receiptEl?.getAttribute("id")?.trim()?.takeIf { it.isNotEmpty() }
+        return Carbon(sent, from, to, msg.getAttribute("id").takeIf { it.isNotEmpty() }, body, stamp, delay != null, jmi, oobUrl, oobDesc, subject, receiptId)
     }
 
     private fun kids(e: Element): List<Element> {
