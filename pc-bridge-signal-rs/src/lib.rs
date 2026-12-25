@@ -470,6 +470,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeSendAtt
         let pointer = mgr
             .upload_attachment(spec, bytes)
             .await
+            .map_err(|_| "Could not upload attachment.".to_string())?
             .map_err(|_| "Could not upload attachment.".to_string())?;
         let dm = DataMessage {
             body: if cap.is_empty() { None } else { Some(cap) },

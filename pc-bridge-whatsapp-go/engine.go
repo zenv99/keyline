@@ -456,10 +456,10 @@ func (e *Engine) handleEvent(raw any) {
 				ids = append(ids, string(id))
 			}
 			e.emit(map[string]any{
-				"type":   "receipt",
-				"chatId": evt.Chat.ToNonAD().String(),
-				"ids":    ids,
-				"status": status,
+				"type":       "receipt",
+				"chatJid":    evt.Chat.ToNonAD().String(),
+				"messageIds": ids,
+				"status":     status,
 			})
 		}
 	case *events.HistorySync:
@@ -513,10 +513,10 @@ func (e *Engine) handleIncomingMessage(evt *events.Message) {
 	payload := map[string]any{
 		"type":        "message",
 		"id":          string(evt.Info.ID),
-		"chatId":      chatId,
+		"chatJid":     chatId,
 		"chatTitle":   sender,
 		"isGroup":     isGroup,
-		"senderLabel": sender,
+		"senderName":  sender,
 		"isFromMe":    evt.Info.IsFromMe,
 		"timestampMs": tsMs,
 		"mediaKind":   "NONE",
@@ -537,7 +537,7 @@ func (e *Engine) handleIncomingMessage(evt *events.Message) {
 			payload["body"] = "Photo"
 		}
 		if err == nil && len(bytes) > 0 {
-			payload["mediaBase64"] = base64.StdEncoding.EncodeToString(bytes)
+			payload["mediaB64"] = base64.StdEncoding.EncodeToString(bytes)
 		}
 	case msg.GetAudioMessage() != nil:
 		aud := msg.GetAudioMessage()
@@ -546,10 +546,10 @@ func (e *Engine) handleIncomingMessage(evt *events.Message) {
 		cancel()
 		payload["mediaKind"] = "VOICE"
 		payload["mediaMimeType"] = aud.GetMimetype()
-		payload["mediaDurationSec"] = int(aud.GetSeconds())
+		payload["durationSec"] = int(aud.GetSeconds())
 		payload["body"] = formatVoiceLabel(int(aud.GetSeconds()))
 		if err == nil && len(bytes) > 0 {
-			payload["mediaBase64"] = base64.StdEncoding.EncodeToString(bytes)
+			payload["mediaB64"] = base64.StdEncoding.EncodeToString(bytes)
 		}
 	default:
 		text := msg.GetConversation()
