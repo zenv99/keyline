@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pc.android.bridges.bluebubbles.BlueBubblesConnector
 import pc.android.bridges.store.EncryptedBridgeStore
+import pc.android.bridges.signal.SignalConnector
 import pc.android.bridges.whatsapp.WhatsAppConnector
 import pc.bridge.api.BridgeAccount
 import pc.bridge.api.BridgeChat
@@ -28,6 +29,8 @@ sealed class BridgesRoute {
     data object BlueBubblesSetup : BridgesRoute()
     data object WhatsAppWarning : BridgesRoute()
     data object WhatsAppLink : BridgesRoute()
+    data object SignalWarning : BridgesRoute()
+    data object SignalLink : BridgesRoute()
     data object ChatList : BridgesRoute()
     data class Conversation(val chatId: String) : BridgesRoute()
 }
@@ -60,6 +63,14 @@ data class BridgesUiState(
     val whatsappPairingCode: String? = null,
     val whatsappChats: List<BridgeChat> = emptyList(),
     val whatsappMessagesByChat: Map<String, List<BridgeMessage>> = emptyMap(),
+    // Signal (on-device linked device via presage)
+    val signalAvailable: Boolean = false,
+    val signalAccount: BridgeAccount? = null,
+    val signalConnectionState: BridgeConnectionState = BridgeConnectionState.Disconnected,
+    val signalUseTorProxy: Boolean = true,
+    val signalQrData: String? = null,
+    val signalChats: List<BridgeChat> = emptyList(),
+    val signalMessagesByChat: Map<String, List<BridgeMessage>> = emptyMap(),
     // Shared UI state
     val isBusy: Boolean = false,
     val statusMessage: String? = null,
@@ -73,9 +84,13 @@ data class BridgesUiState(
     val isWhatsAppConnected: Boolean
         get() = whatsappConnectionState is BridgeConnectionState.Connected
 
+    val isSignalConnected: Boolean
+        get() = signalConnectionState is BridgeConnectionState.Connected
+
     val visibleChats: List<BridgeChat>
         get() = when (activeKind) {
             BridgeKind.WHATSAPP -> whatsappChats
+            BridgeKind.SIGNAL -> signalChats
             else -> chats
         }
 
@@ -84,14 +99,16 @@ data class BridgesUiState(
             visibleChats.firstOrNull { it.id == r.chatId }
                 ?: chats.firstOrNull { it.id == r.chatId }
                 ?: whatsappChats.firstOrNull { it.id == r.chatId }
+                ?: signalChats.firstOrNull { it.id == r.chatId }
         }
 
     val activeMessages: List<BridgeMessage>
         get() = (route as? BridgesRoute.Conversation)?.let { r ->
             when (activeKind) {
                 BridgeKind.WHATSAPP -> whatsappMessagesByChat[r.chatId]
+                BridgeKind.SIGNAL -> signalMessagesByChat[r.chatId]
                 else -> messagesByChat[r.chatId]
-            } ?: messagesByChat[r.chatId] ?: whatsappMessagesByChat[r.chatId]
+            } ?: messagesByChat[r.chatId] ?: whatsappMessagesByChat[r.chatId] ?: signalMessagesByChat[r.chatId]
         }.orEmpty()
 }
 
@@ -104,11 +121,12 @@ class BridgesController(
     private val store: EncryptedBridgeStore,
     private val blueBubbles: BridgeConnector,
     private val whatsapp: LinkedDeviceConnector? = null,
+    private val signal: LinkedDeviceConnector? = null,
     private val socksProxyProvider: () -> Pair<String, Int>? = { null },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val onActiveChatChanged: (BridgeKind?, String?) -> Unit = { _, _ -> },
 ) {
-    private val _ui = MutableStateFlow(BridgesUiState(whatsappAvailable = whatsapp != null))
+    private val _ui = MutableStateFlow(BridgesUiState(whatsappAvailable = whatsapp != null, signalAvailable = signal != null))
     val ui: StateFlow<BridgesUiState> = _ui.asStateFlow()
 
     init {
@@ -131,6 +149,18 @@ class BridgesController(
             scope.launch {
                 whatsapp.events.collect { event ->
                     handleWhatsAppEvent(event)
+                }
+            }
+        }
+        if (signal != null) {
+            scope.launch {
+                signal.state.collect { st ->
+                    _ui.update { it.copy(signalConnectionState = st) }
+                }
+            }
+            scope.launch {
+                signal.events.collect { event ->
+                    handleSignalEvent(event)
                 }
             }
         }
@@ -249,17 +279,78 @@ class BridgesController(
         }
     }
 
+    private fun handleSignalEvent(event: BridgeEvent) {
+        when (event) {
+            is BridgeEvent.PairingUpdated -> when (val p = event.pairing) {
+                is BridgePairingEvent.QrCode -> _ui.update {
+                    it.copy(isBusy = false, signalQrData = p.qrData, statusMessage = "Scan this code in Signal.", errorMessage = null)
+                }
+                is BridgePairingEvent.Linked -> {
+                    val existing = _ui.value.signalAccount ?: BridgeAccount(
+                        id = event.accountId,
+                        kind = BridgeKind.SIGNAL,
+                        label = "Signal",
+                        endpoint = p.deviceId,
+                        useTorProxy = _ui.value.signalUseTorProxy,
+                        createdAtMs = System.currentTimeMillis(),
+                    )
+                    val linked = existing.copy(endpoint = p.deviceId.ifBlank { existing.endpoint })
+                    store.saveAccount(linked, secret = "")
+                    _ui.update {
+                        it.copy(
+                            signalAccount = linked,
+                            signalQrData = null,
+                            isBusy = false,
+                            statusMessage = "Linked",
+                            errorMessage = null,
+                            activeKind = BridgeKind.SIGNAL,
+                            route = BridgesRoute.ChatList,
+                        )
+                    }
+                    refreshChats()
+                }
+                is BridgePairingEvent.Failed -> _ui.update {
+                    it.copy(isBusy = false, signalQrData = null, statusMessage = null, errorMessage = p.error.userMessage)
+                }
+                else -> Unit
+            }
+            is BridgeEvent.ChatUpdated -> {
+                val accId = _ui.value.signalAccount?.id ?: event.chat.accountId
+                val updated = (_ui.value.signalChats.filterNot { it.id == event.chat.id } + event.chat)
+                    .sortedByDescending { it.lastMessageAtMs }
+                store.saveChats(accId, updated)
+                _ui.update { it.copy(signalChats = updated) }
+            }
+            is BridgeEvent.MessageReceived -> {
+                val refreshed = store.loadMessages(event.message.accountId, event.message.chatId)
+                _ui.update { cur -> cur.copy(signalMessagesByChat = cur.signalMessagesByChat + (event.message.chatId to refreshed)) }
+            }
+            is BridgeEvent.MessageStatusChanged -> {
+                val accId = _ui.value.signalAccount?.id ?: return
+                val refreshed = store.loadMessages(accId, event.chatId)
+                _ui.update { cur -> cur.copy(signalMessagesByChat = cur.signalMessagesByChat + (event.chatId to refreshed)) }
+            }
+            is BridgeEvent.LoggedOut -> _ui.update {
+                it.copy(signalQrData = null, statusMessage = null, errorMessage = "Signal was unlinked. Link again.")
+            }
+            else -> Unit
+        }
+    }
+
     /** Load any saved bridge accounts and cached chats from the encrypted store. */
     fun loadSaved() {
         val accounts = store.loadAccounts()
         val imessage = accounts.firstOrNull { it.kind == BridgeKind.IMESSAGE_BLUEBUBBLES }
         val wa = accounts.firstOrNull { it.kind == BridgeKind.WHATSAPP }
+        val sig = accounts.firstOrNull { it.kind == BridgeKind.SIGNAL }
 
         val bbChats = imessage?.let { store.loadChats(it.id) }.orEmpty()
         val bbMsgs = imessage?.let { acc -> bbChats.associate { c -> c.id to store.loadMessages(acc.id, c.id) } }.orEmpty()
 
         val waChats = wa?.let { store.loadChats(it.id) }.orEmpty()
         val waMsgs = wa?.let { acc -> waChats.associate { c -> c.id to store.loadMessages(acc.id, c.id) } }.orEmpty()
+        val sigChats = sig?.let { store.loadChats(it.id) }.orEmpty()
+        val sigMsgs = sig?.let { acc -> sigChats.associate { c -> c.id to store.loadMessages(acc.id, c.id) } }.orEmpty()
 
         _ui.update {
             it.copy(
@@ -272,6 +363,10 @@ class BridgesController(
                 whatsappUseTorProxy = wa?.useTorProxy ?: it.whatsappUseTorProxy,
                 whatsappChats = waChats,
                 whatsappMessagesByChat = waMsgs,
+                signalAccount = sig ?: it.signalAccount,
+                signalUseTorProxy = sig?.useTorProxy ?: it.signalUseTorProxy,
+                signalChats = sigChats,
+                signalMessagesByChat = sigMsgs,
             )
         }
 
@@ -291,6 +386,14 @@ class BridgesController(
                 val proxy = if (wa.useTorProxy) socksProxyProvider() else null
                 if (whatsapp.connect(wa, secret = "", socksProxy = proxy) is BridgeResult.Ok) {
                     refreshChatsInternal(BridgeKind.WHATSAPP, wa.id)
+                }
+            }
+        }
+        if (sig != null && signal != null) {
+            scope.launch {
+                val proxy = if (sig.useTorProxy) socksProxyProvider() else null
+                if (signal.connect(sig, secret = "", socksProxy = proxy) is BridgeResult.Ok) {
+                    refreshChatsInternal(BridgeKind.SIGNAL, sig.id)
                 }
             }
         }
@@ -315,6 +418,10 @@ class BridgesController(
 
     fun onWhatsAppUseTorChanged(enabled: Boolean) {
         _ui.update { it.copy(whatsappUseTorProxy = enabled, errorMessage = null) }
+    }
+
+    fun onSignalUseTorChanged(enabled: Boolean) {
+        _ui.update { it.copy(signalUseTorProxy = enabled, errorMessage = null) }
     }
 
     fun onWhatsAppPairingModeChanged(mode: WhatsAppPairingMode) {
@@ -400,9 +507,26 @@ class BridgesController(
         }
     }
 
+    fun openSignalCard() {
+        val cur = _ui.value
+        if (!cur.signalAvailable) return
+        val next = if (cur.signalAccount != null) BridgesRoute.ChatList else BridgesRoute.SignalWarning
+        _ui.update { it.copy(activeKind = BridgeKind.SIGNAL, route = next, errorMessage = null, statusMessage = null) }
+        if (next == BridgesRoute.ChatList && cur.signalAccount != null) refreshChats()
+    }
+
+    fun acceptSignalWarning() {
+        _ui.update { it.copy(activeKind = BridgeKind.SIGNAL, route = BridgesRoute.SignalLink, errorMessage = null, statusMessage = null) }
+    }
+
+    fun openSignalSettings() {
+        _ui.update { it.copy(activeKind = BridgeKind.SIGNAL, route = BridgesRoute.SignalLink, errorMessage = null, statusMessage = null) }
+    }
+
     fun openActiveSettings() {
         when (_ui.value.activeKind) {
             BridgeKind.WHATSAPP -> openWhatsAppSettings()
+            BridgeKind.SIGNAL -> openSignalSettings()
             else -> openBlueBubblesSetup()
         }
     }
@@ -453,6 +577,8 @@ class BridgesController(
             BridgesRoute.BlueBubblesSetup -> if (cur.account != null) BridgesRoute.ChatList else BridgesRoute.Hub
             BridgesRoute.WhatsAppWarning -> BridgesRoute.Hub
             BridgesRoute.WhatsAppLink -> if (cur.whatsappAccount != null) BridgesRoute.ChatList else BridgesRoute.Hub
+            BridgesRoute.SignalWarning -> BridgesRoute.Hub
+            BridgesRoute.SignalLink -> if (cur.signalAccount != null) BridgesRoute.ChatList else BridgesRoute.Hub
             BridgesRoute.ChatList -> BridgesRoute.Hub
             is BridgesRoute.Conversation -> BridgesRoute.ChatList
         }
@@ -676,6 +802,76 @@ class BridgesController(
         }
     }
 
+    // ---- Signal actions ----
+
+    fun startSignalQrPairing() {
+        val sig = signal ?: return
+        val cur = _ui.value
+        val proxy = if (cur.signalUseTorProxy) socksProxyProvider() else null
+        if (cur.signalUseTorProxy && proxy == null) {
+            _ui.update { it.copy(errorMessage = "Tor is not ready yet.", statusMessage = null) }
+            return
+        }
+        val account = cur.signalAccount ?: BridgeAccount(
+            id = SignalConnector.DEFAULT_ACCOUNT_ID,
+            kind = BridgeKind.SIGNAL,
+            label = "Signal",
+            endpoint = "",
+            useTorProxy = cur.signalUseTorProxy,
+            createdAtMs = System.currentTimeMillis(),
+        )
+        _ui.update { it.copy(isBusy = true, signalQrData = null, statusMessage = "Getting QR code...", errorMessage = null) }
+        scope.launch {
+            if (sig.startQrPairing(account.copy(useTorProxy = cur.signalUseTorProxy), proxy) is BridgeResult.Err) {
+                _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = "Could not start Signal QR link.") }
+            }
+        }
+    }
+
+    fun reconnectSignal() {
+        val sig = signal ?: return
+        val cur = _ui.value
+        val acc = cur.signalAccount ?: return
+        val proxy = if (cur.signalUseTorProxy) socksProxyProvider() else null
+        if (cur.signalUseTorProxy && proxy == null) {
+            _ui.update { it.copy(errorMessage = "Tor is not ready yet.", statusMessage = null) }
+            return
+        }
+        val updated = acc.copy(useTorProxy = cur.signalUseTorProxy)
+        store.saveAccount(updated, secret = "")
+        _ui.update { it.copy(signalAccount = updated, isBusy = true, statusMessage = "Reconnecting...", errorMessage = null) }
+        scope.launch {
+            when (val res = sig.connect(updated, secret = "", socksProxy = proxy)) {
+                is BridgeResult.Err -> _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = res.error.userMessage) }
+                is BridgeResult.Ok -> {
+                    _ui.update { it.copy(isBusy = false, statusMessage = "Connected", errorMessage = null) }
+                    refreshChatsInternal(BridgeKind.SIGNAL, updated.id)
+                }
+            }
+        }
+    }
+
+    fun unlinkSignal() {
+        val sig = signal ?: return
+        val acc = _ui.value.signalAccount
+        scope.launch {
+            sig.unlink()
+            if (acc != null) store.deleteAccount(acc.id)
+            _ui.update { cur ->
+                cur.copy(
+                    route = BridgesRoute.Hub,
+                    signalAccount = null,
+                    signalConnectionState = BridgeConnectionState.Disconnected,
+                    signalChats = emptyList(),
+                    signalMessagesByChat = emptyMap(),
+                    signalQrData = null,
+                    statusMessage = "Signal unlinked",
+                    errorMessage = null,
+                )
+            }
+        }
+    }
+
     // ---- Shared chat & messaging ----
 
     fun refreshChats() {
@@ -684,6 +880,10 @@ class BridgesController(
             BridgeKind.WHATSAPP -> {
                 val accId = cur.whatsappAccount?.id ?: return
                 scope.launch { refreshChatsInternal(BridgeKind.WHATSAPP, accId) }
+            }
+            BridgeKind.SIGNAL -> {
+                val accId = cur.signalAccount?.id ?: return
+                scope.launch { refreshChatsInternal(BridgeKind.SIGNAL, accId) }
             }
             else -> {
                 val accId = cur.account?.id ?: return
@@ -695,6 +895,7 @@ class BridgesController(
     private suspend fun refreshChatsInternal(kind: BridgeKind, accountId: String) {
         val connector: BridgeConnector = when (kind) {
             BridgeKind.WHATSAPP -> whatsapp ?: return
+            BridgeKind.SIGNAL -> signal ?: return
             else -> blueBubbles
         }
         _ui.update { it.copy(isBusy = true, errorMessage = null) }
@@ -704,6 +905,7 @@ class BridgesController(
                 _ui.update { state ->
                     when (kind) {
                         BridgeKind.WHATSAPP -> state.copy(whatsappChats = res.value, isBusy = false)
+                        BridgeKind.SIGNAL -> state.copy(signalChats = res.value, isBusy = false)
                         else -> state.copy(chats = res.value, isBusy = false)
                     }
                 }
@@ -756,8 +958,16 @@ class BridgesController(
         if (text.isEmpty() || cur.isSending) return
 
         val kind = cur.activeKind
-        val accId = if (kind == BridgeKind.WHATSAPP) cur.whatsappAccount?.id else cur.account?.id
-        val connector: BridgeConnector = if (kind == BridgeKind.WHATSAPP) whatsapp ?: return else blueBubbles
+        val accId = when (kind) {
+            BridgeKind.WHATSAPP -> cur.whatsappAccount?.id
+            BridgeKind.SIGNAL -> cur.signalAccount?.id
+            else -> cur.account?.id
+        }
+        val connector: BridgeConnector = when (kind) {
+            BridgeKind.WHATSAPP -> whatsapp ?: return
+            BridgeKind.SIGNAL -> signal ?: return
+            else -> blueBubbles
+        }
         if (accId == null) return
 
         _ui.update { it.copy(isSending = true, composerText = "", errorMessage = null) }
@@ -780,14 +990,19 @@ class BridgesController(
     fun sendCurrentImage(bytes: ByteArray, mimeType: String, caption: String = "") {
         val cur = _ui.value
         val chatId = (cur.route as? BridgesRoute.Conversation)?.chatId ?: return
-        if (cur.activeKind != BridgeKind.WHATSAPP || cur.isSending) return
-        val accId = cur.whatsappAccount?.id ?: return
-        val wa = whatsapp ?: return
+        if (cur.isSending) return
+        val kind = cur.activeKind
+        val (accId, conn) = when (kind) {
+            BridgeKind.WHATSAPP -> cur.whatsappAccount?.id to whatsapp
+            BridgeKind.SIGNAL -> cur.signalAccount?.id to signal
+            else -> return
+        }
+        if (accId == null || conn == null) return
 
         _ui.update { it.copy(isSending = true, errorMessage = null) }
         scope.launch {
-            when (val res = wa.sendImage(chatId, bytes, mimeType, caption)) {
-                is BridgeResult.Ok -> applySentMessage(BridgeKind.WHATSAPP, accId, chatId, res.value)
+            when (val res = conn.sendImage(chatId, bytes, mimeType, caption)) {
+                is BridgeResult.Ok -> applySentMessage(kind, accId, chatId, res.value)
                 is BridgeResult.Err -> _ui.update { it.copy(isSending = false, errorMessage = res.error.userMessage) }
             }
         }
@@ -796,25 +1011,34 @@ class BridgesController(
     fun sendCurrentVoice(bytes: ByteArray, mimeType: String, durationSec: Int) {
         val cur = _ui.value
         val chatId = (cur.route as? BridgesRoute.Conversation)?.chatId ?: return
-        if (cur.activeKind != BridgeKind.WHATSAPP || cur.isSending) return
-        val accId = cur.whatsappAccount?.id ?: return
-        val wa = whatsapp ?: return
+        if (cur.isSending) return
+        val kind = cur.activeKind
+        val (accId, conn) = when (kind) {
+            BridgeKind.WHATSAPP -> cur.whatsappAccount?.id to whatsapp
+            BridgeKind.SIGNAL -> cur.signalAccount?.id to signal
+            else -> return
+        }
+        if (accId == null || conn == null) return
 
         _ui.update { it.copy(isSending = true, errorMessage = null) }
         scope.launch {
-            when (val res = wa.sendVoice(chatId, bytes, mimeType, durationSec)) {
-                is BridgeResult.Ok -> applySentMessage(BridgeKind.WHATSAPP, accId, chatId, res.value)
+            when (val res = conn.sendVoice(chatId, bytes, mimeType, durationSec)) {
+                is BridgeResult.Ok -> applySentMessage(kind, accId, chatId, res.value)
                 is BridgeResult.Err -> _ui.update { it.copy(isSending = false, errorMessage = res.error.userMessage) }
             }
         }
     }
 
     private fun applySentMessage(kind: BridgeKind, accId: String, chatId: String, sent: BridgeMessage) {
-        if (kind != BridgeKind.WHATSAPP) {
+        if (kind == BridgeKind.IMESSAGE_BLUEBUBBLES) {
             store.appendMessage(sent)
         }
         val refreshed = store.loadMessages(accId, chatId)
-        val currentChats = if (kind == BridgeKind.WHATSAPP) _ui.value.whatsappChats else _ui.value.chats
+        val currentChats = when (kind) {
+            BridgeKind.WHATSAPP -> _ui.value.whatsappChats
+            BridgeKind.SIGNAL -> _ui.value.signalChats
+            else -> _ui.value.chats
+        }
         val updatedChats = currentChats.map { c ->
             if (c.id == chatId) c.copy(lastMessagePreview = sent.body, lastMessageAtMs = sent.timestampMs) else c
         }.sortedByDescending { it.lastMessageAtMs }
@@ -825,6 +1049,11 @@ class BridgesController(
                     isSending = false,
                     whatsappChats = updatedChats,
                     whatsappMessagesByChat = state.whatsappMessagesByChat + (chatId to refreshed),
+                )
+                BridgeKind.SIGNAL -> state.copy(
+                    isSending = false,
+                    signalChats = updatedChats,
+                    signalMessagesByChat = state.signalMessagesByChat + (chatId to refreshed),
                 )
                 else -> state.copy(
                     isSending = false,

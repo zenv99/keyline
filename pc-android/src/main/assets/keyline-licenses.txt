@@ -898,3 +898,5 @@ BRIDGES LIBRARIES (2)
 
 go.mau.fi/whatsmeow: Mozilla Public License 2.0 (MPL-2.0), Copyright Tulir Asokan / Beeper contributors (https://github.com/tulir/whatsmeow)
 modernc.org/sqlite: BSD-3-Clause License (https://modernc.org/sqlite)
+whisperfish/presage & presage-store-sqlite: GNU Affero General Public License v3.0 (AGPL-3.0-only, https://github.com/whisperfish/presage)
+SQLCipher (bundled via libsqlite3-sys): BSD-3-Clause License

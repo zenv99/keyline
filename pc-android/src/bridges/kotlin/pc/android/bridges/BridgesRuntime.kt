@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 import pc.android.bridges.bluebubbles.BlueBubblesConnector
 import pc.android.bridges.store.EncryptedBridgeStore
 import pc.android.bridges.store.KeystoreBridgeCipher
+import pc.android.bridges.signal.SignalBridgeFactory
 import pc.android.bridges.whatsapp.WhatsAppBridgeFactory
 import pc.android.bridgesentry.BridgeMessageNote
 import pc.bridge.api.BridgeConnectionState
@@ -31,6 +32,7 @@ class BridgesRuntime(
     val store: EncryptedBridgeStore,
     val blueBubbles: BridgeConnector,
     val whatsapp: LinkedDeviceConnector?,
+    val signal: LinkedDeviceConnector? = null,
     private val socksProxyProvider: () -> Pair<String, Int>?,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
@@ -53,6 +55,9 @@ class BridgesRuntime(
                 if (whatsapp != null) {
                     jobs += scope.launch { whatsapp.events.collect { onBridgeEvent(it) } }
                 }
+                if (signal != null) {
+                    jobs += scope.launch { signal.events.collect { onBridgeEvent(it) } }
+                }
                 eventJobs = jobs
             }
         }
@@ -69,6 +74,7 @@ class BridgesRuntime(
         scope.launch {
             runCatching { blueBubbles.disconnect() }
             runCatching { whatsapp?.disconnect() }
+            runCatching { signal?.disconnect() }
         }
     }
 
@@ -106,6 +112,15 @@ class BridgesRuntime(
                 }
             }
         }
+        val sigAcc = accounts.firstOrNull { it.kind == BridgeKind.SIGNAL }
+        if (sigAcc != null && signal != null && signal.state.value !is BridgeConnectionState.Connected && signal.state.value !is BridgeConnectionState.Connecting) {
+            scope.launch {
+                val proxy = if (sigAcc.useTorProxy) socksProxyProvider() else null
+                if (!sigAcc.useTorProxy || proxy != null) {
+                    signal.connect(sigAcc, secret = "", socksProxy = proxy)
+                }
+            }
+        }
     }
 
     private fun onBridgeEvent(event: BridgeEvent) {
@@ -139,7 +154,8 @@ class BridgesRuntime(
                     val store = KeystoreBridgeCipher.forContext(appCtx)
                     val bb = BlueBubblesConnector(pollIntervalMs = IMESSAGE_BG_POLL_MS)
                     val wa = WhatsAppBridgeFactory.create(appCtx, store)
-                    BridgesRuntime(store, bb, wa, socksProxyProvider).also { instance = it }
+                    val sig = SignalBridgeFactory.create(appCtx, store)
+                    BridgesRuntime(store, bb, wa, sig, socksProxyProvider).also { instance = it }
                 }
             }
         }

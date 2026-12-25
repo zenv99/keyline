@@ -49,6 +49,7 @@ object BridgesEntry {
                 store = runtime.store,
                 blueBubbles = runtime.blueBubbles,
                 whatsapp = runtime.whatsapp,
+                signal = runtime.signal,
                 socksProxyProvider = { socksProxyProvider() },
                 onActiveChatChanged = { kind, chatId -> runtime.setOpenChat(kind, chatId) },
             )

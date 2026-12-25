@@ -115,7 +115,21 @@ object BridgesCopy {
     const val WHATSAPP_COMPOSER_HINT = "WhatsApp..."
 
     const val SIGNAL_TITLE = "Signal"
+    const val SIGNAL_SUB = "Link with QR code"
     const val SIGNAL_STATUS = "Planned"
+    const val SIGNAL_LINK_STATUS = "Link"
+    const val SIGNAL_PRIVACY_NOTE = "Uses Signal servers. Not KeyLine private chats."
+    const val SIGNAL_WARN_TITLE = "Before you link Signal"
+    const val SIGNAL_WARN_CLIENT = "This is an unofficial Signal client. Signal may block or disconnect it."
+    const val SIGNAL_WARN_30D = "Keep Signal installed and open it on your main phone at least every 30 days."
+    const val SIGNAL_WARN_PRIVACY = "These chats are not KeyLine private chats."
+    const val SIGNAL_LINK_TITLE = "Link Signal"
+    const val SIGNAL_QR_HELP = "In Signal: Linked devices > Link new device."
+    const val SIGNAL_TOR_SUB = "Use KeyLine Tor for Signal traffic"
+    const val SIGNAL_UNLINK = "Unlink Signal"
+    const val SIGNAL_CHATS_TITLE = "Signal chats"
+    const val SIGNAL_NO_CHATS = "No Signal chats yet."
+    const val SIGNAL_COMPOSER_HINT = "Signal..."
 
     const val SETUP_TITLE = "iMessage setup"
     const val FIELD_URL = "Mac server URL"
@@ -181,6 +195,8 @@ fun BridgesFlowScreen(
                     onOpenImessageSetup = controller::openBlueBubblesSetup,
                     onOpenWhatsApp = controller::openWhatsAppCard,
                     onOpenWhatsAppSetup = controller::openWhatsAppSettings,
+                    onOpenSignal = controller::openSignalCard,
+                    onOpenSignalSetup = controller::openSignalSettings,
                 )
                 BridgesRoute.BlueBubblesSetup -> BlueBubblesSetupScreen(
                     state = state,
@@ -207,6 +223,19 @@ fun BridgesFlowScreen(
                     onOpenChats = controller::openWhatsAppCard,
                     onUnlink = controller::unlinkWhatsApp,
                 )
+                BridgesRoute.SignalWarning -> SignalWarningScreen(
+                    onBack = { if (!controller.navigateBack()) onClose() },
+                    onContinue = controller::acceptSignalWarning,
+                )
+                BridgesRoute.SignalLink -> SignalLinkScreen(
+                    state = state,
+                    onBack = { if (!controller.navigateBack()) onClose() },
+                    onTorChange = controller::onSignalUseTorChanged,
+                    onStartQr = controller::startSignalQrPairing,
+                    onReconnect = controller::reconnectSignal,
+                    onOpenChats = controller::openSignalCard,
+                    onUnlink = controller::unlinkSignal,
+                )
                 BridgesRoute.ChatList -> BridgedChatsScreen(
                     state = state,
                     onBack = { if (!controller.navigateBack()) onClose() },
@@ -219,8 +248,8 @@ fun BridgesFlowScreen(
                     onBack = { if (!controller.navigateBack()) onClose() },
                     onComposerChange = controller::onComposerChanged,
                     onSend = controller::sendCurrentMessage,
-                    onPickImage = if (state.activeKind == BridgeKind.WHATSAPP) ({ imagePicker.launch("image/*") }) else null,
-                    onPickVoice = if (state.activeKind == BridgeKind.WHATSAPP) ({ voicePicker.launch("audio/*") }) else null,
+                    onPickImage = if (state.activeKind == BridgeKind.WHATSAPP || state.activeKind == BridgeKind.SIGNAL) ({ imagePicker.launch("image/*") }) else null,
+                    onPickVoice = if (state.activeKind == BridgeKind.WHATSAPP || state.activeKind == BridgeKind.SIGNAL) ({ voicePicker.launch("audio/*") }) else null,
                     loadMediaBytes = controller::loadMediaBytes,
                 )
             }
@@ -236,6 +265,8 @@ fun BridgesHubScreen(
     onOpenImessageSetup: () -> Unit,
     onOpenWhatsApp: () -> Unit = {},
     onOpenWhatsAppSetup: () -> Unit = {},
+    onOpenSignal: () -> Unit = {},
+    onOpenSignalSetup: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -301,14 +332,29 @@ fun BridgesHubScreen(
             } else null,
         )
 
+        val sigBadge = when {
+            !state.signalAvailable -> BridgesCopy.SIGNAL_STATUS
+            state.isSignalConnected -> "Connected"
+            state.signalAccount != null -> "Linked"
+            else -> BridgesCopy.SIGNAL_LINK_STATUS
+        }
+        val sigBadgeColor = if (!state.signalAvailable) KeylineColors.Dim else KeylineColors.Blue
+
         BridgeCard(
             title = BridgesCopy.SIGNAL_TITLE,
-            subtitle = "Link with QR code",
-            badgeText = BridgesCopy.SIGNAL_STATUS,
-            badgeColor = KeylineColors.Dim,
-            enabled = false,
+            subtitle = BridgesCopy.SIGNAL_SUB,
+            badgeText = sigBadge,
+            badgeColor = sigBadgeColor,
+            enabled = state.signalAvailable,
             tag = "kl-bridge-card-signal",
-            onClick = {},
+            onClick = onOpenSignal,
+            trailing = if (state.signalAccount != null) {
+                {
+                    IconButton(onClick = onOpenSignalSetup, modifier = Modifier.testTag("kl-bridge-signal-gear")) {
+                        Icon(Icons.Default.Settings, contentDescription = "Signal settings", tint = KeylineColors.Muted)
+                    }
+                }
+            } else null,
         )
     }
 }
@@ -361,6 +407,207 @@ fun WhatsAppWarningScreen(
             modifier = Modifier.fillMaxWidth().height(46.dp).testTag("kl-wa-warn-cancel"),
         ) {
             Text("Cancel", fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+fun SignalWarningScreen(
+    onBack: () -> Unit,
+    onContinue: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("kl-sig-warning"),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        SettingsBackTitle(BridgesCopy.SIGNAL_WARN_TITLE, onBack = onBack, backTag = "kl-sig-warn-back")
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(KeylineColors.Surface)
+                .border(1.dp, KeylineColors.Outline, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            WarningBullet(BridgesCopy.SIGNAL_WARN_CLIENT)
+            WarningBullet(BridgesCopy.SIGNAL_WARN_30D)
+            WarningBullet(BridgesCopy.SIGNAL_WARN_PRIVACY)
+        }
+
+        Button(
+            onClick = onContinue,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = KeylineColors.Accent,
+                contentColor = KeylineColors.AccentInk,
+            ),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("kl-sig-warn-continue"),
+        ) {
+            Text(BridgesCopy.WHATSAPP_WARN_CONTINUE, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        }
+
+        OutlinedButton(
+            onClick = onBack,
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = KeylineColors.Muted),
+            modifier = Modifier.fillMaxWidth().height(46.dp).testTag("kl-sig-warn-cancel"),
+        ) {
+            Text("Cancel", fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+fun SignalLinkScreen(
+    state: BridgesUiState,
+    onBack: () -> Unit,
+    onTorChange: (Boolean) -> Unit,
+    onStartQr: () -> Unit,
+    onReconnect: () -> Unit,
+    onOpenChats: () -> Unit,
+    onUnlink: () -> Unit,
+) {
+    val isLinked = state.signalAccount != null
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("kl-sig-link"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SettingsBackTitle(
+            if (isLinked) BridgesCopy.SIGNAL_TITLE else BridgesCopy.SIGNAL_LINK_TITLE,
+            onBack = onBack,
+            backTag = "kl-sig-link-back",
+        )
+
+        PrivacyNoticeBanner(BridgesCopy.SIGNAL_PRIVACY_NOTE)
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(KeylineColors.Surface)
+                .clickable { onTorChange(!state.signalUseTorProxy) }
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("kl-sig-tor-row"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(BridgesCopy.TOR_TOGGLE_TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(BridgesCopy.SIGNAL_TOR_SUB, color = KeylineColors.Muted, fontSize = 12.sp)
+            }
+            Switch(
+                checked = state.signalUseTorProxy,
+                onCheckedChange = onTorChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = KeylineColors.AccentInk,
+                    checkedTrackColor = KeylineColors.Accent,
+                ),
+                modifier = Modifier.testTag("kl-sig-tor-switch"),
+            )
+        }
+
+        if (!isLinked) {
+            Text(BridgesCopy.SIGNAL_QR_HELP, color = KeylineColors.Muted, fontSize = 13.sp)
+            state.signalQrData?.let { qr ->
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("kl-sig-qr-box"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    QrCode(text = qr, label = "Signal linking QR code", size = 210.dp)
+                }
+            }
+            Button(
+                onClick = onStartQr,
+                enabled = !state.isBusy,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = KeylineColors.Accent,
+                    contentColor = KeylineColors.AccentInk,
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("kl-sig-get-qr-btn"),
+            ) {
+                if (state.isBusy) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = KeylineColors.AccentInk, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    if (state.signalQrData != null) "Refresh QR code" else BridgesCopy.WHATSAPP_GET_QR,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(KeylineColors.Surface)
+                    .padding(14.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (state.isSignalConnected) "Connected" else "Linked (offline)",
+                        color = if (state.isSignalConnected) KeylineColors.Accent else KeylineColors.Text,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Open Signal on your main phone at least every 30 days.",
+                        color = KeylineColors.Muted,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+
+            Button(
+                onClick = onOpenChats,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = KeylineColors.Accent,
+                    contentColor = KeylineColors.AccentInk,
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("kl-sig-open-chats-btn"),
+            ) {
+                Text(BridgesCopy.WHATSAPP_OPEN_CHATS, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            }
+
+            OutlinedButton(
+                onClick = onReconnect,
+                enabled = !state.isBusy,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = KeylineColors.Text),
+                modifier = Modifier.fillMaxWidth().height(46.dp).testTag("kl-sig-reconnect-btn"),
+            ) {
+                Text(BridgesCopy.WHATSAPP_RECONNECT, fontWeight = FontWeight.Medium)
+            }
+
+            OutlinedButton(
+                onClick = onUnlink,
+                enabled = !state.isBusy,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = KeylineColors.Red),
+                modifier = Modifier.fillMaxWidth().height(46.dp).testTag("kl-sig-unlink-btn"),
+            ) {
+                Text(BridgesCopy.SIGNAL_UNLINK, fontWeight = FontWeight.Medium)
+            }
+        }
+
+        state.statusMessage?.let { msg ->
+            Text(msg, color = KeylineColors.Accent, fontSize = 13.sp, modifier = Modifier.testTag("kl-sig-status"))
+        }
+
+        state.errorMessage?.let { err ->
+            Text(err, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-sig-error"))
         }
     }
 }
@@ -842,10 +1089,21 @@ fun BridgedChatsScreen(
     onRefresh: () -> Unit,
     onOpenChat: (String) -> Unit,
 ) {
-    val isWhatsApp = state.activeKind == BridgeKind.WHATSAPP
-    val title = if (isWhatsApp) BridgesCopy.WHATSAPP_CHATS_TITLE else BridgesCopy.CHATS_TITLE
-    val privacy = if (isWhatsApp) BridgesCopy.WHATSAPP_PRIVACY_NOTE else BridgesCopy.IMESSAGE_PRIVACY_NOTE
-    val emptyText = if (isWhatsApp) BridgesCopy.WHATSAPP_NO_CHATS else BridgesCopy.NO_CHATS
+    val title = when (state.activeKind) {
+        BridgeKind.WHATSAPP -> BridgesCopy.WHATSAPP_CHATS_TITLE
+        BridgeKind.SIGNAL -> BridgesCopy.SIGNAL_CHATS_TITLE
+        else -> BridgesCopy.CHATS_TITLE
+    }
+    val privacy = when (state.activeKind) {
+        BridgeKind.WHATSAPP -> BridgesCopy.WHATSAPP_PRIVACY_NOTE
+        BridgeKind.SIGNAL -> BridgesCopy.SIGNAL_PRIVACY_NOTE
+        else -> BridgesCopy.IMESSAGE_PRIVACY_NOTE
+    }
+    val emptyText = when (state.activeKind) {
+        BridgeKind.WHATSAPP -> BridgesCopy.WHATSAPP_NO_CHATS
+        BridgeKind.SIGNAL -> BridgesCopy.SIGNAL_NO_CHATS
+        else -> BridgesCopy.NO_CHATS
+    }
     val chats = state.visibleChats
 
     Column(
@@ -976,7 +1234,11 @@ fun BridgedConversationScreen(
     val messages = state.activeMessages
     val kind = chat?.kind ?: state.activeKind
     val accent = badgeColorFor(kind)
-    val hint = if (kind == BridgeKind.WHATSAPP) BridgesCopy.WHATSAPP_COMPOSER_HINT else BridgesCopy.COMPOSER_HINT
+    val hint = when (kind) {
+        BridgeKind.WHATSAPP -> BridgesCopy.WHATSAPP_COMPOSER_HINT
+        BridgeKind.SIGNAL -> BridgesCopy.SIGNAL_COMPOSER_HINT
+        else -> BridgesCopy.COMPOSER_HINT
+    }
 
     Column(
         modifier = Modifier

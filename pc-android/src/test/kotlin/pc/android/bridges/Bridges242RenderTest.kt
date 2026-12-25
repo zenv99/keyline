@@ -206,4 +206,37 @@ class Bridges242RenderTest {
         rule.onNodeWithTag("kl-bridges-conversation").assertIsDisplayed()
         capture("6-wa-conversation")
     }
+
+    @Test
+    fun r7_signal_warning_screen() {
+        show {
+            pc.android.bridges.ui.SignalWarningScreen(onBack = {}, onContinue = {})
+        }
+        rule.onNodeWithTag("kl-sig-warning").assertIsDisplayed()
+        capture("7-signal-warning")
+    }
+
+    @Test
+    fun r8_signal_qr_screen() {
+        show {
+            pc.android.bridges.ui.SignalLinkScreen(
+                state = BridgesUiState(
+                    route = BridgesRoute.SignalLink,
+                    activeKind = BridgeKind.SIGNAL,
+                    signalAvailable = true,
+                    signalUseTorProxy = true,
+                    signalQrData = "sgnl://linkdevice?uuid=example-demo-not-real&pub_key=example",
+                    statusMessage = "Scan this code in Signal.",
+                ),
+                onBack = {},
+                onTorChange = {},
+                onStartQr = {},
+                onReconnect = {},
+                onOpenChats = {},
+                onUnlink = {},
+            )
+        }
+        rule.onNodeWithTag("kl-sig-qr-box").assertIsDisplayed()
+        capture("8-signal-qr")
+    }
 }

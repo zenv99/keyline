@@ -40,15 +40,22 @@ android {
     val waAarFile = file("libs/klwhatsapp.aar")
     val waBridgeFlag = project.findProperty("keyline.whatsappBridge")?.toString()
     val whatsappBridgeEnabled = bridgesEnabled && (waBridgeFlag == "true" || (waBridgeFlag != "false" && waAarFile.exists()))
+    val sigSoFile = file("src/bridges/signal-on/jniLibs/arm64-v8a/libklsignal.so")
+    val sigBridgeFlag = project.findProperty("keyline.signalBridge")?.toString()
+    val signalBridgeEnabled = bridgesEnabled && (sigBridgeFlag == "true" || (sigBridgeFlag != "false" && sigSoFile.exists()))
     if (bridgesEnabled) {
         sourceSets["main"].java.srcDirs(
             "src/bridges/kotlin",
             "src/bridges/entry-on/kotlin",
             if (whatsappBridgeEnabled) "src/bridges/whatsapp-on/kotlin" else "src/bridges/whatsapp-off/kotlin",
+            if (signalBridgeEnabled) "src/bridges/signal-on/kotlin" else "src/bridges/signal-off/kotlin",
         )
+        if (signalBridgeEnabled) {
+            sourceSets["main"].jniLibs.srcDirs("src/bridges/signal-on/jniLibs")
+        }
     } else {
         sourceSets["main"].java.srcDirs("src/bridges/entry-off/kotlin")
-        sourceSets["test"].java.srcDirs("src/bridges/kotlin", "src/bridges/whatsapp-off/kotlin")
+        sourceSets["test"].java.srcDirs("src/bridges/kotlin", "src/bridges/whatsapp-off/kotlin", "src/bridges/signal-off/kotlin")
     }
     if (project.findProperty("keyline.plus") == "true") {
         sourceSets["main"].java.srcDirs("src/plus/kotlin")

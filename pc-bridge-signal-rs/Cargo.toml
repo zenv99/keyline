@@ -1,0 +1,20 @@
+[package]
+name = "klsignal"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+
+[lib]
+name = "klsignal"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+presage = { path = "/workspace/pc205-bridges/whisperfish_presage/presage", default-features = false }
+presage-store-sqlite = { path = "/workspace/pc205-bridges/whisperfish_presage/presage-store-sqlite", default-features = false, features = ["bundled-sqlcipher"] }
+futures = "0.3"
+hex = "0.4"
+base64 = "0.22"
+serde_json = "1.0"
+tokio = { version = "1.48", features = ["rt-multi-thread", "sync", "time"] }
+uuid = "1.12"
+jni = "0.21"
