@@ -83,6 +83,13 @@ class BridgesRuntime(
         pollImessageNow()
     }
 
+    fun setOpenChat(kind: BridgeKind?, chatId: String?) {
+        openChatKey = if (kind != null && chatId != null) "${kind.id}:${chatId}" else null
+        if (kind != null && chatId != null) {
+            cancelCallback?.invoke(kind.id, chatId)
+        }
+    }
+
     /** Checks the Mac for new iMessage messages once, if iMessage is connected. */
     fun pollImessageNow() {
         val bb = blueBubbles as? BlueBubblesConnector ?: return

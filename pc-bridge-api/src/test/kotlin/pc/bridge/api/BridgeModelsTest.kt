@@ -15,7 +15,7 @@ class BridgeModelsTest {
         assertEquals(BridgeKind.SIGNAL, BridgeKind.fromId("signal"))
         assertNull(BridgeKind.fromId("unknown"))
         assertEquals("iMessage", BridgeKind.IMESSAGE_BLUEBUBBLES.badgeLabel)
-        assertEquals("Relayed through your Mac", BridgeKind.IMESSAGE_BLUEBUBBLES.privacyNote)
+        assertEquals("Uses a Mac that stays on. Not KeyLine private chats.", BridgeKind.IMESSAGE_BLUEBUBBLES.privacyNote)
     }
 
     @Test
