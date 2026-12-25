@@ -25,6 +25,9 @@ interface SignalEngine : Closeable {
         durationSec: Int,
     ): String
     fun markRead(recipientId: String, idsCsv: String)
+
+    /** CDSI phone lookup. JSON: id, notFound, or error. Never logs the number. */
+    fun lookupPhone(phoneNumber: String): String
 }
 
 /**

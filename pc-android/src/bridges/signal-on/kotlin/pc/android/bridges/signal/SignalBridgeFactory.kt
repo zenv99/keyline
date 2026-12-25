@@ -45,6 +45,7 @@ internal object SignalNative {
         durationSec: Int,
     ): String
     external fun nativeMarkRead(handle: Long, recipientId: String, timestampsCsv: String)
+    external fun nativeLookupPhone(handle: Long, phoneNumber: String): String
     external fun nativeClose(handle: Long)
 }
 
@@ -72,5 +73,7 @@ private class JniSignalEngine(private val handle: Long) : SignalEngine {
     ): String = SignalNative.nativeSendAttachment(handle, recipientId, isGroup, data, mimeType, caption, isVoice, durationSec)
     override fun markRead(recipientId: String, idsCsv: String) =
         SignalNative.nativeMarkRead(handle, recipientId, idsCsv)
+    override fun lookupPhone(phoneNumber: String): String =
+        SignalNative.nativeLookupPhone(handle, phoneNumber).orEmpty()
     override fun close() = SignalNative.nativeClose(handle)
 }

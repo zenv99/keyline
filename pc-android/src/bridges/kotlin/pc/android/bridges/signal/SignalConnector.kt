@@ -300,6 +300,30 @@ class SignalConnector(
             BridgeResult.Ok(Unit)
         }
 
+
+    /**
+     * Add contact: resolve a phone number to a Signal chat id (ACI, or pni:<uuid> if ACI is hidden).
+     * Uses Signal contact discovery (CDSI) in the native engine.
+     * Not on Signal: [BridgeResult.Err] with "This number is not on Signal."
+     * The number is not logged.
+     */
+    suspend fun lookupPhoneNumber(phoneNumber: String): BridgeResult<String> = withContext(ioDispatcher) {
+        val eng = engine
+            ?: return@withContext BridgeResult.Err(BridgeError.NetworkUnavailable("Signal is not connected."))
+        val raw = runCatching { eng.lookupPhone(phoneNumber) }.getOrElse {
+            return@withContext BridgeResult.Err(BridgeError.NetworkUnavailable("Could not look up that number."))
+        }
+        val obj = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull()
+            ?: return@withContext BridgeResult.Err(BridgeError.NetworkUnavailable("Could not look up that number."))
+        val id = obj.str("id")
+        if (!id.isNullOrBlank()) return@withContext BridgeResult.Ok(id)
+        if (obj.bool("notFound") == true) {
+            return@withContext BridgeResult.Err(BridgeError.InvalidConfig("This number is not on Signal."))
+        }
+        val err = obj.str("error") ?: "Could not look up that number."
+        BridgeResult.Err(BridgeError.InvalidConfig(err))
+    }
+
     // ---- Internal lifecycle & event handling ----
 
     private fun prepareEngine(

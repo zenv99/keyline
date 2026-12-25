@@ -554,6 +554,25 @@ class BridgesController(
                     scope.launch { whatsapp.markRead(chatId, unreadIds) }
                 }
             }
+            BridgeKind.SIGNAL -> {
+                val acc = cur.signalAccount
+                val cached = if (acc != null) store.loadMessages(acc.id, chatId) else emptyList()
+                _ui.update { state ->
+                    state.copy(
+                        route = BridgesRoute.Conversation(chatId),
+                        signalMessagesByChat = state.signalMessagesByChat + (chatId to (state.signalMessagesByChat[chatId] ?: cached)),
+                        errorMessage = null,
+                    )
+                }
+                refreshMessages(chatId)
+                val unreadIds = (cur.signalMessagesByChat[chatId] ?: cached)
+                    .filter { !it.isFromMe }
+                    .takeLast(10)
+                    .map { it.id }
+                if (unreadIds.isNotEmpty() && signal != null) {
+                    scope.launch { signal.markRead(chatId, unreadIds) }
+                }
+            }
             else -> {
                 val acc = cur.account
                 val cached = if (acc != null) store.loadMessages(acc.id, chatId) else emptyList()
@@ -928,6 +947,21 @@ class BridgesController(
                             store.saveMessages(accId, chatId, res.value)
                             _ui.update { state ->
                                 state.copy(whatsappMessagesByChat = state.whatsappMessagesByChat + (chatId to res.value))
+                            }
+                        }
+                        is BridgeResult.Err -> _ui.update { it.copy(errorMessage = res.error.userMessage) }
+                    }
+                }
+            }
+            BridgeKind.SIGNAL -> {
+                val accId = cur.signalAccount?.id ?: return
+                val sig = signal ?: return
+                scope.launch {
+                    when (val res = sig.listMessages(chatId, limit = 50)) {
+                        is BridgeResult.Ok -> {
+                            store.saveMessages(accId, chatId, res.value)
+                            _ui.update { state ->
+                                state.copy(signalMessagesByChat = state.signalMessagesByChat + (chatId to res.value))
                             }
                         }
                         is BridgeResult.Err -> _ui.update { it.copy(errorMessage = res.error.userMessage) }

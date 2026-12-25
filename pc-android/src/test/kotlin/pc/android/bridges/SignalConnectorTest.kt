@@ -44,6 +44,7 @@ class SignalConnectorTest {
         var sentTexts = mutableListOf<Triple<String, Boolean, String>>()
         var sentAttachments = mutableListOf<Triple<String, Boolean, Boolean>>()
         var markedReads = mutableListOf<Pair<String, String>>()
+        var lookupResult: String = "{\"notFound\":true}"
 
         init {
             val f = File(dbPath)
@@ -89,6 +90,8 @@ class SignalConnectorTest {
             sentAttachments.add(Triple(recipientId, isGroup, isVoice))
             return """{"id":"sig-att-${sentAttachments.size}","timestampMs":1700000011000}"""
         }
+
+        override fun lookupPhone(phoneNumber: String): String = lookupResult
 
         override fun markRead(recipientId: String, idsCsv: String) {
             markedReads.add(recipientId to idsCsv)

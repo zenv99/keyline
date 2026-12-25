@@ -454,8 +454,8 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeSendTex
                 .await
                 .map_err(|_| "Could not send Signal group message.".to_string())?;
         } else {
-            let uuid = Uuid::parse_str(&recip).map_err(|_| "Invalid Signal contact ID.".to_string())?;
-            mgr.send_message(ServiceId::Aci(uuid.into()), dm, ts)
+            let recipient = parse_recipient(&recip)?;
+            mgr.send_message(recipient, dm, ts)
                 .await
                 .map_err(|_| "Could not send Signal message.".to_string())?;
         }
@@ -532,8 +532,8 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeSendAtt
                 .await
                 .map_err(|_| "Could not send Signal group attachment.".to_string())?;
         } else {
-            let uuid = Uuid::parse_str(&recip).map_err(|_| "Invalid Signal contact ID.".to_string())?;
-            mgr.send_message(ServiceId::Aci(uuid.into()), dm, ts)
+            let recipient = parse_recipient(&recip)?;
+            mgr.send_message(recipient, dm, ts)
                 .await
                 .map_err(|_| "Could not send Signal attachment.".to_string())?;
         }
@@ -570,7 +570,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeMarkRea
     if timestamps.is_empty() {
         return;
     }
-    let Ok(uuid) = Uuid::parse_str(&recip) else { return };
+    let Ok(recipient) = parse_recipient(&recip) else { return };
     let ts = now_ms();
     spawn_local_task(move || async move {
         let mut guard = session.manager.lock().await;
@@ -579,7 +579,7 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeMarkRea
                 r#type: Some(presage::libsignal_service::proto::receipt_message::Type::Read as i32),
                 timestamp: timestamps,
             };
-            let _ = mgr.send_message(ServiceId::Aci(uuid.into()), rm, ts).await;
+            let _ = mgr.send_message(recipient, rm, ts).await;
         }
     });
 }
@@ -599,6 +599,77 @@ pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeClose(
             }
         }
     }
+}
+
+
+fn normalize_e164(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let mut digits = String::new();
+    for c in trimmed.chars() {
+        if c.is_ascii_digit() {
+            digits.push(c);
+        }
+    }
+    if digits.len() < 6 || digits.len() > 15 {
+        return None;
+    }
+    Some(format!("+{digits}"))
+}
+
+fn service_chat_id(id: ServiceId) -> String {
+    match id {
+        ServiceId::Pni(pni) => format!("pni:{}", pni.raw_uuid()),
+        ServiceId::Aci(aci) => aci.raw_uuid().to_string(),
+    }
+}
+
+fn parse_recipient(recip: &str) -> Result<ServiceId, String> {
+    if let Some(rest) = recip.strip_prefix("pni:") {
+        let uuid = Uuid::parse_str(rest).map_err(|_| "Invalid Signal contact ID.".to_string())?;
+        return Ok(ServiceId::Pni(uuid.into()));
+    }
+    let uuid = Uuid::parse_str(recip).map_err(|_| "Invalid Signal contact ID.".to_string())?;
+    Ok(ServiceId::Aci(uuid.into()))
+}
+
+/// Look up a phone number with Signal contact discovery (CDSI).
+/// Returns JSON: {"id":"<aci or pni:uuid>"} when the number is on Signal,
+/// {"notFound":true} when it is not, or {"error":"..."} on failure.
+/// The phone number is never logged.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_pc_android_bridges_signal_SignalNative_nativeLookupPhone(
+    mut env: JNIEnv,
+    _cls: JClass,
+    handle: jlong,
+    phone_number: JString,
+) -> jstring {
+    let Some(session) = sessions().lock().ok().and_then(|m| m.get(&handle).cloned()) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(raw) = env.get_string(&phone_number).map(|s| s.to_string_lossy().into_owned()) else {
+        return std::ptr::null_mut();
+    };
+    let Some(e164) = normalize_e164(&raw) else {
+        let out = json!({"error": "Enter a phone number with country code."}).to_string();
+        return env.new_string(out).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut());
+    };
+    let res: Result<serde_json::Value, String> = block_on_local(|| async {
+        let mut guard = session.manager.lock().await;
+        let mgr = guard.as_mut().ok_or_else(|| "Signal is not connected.".to_string())?;
+        let found = mgr
+            .discover_contacts_by_phone_number([e164.as_str()])
+            .await
+            .map_err(|_| "Could not look up that number.".to_string())?;
+        match found.into_iter().next().and_then(|(_, id)| id) {
+            Some(id) => Ok(json!({"id": service_chat_id(id)})),
+            None => Ok(json!({"notFound": true})),
+        }
+    });
+    let out = match res {
+        Ok(v) => v.to_string(),
+        Err(e) => json!({"error": e}).to_string(),
+    };
+    env.new_string(out).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
 #[cfg(test)]

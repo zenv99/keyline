@@ -47,6 +47,7 @@ import pc.bridge.api.BridgeConnector
 import pc.bridge.api.BridgeError
 import pc.bridge.api.BridgeEvent
 import pc.bridge.api.BridgeKind
+import pc.bridge.api.LinkedDeviceConnector
 import pc.bridge.api.BridgeMessage
 import pc.bridge.api.BridgeResult
 import java.nio.file.Files
@@ -273,5 +274,83 @@ class BridgesControllerAndUiTest {
         rule.onNodeWithTag("kl-bridges-attach-voice").assertIsDisplayed()
         // Verify no call buttons exist on WhatsApp conversation screen
         assertTrue(rule.onAllNodesWithText("Call", ignoreCase = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    private class CountingConnector(override val kind: BridgeKind) : BridgeConnector {
+        override val state = MutableStateFlow<BridgeConnectionState>(BridgeConnectionState.Disconnected)
+        private val _events = MutableSharedFlow<BridgeEvent>(extraBufferCapacity = 16)
+        override val events: Flow<BridgeEvent> = _events
+        var listMessagesCalls = 0
+        var markReadCalls = 0
+        var sendCalls = 0
+        var messagesToReturn: List<BridgeMessage> = emptyList()
+
+        override suspend fun testConnection(endpoint: String, secret: String, socksProxy: Pair<String, Int>?): BridgeResult<String> =
+            BridgeResult.Ok("ok")
+        override suspend fun connect(account: BridgeAccount, secret: String, socksProxy: Pair<String, Int>?): BridgeResult<Unit> =
+            BridgeResult.Ok(Unit)
+        override suspend fun disconnect() {}
+        override suspend fun listChats(limit: Int): BridgeResult<List<BridgeChat>> = BridgeResult.Ok(emptyList())
+        override suspend fun listMessages(chatId: String, limit: Int): BridgeResult<List<BridgeMessage>> {
+            listMessagesCalls++
+            return BridgeResult.Ok(messagesToReturn)
+        }
+        override suspend fun sendMessage(chatId: String, text: String): BridgeResult<BridgeMessage> {
+            sendCalls++
+            return BridgeResult.Ok(
+                BridgeMessage("sent", chatId, "acc", kind, "You", text, 200L, true),
+            )
+        }
+        override suspend fun markRead(chatId: String, messageIds: List<String>): BridgeResult<Unit> {
+            markReadCalls++
+            return BridgeResult.Ok(Unit)
+        }
+    }
+
+    private class CountingLinked(inner: CountingConnector) : LinkedDeviceConnector, BridgeConnector by inner {
+        override suspend fun startQrPairing(account: BridgeAccount, socksProxy: Pair<String, Int>?): BridgeResult<Unit> =
+            BridgeResult.Ok(Unit)
+        override suspend fun requestPairingCode(account: BridgeAccount, phoneNumber: String, socksProxy: Pair<String, Int>?): BridgeResult<String> =
+            BridgeResult.Ok("")
+        override suspend fun reconnect(): BridgeResult<Unit> = BridgeResult.Ok(Unit)
+    }
+
+    @Test
+    fun openingSignalChatNeverCallsBlueBubbles() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val dir = Files.createTempDirectory("kl-signal-open").toFile()
+        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 3 }))
+        val signalAcc = BridgeAccount("signal-primary", BridgeKind.SIGNAL, "Signal", "linked", useTorProxy = false)
+        store.saveAccount(signalAcc, secret = "")
+        val imessage = CountingConnector(BridgeKind.IMESSAGE_BLUEBUBBLES)
+        val signalInner = CountingConnector(BridgeKind.SIGNAL)
+        signalInner.messagesToReturn = listOf(
+            BridgeMessage("sm1", "aci-1", signalAcc.id, BridgeKind.SIGNAL, "Sam", "Hi", 100L, false),
+        )
+        val ctrl = BridgesController(
+            store = store,
+            blueBubbles = imessage,
+            signal = CountingLinked(signalInner),
+            scope = scope,
+        )
+        ctrl.loadSaved()
+        scope.advanceUntilIdle()
+        ctrl.openSignalCard()
+        ctrl.openChat("aci-1")
+        scope.advanceUntilIdle()
+        assertEquals(BridgesRoute.Conversation("aci-1"), ctrl.ui.value.route)
+        assertEquals(0, imessage.listMessagesCalls)
+        assertEquals(0, imessage.markReadCalls)
+        assertEquals(0, imessage.sendCalls)
+        assertTrue(signalInner.listMessagesCalls >= 1)
+        assertEquals(1, ctrl.ui.value.signalMessagesByChat["aci-1"]?.size)
+        assertTrue(ctrl.ui.value.messagesByChat["aci-1"].isNullOrEmpty())
+
+        ctrl.onComposerChanged("Hello Signal")
+        ctrl.sendCurrentMessage()
+        scope.advanceUntilIdle()
+        assertEquals(0, imessage.sendCalls)
+        assertEquals(1, signalInner.sendCalls)
     }
 }
