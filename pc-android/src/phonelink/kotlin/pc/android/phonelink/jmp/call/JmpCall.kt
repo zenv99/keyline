@@ -57,6 +57,8 @@ interface JmpCallEngine {
 interface JmpCallSignaling {
     val ownJid: String?
     fun sendJmi(toJid: String, childXml: String)
+    /** Same, with the message stanza id [id], so an error reply to this message can be matched to it. */
+    fun sendJmi(toJid: String, childXml: String, id: String) = sendJmi(toJid, childXml)
     fun jingle(toJid: String, childXml: String)
 }
 
@@ -115,18 +117,22 @@ class JmpCallManager(
     private val localCands = ArrayList<Pair<String, String?>>()
     private var localTransport: Map<String, Transport> = emptyMap()   // mid -> ufrag/pwd for transport-info
     private var timer: Job? = null
+    private var proposeMsgId: String? = null     // message id of our outgoing propose (same as its session id)
 
     // ------------------------------------------------------------------ user actions
 
     /** Calls [number] (any US/Canada format). Returns null if the number is not valid or a call is already on. */
     fun dial(number: String): JmpCall? = synchronized(lock) {
-        val n = JmpAddress.normalize(number) ?: return null
-        if (_call.value?.live == true) return null
+        val n = JmpAddress.normalize(number) ?: run { clog("dial refused: not a valid number"); return null }
+        if (_call.value?.live == true) { clog("dial skipped: a call is already on"); return null }
         reset()
         val sid = newId()
         peerBare = JmpAddress.jidFor(n)
         set(JmpCall(sid, n, true, JmpCall.State.CALLING))
-        out { sig.sendJmi(peerBare!!, "<propose xmlns='" + JNs.JMI + "' id='" + JmpXml.esc(sid) + "'><description xmlns='" + JNs.RTP + "' media='audio'/></propose>") }
+        clog("dial: sending propose")
+        // The propose goes out with the session id as its message id, so a type=error reply can be tied to this propose only.
+        proposeMsgId = sid
+        out({ e -> clog("propose not sent: " + errName(e)) }) { sig.sendJmi(peerBare!!, "<propose xmlns='" + JNs.JMI + "' id='" + JmpXml.esc(sid) + "'><description xmlns='" + JNs.RTP + "' media='audio'/></propose>", sid) }
         arm(PROPOSE_TIMEOUT_MS, "No answer")
         _call.value
     }
@@ -172,6 +178,7 @@ class JmpCallManager(
             out { sig.jingle(full, JingleXml.jingle("session-terminate", c.sid, reason = reason)) }
             out { sig.sendJmi(peerBare ?: full.substringBefore('/'), "<finish xmlns='" + JNs.JMI + "' id='" + JmpXml.esc(c.sid) + "'><reason xmlns='" + JNs.JINGLE + "'><" + reason + "/></reason></finish>") }
         }
+        clog("hang up by user at " + c.state.name.lowercase())
         end(JmpCall.State.ENDED, null)
     }
 
@@ -229,8 +236,9 @@ class JmpCallManager(
                 out { sig.sendJmi(fromJid, "<ringing xmlns='" + JNs.JMI + "' id='" + JmpXml.esc(sid) + "'/>") }
                 arm(RING_TIMEOUT_MS, null)
             }
-            "ringing" -> if (c != null && c.sid == sid && c.outgoing && c.state == JmpCall.State.CALLING) set(c.copy(state = JmpCall.State.RINGING_OUT))
+            "ringing" -> if (c != null && c.sid == sid && c.outgoing && c.state == JmpCall.State.CALLING) { clog("ringing"); set(c.copy(state = JmpCall.State.RINGING_OUT)) }
             "proceed" -> if (c != null && c.sid == sid && c.outgoing && peerFull == null && (c.state == JmpCall.State.CALLING || c.state == JmpCall.State.RINGING_OUT)) {
+                clog("proceed: starting audio")
                 peerFull = fromJid
                 set(c.copy(state = JmpCall.State.CONNECTING))
                 arm(CONNECT_TIMEOUT_MS, "Could not connect")
@@ -239,7 +247,7 @@ class JmpCallManager(
                     synchronized(lock) { if (_call.value?.sid == sid) onEngine { it.startOutgoing(servers, relay) } }
                 }
             }
-            "reject" -> if (c != null && c.sid == sid && c.outgoing && c.live) end(JmpCall.State.ENDED, reasonText(el) ?: "Call declined")
+            "reject" -> if (c != null && c.sid == sid && c.outgoing && c.live) { clog("reject: " + (reasonName(el) ?: "no reason")); end(JmpCall.State.ENDED, reasonText(el) ?: "Call declined") }
             "retract" -> if (c != null && c.sid == sid && !c.outgoing && c.live) end(JmpCall.State.ENDED, "Missed call")
             "finish" -> if (c != null && c.sid == sid && c.live && c.state != JmpCall.State.CONNECTING) end(JmpCall.State.ENDED, null)
         }
@@ -260,11 +268,29 @@ class JmpCallManager(
         if (name == "proceed" || name == "accept" || name == "reject") end(JmpCall.State.ENDED, null)
     }
 
+    /**
+     * A message of type=error came back. If it answers our own outgoing propose (same message id, from the number we
+     * called) while that call is still waiting for the gateway, the call ends now instead of waiting for "No answer".
+     * Anything else (no id, another id, another sender, a call that already moved on) changes nothing.
+     * Returns true when the error was for our propose.
+     */
+    fun onMessageError(stanzaId: String?, fromJid: String?): Boolean = synchronized(lock) {
+        if (stanzaId.isNullOrEmpty() || fromJid == null) return false
+        val c = _call.value ?: return false
+        val pm = proposeMsgId ?: return false
+        if (!c.outgoing || !c.live || c.sid != pm || stanzaId != pm) return false
+        if (c.state != JmpCall.State.CALLING && c.state != JmpCall.State.RINGING_OUT) return false
+        if (fromJid.substringBefore('/').lowercase() != peerBare?.lowercase()) return false
+        clog("propose refused: error reply from the gateway at " + c.state.name.lowercase())
+        fail("JMP could not set up the call")
+        true
+    }
+
     /** A Jingle IQ set. Returns false for an unknown session (the IQ is then answered item-not-found). */
     fun onJingle(fromJid: String, childXml: String): Boolean = synchronized(lock) {
-        val j = runCatching { JingleXml.parse(childXml) }.getOrNull() ?: return false
+        val j = runCatching { JingleXml.parse(childXml) }.getOrNull() ?: run { clog("jingle ignored: bad XML"); return false }
         val c = _call.value
-        val number = JmpAddress.threadFor(fromJid)?.takeIf { it != JmpAddress.SERVICE_THREAD } ?: return false
+        val number = JmpAddress.threadFor(fromJid)?.takeIf { it != JmpAddress.SERVICE_THREAD } ?: run { clog("jingle ignored: not from the phone gateway"); return false }
         if (j.action == "session-initiate") {
             if (c != null && c.sid == j.sid && !c.outgoing && c.live) {
                 if (peerFull != null && peerFull != fromJid) return false
@@ -281,10 +307,18 @@ class JmpCallManager(
             arm(RING_TIMEOUT_MS, null)
             return true
         }
-        if (c == null || c.sid != j.sid || (peerFull != null && peerFull != fromJid)) return false
+        if (c == null || c.sid != j.sid || (peerFull != null && peerFull != fromJid)) {
+            if (c != null && c.live) {
+                val pf = peerFull
+                clog("jingle " + actionName(j.action) + " not matched: " + (if (c.sid != j.sid) "other session" else if (pf == null) "no proceed yet"
+                    else if (pf.substringBefore('/') == fromJid.substringBefore('/')) "other gateway resource" else "other sender"))
+            }
+            return false
+        }
         when (j.action) {
             "session-accept" -> {
                 if (!c.outgoing) return false
+                clog("session-accept")
                 val sdp = runCatching { JingleSdp.toSdp(j.rtp, isOffer = false, isInitiator = true).toString() }.getOrElse { fail("Bad answer from JMP"); return true }
                 onEngine { e ->
                     e.applyAnswer(sdp)
@@ -295,10 +329,19 @@ class JmpCallManager(
                 val ufrag = ct.transport.ufrag ?: remoteOffer?.rtp?.contents?.firstOrNull { it.name == ct.name }?.transport?.ufrag
                 ct.transport.candidates.forEach { cand -> onEngine { it.addRemoteCandidate(cand.toSdp(ufrag), ct.name) } }
             }
-            "session-terminate" -> end(if (j.reason == null || j.reason == "success" || j.reason == "decline" || j.reason == "cancel" || j.reason == "busy" || c.state == JmpCall.State.ACTIVE) JmpCall.State.ENDED else JmpCall.State.FAILED,
-                when (j.reason) { "busy" -> "Busy"; "decline" -> "Call declined"; "success", "cancel", null -> null; else -> "Call ended" })
+            "session-terminate" -> {
+                clog("session-terminate: " + reasonWord(j.reason) + " at " + c.state.name.lowercase())
+                end(if (j.reason == null || j.reason == "success" || j.reason == "decline" || j.reason == "cancel" || j.reason == "busy" || c.state == JmpCall.State.ACTIVE) JmpCall.State.ENDED else JmpCall.State.FAILED,
+                    when (j.reason) {
+                        "busy" -> "Busy"; "decline" -> "Call declined"; "success", "cancel", null -> null
+                        "connectivity-error", "failed-transport" -> if (c.state == JmpCall.State.ACTIVE) null else "Could not connect the audio"
+                        "media-error", "failed-application", "incompatible-parameters", "unsupported-applications", "unsupported-transports" -> if (c.state == JmpCall.State.ACTIVE) null else "JMP could not set up the call"
+                        "timeout", "expired" -> if (c.state == JmpCall.State.ACTIVE) null else "No answer"
+                        else -> "Call ended"
+                    })
+            }
             "session-info" -> {}
-            else -> return false
+            else -> { clog("jingle " + actionName(j.action) + " not handled"); return false }
         }
         true
     }
@@ -306,7 +349,7 @@ class JmpCallManager(
     /** The stream dropped. A call that is still setting up fails; a connected call goes on (media is peer to peer). */
     fun onStreamLost(): Unit = synchronized(lock) {
         val c = _call.value ?: return
-        if (c.live && c.state != JmpCall.State.ACTIVE) fail("Connection to JMP lost")
+        if (c.live && c.state != JmpCall.State.ACTIVE) { clog("connection to JMP lost while setting up"); fail("Connection to JMP lost") }
     }
 
     // ------------------------------------------------------------------ engine events
@@ -314,13 +357,15 @@ class JmpCallManager(
     override fun onLocalOffer(sdp: String): Unit = synchronized(lock) {
         val c = _call.value ?: return
         val to = peerFull ?: return
-        val rtp = runCatching { JingleSdp.fromSdp(Sdp.parse(sdp), isInitiator = true) }.getOrElse { fail("Could not start the call"); return }
+        val rtp = runCatching { JingleSdp.fromSdp(Sdp.parse(sdp), isInitiator = true) }.getOrElse { clog("offer could not be read"); fail("Could not start the call"); return }
+        clog("offer ready: sending session-initiate")
         localTransport = rtp.contents.associate { it.name to it.transport }
         sessionStarted = true
         val xml = JingleXml.jingle("session-initiate", c.sid, initiator = sig.ownJid, rtp = rtp)
         val queued = ArrayList(localCands); localCands.clear()
-        out(failWith = "JMP did not accept the call") {
+        out(failWith = "JMP did not accept the call", step = "session-initiate") {
             sig.jingle(to, xml)
+            clog("session-initiate accepted by JMP")
             queued.forEach { (cand, mid) -> sendCandidate(c.sid, to, cand, mid) }
         }
     }
@@ -335,7 +380,8 @@ class JmpCallManager(
         localTransport = rtp.contents.associate { it.name to it.transport }
         val xml = JingleXml.jingle("session-accept", c.sid, initiator = offer.initiator ?: to, responder = sig.ownJid, rtp = rtp)
         val queued = ArrayList(localCands); localCands.clear()
-        out(failWith = "JMP did not take the answer") {
+        clog("answer ready: sending session-accept")
+        out(failWith = "JMP did not take the answer", step = "session-accept") {
             sig.jingle(to, xml)
             queued.forEach { (cand, mid) -> sendCandidate(c.sid, to, cand, mid) }
         }
@@ -350,7 +396,7 @@ class JmpCallManager(
 
     override fun onConnected(): Unit = synchronized(lock) {
         val c = _call.value ?: return
-        if (c.state == JmpCall.State.CONNECTING) { timer?.cancel(); set(c.copy(state = JmpCall.State.ACTIVE, connectedAtMs = clock())) }
+        if (c.state == JmpCall.State.CONNECTING) { clog("audio connected (ICE)"); timer?.cancel(); set(c.copy(state = JmpCall.State.ACTIVE, connectedAtMs = clock())) }
     }
 
     override fun onFailed(reason: String): Unit = synchronized(lock) {
@@ -358,7 +404,11 @@ class JmpCallManager(
         if (!c.live) return
         val to = peerFull
         if (to != null && sessionStarted) out { sig.jingle(to, JingleXml.jingle("session-terminate", c.sid, reason = "connectivity-error")) }
-        fail(if (reason.contains("ermission", true) || reason.contains("NotAllowed")) "Microphone permission is off" else "Call failed. Check your connection and try again.")
+        val mic = reason.contains("ermission", true) || reason.contains("NotAllowed")
+        // The mic could not be opened although permission is on (in use by another app, no mic, hardware refused).
+        val micOff = !mic && MIC_UNAVAILABLE.any { reason.contains(it, true) }
+        clog("audio failed: " + (if (mic || micOff) "microphone not available" else if (reason.contains("ice failed")) "ICE failed" else "media error") + " at " + c.state.name.lowercase())
+        fail(if (mic) "Microphone permission is off" else if (micOff) MIC_OFF else "Call failed. Check your connection and try again.")
     }
 
     // ------------------------------------------------------------------ helpers
@@ -390,9 +440,17 @@ class JmpCallManager(
 
     private fun onEngine(f: (JmpCallEngine) -> Unit) { val e = engine; if (e != null) f(e) else pending += f }
 
-    private fun out(failWith: String? = null, f: () -> Unit) {
+    private fun out(failWith: String? = null, step: String = "", f: () -> Unit) = out({ }, failWith, step, f)
+
+    private fun out(onError: (Exception) -> Unit, failWith: String? = null, step: String = "", f: () -> Unit) {
         val sid = _call.value?.sid
-        scope.launch(io) { try { f() } catch (e: Exception) { if (failWith != null) synchronized(lock) { if (_call.value?.sid == sid) fail(failWith) } } }
+        scope.launch(io) {
+            try { f() } catch (e: Exception) {
+                onError(e)
+                if (step.isNotEmpty()) clog(step + " failed: " + errName(e))
+                if (failWith != null) synchronized(lock) { if (_call.value?.sid == sid) fail(failWith) }
+            }
+        }
     }
 
     private fun arm(ms: Long, error: String?) {
@@ -407,6 +465,7 @@ class JmpCallManager(
                 val full = peerFull
                 if (full != null && sessionStarted) out { sig.jingle(full, JingleXml.jingle("session-terminate", c.sid, reason = "timeout")) }
                 else if (c.outgoing) out { sig.sendJmi(peerBare!!, "<retract xmlns='" + JNs.JMI + "' id='" + JmpXml.esc(c.sid) + "'><reason xmlns='" + JNs.JINGLE + "'><timeout/></reason></retract>") }
+                clog("timeout at " + c.state.name.lowercase())
                 fail(error ?: "No answer")
             }
         }
@@ -416,19 +475,37 @@ class JmpCallManager(
 
     private fun end(state: JmpCall.State, msg: String?) {
         val c = _call.value ?: return
+        if (c.live) clog("end: " + state.name.lowercase() + (if (msg != null) " (" + msg + ")" else "") + " after " + c.state.name.lowercase())
         timer?.cancel(); timer = null
         engine?.close(); pending.clear()
         set(c.copy(state = state, error = msg))
     }
 
-    private fun reset() { peerBare = null; peerFull = null; remoteOffer = null; sessionStarted = false; accepted = false; localCands.clear(); localTransport = emptyMap(); pending.clear(); timer?.cancel() }
+    private fun reset() { proposeMsgId = null; peerBare = null; peerFull = null; remoteOffer = null; sessionStarted = false; accepted = false; localCands.clear(); localTransport = emptyMap(); pending.clear(); timer?.cancel() }
 
     private fun set(c: JmpCall?) { val prev = _call.value; _call.value = c; if (prev != c) { listener?.onCall(c, prev); recorder?.onCall(c, prev) } }
 
-    private fun kids(el: Element, name: String): List<Element> {
+    private fun kids(el: Element, name: String?): List<Element> {
         val out = ArrayList<Element>(); val n = el.childNodes
-        for (i in 0 until n.length) { val k = n.item(i); if (k is Element && (k.localName ?: k.nodeName) == name) out += k }
+        for (i in 0 until n.length) { val k = n.item(i); if (k is Element && (name == null || (k.localName ?: k.nodeName) == name)) out += k }
         return out
+    }
+
+    /** Delivery-log step. Only fixed words, state names and protocol reason names: never a number, JID, IP, candidate or session id. */
+    private fun clog(s: String) { runCatching { pc.android.phonelink.jmp.JmpConnect.log("jmp_call " + s) } }
+
+    private fun errName(e: Exception): String {
+        val cond = (e as? pc.android.phonelink.jmp.JmpIqException)?.condition
+        return if (cond != null) "error " + cond.replace('_', '-').filter { it.isLetterOrDigit() || it == '-' }.take(40) else pc.android.phonelink.jmp.JmpConnect.tag(e)
+    }
+
+    private fun actionName(a: String) = if (a in JINGLE_ACTIONS) a else "other"
+
+    private fun reasonWord(r: String?) = when (r) { null -> "no reason"; in JINGLE_REASONS -> r; else -> "other reason" }
+
+    private fun reasonName(el: Element): String? {
+        val r = kids(el, "reason").firstOrNull() ?: return null
+        return kids(r, null as String?).firstOrNull { (it.localName ?: it.nodeName) != "text" }?.let { reasonWord(it.localName ?: it.nodeName) }
     }
 
     private fun reasonText(el: Element): String? {
@@ -441,6 +518,11 @@ class JmpCallManager(
         const val RING_TIMEOUT_MS = 60_000L
         const val CONNECT_TIMEOUT_MS = 40_000L
         const val DTMF_KEYS = "0123456789*#"
+        const val MIC_OFF = "Microphone is off. Turn it on to call."
+        /** getUserMedia error names (and old Chrome names) that mean the microphone itself could not be opened. */
+        private val MIC_UNAVAILABLE = listOf("NotReadableError", "NotFoundError", "TrackStartError", "DevicesNotFoundError", "Could not start audio source")
+        private val JINGLE_ACTIONS = setOf("session-initiate", "session-accept", "session-terminate", "session-info", "transport-info", "transport-replace", "transport-accept", "transport-reject", "content-add", "content-remove", "content-modify", "content-accept", "content-reject", "description-info", "security-info")
+        private val JINGLE_REASONS = setOf("alternative-session", "busy", "cancel", "connectivity-error", "decline", "expired", "failed-application", "failed-transport", "general-error", "gone", "incompatible-parameters", "media-error", "security-error", "success", "timeout", "unsupported-applications", "unsupported-transports")
     }
 }
 

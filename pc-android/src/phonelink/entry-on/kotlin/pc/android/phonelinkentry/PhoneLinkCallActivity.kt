@@ -78,7 +78,8 @@ class PhoneLinkCallActivity : ComponentActivity() {
     }
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         val run = afterMic; afterMic = null
-        if (ok) run?.invoke() else {
+        if (ok) { jlog("mic permission granted"); run?.invoke() } else {
+            jlog("mic permission denied")
             val c = calls.call.value
             if (c?.state == JmpCall.State.INCOMING) calls.decline()
             localError = JmpCall("mic", c?.number ?: intent.getStringExtra(EXTRA_NUMBER) ?: "", true, JmpCall.State.FAILED, error = PhoneLinkCopy.CALL_MIC_OFF)
@@ -101,21 +102,22 @@ class PhoneLinkCallActivity : ComponentActivity() {
             PcTheme(dark = true, dynamic = false) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { KeylineTheme {
                 val live by calls.call.collectAsState()
                 val c = localError ?: live
-                LaunchedEffect(c?.sid, c?.state, c?.speaker) {
-                    route(c)
+                LaunchedEffect(c?.sid, c?.state, c?.speaker, live?.state) {
+                    // A refused answer leaves the incoming call ringing underneath the message.
+                    route(if (live?.state == JmpCall.State.INCOMING) live else c)
                     if (c == null) { if (localError == null) { delay(300); if (calls.call.value == null) finish() } }
                     else if (c.state == JmpCall.State.ENDED) { delay(2500); calls.dismiss(); finish() }
                 }
                 Box(Modifier.fillMaxSize()) { androidx.compose.runtime.CompositionLocalProvider(pc.android.phonelink.LocalContactNames provides pc.android.phonelink.rememberContactNames()) {
                     AndroidView(factory = { e.view }, modifier = Modifier.size(1.dp))
                     if (c != null) JmpCallScreen(c,
-                        onAccept = { withMic { calls.accept() } },
+                        onAccept = { if (!torBlocksAnswer()) withMic { calls.accept() } },
                         onDecline = { calls.decline() },
                         onHangUp = { calls.hangUp() },
                         onMute = { calls.setMuted(it) },
                         onSpeaker = { calls.setSpeaker(it) },
                         onDigit = { calls.dtmf(it) },
-                        onClose = { localError = null; calls.dismiss(); finish() },
+                        onClose = { val ringing = calls.call.value?.state == JmpCall.State.INCOMING; localError = null; if (!ringing) { calls.dismiss(); finish() } },
                         onCallAgain = if (c?.sid == "offline") ({ localError = null; handle(Intent(this@PhoneLinkCallActivity, PhoneLinkCallActivity::class.java).setAction(ACTION_DIAL).putExtra(EXTRA_NUMBER, c.number).putExtra(EXTRA_LINE_ID, lineIdNow())) }) else null)
                 } }
             } } }
@@ -134,7 +136,8 @@ class PhoneLinkCallActivity : ComponentActivity() {
                 val lineId = lineIdNow()
                 val client = JmpRuntime.clientFor(this, lineId)
                 // 2.2.32: no phone number on this line: refuse the call instead of pretending to call.
-                if (!JmpRuntime.hasPhoneNumber(this, lineId)) { localError = JmpCall("nonumber", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.NEED_NUMBER); return }
+                if (!JmpRuntime.hasPhoneNumber(this, lineId)) { jlog("dial refused: no phone number on this line"); localError = JmpCall("nonumber", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.NEED_NUMBER); return }
+                if (torBlocks(client, n)) return
                 if (client.status.value != JmpClient.Status.ONLINE) {
                     // 2.2.33 HOSS P0-5.4: show "Connecting…" and wait up to 15 s instead of failing at once.
                     localError = JmpCall("connecting", n, true, JmpCall.State.CONNECTING, error = PhoneLinkCopy.CALL_WAIT_CONNECTING)
@@ -154,14 +157,33 @@ class PhoneLinkCallActivity : ComponentActivity() {
                 }
                 withMic { if (calls.dial(n) == null && calls.call.value?.live != true) localError = JmpCall("bad", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.BAD_NUMBER) }
             }
-            ACTION_ANSWER -> { i.action = null; withMic { calls.accept() } }
+            ACTION_ANSWER -> { i.action = null; if (!torBlocksAnswer()) withMic { calls.accept() } }
             ACTION_DECLINE -> { i.action = null; calls.decline(); finish() }
         }
     }
 
     private fun withMic(f: () -> Unit) {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) f()
-        else { afterMic = f; mic.launch(Manifest.permission.RECORD_AUDIO) }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { jlog("mic permission already on"); f() }
+        else { jlog("mic permission asked"); afterMic = f; mic.launch(Manifest.permission.RECORD_AUDIO) }
+    }
+
+    private fun jlog(s: String) { runCatching { pc.android.phonelink.jmp.JmpConnect.log("jmp_call " + s) } }
+
+    /** Call audio (WebRTC) does not go through Tor, so a call is not started while Tor is on. */
+    private fun torBlocks(client: JmpClient, n: String): Boolean {
+        if (!client.net.viaTor) return false
+        jlog("dial refused: Tor is on")
+        localError = JmpCall("tor", n, true, JmpCall.State.FAILED, error = CALL_TOR_ON)
+        return true
+    }
+
+    /** Answering while Tor is on is refused the same way; the incoming call keeps ringing and can still be declined. */
+    private fun torBlocksAnswer(): Boolean {
+        val client = JmpRuntime.clientFor(this, lineIdNow())
+        if (!client.net.viaTor) return false
+        jlog("answer refused: Tor is on")
+        localError = JmpCall("tor", calls.call.value?.number ?: "", false, JmpCall.State.FAILED, error = CALL_TOR_ON)
+        return true
     }
 
     /** Ring while incoming (the notification rings when KeyLine is in the background); call audio mode and speaker while in a call. */
@@ -202,6 +224,7 @@ class PhoneLinkCallActivity : ComponentActivity() {
     }
 
     companion object {
+        const val CALL_TOR_ON = "Calls can't use Tor. Turn off Tor to call."
         const val ACTION_DIAL = "pc.android.phonelink.jmp.DIAL"
         const val ACTION_ANSWER = "pc.android.phonelink.jmp.ANSWER"
         const val ACTION_DECLINE = "pc.android.phonelink.jmp.DECLINE"

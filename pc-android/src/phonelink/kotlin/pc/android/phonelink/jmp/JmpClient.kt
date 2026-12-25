@@ -253,6 +253,7 @@ class JmpClient(
     private val signaling = object : pc.android.phonelink.jmp.call.JmpCallSignaling {
         override val ownJid: String? get() = transport.ownJid
         override fun sendJmi(toJid: String, childXml: String) = transport.sendElement(toJid, childXml, newId())
+        override fun sendJmi(toJid: String, childXml: String, id: String) = transport.sendElement(toJid, childXml, id)
         override fun jingle(toJid: String, childXml: String) { transport.iq(toJid, "set", childXml, 20_000) }
     }
 
@@ -698,6 +699,8 @@ class JmpClient(
      * one thread has such a recent text, so a delivered text on another thread is never flipped.
      */
     override fun onSendErrorFrom(stanzaId: String?, condition: String?, fromJid: String?, text: String?) {
+        // An error reply to our own call propose ends that call; it is never a failed text.
+        if (calls.onMessageError(stanzaId, fromJid)) return
         val thread = fromJid?.let { JmpAddress.threadFor(it) } ?: return   // not the gateway: ignore
         val known = !stanzaId.isNullOrEmpty() && _texts.value.any { it.out && it.id == stanzaId }
         if (known) { markFailed(stanzaId!!, condition, text); return }
