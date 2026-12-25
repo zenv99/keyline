@@ -147,7 +147,9 @@ class Keyline2240NotesProfileTest {
     assertFalse(t.contains("Private notes stay on this phone. They are never sent."))
     assertFalse(t.contains("Only you can see this. It is never sent."))
     assertEquals("", s.fieldText())
-    assertTrue("placeholder", t.contains("Type here"))
+    assertFalse("empty box is blank, no placeholder", t.contains("Type here"))
+    val cd = s.notesField().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(",")
+    assertEquals("screen reader label", "Notes", cd)
     s.shot("2240-notes-dark-empty")
     s.close()
   }

@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextRange
@@ -125,8 +127,9 @@ fun KeylineWhatsAppContactRows(
           KeylineNotes.set(chat.id, it.text)
         },
         modifier = Modifier.fillMaxWidth().padding(start = DEFAULT_PADDING, end = DEFAULT_PADDING, bottom = 12.dp)
-          .heightIn(min = 96.dp).testTag("kl-profile-notes"),
-        placeholder = { Text("Type here") },
+          .heightIn(min = 96.dp).testTag("kl-profile-notes")
+          // Empty box stays blank. Screen readers still hear "Notes" (not shown).
+          .semantics { contentDescription = "Notes" },
       )
     }
   }
