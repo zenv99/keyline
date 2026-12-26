@@ -3,6 +3,7 @@ package pc.android.phonelink
 import pc.android.phonelink.jmp.VaultFileStore
 import pc.identity.SeedWrapper
 import java.io.File
+import java.util.concurrent.ExecutorService
 
 /**
  * Phone Link unlock on this phone: the signed unlock code the user entered (owner, Dec 16, 2026: unlock codes).
@@ -15,8 +16,10 @@ class PhoneLinkStore(
     private val wrapper: SeedWrapper,
     private val clock: () -> Long = { System.currentTimeMillis() / 1000 },
     private val publicKey: ByteArray = PhoneLinkLicense.PUBLIC_KEY,
+    asyncWrites: Boolean = false,
+    executor: ExecutorService? = null,
 ) {
-    private val store = VaultFileStore(dir, wrapper, asyncWrites = false)
+    private val store = VaultFileStore(dir, wrapper, asyncWrites = asyncWrites, sharedExecutor = executor)
 
     /** Checks [code]. If valid, saves it (a code that ends earlier than the current one never shortens a running unlock). */
     fun unlock(code: String): PhoneLinkLicense.Result {
@@ -24,7 +27,7 @@ class PhoneLinkStore(
         if (r !is PhoneLinkLicense.Result.Valid) return r
         val cur = current() as? PhoneLinkLicense.Result.Valid
         if (cur == null || r.license.endsAt >= cur.license.endsAt) {
-            store.writeSync(FILE, (PREFIX + code.filterNot { it.isWhitespace() }).toByteArray(Charsets.US_ASCII))
+            store.writeAsync(FILE, (PREFIX + code.filterNot { it.isWhitespace() }).toByteArray(Charsets.US_ASCII), guardUnreadable = false)
         }
         return current() ?: r
     }

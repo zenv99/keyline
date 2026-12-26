@@ -80,8 +80,35 @@ object PhoneLinkLanding {
 data class PhoneLineChip(val id: String, val label: String, val selected: Boolean, val badge: Int = 0)
 
 /** Unread texts of one thread: received after the first-run baseline and after the thread was last opened. */
-fun threadUnread(texts: List<JmpText>, marks: Map<String, Long>, thread: String): Int =
-    JmpUnread.count(texts.filter { it.thread == thread }, marks)
+fun threadUnread(texts: List<JmpText>, marks: Map<String, Long>, thread: String): Int {
+    val cutoff = maxOf(marks[JmpUnread.ALL] ?: 0L, marks[thread] ?: 0L)
+    return texts.count { t -> t.thread == thread && !t.out && t.state == JmpText.State.RECEIVED && t.atMs > cutoff }
+}
+
+/** Precomputed row data for one text thread so scrolling and tapping never re-scan all messages. */
+data class ThreadRowSummary(val thread: String, val last: JmpText, val preview: String, val unread: Int)
+
+/** Computes sorted thread summaries (last message, preview snippet, unread count) in one pass over [texts]. */
+fun summarizeThreads(texts: List<JmpText>, marks: Map<String, Long>): List<ThreadRowSummary> {
+    if (texts.isEmpty()) return emptyList()
+    val grouped = texts.groupBy { it.thread }
+    val hiddenCaptions = hiddenCaptionIds(texts)
+    val outById = if (hiddenCaptions.isEmpty()) emptyMap() else texts.filter { it.out }.associateBy { it.id }
+    val base = marks[JmpUnread.ALL] ?: 0L
+    return grouped.entries.map { (thread, list) ->
+        val last = list.maxBy { it.atMs }
+        val snippet = if (last.id in hiddenCaptions) {
+            val m = outById[last.id.removeSuffix(JMP_CAPTION_SUFFIX)]
+            if (m != null && m.body.isBlank()) m.previewSnippet() else last.previewSnippet()
+        } else {
+            last.previewSnippet()
+        }
+        val preview = (if (last.out) "You: " else "") + snippet
+        val cutoff = maxOf(base, marks[thread] ?: 0L)
+        val unread = list.count { t -> !t.out && t.state == JmpText.State.RECEIVED && t.atMs > cutoff }
+        ThreadRowSummary(thread = thread, last = last, preview = preview, unread = unread)
+    }.sortedByDescending { it.last.atMs }
+}
 
 /** The number typed in the search box, if it is a number we can call or text. */
 fun typedNumber(query: String): String? = if (query.count { it.isDigit() } >= 7) JmpAddress.normalize(query) else null
@@ -385,9 +412,9 @@ private fun TextsPane(texts: List<JmpText>, marks: Map<String, Long>, lineLabel:
     var browseAll by rememberSaveable { mutableStateOf(false) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val threads = remember(texts) { texts.groupBy { it.thread }.map { (k, v) -> k to v.maxBy { it.atMs } }.sortedByDescending { it.second.atMs } }
-    val l = rememberLookup(query, browseAll, remember(threads) { threads.map { it.first } })
-    val lastOf = remember(threads) { threads.toMap() }
+    val summaries = remember(texts, marks) { summarizeThreads(texts, marks) }
+    val l = rememberLookup(query, browseAll, remember(summaries) { summaries.map { it.thread } })
+    val summaryOf = remember(summaries) { summaries.associateBy { it.thread } }
     CompositionLocalProvider(LocalCopyNumber provides rememberCopyNumber()) {
     Box(Modifier.fillMaxSize().testTag("kl-pt-texts")) {
         Column(Modifier.fillMaxSize()) {
@@ -396,12 +423,12 @@ private fun TextsPane(texts: List<JmpText>, marks: Map<String, Long>, lineLabel:
             LazyColumn(Modifier.fillMaxSize().testTag("kl-pt-texts-list"), contentPadding = PaddingValues(bottom = 96.dp)) {
                 if (!l.browseAll) {
                     if (l.query.isNotBlank() && !typedIsShown(l)) item(key = "typed") { TypedNumberRow(l.query, noNumber, true, onOpen, onCall) }
-                    if (threads.isEmpty() && l.query.isBlank()) item(key = "empty") { Text(PhoneLinkCopy.NO_TEXTS, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-pt-texts-empty")) }
+                    if (summaries.isEmpty() && l.query.isBlank()) item(key = "empty") { Text(PhoneLinkCopy.NO_TEXTS, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-pt-texts-empty")) }
                     items(l.recent, key = { "t-" + it.thread }) { p ->
-                        val t = p.thread; val last = lastOf[t] ?: return@items
+                        val t = p.thread; val s = summaryOf[t] ?: return@items
                         val copyNumber = LocalCopyNumber.current
                         Box(Modifier.testTag("kl-jmp-thread-$t")) {
-                            ChatRow(ChatRowUi(id = t, title = if (pc.android.phonelink.jmp.JmpGroupThread.isGroup(t)) pc.android.phonelink.jmp.JmpGroupThread.displayTitle(t) else JmpContacts.title(t, names), preview = (if (last.out) "You: " else "") + last.previewSnippet(texts), time = callTime(last.atMs), unread = threadUnread(texts, marks, t)),
+                            ChatRow(ChatRowUi(id = t, title = if (pc.android.phonelink.jmp.JmpGroupThread.isGroup(t)) pc.android.phonelink.jmp.JmpGroupThread.displayTitle(t) else JmpContacts.title(t, names), preview = s.preview, time = callTime(s.last.atMs), unread = s.unread),
                                 onClick = { onOpen(t) }, onLongClick = if (t == JmpAddress.SERVICE_THREAD) null else ({ copyNumber(t) }),
                                     onLongClickLabel = if (t == JmpAddress.SERVICE_THREAD) null else PhoneTextClip.COPY_NUMBER)
                         }

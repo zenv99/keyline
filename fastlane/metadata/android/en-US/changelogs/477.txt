@@ -1,0 +1,5 @@
+KeyLine 2.2.42:
+- Fix My Number freezes and slow taps by keeping saved-lines writes on their own non-blocking background writer
+- Move sign-in, line removal, unlock code, picture decoding and media saving off the main thread
+- Precompute My Number text thread previews and unread counts once per update
+- Turn off automatic Smack roster loading at login to avoid 5-second connect timeouts

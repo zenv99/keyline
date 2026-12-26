@@ -35,12 +35,15 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -304,6 +307,16 @@ internal fun JmpLinkText(text: String, onOpenLink: (String) -> Unit, modifier: M
     Text(annotated, color = KeylineColors.Text, fontSize = 15.sp, modifier = modifier)
 }
 
+/** Bounded in-memory LRU cache for decoded thread images so scrolling never re-decodes on Main. */
+private object JmpImageBitmapCache {
+    private const val MAX_ENTRIES = 32
+    private val map = object : LinkedHashMap<String, ImageBitmap>(MAX_ENTRIES + 1, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > MAX_ENTRIES
+    }
+    fun get(key: String): ImageBitmap? = synchronized(map) { map[key] }
+    fun put(key: String, bmp: ImageBitmap) = synchronized(map) { map[key] = bmp }
+}
+
 /** Renders a picture, voice message, voicemail (+ written transcript), or file inside a thread bubble. */
 @Composable
 internal fun JmpMediaBubble(
@@ -328,12 +341,22 @@ internal fun JmpMediaBubble(
         val localFile = remember(media.localPath) { media.localPath?.let { File(it) }?.takeIf { it.exists() } }
         when {
             localFile != null && media.kind == JmpMedia.Kind.IMAGE -> {
-                val bmp = remember(localFile.absolutePath, localFile.lastModified()) {
-                    runCatching { JmpImagePrep.decodeBounded(localFile, 1024)?.asImageBitmap() }.getOrNull()
+                val cacheKey = remember(localFile.absolutePath) { localFile.absolutePath + "|1024" }
+                val bmp by produceState<ImageBitmap?>(initialValue = JmpImageBitmapCache.get(cacheKey), key1 = cacheKey) {
+                    if (value == null) {
+                        val decoded = withContext(Dispatchers.IO) {
+                            runCatching { JmpImagePrep.decodeBounded(localFile, 1024)?.asImageBitmap() }.getOrNull()
+                        }
+                        if (decoded != null) {
+                            JmpImageBitmapCache.put(cacheKey, decoded)
+                            value = decoded
+                        }
+                    }
                 }
-                if (bmp != null) {
+                val image = bmp
+                if (image != null) {
                     Image(
-                        bitmap = bmp,
+                        bitmap = image,
                         contentDescription = PhoneLinkCopy.MEDIA_PHOTO,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -746,7 +769,7 @@ object JmpMediaActions {
         runCatching { context.startActivity(intent) }
     }
 
-    fun saveToDevice(context: Context, text: JmpText): Boolean {
+    private fun saveToDeviceBlocking(context: Context, text: JmpText): Boolean {
         val media = text.media ?: return false
         val file = media.localPath?.let { File(it) }?.takeIf { it.exists() } ?: return false
         val mime = media.mime ?: if (media.kind == JmpMedia.Kind.IMAGE) "image/jpeg" else "audio/mp4"
@@ -766,10 +789,26 @@ object JmpMediaActions {
                 val collection = if (isImg) MediaStore.Images.Media.EXTERNAL_CONTENT_URI else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
                 val uri = context.contentResolver.insert(collection, values) ?: return false
                 context.contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: return false
-                Toast.makeText(context, PhoneLinkCopy.MEDIA_SAVED, Toast.LENGTH_SHORT).show()
                 true
             } else false
         }.getOrDefault(false)
+    }
+
+    /** Copies downloaded media into MediaStore on Dispatchers.IO and shows feedback on Main when done. */
+    suspend fun saveToDeviceOffMain(context: Context, text: JmpText): Boolean {
+        val saved = withContext(Dispatchers.IO) { saveToDeviceBlocking(context, text) }
+        if (saved) {
+            withContext(Dispatchers.Main.immediate) {
+                Toast.makeText(context, PhoneLinkCopy.MEDIA_SAVED, Toast.LENGTH_SHORT).show()
+            }
+        }
+        return saved
+    }
+
+    fun saveToDevice(context: Context, text: JmpText): Boolean {
+        val saved = saveToDeviceBlocking(context, text)
+        if (saved) Toast.makeText(context, PhoneLinkCopy.MEDIA_SAVED, Toast.LENGTH_SHORT).show()
+        return saved
     }
 
     fun shareFile(context: Context, text: JmpText): Boolean {

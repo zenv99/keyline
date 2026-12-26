@@ -295,7 +295,7 @@ object PhoneLinkStores {
             val ex = VaultFileStore.newWriterExecutor("kl-phonelink-io")
             Holder(
                 dir = dir,
-                license = PhoneLinkStore(dir, w, publicKey = licensePublicKey),
+                license = PhoneLinkStore(dir, w, publicKey = licensePublicKey, asyncWrites = true, executor = ex),
                 favorites = JmpFavoritesStore(dir, w, asyncWrites = true, executor = ex),
                 numberLock = JmpNumberLockStore(dir, w),
                 progress = GetNumberProgressStore(dir, w, asyncWrites = true, executor = ex),

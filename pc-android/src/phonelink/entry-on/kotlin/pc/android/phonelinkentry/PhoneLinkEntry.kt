@@ -428,7 +428,7 @@ object PhoneLinkEntry {
                         jmp.sendMedia(thread, file, "audio/mp4", pc.android.phonelink.jmp.JmpMedia.Kind.AUDIO, durationMs = dur)
                     },
                     onLoadMedia = { id -> jmp.downloadMedia(id, allowUntrusted = true) },
-                    onSaveMedia = { item -> pc.android.phonelink.JmpMediaActions.saveToDevice(ctx, item) },
+                    onSaveMedia = { item -> scope.launch { pc.android.phonelink.JmpMediaActions.saveToDeviceOffMain(ctx, item) } },
                     onShareMedia = { item -> pc.android.phonelink.JmpMediaActions.shareFile(ctx, item) },
                     onOpenLink = { url -> pc.android.phonelink.JmpMediaActions.openHttpsLink(ctx, url) },
                     downloadingMedia = downloadingMedia,
@@ -475,9 +475,16 @@ object PhoneLinkEntry {
                     lineJid = activeLine?.account?.bareJid,
                     onMoveNumber = { screen = 2 },
                     onRemoveLine = activeLine?.let { l -> {
-                        JmpRuntime.removeLine(ctx, l.id); linesVersion++
-                        activeLineId = JmpRuntime.activeLineId(ctx); account = JmpRuntime.lines(ctx).firstOrNull()?.account?.bareJid
-                        screen = 0
+                        scope.launch {
+                            val (nextActive, nextAccount) = withContext(Dispatchers.IO) {
+                                JmpRuntime.removeLine(ctx, l.id)
+                                JmpRuntime.activeLineId(ctx) to JmpRuntime.lines(ctx).firstOrNull()?.account?.bareJid
+                            }
+                            linesVersion++
+                            activeLineId = nextActive
+                            account = nextAccount
+                            screen = 0
+                        }
                     } })
             }
             6 -> if (cmdNode == JmpNodes.REGISTER) {
@@ -671,7 +678,14 @@ object PhoneLinkEntry {
                         onDeposit = { d -> if (d != gn.jmpDeposit) saveGn(gn.copy(jmpDeposit = d)) },
                         onPayOpened = { saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayOpened = true)) },
                         onDone = {
-                            if (gn.e164.isNotBlank()) { JmpRuntime.updateLineNumber(ctx, activeLineId, gn.e164); linesVersion++ }
+                            val e164 = gn.e164
+                            val targetLineId = activeLineId
+                            if (e164.isNotBlank()) {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { JmpRuntime.updateLineNumber(ctx, targetLineId, e164) }
+                                    linesVersion++
+                                }
+                            }
                             saveGn(gn.copy(step = GetNumberStep.DONE, jmpPayUrl = ""))
                             if (bringAfter || pc.android.phonelink.GnRegMemory.move) {
                                 bringAfter = false; runCmd(JmpNodes.PORT_IN, pc.android.phonelink.PhoneLinkCopy.PORT_IN, 0)
@@ -714,7 +728,17 @@ object PhoneLinkEntry {
                         unread = c.unreadCount,
                         onOpen = { activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid; goTexts() },
                         onMenu = { activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid; screen = 5 },
-                        onSignOut = { JmpRuntime.removeLine(ctx, l.id); linesVersion++; activeLineId = JmpRuntime.activeLineId(ctx); account = JmpRuntime.lines(ctx).firstOrNull()?.account?.bareJid },
+                        onSignOut = {
+                            scope.launch {
+                                val (nextActive, nextAccount) = withContext(Dispatchers.IO) {
+                                    JmpRuntime.removeLine(ctx, l.id)
+                                    JmpRuntime.activeLineId(ctx) to JmpRuntime.lines(ctx).firstOrNull()?.account?.bareJid
+                                }
+                                linesVersion++
+                                activeLineId = nextActive
+                                account = nextAccount
+                            }
+                        },
                     )
                 }
                 val setupContent: @Composable () -> Unit = { JmpActivateScreen(license, embedded = true,
@@ -722,18 +746,25 @@ object PhoneLinkEntry {
                     onGetPhoneLink = { screen = 1 }, onMoveNumber = { screen = 2 }, onBack = onBack, onGetNumber = { screen = 10 },
                     jmp = JmpStepUi(status, account,
                         onSignIn = { j, p ->
-                            val added = JmpRuntime.addLine(ctx, JmpAccount(j, p))
-                            activeLineId = added.id
-                            account = added.account.bareJid
-                            linesVersion++
+                            scope.launch {
+                                val added = withContext(Dispatchers.IO) { JmpRuntime.addLine(ctx, JmpAccount(j, p)) }
+                                activeLineId = added.id
+                                account = added.account.bareJid
+                                linesVersion++
+                            }
                         },
                         onTexts = { goTexts() }, onMenu = { screen = 5 },
                         onSignOut = {
                             // 2.2.32 HOSS B2: only after the confirmation dialog; removes only confirmed-numberless ("P") lines.
-                            JmpRuntime.signOutPendingLines(ctx, confirmed = true)
-                            activeLineId = JmpRuntime.activeLineId(ctx)
-                            account = JmpRuntime.lines(ctx).firstOrNull()?.account?.bareJid
-                            signup.reset(); linesVersion++
+                            scope.launch {
+                                val (nextActive, nextAccount) = withContext(Dispatchers.IO) {
+                                    JmpRuntime.signOutPendingLines(ctx, confirmed = true)
+                                    JmpRuntime.activeLineId(ctx) to JmpRuntime.lines(ctx).firstOrNull()?.account?.bareJid
+                                }
+                                activeLineId = nextActive
+                                account = nextAccount
+                                signup.reset(); linesVersion++
+                            }
                         },
                         onboard = JmpOnboardUi(onb, onGet = { screen = 10 },
                             onBring = { if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else startFlow(2) },

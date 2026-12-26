@@ -135,6 +135,9 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
         val b = JmpConnect.base(account.domain, net)
         configure(b, account)
         val c = XMPPTCPConnection(b.build())
+        if (!SmackConfiguration.isDisabledSmackClass(SMACK_ROSTER_CLASS)) {
+            runCatching { org.jivesoftware.smack.roster.Roster.getInstanceFor(c).isRosterLoadedAtLogin = false }
+        }
         c.setUseStreamManagement(true); c.setUseStreamManagementResumption(true); c.setPreferredResumptionTime(600)
         c.addConnectionListener(object : ConnectionListener {
             override fun authenticated(connection: XMPPConnection, resumed: Boolean) { if (conn === c) listener?.onConnected(resumed) }
@@ -306,10 +309,15 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
         const val JMI_NS = "urn:xmpp:jingle-message:0"
         private val DELAY_QNAME = javax.xml.namespace.QName("urn:xmpp:delay", "delay")
         @Volatile private var ready = false
+        private const val SMACK_ROSTER_CLASS = "org.jivesoftware.smack.roster.Roster"
+
         @Synchronized fun setup(ctx: android.content.Context?) {
             if (ready) return
             // 2.2.21: give MiniDNS Android's DNS servers (LinkProperties) before Smack starts, not after.
             if (ctx != null) runCatching { org.jivesoftware.smack.android.AndroidSmackInitializer.initialize(ctx) }
+            // KeyLine never uses Smack's Roster; disabling it avoids automatic login roster IQ parse errors + 5s timeout.
+            SmackConfiguration.addDisabledSmackClass(SMACK_ROSTER_CLASS)
+            runCatching { org.jivesoftware.smack.roster.Roster.setRosterLoadedAtLoginDefault(false) }
             SmackConfiguration.getVersion()   // runs Smack's startup
             ProviderManager.addIQProvider("command", JmpXml.NS_COMMANDS, RawIq.Provider)
             ProviderManager.addIQProvider("query", JmpXml.NS_DISCO_ITEMS, RawIq.Provider)

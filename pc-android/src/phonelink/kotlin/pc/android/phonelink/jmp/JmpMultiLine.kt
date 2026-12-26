@@ -42,12 +42,16 @@ class JmpMultiVault(
     private val wrapper: SeedWrapper,
     private val asyncWrites: Boolean = false,
 ) {
-    private val writer: ExecutorService? = if (asyncWrites) VaultFileStore.newWriterExecutor("kl-jmp-io") else null
-    private val store = VaultFileStore(dir, wrapper, asyncWrites, writer)
+    /** Dedicated serial writer for small saved-lines/manifest files so they never queue behind jmp-texts.v1 writes. */
+    private val manifestWriter: ExecutorService? = if (asyncWrites) VaultFileStore.newWriterExecutor("kl-jmp-manifest-io") else null
+    /** Separate serial writer for per-line vaults (jmp-texts.v1, read marks, calls). */
+    private val vaultWriter: ExecutorService? = if (asyncWrites) VaultFileStore.newWriterExecutor("kl-jmp-io") else null
+    private val store = VaultFileStore(dir, wrapper, asyncWrites, manifestWriter)
     private val vaults = ConcurrentHashMap<String, JmpVault>()
 
-    private fun write(name: String, data: ByteArray, guardUnreadable: Boolean = false) =
-        store.writeSync(name, data, guardUnreadable)
+    private fun write(name: String, data: ByteArray, guardUnreadable: Boolean = false) {
+        store.writeAsync(name, data, guardUnreadable)
+    }
 
     private fun read(name: String): ByteArray? = store.read(name)
 
@@ -58,7 +62,7 @@ class JmpMultiVault(
     fun vaultDirFor(lineId: String): File = if (lineId == PRIMARY_ID) dir else File(dir, "line-$lineId")
 
     fun vaultFor(lineId: String): JmpVault = vaults.computeIfAbsent(lineId) { id ->
-        JmpVault(vaultDirFor(id), wrapper, asyncWrites, writer)
+        JmpVault(vaultDirFor(id), wrapper, asyncWrites, vaultWriter)
     }
 
     /** Pre-decrypts manifest files into memory. Call off the main thread. */
@@ -124,36 +128,40 @@ class JmpMultiVault(
      * [keepSaved]: a saved line with the same JID keeps its stored sign-in, number and label. The new sign-in is only a candidate
      * (JmpClient.signIn) until it has worked. Used for every replace, so a dead or wrong code never overwrites a working sign-in.
      */
-    @Synchronized
     fun addLine(account: JmpAccount, number: String = "", label: String = "", replaceExisting: Boolean = true, keepSaved: Boolean = true): JmpLine {
-        val cur = lines().toMutableList()
-        if (store.isUnreadable(LINES)) {
-            throw IllegalStateException("Refusing to overwrite unreadable lines manifest")
-        }
-        val existingIdx = cur.indexOfFirst { it.account.bareJid.equals(account.bareJid, ignoreCase = true) }
-        // 2.2.31 HOSS B1: shared-line invites pass replaceExisting = false, so a saved line's stored sign-in
-        // (password, number, label) is never overwritten unless the user explicitly confirmed the replacement.
-        if (existingIdx >= 0 && !replaceExisting) return cur[existingIdx]
-        if (existingIdx >= 0 && keepSaved) return cur[existingIdx]
-        if (existingIdx >= 0) {
-            val prev = cur[existingIdx]
-            val updated = prev.copy(
-                account = account,
-                number = number.ifBlank { prev.number },
-                label = label.ifBlank { prev.label },
-            )
-            cur[existingIdx] = updated
+        var saveVaultId: String? = null
+        val result = synchronized(this) {
+            val cur = lines().toMutableList()
+            if (store.isUnreadable(LINES)) {
+                throw IllegalStateException("Refusing to overwrite unreadable lines manifest")
+            }
+            val existingIdx = cur.indexOfFirst { it.account.bareJid.equals(account.bareJid, ignoreCase = true) }
+            // 2.2.31 HOSS B1: shared-line invites pass replaceExisting = false, so a saved line's stored sign-in
+            // (password, number, label) is never overwritten unless the user explicitly confirmed the replacement.
+            if (existingIdx >= 0 && !replaceExisting) return@synchronized cur[existingIdx]
+            if (existingIdx >= 0 && keepSaved) return@synchronized cur[existingIdx]
+            if (existingIdx >= 0) {
+                val prev = cur[existingIdx]
+                val updated = prev.copy(
+                    account = account,
+                    number = number.ifBlank { prev.number },
+                    label = label.ifBlank { prev.label },
+                )
+                cur[existingIdx] = updated
+                saveLines(cur)
+                saveVaultId = updated.id
+                return@synchronized updated
+            }
+            val id = if (cur.isEmpty()) PRIMARY_ID else UUID.randomUUID().toString().replace("-", "").take(12)
+            val created = JmpLine(id = id, account = account, number = number, label = label)
+            cur.add(created)
             saveLines(cur)
-            vaultFor(updated.id).saveAccount(account)
-            return updated
+            if (activeLineId() == null) setActiveLine(id)
+            saveVaultId = id
+            created
         }
-        val id = if (cur.isEmpty()) PRIMARY_ID else UUID.randomUUID().toString().replace("-", "").take(12)
-        val created = JmpLine(id = id, account = account, number = number, label = label)
-        cur.add(created)
-        saveLines(cur)
-        vaultFor(id).saveAccount(account)
-        if (activeLineId() == null) setActiveLine(id)
-        return created
+        saveVaultId?.let { vaultFor(it).saveAccount(account) }
+        return result
     }
 
     @Synchronized
@@ -165,28 +173,30 @@ class JmpMultiVault(
         if (next != cur) saveLines(next)
     }
 
-    @Synchronized
     fun removeLine(lineId: String) {
-        val cur = lines()
-        if (store.isUnreadable(LINES)) return
-        val next = cur.filterNot { it.id == lineId }
-        saveLines(next)
-        vaultFor(lineId).clear()
-        vaults.remove(lineId)
-        // 2.2.32: a removed line's phone-number state never carries over to a later line with the same id.
-        setPhoneMark(lineId, null)
-        setJoined(lineId, false)
-        val og = origins()
-        if (!store.isUnreadable(ORIGIN) && lineId in og) {
-            write(ORIGIN, (og - lineId).entries.joinToString("\n") { (k, v) -> "O1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII), guardUnreadable = true)
+        val removedVault = synchronized(this) {
+            val cur = lines()
+            if (store.isUnreadable(LINES)) return
+            val next = cur.filterNot { it.id == lineId }
+            saveLines(next)
+            val v = vaults.remove(lineId) ?: JmpVault(vaultDirFor(lineId), wrapper, asyncWrites, vaultWriter)
+            // 2.2.32: a removed line's phone-number state never carries over to a later line with the same id.
+            setPhoneMark(lineId, null)
+            setJoined(lineId, false)
+            val og = origins()
+            if (!store.isUnreadable(ORIGIN) && lineId in og) {
+                write(ORIGIN, (og - lineId).entries.joinToString("\n") { (k, v) -> "O1|" + b64(k) + "|" + v }.toByteArray(Charsets.US_ASCII), guardUnreadable = true)
+            }
+            val dn = discoveredNumbers()
+            if (!store.isUnreadable(NUMS) && lineId in dn) {
+                write(NUMS, (dn - lineId).entries.joinToString("\n") { (k, v) -> "N1|" + b64(k) + "|" + b64(v) }.toByteArray(Charsets.US_ASCII), guardUnreadable = true)
+            }
+            if (activeLineId() == lineId) {
+                setActiveLine(next.firstOrNull()?.id)
+            }
+            v
         }
-        val dn = discoveredNumbers()
-        if (!store.isUnreadable(NUMS) && lineId in dn) {
-            write(NUMS, (dn - lineId).entries.joinToString("\n") { (k, v) -> "N1|" + b64(k) + "|" + b64(v) }.toByteArray(Charsets.US_ASCII), guardUnreadable = true)
-        }
-        if (activeLineId() == lineId) {
-            setActiveLine(next.firstOrNull()?.id)
-        }
+        removedVault.clear()
     }
 
     /**
@@ -255,14 +265,20 @@ class JmpMultiVault(
      * Stop sharing, last step: the line's new password in BOTH places that hold it (the list and the line's own vault), list first.
      * If the app dies between the two, the pending password change still in the line's vault repeats this on the next start.
      */
-    @Synchronized
     fun setPassword(lineId: String, password: String) {
-        val cur = lines()
-        if (store.isUnreadable(LINES)) return
-        val line = cur.firstOrNull { it.id == lineId } ?: return
-        val acc = JmpAccount(line.account.jid, password)
-        vaultFor(lineId).saveAccount(acc)   // the line's own vault is what signs in and what the share code reads: first
-        saveLines(cur.map { if (it.id == lineId) it.copy(account = acc) else it })
+        val acc = synchronized(this) {
+            val cur = lines()
+            if (store.isUnreadable(LINES)) return
+            val line = cur.firstOrNull { it.id == lineId } ?: return
+            JmpAccount(line.account.jid, password)
+        }
+        vaultFor(lineId).saveAccount(acc)   // the line's own vault is what signs in and what the share code reads: first (outside manifest lock)
+        synchronized(this) {
+            val cur = lines()
+            if (store.isUnreadable(LINES)) return
+            if (cur.none { it.id == lineId }) return
+            saveLines(cur.map { if (it.id == lineId) it.copy(account = acc) else it })
+        }
     }
 
     /** The line's current sign-in as the line's own vault holds it (the list copy can be older after a failed save). */

@@ -319,6 +319,8 @@ class JmpClient(
     private var loop: Job? = null
     private var pinger: Job? = null
     private val lock = Any()
+    /** Serializes credential/sign-in vault writes without holding [lock] during encrypted disk I/O. Lock order: authWriteLock -> lock. */
+    private val authWriteLock = Any()
     var attempts = 0; private set
 
     init { transport.listener = this; calls.recorder = pc.android.phonelink.jmp.call.JmpCallListener { c, p -> recordCall(c, p) }; if (vault.account() == null) _status.value = Status.SIGNED_OUT }
@@ -369,15 +371,17 @@ class JmpClient(
     fun signIn(account: JmpAccount) {
         require(JmpAccount.isValidJid(account.jid) && account.password.isNotEmpty())
         val next = JmpAccount(account.jid.trim(), account.password)
-        stop()
-        val saved = vault.account()
-        if (saved == null || (saved.password == next.password && saved.bareJid.equals(next.bareJid, ignoreCase = true))) {
-            vault.saveAccount(next); vault.clearCandidate()
-        } else vault.saveCandidate(next)
-        // stop() leaves BAD_LOGIN, SIGNED_OUT or LOCKED as they were. Clear that stale status now, so whoever waits for this
-        // sign-in never mistakes the old result for the new one before the connect loop (on IO) sets CONNECTING.
-        synchronized(lock) { _status.value = if (!licensed()) Status.LOCKED else Status.OFFLINE; attempts = 0 }
-        start()
+        synchronized(authWriteLock) {
+            stop()
+            val saved = vault.account()
+            if (saved == null || (saved.password == next.password && saved.bareJid.equals(next.bareJid, ignoreCase = true))) {
+                vault.saveAccount(next); vault.clearCandidate()
+            } else vault.saveCandidate(next)
+            // stop() leaves BAD_LOGIN, SIGNED_OUT or LOCKED as they were. Clear that stale status now, so whoever waits for this
+            // sign-in never mistakes the old result for the new one before the connect loop (on IO) sets CONNECTING.
+            synchronized(lock) { _status.value = if (!licensed()) Status.LOCKED else Status.OFFLINE; attempts = 0 }
+            start()
+        }
     }
 
     fun signOut() { stop(); vault.clear(); _texts.value = emptyList(); _callLog.value = emptyList(); _readMarks.value = mapOf(JmpUnread.ALL to clock()); _status.value = Status.SIGNED_OUT }
@@ -431,16 +435,23 @@ class JmpClient(
                         if (synchronized(lock) { loopGen != myGen || !wanted }) return@launch
                         try {
                             transport.connect(candTry, net)
-                            // Guard every post-connect write under [lock]: a superseded loop that unblocks late must not touch state or vault.
-                            val finish = synchronized(lock) {
-                                if (loopGen != myGen || !wanted) return@launch
-                                if (transport.connected) {
-                                    pendingFirst = false; signedIn(acc, pc, cand, candTry)
-                                    // 2.2.39: the stream may have been signed in by an earlier attempt that finished while this loop was
-                                    // starting, so no new "connected" callback comes. Say Connected only while the stream is really up.
-                                    _status.value = Status.ONLINE
+                            // Guard every post-connect write under [authWriteLock], never holding [lock] during encrypted disk I/O.
+                            val finish = synchronized(authWriteLock) {
+                                val connectedNow = synchronized(lock) {
+                                    if (loopGen != myGen || !wanted) return@launch
+                                    if (transport.connected) { pendingFirst = false; true } else false
+                                }
+                                if (!connectedNow) false
+                                else {
+                                    signedIn(acc, pc, cand, candTry)
+                                    synchronized(lock) {
+                                        if (loopGen != myGen || !wanted) return@launch
+                                        // 2.2.39: the stream may have been signed in by an earlier attempt that finished while this loop was
+                                        // starting, so no new "connected" callback comes. Say Connected only while the stream is really up.
+                                        _status.value = Status.ONLINE
+                                    }
                                     true
-                                } else false
+                                }
                             }
                             if (finish) return@launch
                             done = true   // 2.2.33: connect returned without a stream error but the stream is not signed in: retry, never sit idle.
@@ -450,14 +461,21 @@ class JmpClient(
                             refused++
                         }
                     }
-                    val exitLoop = synchronized(lock) {
-                        if (loopGen != myGen || !wanted) true
-                        else if (!done && refused == tries.size) {
+                    val exitLoop = synchronized(authWriteLock) {
+                        val badLogin = synchronized(lock) {
+                            if (loopGen != myGen || !wanted) return@launch
+                            if (!done && refused == tries.size) true
+                            else { _status.value = Status.OFFLINE; false }
+                        }
+                        if (!badLogin) false
+                        else {
                             // Every password was refused, the candidate too: it is dropped, the saved sign-in stays as it was.
                             if (cand != null) vault.clearCandidate()
-                            _status.value = Status.BAD_LOGIN; wanted = false; true
-                        } else {
-                            _status.value = Status.OFFLINE; false
+                            synchronized(lock) {
+                                if (loopGen != myGen || !wanted) return@launch
+                                _status.value = Status.BAD_LOGIN; wanted = false
+                            }
+                            true
                         }
                     }
                     if (exitLoop) return@launch
