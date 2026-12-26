@@ -10,17 +10,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.security.SecureRandom
+import java.util.Base64
 
 /**
- * State machine for native Meshtastic text chat in KeyLine.
+ * State machine for native Meshtastic text chat in KeyLine, including optional one-to-one
+ * extra KeyLine encryption (KLM1 over PortNum.PRIVATE_APP).
  *
+ * Privacy & security guarantees:
  * - Never starts scanning or connecting until the user explicitly calls [startScan] or [connectRadio].
- * - Never modifies radio region or channel settings (read-only channel sync via want_config_id).
+ * - Never modifies radio region or channel settings.
  * - Never sends or stores location (GPS) or MQTT proxy traffic.
- * - Tracks unread counts per conversation; viewing the chat list never clears badges — only
- *   opening an individual conversation clears that conversation's unread count.
- * - Persists radio metadata, nodes (without location), channels (without PSK), and messages
- *   encrypted at rest via [MeshStore].
+ * - No silent fallback: if extra KeyLine encryption is enabled on a direct chat and encryption
+ *   cannot succeed (missing key, changed key, crypto failure, or length limit), the message is
+ *   held and NEVER sent as a regular mesh message.
+ * - Replays, tampered fragments, and mismatched sender keys are rejected before modifying replay
+ *   state or displaying messages.
  */
 class MeshChatController(
     private val transport: MeshRadioTransport,
@@ -29,31 +33,49 @@ class MeshChatController(
     private val rng: SecureRandom = SecureRandom(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
-    private val _state = MutableStateFlow(initialStateFromStore())
-    val state: StateFlow<MeshChatUiState> = _state.asStateFlow()
+    private val myKeyPair: KeylineMeshE2e.KeyPair
+    private val peersByNode = LinkedHashMap<Long, MeshE2ePeerState>()
+    private val reassembler = MeshFragmentReassembler()
+
+    private val _state: MutableStateFlow<MeshChatUiState>
+    val state: StateFlow<MeshChatUiState>
 
     private var pendingConfigId: Long = 0L
     private var connectingRadio: MeshSavedRadio? = null
 
     init {
+        val persisted = store.load()
+        val loadedKeyPair = if (!persisted.myE2ePrivKeyB64.isNullOrBlank() && !persisted.myE2ePubKeyB64.isNullOrBlank()) {
+            runCatching {
+                KeylineMeshE2e.KeyPair(decodeB64(persisted.myE2ePrivKeyB64), decodeB64(persisted.myE2ePubKeyB64))
+            }.getOrNull()
+        } else null
+        val needSaveNewKey = loadedKeyPair == null
+        myKeyPair = loadedKeyPair ?: KeylineMeshE2e.generateKeyPair(rng)
+        persisted.e2ePeers.forEach { peersByNode[it.peerNodeNum] = it }
+
+        val hydratedConvs = sortConversations(persisted.conversations.map { hydrateConversationE2e(it) })
+        _state = MutableStateFlow(
+            MeshChatUiState(
+                connection = MeshConnectionState.Disconnected,
+                savedRadio = persisted.savedRadio,
+                myNodeNum = persisted.myNodeNum,
+                myKeyCard = KeylineMeshE2e.encodeKeyCard(myKeyPair.publicKey, persisted.myNodeNum.takeIf { it != 0L }),
+                channels = persisted.channels,
+                nodes = persisted.nodes,
+                conversations = hydratedConvs,
+                totalUnreadCount = hydratedConvs.sumOf { it.unreadCount },
+            )
+        )
+        state = _state.asStateFlow()
+        if (needSaveNewKey) persistCurrentState()
+
         scope.launch {
             transport.events.collect { event -> handleTransportEvent(event) }
         }
     }
 
-    private fun initialStateFromStore(): MeshChatUiState {
-        val persisted = store.load()
-        val convs = sortConversations(persisted.conversations)
-        return MeshChatUiState(
-            connection = MeshConnectionState.Disconnected,
-            savedRadio = persisted.savedRadio,
-            myNodeNum = persisted.myNodeNum,
-            channels = persisted.channels,
-            nodes = persisted.nodes,
-            conversations = convs,
-            totalUnreadCount = convs.sumOf { it.unreadCount },
-        )
-    }
+    fun myKeyCard(): String = _state.value.myKeyCard
 
     fun startScan() {
         _state.update {
@@ -131,14 +153,14 @@ class MeshChatController(
             } else {
                 val node = s.nodes.firstOrNull { it.nodeNum == nodeNum }
                 val title = node?.displayName ?: MeshtasticProtocol.formatNodeId(nodeNum)
-                sortConversations(s.conversations + MeshConversation(
+                sortConversations(s.conversations + hydrateConversationE2e(MeshConversation(
                     id = convId,
                     isChannel = false,
                     channelIndex = node?.channelIndex ?: 0,
                     peerNodeNum = nodeNum,
                     title = title,
                     isDefaultPublic = false,
-                ))
+                )))
             }
             s.copy(
                 conversations = list,
@@ -150,11 +172,95 @@ class MeshChatController(
         return convId
     }
 
+    sealed class KeyImportResult {
+        data class Added(val safetyCode: String) : KeyImportResult()
+        data class Unchanged(val safetyCode: String) : KeyImportResult()
+        data class KeyChanged(val newSafetyCode: String) : KeyImportResult()
+        data class Invalid(val reason: String) : KeyImportResult()
+    }
+
+    /**
+     * Imports a contact's KeyLine mesh key card (`klmesh1:...`) for a one-to-one direct chat.
+     * Detects key changes against an already-pinned key and blocks sending until explicitly accepted.
+     */
+    fun importPeerKey(nodeNum: Long, keyCardText: String): KeyImportResult {
+        val parsed = KeylineMeshE2e.parseKeyCard(keyCardText)
+            ?: return KeyImportResult.Invalid("Invalid KeyLine mesh key.")
+        if (parsed.publicKey.contentEquals(myKeyPair.publicKey)) {
+            return KeyImportResult.Invalid("That is your own key.")
+        }
+        val newPubB64 = encodeB64(parsed.publicKey)
+        val newSafety = KeylineMeshE2e.formatSafetyCode(KeylineMeshE2e.safetyCodeForPair(myKeyPair.publicKey, parsed.publicKey))
+        val existing = peersByNode[nodeNum]
+        if (existing == null) {
+            peersByNode[nodeNum] = MeshE2ePeerState(
+                peerNodeNum = nodeNum,
+                peerPubKeyB64 = newPubB64,
+                verified = true,
+                keyChanged = false,
+                extraEncryptionEnabled = true,
+            )
+            refreshConversationsE2e()
+            persistCurrentState()
+            return KeyImportResult.Added(newSafety)
+        }
+        if (existing.peerPubKeyB64 == newPubB64) {
+            peersByNode[nodeNum] = existing.copy(verified = true, keyChanged = false, pendingNewPubKeyB64 = null)
+            refreshConversationsE2e()
+            persistCurrentState()
+            return KeyImportResult.Unchanged(newSafety)
+        }
+        // Different key for an already-pinned peer: flag keyChanged and block sending until user accepts.
+        peersByNode[nodeNum] = existing.copy(keyChanged = true, pendingNewPubKeyB64 = newPubB64)
+        refreshConversationsE2e()
+        persistCurrentState()
+        return KeyImportResult.KeyChanged(newSafety)
+    }
+
+    /** Accepts a changed contact key after the user verifies it, resetting replay counters for the new key. */
+    fun acceptChangedPeerKey(nodeNum: Long): Boolean {
+        val existing = peersByNode[nodeNum] ?: return false
+        val replacement = existing.pendingNewPubKeyB64 ?: return false
+        peersByNode[nodeNum] = MeshE2ePeerState(
+            peerNodeNum = nodeNum,
+            peerPubKeyB64 = replacement,
+            verified = true,
+            keyChanged = false,
+            pendingNewPubKeyB64 = null,
+            nextSendSeq = 1L,
+            highestRecvSeq = 0L,
+            recvWindowMask = 0L,
+            extraEncryptionEnabled = existing.extraEncryptionEnabled,
+        )
+        reassembler.clearForPeer(nodeNum)
+        refreshConversationsE2e()
+        persistCurrentState()
+        return true
+    }
+
+    /** Turns extra KeyLine encryption ON or OFF for a direct chat. Channels stay regular mesh chats. */
+    fun setExtraEncryption(conversationId: String, enabled: Boolean): Boolean {
+        val conv = _state.value.conversations.firstOrNull { it.id == conversationId } ?: return false
+        if (conv.isChannel) return false
+        val peerNode = conv.peerNodeNum ?: return false
+        val peer = peersByNode[peerNode]
+        if (peer != null) {
+            peersByNode[peerNode] = peer.copy(extraEncryptionEnabled = enabled)
+        }
+        _state.update { s ->
+            s.copy(conversations = s.conversations.map {
+                if (it.id == conversationId) hydrateConversationE2e(it.copy(extraEncryptionEnabled = enabled)) else it
+            })
+        }
+        persistCurrentState()
+        return true
+    }
+
     fun dismissError() {
         _state.update { it.copy(errorBanner = null) }
     }
 
-    /** Sends a UTF-8 text message to a channel or direct node over the connected Meshtastic radio. */
+    /** Sends a text message. When extra KeyLine encryption is enabled on a DM, NEVER silently falls back to plaintext. */
     fun sendMessage(conversationId: String, rawText: String): SendResult {
         val s = _state.value
         if (!s.connection.isConnected) {
@@ -162,6 +268,98 @@ class MeshChatController(
         }
         val conv = s.conversations.firstOrNull { it.id == conversationId }
             ?: return SendResult.Rejected("Chat not found.")
+
+        if (!conv.isChannel && conv.extraEncryptionEnabled) {
+            return sendKeylineEncryptedDirect(s, conv, rawText)
+        }
+        return sendRegularMeshMessage(s, conv, rawText)
+    }
+
+    private fun sendKeylineEncryptedDirect(s: MeshChatUiState, conv: MeshConversation, rawText: String): SendResult {
+        val peerNode = conv.peerNodeNum
+            ?: return SendResult.Blocked("Missing contact radio ID. ${MeshChatCopy.NO_FALLBACK_NOTE}")
+        val peer = peersByNode[peerNode]
+            ?: return SendResult.Blocked("Add contact's KeyLine mesh key first. ${MeshChatCopy.NO_FALLBACK_NOTE}")
+        if (peer.keyChanged) {
+            return SendResult.Blocked("${MeshChatCopy.KEY_CHANGED_WARNING} ${MeshChatCopy.NO_FALLBACK_NOTE}")
+        }
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return SendResult.Rejected("Write a message first.")
+        val utf8 = trimmed.toByteArray(Charsets.UTF_8)
+        if (utf8.size > KeylineMeshE2e.MAX_E2E_PLAINTEXT_BYTES) {
+            return SendResult.Blocked("Too long (${utf8.size}/${KeylineMeshE2e.MAX_E2E_PLAINTEXT_BYTES} bytes). ${MeshChatCopy.NO_FALLBACK_NOTE}")
+        }
+
+        val peerPub = try {
+            decodeB64(peer.peerPubKeyB64)
+        } catch (_: Exception) {
+            return SendResult.Blocked("Contact key is corrupt. ${MeshChatCopy.NO_FALLBACK_NOTE}")
+        }
+
+        val msgSeq = peer.nextSendSeq
+        val fragments = try {
+            KeylineMeshE2e.encryptMessage(
+                myPrivKey = myKeyPair.privateKey,
+                myPubKey = myKeyPair.publicKey,
+                peerPubKey = peerPub,
+                msgSeq = msgSeq,
+                plaintextUtf8 = utf8,
+                rng = rng,
+            )
+        } catch (_: Exception) {
+            return SendResult.Blocked("Encryption failed. ${MeshChatCopy.NO_FALLBACK_NOTE}")
+        }
+
+        // Advance and persist monotonic counter before transmitting so sequence numbers are never reused.
+        peersByNode[peerNode] = peer.copy(nextSendSeq = msgSeq + 1L)
+        val fragPacketIds = List(fragments.size) { nextPacketId() }
+        val primaryPacketId = fragPacketIds.first()
+        val now = clockMs()
+        val msgId = "e2e-$primaryPacketId-$now"
+        val pendingMsg = MeshChatMessage(
+            id = msgId,
+            packetId = primaryPacketId,
+            conversationId = conv.id,
+            senderNodeNum = s.myNodeNum,
+            senderName = "You",
+            body = trimmed,
+            timestampMs = now,
+            isFromMe = true,
+            status = MeshDeliveryStatus.SENDING,
+            channelIndex = conv.channelIndex,
+            isKeylineEncrypted = true,
+            fragmentPacketIds = fragPacketIds,
+        )
+        appendMessage(conv.id, pendingMsg, incrementUnread = false)
+
+        var allSent = true
+        for (i in fragments.indices) {
+            val pkt = MeshPacket(
+                from = s.myNodeNum,
+                to = peerNode,
+                channel = conv.channelIndex,
+                decoded = MeshData(
+                    portnum = MeshtasticProtocol.PortNum.PRIVATE_APP,
+                    payload = fragments[i],
+                ),
+                id = fragPacketIds[i],
+                wantAck = true,
+            )
+            if (!transport.sendToRadio(ToRadio.Packet(pkt).encode())) {
+                allSent = false
+                break
+            }
+        }
+        return if (allSent) {
+            updateMessageStatusById(msgId, MeshDeliveryStatus.SENT_TO_RADIO, null)
+            SendResult.Queued(primaryPacketId)
+        } else {
+            updateMessageStatusById(msgId, MeshDeliveryStatus.FAILED, "Could not send to radio")
+            SendResult.Rejected("Could not send to radio.")
+        }
+    }
+
+    private fun sendRegularMeshMessage(s: MeshChatUiState, conv: MeshConversation, rawText: String): SendResult {
         val validated = when (val v = MeshtasticProtocol.validateTextMessage(rawText)) {
             MeshtasticProtocol.TextValidation.Empty -> return SendResult.Rejected("Write a message first.")
             is MeshtasticProtocol.TextValidation.TooLong ->
@@ -184,6 +382,8 @@ class MeshChatController(
             isFromMe = true,
             status = MeshDeliveryStatus.SENDING,
             channelIndex = conv.channelIndex,
+            isKeylineEncrypted = false,
+            fragmentPacketIds = listOf(packetId),
         )
         appendMessage(conv.id, pendingMsg, incrementUnread = false)
 
@@ -199,12 +399,12 @@ class MeshChatController(
             wantAck = true,
         )
         val sent = transport.sendToRadio(ToRadio.Packet(packet).encode())
-        if (sent) {
-            updateMessageStatus(packetId, MeshDeliveryStatus.SENT_TO_RADIO, null)
-            return SendResult.Queued(packetId)
+        return if (sent) {
+            updateMessageStatusById(msgId, MeshDeliveryStatus.SENT_TO_RADIO, null)
+            SendResult.Queued(packetId)
         } else {
-            updateMessageStatus(packetId, MeshDeliveryStatus.FAILED, "Could not send to radio")
-            return SendResult.Rejected("Could not send to radio.")
+            updateMessageStatusById(msgId, MeshDeliveryStatus.FAILED, "Could not send to radio")
+            SendResult.Rejected("Could not send to radio.")
         }
     }
 
@@ -213,7 +413,6 @@ class MeshChatController(
             ?: return SendResult.Rejected("Chat not found.")
         val failed = conv.messages.firstOrNull { it.id == messageId && it.isFromMe && it.status == MeshDeliveryStatus.FAILED }
             ?: return SendResult.Rejected("Message not found.")
-        // Remove the failed copy and resend with a fresh packet ID.
         _state.update { s ->
             val list = s.conversations.map { c ->
                 if (c.id == conversationId) c.copy(messages = c.messages.filterNot { it.id == messageId }) else c
@@ -226,6 +425,8 @@ class MeshChatController(
     sealed class SendResult {
         data class Queued(val packetId: Long) : SendResult()
         data class Rejected(val reason: String) : SendResult()
+        /** Extra encryption failed or key changed: message was held and NOT sent as plaintext. */
+        data class Blocked(val reason: String) : SendResult()
     }
 
     internal fun handleTransportEvent(event: MeshTransportEvent) {
@@ -252,19 +453,13 @@ class MeshChatController(
                 pendingConfigId = 0L
                 markInFlightMessagesFailed(event.reason ?: "Radio disconnected")
                 _state.update { s ->
-                    s.copy(
-                        connection = MeshConnectionState.Disconnected,
-                        errorBanner = event.reason,
-                    )
+                    s.copy(connection = MeshConnectionState.Disconnected, errorBanner = event.reason)
                 }
             }
             is MeshTransportEvent.Error -> {
                 markInFlightMessagesFailed(event.message)
                 _state.update { s ->
-                    s.copy(
-                        connection = MeshConnectionState.Error(event.message),
-                        errorBanner = event.message,
-                    )
+                    s.copy(connection = MeshConnectionState.Error(event.message), errorBanner = event.message)
                 }
             }
             is MeshTransportEvent.FromRadioPacket -> handleFromRadio(FromRadio.decode(event.bytes))
@@ -273,7 +468,12 @@ class MeshChatController(
 
     private fun handleFromRadio(msg: FromRadio) {
         msg.myInfo?.let { info ->
-            _state.update { it.copy(myNodeNum = info.myNodeNum) }
+            _state.update {
+                it.copy(
+                    myNodeNum = info.myNodeNum,
+                    myKeyCard = KeylineMeshE2e.encodeKeyCard(myKeyPair.publicKey, info.myNodeNum.takeIf { n -> n != 0L }),
+                )
+            }
         }
         msg.channel?.let { ch -> handleChannelUpdate(ch) }
         msg.nodeInfo?.let { ni -> handleNodeInfoUpdate(ni) }
@@ -371,12 +571,67 @@ class MeshChatController(
         val data = packet.decoded ?: return
         when (data.portnum) {
             MeshtasticProtocol.PortNum.TEXT_MESSAGE_APP -> handleIncomingText(packet, data)
+            MeshtasticProtocol.PortNum.PRIVATE_APP -> handleIncomingKlm1(packet, data)
             MeshtasticProtocol.PortNum.ROUTING_APP -> handleRoutingAck(data)
             MeshtasticProtocol.PortNum.NODEINFO_APP -> {
                 if (packet.from != 0L && data.payload.isNotEmpty()) {
                     val user = MeshUser.decode(data.payload)
                     handleNodeInfoUpdate(MeshNodeInfo(num = packet.from, user = user, lastHeardSec = packet.rxTimeSec))
                 }
+            }
+        }
+    }
+
+    private fun handleIncomingKlm1(packet: MeshPacket, data: MeshData) {
+        if (!KeylineMeshE2e.isKlm1Payload(data.payload)) return
+        // Extra KeyLine encryption is strictly one-to-one direct messages.
+        if (packet.to == MeshtasticProtocol.NODENUM_BROADCAST) return
+        val senderNode = packet.from
+        if (senderNode == 0L || (_state.value.myNodeNum != 0L && senderNode == _state.value.myNodeNum)) return
+
+        val peer = peersByNode[senderNode] ?: return
+        if (peer.keyChanged) return
+        val peerPub = runCatching { decodeB64(peer.peerPubKeyB64) }.getOrNull() ?: return
+
+        when (val res = KeylineMeshE2e.decryptFragment(myKeyPair.privateKey, myKeyPair.publicKey, peerPub, data.payload)) {
+            KeylineMeshE2e.DecryptFragmentResult.NotKlm1 -> return
+            KeylineMeshE2e.DecryptFragmentResult.AuthFailed -> return // Tampered or invalid: drop without advancing replay window.
+            KeylineMeshE2e.DecryptFragmentResult.KeyMismatch -> {
+                peersByNode[senderNode] = peer.copy(keyChanged = true)
+                refreshConversationsE2e()
+                persistCurrentState()
+                return
+            }
+            is KeylineMeshE2e.DecryptFragmentResult.Ok -> {
+                if (MeshReplayWindow.isReplay(res.msgSeq, peer.highestRecvSeq, peer.recvWindowMask)) return
+                val complete = reassembler.addFragment(senderNode, res.msgSeq, res.fragIndex, res.fragCount, res.chunk) ?: return
+                val (newHigh, newMask) = MeshReplayWindow.recordAccepted(res.msgSeq, peer.highestRecvSeq, peer.recvWindowMask)
+                peersByNode[senderNode] = peer.copy(highestRecvSeq = newHigh, recvWindowMask = newMask)
+
+                val text = complete.toString(Charsets.UTF_8).trim()
+                if (text.isEmpty()) {
+                    persistCurrentState()
+                    return
+                }
+                val convId = ensureDirectConversation(senderNode, packet.channel)
+                val senderName = _state.value.nodes.firstOrNull { it.nodeNum == senderNode }?.displayName
+                    ?: MeshtasticProtocol.formatNodeId(senderNode)
+                val ts = if (packet.rxTimeSec > 0L) packet.rxTimeSec * 1000L else clockMs()
+                val msg = MeshChatMessage(
+                    id = "e2e-in-$senderNode-${res.msgSeq}",
+                    packetId = packet.id,
+                    conversationId = convId,
+                    senderNodeNum = senderNode,
+                    senderName = senderName,
+                    body = text,
+                    timestampMs = ts,
+                    isFromMe = false,
+                    status = MeshDeliveryStatus.DELIVERED,
+                    channelIndex = packet.channel,
+                    isKeylineEncrypted = true,
+                )
+                val shouldIncrementUnread = _state.value.activeConversationId != convId
+                appendMessage(convId, msg, incrementUnread = shouldIncrementUnread)
             }
         }
     }
@@ -389,37 +644,9 @@ class MeshChatController(
         val isChannel = packet.to == MeshtasticProtocol.NODENUM_BROADCAST || packet.to == 0L
         val peerNode = if (isChannel) null else if (isFromMe) packet.to else packet.from
         val convId = if (isChannel) {
-            MeshConversationIds.forChannel(packet.channel)
+            ensureChannelConversation(packet.channel)
         } else {
-            MeshConversationIds.forDirect(peerNode ?: packet.from)
-        }
-
-        // Ensure conversation exists before appending.
-        if (s.conversations.none { it.id == convId }) {
-            _state.update { cur ->
-                val newConv = if (isChannel) {
-                    val ch = cur.channels.firstOrNull { it.index == packet.channel }
-                    MeshConversation(
-                        id = convId,
-                        isChannel = true,
-                        channelIndex = packet.channel,
-                        title = ch?.displayName ?: if (packet.channel == 0) "Default channel" else "Channel ${packet.channel}",
-                        isDefaultPublic = ch?.isDefaultPublic ?: (packet.channel == 0),
-                    )
-                } else {
-                    val pNum = peerNode ?: packet.from
-                    val node = cur.nodes.firstOrNull { it.nodeNum == pNum }
-                    MeshConversation(
-                        id = convId,
-                        isChannel = false,
-                        channelIndex = packet.channel,
-                        peerNodeNum = pNum,
-                        title = node?.displayName ?: MeshtasticProtocol.formatNodeId(pNum),
-                        isDefaultPublic = false,
-                    )
-                }
-                cur.copy(conversations = sortConversations(cur.conversations + newConv))
-            }
+            ensureDirectConversation(peerNode ?: packet.from, packet.channel)
         }
 
         val senderNode = _state.value.nodes.firstOrNull { it.nodeNum == packet.from }
@@ -437,19 +664,101 @@ class MeshChatController(
             status = MeshDeliveryStatus.DELIVERED,
             channelIndex = packet.channel,
             isPkiEncrypted = packet.pkiEncrypted,
+            isKeylineEncrypted = false,
         )
         val shouldIncrementUnread = !isFromMe && _state.value.activeConversationId != convId
         appendMessage(convId, msg, incrementUnread = shouldIncrementUnread)
+    }
+
+    private fun ensureChannelConversation(channelIndex: Int): String {
+        val convId = MeshConversationIds.forChannel(channelIndex)
+        if (_state.value.conversations.none { it.id == convId }) {
+            _state.update { cur ->
+                val ch = cur.channels.firstOrNull { it.index == channelIndex }
+                val newConv = MeshConversation(
+                    id = convId,
+                    isChannel = true,
+                    channelIndex = channelIndex,
+                    title = ch?.displayName ?: if (channelIndex == 0) "Default channel" else "Channel $channelIndex",
+                    isDefaultPublic = ch?.isDefaultPublic ?: (channelIndex == 0),
+                )
+                cur.copy(conversations = sortConversations(cur.conversations + newConv))
+            }
+        }
+        return convId
+    }
+
+    private fun ensureDirectConversation(peerNode: Long, channelIndex: Int): String {
+        val convId = MeshConversationIds.forDirect(peerNode)
+        if (_state.value.conversations.none { it.id == convId }) {
+            _state.update { cur ->
+                val node = cur.nodes.firstOrNull { it.nodeNum == peerNode }
+                val newConv = hydrateConversationE2e(
+                    MeshConversation(
+                        id = convId,
+                        isChannel = false,
+                        channelIndex = channelIndex,
+                        peerNodeNum = peerNode,
+                        title = node?.displayName ?: MeshtasticProtocol.formatNodeId(peerNode),
+                        isDefaultPublic = false,
+                    )
+                )
+                cur.copy(conversations = sortConversations(cur.conversations + newConv))
+            }
+        }
+        return convId
     }
 
     private fun handleRoutingAck(data: MeshData) {
         val reqId = data.requestId
         if (reqId == 0L) return
         val routing = MeshRouting.decode(data.payload)
-        if (routing.error == MeshtasticProtocol.RoutingError.NONE) {
-            updateMessageStatus(reqId, MeshDeliveryStatus.DELIVERED, null)
-        } else {
-            updateMessageStatus(reqId, MeshDeliveryStatus.FAILED, routing.error.shortReason)
+        var changed = false
+        _state.update { s ->
+            val updated = s.conversations.map { c ->
+                val hasMatch = c.messages.any { it.packetId == reqId || reqId in it.fragmentPacketIds }
+                if (!hasMatch) return@map c
+                changed = true
+                c.copy(messages = c.messages.map { m ->
+                    if (m.packetId != reqId && reqId !in m.fragmentPacketIds) return@map m
+                    if (routing.error == MeshtasticProtocol.RoutingError.NONE) {
+                        val expected = if (m.fragmentPacketIds.isNotEmpty()) m.fragmentPacketIds else listOf(m.packetId)
+                        val acked = (m.ackedFragmentIds + reqId).distinct()
+                        val allDone = expected.all { it in acked }
+                        m.copy(
+                            ackedFragmentIds = acked,
+                            status = if (allDone) MeshDeliveryStatus.DELIVERED else m.status,
+                            failureReason = if (allDone) null else m.failureReason,
+                        )
+                    } else {
+                        m.copy(status = MeshDeliveryStatus.FAILED, failureReason = routing.error.shortReason)
+                    }
+                })
+            }
+            s.copy(conversations = updated)
+        }
+        if (changed) persistCurrentState()
+    }
+
+    private fun hydrateConversationE2e(conv: MeshConversation): MeshConversation {
+        if (conv.isChannel) return conv.copy(extraEncryptionEnabled = false, peerHasE2eKey = false, peerKeyChanged = false, safetyCode = null)
+        val peerNode = conv.peerNodeNum ?: return conv
+        val peer = peersByNode[peerNode] ?: return conv.copy(peerHasE2eKey = false, peerKeyChanged = false, safetyCode = null)
+        val safety = runCatching {
+            val pub = decodeB64(peer.peerPubKeyB64)
+            KeylineMeshE2e.formatSafetyCode(KeylineMeshE2e.safetyCodeForPair(myKeyPair.publicKey, pub))
+        }.getOrNull()
+        return conv.copy(
+            extraEncryptionEnabled = peer.extraEncryptionEnabled,
+            peerHasE2eKey = true,
+            peerKeyChanged = peer.keyChanged,
+            safetyCode = safety,
+        )
+    }
+
+    private fun refreshConversationsE2e() {
+        _state.update { s ->
+            s.copy(conversations = s.conversations.map { hydrateConversationE2e(it) })
         }
     }
 
@@ -457,8 +766,8 @@ class MeshChatController(
         _state.update { s ->
             val updated = s.conversations.map { c ->
                 if (c.id != conversationId) return@map c
-                // Deduplicate by packetId when non-zero.
-                if (msg.packetId != 0L && c.messages.any { it.packetId == msg.packetId }) return@map c
+                if (msg.id.startsWith("e2e-in-") && c.messages.any { it.id == msg.id }) return@map c
+                if (!msg.isKeylineEncrypted && msg.packetId != 0L && c.messages.any { it.packetId == msg.packetId }) return@map c
                 val msgs = (c.messages + msg).takeLast(MAX_MESSAGES_PER_CHAT)
                 c.copy(
                     messages = msgs,
@@ -473,14 +782,14 @@ class MeshChatController(
         persistCurrentState()
     }
 
-    private fun updateMessageStatus(packetId: Long, status: MeshDeliveryStatus, failureReason: String?) {
+    private fun updateMessageStatusById(msgId: String, status: MeshDeliveryStatus, failureReason: String?) {
         var changed = false
         _state.update { s ->
             val updated = s.conversations.map { c ->
-                if (c.messages.none { it.packetId == packetId }) return@map c
+                if (c.messages.none { it.id == msgId }) return@map c
                 changed = true
                 c.copy(messages = c.messages.map {
-                    if (it.packetId == packetId) it.copy(status = status, failureReason = failureReason) else it
+                    if (it.id == msgId) it.copy(status = status, failureReason = failureReason) else it
                 })
             }
             s.copy(conversations = updated)
@@ -509,8 +818,12 @@ class MeshChatController(
         val s = _state.value
         store.save(
             PersistedMeshState(
+                version = 2,
                 savedRadio = s.savedRadio,
                 myNodeNum = s.myNodeNum,
+                myE2ePrivKeyB64 = encodeB64(myKeyPair.privateKey),
+                myE2ePubKeyB64 = encodeB64(myKeyPair.publicKey),
+                e2ePeers = peersByNode.values.toList(),
                 channels = s.channels,
                 nodes = s.nodes,
                 conversations = s.conversations,
@@ -539,5 +852,7 @@ class MeshChatController(
 
     companion object {
         private const val MAX_MESSAGES_PER_CHAT = 500
+        private fun encodeB64(b: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(b)
+        private fun decodeB64(s: String): ByteArray = Base64.getUrlDecoder().decode(s)
     }
 }

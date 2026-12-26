@@ -3,15 +3,19 @@ package pc.android.mesh
 /**
  * Domain models for native Meshtastic text chat in KeyLine.
  *
- * Designed so mesh conversations can plug directly into KeyLine's planned combined chat list
- * (KeyLine, WhatsApp, Signal, iMessage, Mesh) via [MeshConversationSummary] without redesigning
- * the main chat list now.
+ * Supports both regular Meshtastic chats (labeled less private) and optional one-to-one
+ * extra KeyLine encryption (KLM1 over PRIVATE_APP) with explicit key exchange, replay protection,
+ * key-change blocking, and no silent fallback.
  */
 object MeshChatCopy {
     const val PLATFORM_LABEL = "Mesh"
     const val LESS_PRIVATE_WARNING = "Mesh chats are less private than KeyLine."
     const val PUBLIC_CHANNEL_WARNING = "Public channel. Anyone nearby can read this."
     const val DIRECT_CHAT_NOTE = "Mesh direct chat. Less private than KeyLine."
+    const val EXTRA_ENCRYPTED_BADGE = "KeyLine encrypted"
+    const val EXTRA_ENCRYPTED_NOTE = "Extra KeyLine encryption on. Radio observers can still see which radios transmit."
+    const val KEY_CHANGED_WARNING = "Contact key changed. Verify before sending."
+    const val NO_FALLBACK_NOTE = "Message held. Not sent as a regular mesh message."
     const val NO_RADIO_SETTINGS_NOTE = "KeyLine does not change your radio region or channel settings."
 }
 
@@ -91,6 +95,19 @@ data class MeshRadioNode(
         get() = shortName.ifBlank { MeshtasticProtocol.formatNodeId(nodeNum).takeLast(4).uppercase() }
 }
 
+/** Persisted per-peer KeyLine extra-encryption state (stored encrypted in EncryptedMeshStore). */
+data class MeshE2ePeerState(
+    val peerNodeNum: Long,
+    val peerPubKeyB64: String,
+    val verified: Boolean = false,
+    val keyChanged: Boolean = false,
+    val pendingNewPubKeyB64: String? = null,
+    val nextSendSeq: Long = 1L,
+    val highestRecvSeq: Long = 0L,
+    val recvWindowMask: Long = 0L,
+    val extraEncryptionEnabled: Boolean = true,
+)
+
 data class MeshChatMessage(
     val id: String,
     val packetId: Long,
@@ -104,6 +121,9 @@ data class MeshChatMessage(
     val failureReason: String? = null,
     val channelIndex: Int = 0,
     val isPkiEncrypted: Boolean = false,
+    val isKeylineEncrypted: Boolean = false,
+    val fragmentPacketIds: List<Long> = emptyList(),
+    val ackedFragmentIds: List<Long> = emptyList(),
 )
 
 data class MeshConversation(
@@ -117,11 +137,19 @@ data class MeshConversation(
     val lastMessagePreview: String = "",
     val lastMessageAtMs: Long = 0L,
     val messages: List<MeshChatMessage> = emptyList(),
-)
+    val extraEncryptionEnabled: Boolean = false,
+    val peerHasE2eKey: Boolean = false,
+    val peerKeyChanged: Boolean = false,
+    val safetyCode: String? = null,
+) {
+    /** True only when extra KeyLine encryption is actually active and the pinned key has not changed. */
+    val isActivelyKeylineEncrypted: Boolean
+        get() = !isChannel && extraEncryptionEnabled && peerHasE2eKey && !peerKeyChanged
+}
 
 /**
  * Lightweight summary for KeyLine's future combined chat list (KeyLine, WhatsApp, Signal,
- * iMessage, Mesh) with platform labels, unread badges, and privacy tags.
+ * iMessage, Mesh) with platform labels, unread badges, and honest privacy tags.
  */
 data class MeshConversationSummary(
     val id: String,
@@ -133,7 +161,12 @@ data class MeshConversationSummary(
     val unreadCount: Int,
     val isChannel: Boolean,
     val isDefaultPublic: Boolean,
-    val lessPrivateWarning: String = if (isDefaultPublic) MeshChatCopy.PUBLIC_CHANNEL_WARNING else MeshChatCopy.LESS_PRIVATE_WARNING,
+    val isKeylineEncrypted: Boolean = false,
+    val lessPrivateWarning: String = when {
+        isKeylineEncrypted -> MeshChatCopy.EXTRA_ENCRYPTED_NOTE
+        isDefaultPublic -> MeshChatCopy.PUBLIC_CHANNEL_WARNING
+        else -> MeshChatCopy.LESS_PRIVATE_WARNING
+    },
 )
 
 data class MeshChatUiState(
@@ -141,6 +174,7 @@ data class MeshChatUiState(
     val savedRadio: MeshSavedRadio? = null,
     val discoveredRadios: List<MeshDiscoveredRadio> = emptyList(),
     val myNodeNum: Long = 0L,
+    val myKeyCard: String = "",
     val channels: List<MeshRadioChannel> = emptyList(),
     val nodes: List<MeshRadioNode> = emptyList(),
     val conversations: List<MeshConversation> = emptyList(),
@@ -156,6 +190,7 @@ data class MeshChatUiState(
             id = c.id,
             title = c.title,
             subtitle = when {
+                c.isActivelyKeylineEncrypted -> MeshChatCopy.EXTRA_ENCRYPTED_BADGE
                 c.isChannel && c.isDefaultPublic -> "Public channel"
                 c.isChannel -> "Mesh channel"
                 else -> "Mesh direct"
@@ -165,6 +200,7 @@ data class MeshChatUiState(
             unreadCount = c.unreadCount,
             isChannel = c.isChannel,
             isDefaultPublic = c.isDefaultPublic,
+            isKeylineEncrypted = c.isActivelyKeylineEncrypted,
         )
     }
 }

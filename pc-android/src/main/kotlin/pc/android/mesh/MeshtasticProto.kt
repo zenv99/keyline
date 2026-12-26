@@ -47,6 +47,7 @@ object MeshtasticProtocol {
         const val NODEINFO_APP = 4
         const val ROUTING_APP = 5
         const val TEXT_MESSAGE_COMPRESSED_APP = 7
+        const val PRIVATE_APP = 256
     }
 
     /** Official Channel.Role values from meshtastic/channel.proto. */

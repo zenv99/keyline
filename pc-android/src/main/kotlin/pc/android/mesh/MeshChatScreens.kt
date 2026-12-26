@@ -19,14 +19,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pc.android.home.KeylineColors
+import pc.android.ui.QrCode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -35,10 +39,11 @@ import java.util.Locale
  * Native Meshtastic text chat UI using the existing KeyLine theme.
  *
  * Privacy rules:
- * - Nothing scans, connects, or asks for Bluetooth permission until the user taps Find radio or Connect.
- * - Always shows a short warning that mesh chats are less private than KeyLine, plus an extra warning
- *   for default/public channels.
- * - Keeps UI copy short, simple, and free of jargon.
+ * - Nothing scans, connects, or asks for Bluetooth permission until the user taps Find radio or Reconnect.
+ * - Regular mesh chats are clearly labeled less private (with an extra public-channel warning).
+ * - One-to-one KeyLine extra encryption is labeled private ONLY when active with a verified, unchanged key,
+ *   and always notes that radio observers can still see which radios transmit.
+ * - If extra encryption fails, KeyLine holds the message instead of sending a regular mesh message.
  */
 @Composable
 fun MeshChatScreen(
@@ -49,9 +54,24 @@ fun MeshChatScreen(
     val state by controller.state.collectAsState()
     var showRadioPicker by rememberSaveable { mutableStateOf(false) }
     var showNodePicker by rememberSaveable { mutableStateOf(false) }
+    var showMyKey by rememberSaveable { mutableStateOf(false) }
+    var showPeerKeyForConv by rememberSaveable { mutableStateOf<String?>(null) }
 
     val active = state.activeConversation
+    val peerKeyConv = showPeerKeyForConv?.let { id -> state.conversations.firstOrNull { it.id == id } }
+
     when {
+        showMyKey -> MeshMyKeyView(
+            keyCard = state.myKeyCard,
+            onClose = { showMyKey = false },
+        )
+        peerKeyConv != null && peerKeyConv.peerNodeNum != null -> MeshPeerKeyView(
+            conversation = peerKeyConv,
+            onImportKey = { keyText -> controller.importPeerKey(peerKeyConv.peerNodeNum, keyText) },
+            onAcceptChangedKey = { controller.acceptChangedPeerKey(peerKeyConv.peerNodeNum) },
+            onToggleExtraEncryption = { enabled -> controller.setExtraEncryption(peerKeyConv.id, enabled) },
+            onClose = { showPeerKeyForConv = null },
+        )
         showRadioPicker -> MeshRadioPickerView(
             state = state,
             onStartScan = { onRequestBluetoothAccess { controller.startScan() } },
@@ -79,12 +99,14 @@ fun MeshChatScreen(
             conversation = active,
             connection = state.connection,
             onBack = { controller.closeConversation() },
+            onOpenPeerKey = { showPeerKeyForConv = active.id },
             onSend = { text -> controller.sendMessage(active.id, text) },
             onRetry = { msgId -> controller.retryMessage(active.id, msgId) },
         )
         else -> MeshChatListView(
             state = state,
             onBack = onBack,
+            onShowMyKey = { showMyKey = true },
             onFindRadio = { showRadioPicker = true },
             onReconnect = { onRequestBluetoothAccess { controller.reconnectSaved() } },
             onDisconnect = { controller.disconnect() },
@@ -99,6 +121,7 @@ fun MeshChatScreen(
 private fun MeshChatListView(
     state: MeshChatUiState,
     onBack: () -> Unit,
+    onShowMyKey: () -> Unit,
     onFindRadio: () -> Unit,
     onReconnect: () -> Unit,
     onDisconnect: () -> Unit,
@@ -116,12 +139,14 @@ private fun MeshChatListView(
             }
             Spacer(Modifier.width(4.dp))
             Text("Mesh chat", color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onShowMyKey, modifier = Modifier.testTag("kl-mesh-my-key")) {
+                Text("My key", color = KeylineColors.Accent, fontSize = 13.sp)
+            }
             if (state.totalUnreadCount > 0) {
                 UnreadBadge(state.totalUnreadCount, tag = "kl-mesh-total-unread")
             }
         }
 
-        // Privacy warning banner (always shown).
         Box(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
                 .clip(RoundedCornerShape(12.dp)).background(KeylineColors.Surface)
@@ -132,7 +157,6 @@ private fun MeshChatListView(
             Text(MeshChatCopy.LESS_PRIVATE_WARNING, color = KeylineColors.Amber, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
 
-        // Connection card.
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
                 .clip(RoundedCornerShape(16.dp)).background(KeylineColors.Surface)
@@ -238,9 +262,18 @@ private fun MeshConversationRow(conv: MeshConversation, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (conv.isChannel) "#" else "DM",
-                color = if (conv.isDefaultPublic) KeylineColors.Amber else KeylineColors.Accent,
-                fontSize = 14.sp,
+                when {
+                    conv.isActivelyKeylineEncrypted -> "KL"
+                    conv.isChannel -> "#"
+                    else -> "DM"
+                },
+                color = when {
+                    conv.peerKeyChanged -> KeylineColors.Red
+                    conv.isActivelyKeylineEncrypted -> KeylineColors.Accent
+                    conv.isDefaultPublic -> KeylineColors.Amber
+                    else -> KeylineColors.Accent
+                },
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -249,11 +282,13 @@ private fun MeshConversationRow(conv: MeshConversation, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(conv.title, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    if (conv.isDefaultPublic) "Public" else MeshChatCopy.PLATFORM_LABEL,
-                    color = if (conv.isDefaultPublic) KeylineColors.Amber else KeylineColors.Dim,
-                    fontSize = 11.sp,
-                )
+                val (badgeLabel, badgeColor) = when {
+                    conv.peerKeyChanged -> "Key changed" to KeylineColors.Red
+                    conv.isActivelyKeylineEncrypted -> MeshChatCopy.EXTRA_ENCRYPTED_BADGE to KeylineColors.Accent
+                    conv.isDefaultPublic -> "Public" to KeylineColors.Amber
+                    else -> MeshChatCopy.PLATFORM_LABEL to KeylineColors.Dim
+                }
+                Text(badgeLabel, color = badgeColor, fontSize = 11.sp)
             }
             Text(
                 conv.lastMessagePreview.ifBlank { if (conv.isChannel) "Channel chat" else "Direct chat" },
@@ -275,13 +310,19 @@ private fun MeshConversationView(
     conversation: MeshConversation,
     connection: MeshConnectionState,
     onBack: () -> Unit,
+    onOpenPeerKey: () -> Unit,
     onSend: (String) -> MeshChatController.SendResult,
     onRetry: (String) -> MeshChatController.SendResult,
 ) {
     var draft by rememberSaveable(conversation.id) { mutableStateOf("") }
     var sendError by remember(conversation.id) { mutableStateOf<String?>(null) }
+    val maxBytes = if (!conversation.isChannel && conversation.extraEncryptionEnabled) {
+        KeylineMeshE2e.MAX_E2E_PLAINTEXT_BYTES
+    } else {
+        MeshtasticProtocol.MAX_TEXT_PAYLOAD_BYTES
+    }
     val byteCount = remember(draft) { MeshtasticProtocol.utf8ByteLength(draft.trim()) }
-    val overLimit = byteCount > MeshtasticProtocol.MAX_TEXT_PAYLOAD_BYTES
+    val overLimit = byteCount > maxBytes
 
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).testTag("kl-mesh-thread")) {
         Row(
@@ -293,22 +334,61 @@ private fun MeshConversationView(
             }
             Column(Modifier.weight(1f)) {
                 Text(conversation.title, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val subtitle = when {
+                    conversation.isActivelyKeylineEncrypted -> MeshChatCopy.EXTRA_ENCRYPTED_BADGE
+                    conversation.isChannel -> MeshChatCopy.LESS_PRIVATE_WARNING
+                    else -> MeshChatCopy.DIRECT_CHAT_NOTE
+                }
                 Text(
-                    if (conversation.isChannel) MeshChatCopy.LESS_PRIVATE_WARNING else MeshChatCopy.DIRECT_CHAT_NOTE,
-                    color = KeylineColors.Muted,
+                    subtitle,
+                    color = if (conversation.isActivelyKeylineEncrypted) KeylineColors.Accent else KeylineColors.Muted,
                     fontSize = 11.sp,
                 )
             }
+            if (!conversation.isChannel) {
+                TextButton(onClick = onOpenPeerKey, modifier = Modifier.testTag("kl-mesh-peer-key-btn")) {
+                    Text(
+                        if (conversation.peerHasE2eKey) "Key" else "Add key",
+                        color = if (conversation.peerKeyChanged) KeylineColors.Red else KeylineColors.Accent,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
         }
 
-        if (conversation.isChannel && conversation.isDefaultPublic) {
-            Box(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(10.dp)).background(KeylineColors.Surface)
-                    .border(1.dp, KeylineColors.Amber, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp).testTag("kl-mesh-public-warning"),
-            ) {
-                Text(MeshChatCopy.PUBLIC_CHANNEL_WARNING, color = KeylineColors.Amber, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        when {
+            conversation.peerKeyChanged -> {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(KeylineColors.Surface)
+                        .border(1.dp, KeylineColors.Red, RoundedCornerShape(10.dp))
+                        .clickable(onClick = onOpenPeerKey)
+                        .padding(horizontal = 12.dp, vertical = 6.dp).testTag("kl-mesh-key-changed-warning"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(MeshChatCopy.KEY_CHANGED_WARNING, color = KeylineColors.Red, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Text("Verify", color = KeylineColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            conversation.isActivelyKeylineEncrypted -> {
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(KeylineColors.Surface)
+                        .border(1.dp, KeylineColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp).testTag("kl-mesh-e2e-banner"),
+                ) {
+                    Text(MeshChatCopy.EXTRA_ENCRYPTED_NOTE, color = KeylineColors.Accent, fontSize = 12.sp)
+                }
+            }
+            conversation.isChannel && conversation.isDefaultPublic -> {
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(KeylineColors.Surface)
+                        .border(1.dp, KeylineColors.Amber, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp).testTag("kl-mesh-public-warning"),
+                ) {
+                    Text(MeshChatCopy.PUBLIC_CHANNEL_WARNING, color = KeylineColors.Amber, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
             }
         }
 
@@ -336,7 +416,6 @@ private fun MeshConversationView(
             Text(err, color = KeylineColors.Red, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp).testTag("kl-mesh-send-error"))
         }
 
-        // Composer bar.
         Column(Modifier.fillMaxWidth().background(KeylineColors.Surface).padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -344,7 +423,11 @@ private fun MeshConversationView(
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     if (draft.isEmpty()) {
-                        Text("Message over radio", color = KeylineColors.Dim, fontSize = 15.sp)
+                        Text(
+                            if (conversation.isActivelyKeylineEncrypted) "Encrypted mesh message" else "Message over radio",
+                            color = KeylineColors.Dim,
+                            fontSize = 15.sp,
+                        )
                     }
                     BasicTextField(
                         value = draft,
@@ -363,6 +446,7 @@ private fun MeshConversationView(
                             when (val res = onSend(draft)) {
                                 is MeshChatController.SendResult.Queued -> { draft = ""; sendError = null }
                                 is MeshChatController.SendResult.Rejected -> { sendError = res.reason }
+                                is MeshChatController.SendResult.Blocked -> { sendError = res.reason }
                             }
                         }
                         .padding(horizontal = 16.dp).testTag("kl-mesh-send"),
@@ -373,12 +457,144 @@ private fun MeshConversationView(
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = 6.dp, end = 6.dp), horizontalArrangement = Arrangement.End) {
                 Text(
-                    "$byteCount/${MeshtasticProtocol.MAX_TEXT_PAYLOAD_BYTES} bytes",
+                    "$byteCount/$maxBytes bytes",
                     color = if (overLimit) KeylineColors.Red else KeylineColors.Dim,
                     fontSize = 11.sp,
                     modifier = Modifier.testTag("kl-mesh-byte-count"),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun MeshMyKeyView(keyCard: String, onClose: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().background(KeylineColors.Obsidian).padding(16.dp).testTag("kl-mesh-my-key-sheet"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("My mesh key", color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onClose) { Text("Close", color = KeylineColors.Accent) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Share this QR or code in person or over the internet to turn on extra KeyLine encryption for mesh direct chats.",
+            color = KeylineColors.Muted,
+            fontSize = 13.sp,
+        )
+        Spacer(Modifier.height(16.dp))
+        if (keyCard.isNotBlank()) {
+            QrCode(text = keyCard, label = "KeyLine mesh key QR", size = 200.dp)
+            Spacer(Modifier.height(14.dp))
+            Text(
+                keyCard,
+                color = KeylineColors.Text,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KeylineColors.Surface).padding(12.dp).testTag("kl-mesh-my-key-text"),
+            )
+            Spacer(Modifier.height(12.dp))
+            MeshPillButton(
+                label = if (copied) "Copied" else "Copy key",
+                tag = "kl-mesh-copy-key",
+                primary = true,
+                onClick = {
+                    clipboard.setText(AnnotatedString(keyCard))
+                    copied = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MeshPeerKeyView(
+    conversation: MeshConversation,
+    onImportKey: (String) -> MeshChatController.KeyImportResult,
+    onAcceptChangedKey: () -> Boolean,
+    onToggleExtraEncryption: (Boolean) -> Boolean,
+    onClose: () -> Unit,
+) {
+    var pasted by rememberSaveable(conversation.id) { mutableStateOf("") }
+    var statusMsg by remember(conversation.id) { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).padding(16.dp).testTag("kl-mesh-peer-key-sheet")) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Extra encryption", color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onClose) { Text("Close", color = KeylineColors.Accent) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(MeshChatCopy.EXTRA_ENCRYPTED_NOTE, color = KeylineColors.Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+
+        if (conversation.peerKeyChanged) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KeylineColors.Surface)
+                    .border(1.dp, KeylineColors.Red, RoundedCornerShape(14.dp)).padding(12.dp),
+            ) {
+                Text(MeshChatCopy.KEY_CHANGED_WARNING, color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                MeshPillButton("Accept new key", "kl-mesh-accept-key", primary = true, onClick = {
+                    if (onAcceptChangedKey()) statusMsg = "New key accepted."
+                }, modifier = Modifier.fillMaxWidth())
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
+        if (conversation.peerHasE2eKey) {
+            MeshPillButton(
+                label = if (conversation.extraEncryptionEnabled) "Turn extra encryption off" else "Turn extra encryption on",
+                tag = "kl-mesh-toggle-e2e",
+                primary = !conversation.extraEncryptionEnabled,
+                onClick = { onToggleExtraEncryption(!conversation.extraEncryptionEnabled) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            conversation.safetyCode?.let { code ->
+                Spacer(Modifier.height(12.dp))
+                Text("Safety code", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    code,
+                    color = KeylineColors.Text,
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KeylineColors.Surface).padding(12.dp).testTag("kl-mesh-safety-code"),
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+
+        Text("Paste contact's klmesh1: key", color = KeylineColors.Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KeylineColors.SurfaceHigh).padding(12.dp),
+        ) {
+            if (pasted.isEmpty()) Text("klmesh1:...", color = KeylineColors.Dim, fontSize = 14.sp)
+            BasicTextField(
+                value = pasted,
+                onValueChange = { pasted = it; statusMsg = null },
+                textStyle = TextStyle(color = KeylineColors.Text, fontSize = 14.sp, fontFamily = FontFamily.Monospace),
+                cursorBrush = SolidColor(KeylineColors.Accent),
+                modifier = Modifier.fillMaxWidth().testTag("kl-mesh-peer-key-input"),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        MeshPillButton("Save key", "kl-mesh-save-peer-key", primary = true, onClick = {
+            when (val r = onImportKey(pasted)) {
+                is MeshChatController.KeyImportResult.Added -> { pasted = ""; statusMsg = "Key saved. Extra encryption is on." }
+                is MeshChatController.KeyImportResult.Unchanged -> { pasted = ""; statusMsg = "Key matches." }
+                is MeshChatController.KeyImportResult.KeyChanged -> { pasted = ""; statusMsg = MeshChatCopy.KEY_CHANGED_WARNING }
+                is MeshChatController.KeyImportResult.Invalid -> { statusMsg = r.reason }
+            }
+        }, modifier = Modifier.fillMaxWidth())
+
+        statusMsg?.let { m ->
+            Spacer(Modifier.height(10.dp))
+            Text(m, color = KeylineColors.Accent, fontSize = 13.sp, modifier = Modifier.testTag("kl-mesh-peer-key-status"))
         }
     }
 }
@@ -401,6 +617,9 @@ private fun MeshMessageBubble(msg: MeshChatMessage, onRetry: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(formatShortTime(msg.timestampMs), color = KeylineColors.Dim, fontSize = 10.sp)
+                if (msg.isKeylineEncrypted) {
+                    Text("KL", color = KeylineColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
                 if (msg.isFromMe) {
                     val (statusText, statusColor) = when (msg.status) {
                         MeshDeliveryStatus.SENDING -> "Sending" to KeylineColors.Muted

@@ -24,12 +24,10 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * Encrypted at-rest persistence for Meshtastic radio metadata, channels, nodes (no location),
- * and chat messages.
+ * KeyLine mesh E2E keys/counters, and chat messages.
  *
  * Uses Android Keystore (StrongBox when available, TEE otherwise) via [KeystoreSeedWrapper] to
- * wrap a random 32-byte AES-256-GCM data encryption key (DEK), stored in [Context.getNoBackupFilesDir]
- * under pc-mesh/. Never touches the main KeyLine/SimpleX database, preserving all existing data
- * on in-place upgrades.
+ * wrap a random 32-byte AES-256-GCM DEK in noBackupFilesDir/pc-mesh/.
  */
 interface MeshCipher {
     fun encrypt(plain: ByteArray): ByteArray
@@ -94,9 +92,12 @@ class KeystoreMeshCipher(
 }
 
 data class PersistedMeshState(
-    val version: Int = 1,
+    val version: Int = 2,
     val savedRadio: MeshSavedRadio? = null,
     val myNodeNum: Long = 0L,
+    val myE2ePrivKeyB64: String? = null,
+    val myE2ePubKeyB64: String? = null,
+    val e2ePeers: List<MeshE2ePeerState> = emptyList(),
     val channels: List<MeshRadioChannel> = emptyList(),
     val nodes: List<MeshRadioNode> = emptyList(),
     val conversations: List<MeshConversation> = emptyList(),
@@ -147,9 +148,26 @@ class EncryptedMeshStore(
         internal fun encodeState(s: PersistedMeshState): JsonObject = buildJsonObject {
             put("version", s.version)
             put("myNodeNum", s.myNodeNum)
+            s.myE2ePrivKeyB64?.let { put("myE2ePrivKeyB64", it) }
+            s.myE2ePubKeyB64?.let { put("myE2ePubKeyB64", it) }
             s.savedRadio?.let { r ->
                 put("savedRadio", buildJsonObject { put("name", r.name); put("address", r.address) })
             }
+            put("e2ePeers", buildJsonArray {
+                s.e2ePeers.forEach { p ->
+                    add(buildJsonObject {
+                        put("peerNodeNum", p.peerNodeNum)
+                        put("peerPubKeyB64", p.peerPubKeyB64)
+                        put("verified", p.verified)
+                        put("keyChanged", p.keyChanged)
+                        p.pendingNewPubKeyB64?.let { put("pendingNewPubKeyB64", it) }
+                        put("nextSendSeq", p.nextSendSeq)
+                        put("highestRecvSeq", p.highestRecvSeq)
+                        put("recvWindowMask", p.recvWindowMask)
+                        put("extraEncryptionEnabled", p.extraEncryptionEnabled)
+                    })
+                }
+            })
             put("channels", buildJsonArray {
                 s.channels.forEach { c ->
                     add(buildJsonObject {
@@ -187,6 +205,10 @@ class EncryptedMeshStore(
                         put("unreadCount", conv.unreadCount)
                         put("lastMessagePreview", conv.lastMessagePreview)
                         put("lastMessageAtMs", conv.lastMessageAtMs)
+                        put("extraEncryptionEnabled", conv.extraEncryptionEnabled)
+                        put("peerHasE2eKey", conv.peerHasE2eKey)
+                        put("peerKeyChanged", conv.peerKeyChanged)
+                        conv.safetyCode?.let { put("safetyCode", it) }
                         put("messages", buildJsonArray {
                             conv.messages.forEach { m ->
                                 add(buildJsonObject {
@@ -202,6 +224,7 @@ class EncryptedMeshStore(
                                     m.failureReason?.let { put("failureReason", it) }
                                     put("channelIndex", m.channelIndex)
                                     put("isPkiEncrypted", m.isPkiEncrypted)
+                                    put("isKeylineEncrypted", m.isKeylineEncrypted)
                                 })
                             }
                         })
@@ -213,11 +236,29 @@ class EncryptedMeshStore(
         internal fun decodeState(o: JsonObject): PersistedMeshState {
             val version = o["version"]?.jsonPrimitive?.intOrNull ?: 1
             val myNodeNum = o["myNodeNum"]?.jsonPrimitive?.longOrNull ?: 0L
+            val myE2ePrivKeyB64 = o["myE2ePrivKeyB64"]?.jsonPrimitive?.contentOrNull
+            val myE2ePubKeyB64 = o["myE2ePubKeyB64"]?.jsonPrimitive?.contentOrNull
             val savedRadio = (o["savedRadio"] as? JsonObject)?.let { r ->
                 val name = r["name"]?.jsonPrimitive?.contentOrNull ?: ""
                 val addr = r["address"]?.jsonPrimitive?.contentOrNull ?: ""
                 if (addr.isNotBlank()) MeshSavedRadio(name, addr) else null
             }
+            val e2ePeers = (o["e2ePeers"] as? JsonArray)?.mapNotNull { el ->
+                val p = el as? JsonObject ?: return@mapNotNull null
+                val nodeNum = p["peerNodeNum"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+                val pub = p["peerPubKeyB64"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                MeshE2ePeerState(
+                    peerNodeNum = nodeNum,
+                    peerPubKeyB64 = pub,
+                    verified = p["verified"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    keyChanged = p["keyChanged"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    pendingNewPubKeyB64 = p["pendingNewPubKeyB64"]?.jsonPrimitive?.contentOrNull,
+                    nextSendSeq = p["nextSendSeq"]?.jsonPrimitive?.longOrNull ?: 1L,
+                    highestRecvSeq = p["highestRecvSeq"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    recvWindowMask = p["recvWindowMask"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    extraEncryptionEnabled = p["extraEncryptionEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+                )
+            } ?: emptyList()
             val channels = (o["channels"] as? JsonArray)?.mapNotNull { el ->
                 val c = el as? JsonObject ?: return@mapNotNull null
                 MeshRadioChannel(
@@ -264,6 +305,7 @@ class EncryptedMeshStore(
                         failureReason = m["failureReason"]?.jsonPrimitive?.contentOrNull,
                         channelIndex = m["channelIndex"]?.jsonPrimitive?.intOrNull ?: 0,
                         isPkiEncrypted = m["isPkiEncrypted"]?.jsonPrimitive?.booleanOrNull ?: false,
+                        isKeylineEncrypted = m["isKeylineEncrypted"]?.jsonPrimitive?.booleanOrNull ?: false,
                     )
                 } ?: emptyList()
                 MeshConversation(
@@ -277,9 +319,13 @@ class EncryptedMeshStore(
                     lastMessagePreview = c["lastMessagePreview"]?.jsonPrimitive?.contentOrNull ?: "",
                     lastMessageAtMs = c["lastMessageAtMs"]?.jsonPrimitive?.longOrNull ?: 0L,
                     messages = msgs,
+                    extraEncryptionEnabled = c["extraEncryptionEnabled"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    peerHasE2eKey = c["peerHasE2eKey"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    peerKeyChanged = c["peerKeyChanged"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    safetyCode = c["safetyCode"]?.jsonPrimitive?.contentOrNull,
                 )
             } ?: emptyList()
-            return PersistedMeshState(version, savedRadio, myNodeNum, channels, nodes, conversations)
+            return PersistedMeshState(version, savedRadio, myNodeNum, myE2ePrivKeyB64, myE2ePubKeyB64, e2ePeers, channels, nodes, conversations)
         }
     }
 }
