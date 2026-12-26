@@ -1136,7 +1136,9 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
               clipboard.shareText(compat)
             }
           }
-        }) {
+        },
+        // Extra invite for SimpleX users: the same shown invite, as the chat core made it. Creates nothing new.
+        simplexLinkOf = { link -> KeylineLinks.toCore(link) }) {
         QrScannerView(onResult = { code -> close()
           if (KeylineLink.isKeylineLink(code)) PcUiHooks.pendingLink.value = code
           else if (!handleScannedNonLink(code)) withBGApi { planAndConnect(chatModel.remoteHostId(), code, close = null) } })

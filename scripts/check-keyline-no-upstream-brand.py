@@ -39,6 +39,10 @@ ALLOW = {
     # KeyLine 2.0 (27 Nov 2026): this exact notice line, on the consent screen and at the top of Settings → Legal / About
     ("KeylineConsent.kt", "KeyLine is an app for using the SimpleX network."): "2.0 notice line (consent, Legal, About), exact string only",
     ("KeylineConsent.kt", "the app connects to relay servers run by third parties (SimpleX Chat Ltd and Flux), not by KeyLine."): "14.1 Legal consent copy (legal-2.0/consent.txt A): names the relay operators",
+    # Zen, 27 Dec 2026: "unless we can generate a simplex link extra. add it" - the extra My QR invite must say it is for SimpleX users
+    ("KeylineTabs.kt", "For SimpleX"): "extra My QR invite for SimpleX users: button and copy label (Zen, 27 Dec 2026)",
+    ("KeylineTabs.kt", "QR code for SimpleX users"): "extra My QR invite for SimpleX users: QR description",
+    ("KeylineTabs.kt", "SimpleX users can scan or open this."): "extra My QR invite for SimpleX users: hint",
 }
 # 1.0.5 (Legal 27 Nov): string values the old blanket rebrand had turned into FALSE Keyline claims (Trail of Bits audit,
 # crowdfunding / investment, supporter badges, network governance) are restored to the upstream wording in every locale.

@@ -742,6 +742,8 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                    /** 2.2.12: held by the caller so the tab survives a sub-screen opened over the sheet (Back returns to the same tab). */
                    tabState: MutableState<ProfileSheetTab>? = null,
                    onCompatibleLink: ((String) -> Unit)? = null,
+                   /** Extra invite for SimpleX users: turns the shown link into the link the chat core made. Null hides it. */
+                   simplexLinkOf: ((String) -> String)? = null,
                    scanner: @Composable () -> Unit) {
     // 2.2.11: always open on the tab asked for (Profile from the top-right picture). rememberSaveable could bring back a
     // saved tab (Settings) after Android recreated the app, so Settings showed first.
@@ -806,6 +808,21 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                                 Icon(KeylineIcons.Copy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Compatible link") }
                         }
                         Text(FOREVER_HINT, color = KeylineColors.Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.testTag("kl-forever-hint"))
+                        if (simplexLinkOf != null) {
+                            val simplexShown = simplexLinkOf(foreverLink)
+                            if (simplexShown.isNotBlank() && !simplexShown.contains("keyline", ignoreCase = true)) {
+                                var showSimplex by rememberSaveable(foreverLink) { mutableStateOf(false) }
+                                OutlinedButton({ showSimplex = !showSimplex }, shape = CircleShape, modifier = Modifier.testTag("kl-simplex-forever")) {
+                                    Text("For SimpleX") }
+                                if (showSimplex) {
+                                    QrCode(simplexShown, "QR code for SimpleX users", 230.dp)
+                                    OutlinedButton({ onCopy("For SimpleX", simplexShown) }, shape = CircleShape, modifier = Modifier.testTag("kl-simplex-forever-copy")) {
+                                        Icon(KeylineIcons.Copy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Copy link") }
+                                    Text("SimpleX users can scan or open this.", color = KeylineColors.Muted, fontSize = 13.sp,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.testTag("kl-simplex-forever-hint"))
+                                }
+                            }
+                        }
                     } else {
                         Text(FOREVER_OFF_HINT, color = KeylineColors.Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         Button(onTurnOnForever, shape = CircleShape, modifier = Modifier.testTag("kl-turn-on-forever"),
@@ -824,6 +841,21 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                     }
                     Text("This invite works once. Share again for someone new.", color = KeylineColors.Muted, fontSize = 13.sp,
                         modifier = Modifier.testTag("kl-onetime-hint"))
+                    if (simplexLinkOf != null) {
+                        val simplexShown = simplexLinkOf(me.link)
+                        if (simplexShown.isNotBlank() && !simplexShown.contains("keyline", ignoreCase = true)) {
+                            var showSimplex by rememberSaveable(me.link) { mutableStateOf(false) }
+                            OutlinedButton({ showSimplex = !showSimplex }, shape = CircleShape, modifier = Modifier.testTag("kl-simplex-link")) {
+                                Text("For SimpleX") }
+                            if (showSimplex) {
+                                QrCode(simplexShown, "QR code for SimpleX users", 230.dp)
+                                OutlinedButton({ onCopy("For SimpleX", simplexShown) }, shape = CircleShape, modifier = Modifier.testTag("kl-simplex-link-copy")) {
+                                    Icon(KeylineIcons.Copy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Copy link") }
+                                Text("SimpleX users can scan or open this.", color = KeylineColors.Muted, fontSize = 13.sp,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.testTag("kl-simplex-link-hint"))
+                            }
+                        }
+                    }
                 } else Button(onCreateLink, enabled = !creatingLink, shape = CircleShape, modifier = Modifier.testTag("kl-create-link"),
                     colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk)) {
                     Text(if (creatingLink) "Creating invite…" else "Create a one-time invite")
