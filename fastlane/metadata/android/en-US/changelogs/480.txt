@@ -1,0 +1,6 @@
+KeyLine 2.2.45:
+- WhatsApp and Signal bridges enabled for testing alongside iMessage (on-device linked device; not yet tested on real accounts).
+- Invite to KeyLine button inside bridged chats using your permanent KeyLine link.
+- Failed-send warnings and drafts in bridged chats stay isolated per chat.
+- Updated Refer a friend invite wording with clearer pricing and no external social link.
+- Preserves all 2.2.44 fixes including My Number contact lookup freeze fix.
