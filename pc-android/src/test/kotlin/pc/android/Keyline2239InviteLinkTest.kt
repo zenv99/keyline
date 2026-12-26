@@ -144,11 +144,15 @@ class Keyline2239InviteLinkTest {
     }
 
     @Test fun invite_text_is_exact_and_keeps_the_code_written_out() {
-        val want = "Take back your privacy. I'm using KeyLine for private, encrypted chats and calls, and you can get a US or Canada phone number in the app too.\n\n" +
-            "It's Android only for now, no iPhone yet. Best setup: a Pixel 10a with GrapheneOS.\n\n" +
-            "Get it here: https://keyline.tech/invite#BQ2WXYZA\n" +
-            "After you install, tap the link again and my code is filled in: BQ2WXYZA. We both get a month free after you pay.\n\n" +
-            "Why it matters: https://x.com/iluminatibot/status/2135555255341613531"
+        val want = "Take back your privacy with KeyLine. The app is completely free.\n\n" +
+            "- Private, encrypted chats and calls with other KeyLine users\n" +
+            "- No email or phone number needed to sign up\n\n" +
+            "If you want, you can get a new phone number or bring your existing one over for \$6.99 a month.\n\n" +
+            "- Unlimited texts, including international\n" +
+            "- Lock your phone number to help stop hackers from stealing it and your login codes\n\n" +
+            "Use my code and we both get a free month of phone service once you pay.\n\n" +
+            "Android only for now. Get it here: https://keyline.tech/invite#BQ2WXYZA\n" +
+            "After you install, tap the link again and my code is filled in: BQ2WXYZA"
         assertEquals(want, PhoneLinkCopy.referShareText("BQ2WXYZA"))
     }
 

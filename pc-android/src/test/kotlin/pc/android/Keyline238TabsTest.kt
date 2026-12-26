@@ -231,9 +231,10 @@ class Keyline238TabsTest {
     }
 
     @Test fun refer_copy_is_the_new_wording_and_never_says_free_number() {
-        assertEquals("Standard number included. You both get 1 month credit after your friend pays.", PhoneLinkCopy.REFER_SUB)
+        assertEquals("KeyLine is free. Get a phone number with my code and we both get a free month of phone service once you pay.", PhoneLinkCopy.REFER_SUB)
         // 2.2.38: replaced by the new invite text (see Keyline238InviteTest for the exact words).
-        assertTrue(PhoneLinkCopy.referShareText("BQ2WXYZA").contains("After you install, tap the link again and my code is filled in: BQ2WXYZA. We both get a month free after you pay."))
+        assertTrue(PhoneLinkCopy.referShareText("BQ2WXYZA").contains("After you install, tap the link again and my code is filled in: BQ2WXYZA"))
+        assertFalse(PhoneLinkCopy.referShareText("BQ2WXYZA").contains("x.com"))
         listOf(PhoneLinkCopy.REFER_SUB, PhoneLinkCopy.referShareText("BQ2WXYZA"), PhoneLinkCopy.REFER_TITLE).forEach {
             assertFalse(it, it.contains("free number", ignoreCase = true)); assertFalse(it, it.contains("your number", ignoreCase = true)); assertFalse(it, Regex("\\bown\\b|lifetime", RegexOption.IGNORE_CASE).containsMatchIn(it))
         }

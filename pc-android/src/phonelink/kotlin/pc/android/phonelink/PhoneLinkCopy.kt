@@ -385,7 +385,7 @@ object PhoneLinkCopy {
     fun unlockClaimCta(prettyNumber: String): String = "Unlock to claim ${prettyNumber.trim()}"
     /** 2.2.31: JMP Refer a friend (XEP-0050 "referral codes"). */
     const val REFER_TITLE = "Refer a friend"
-    const val REFER_SUB = "Standard number included. You both get 1 month credit after your friend pays."
+    const val REFER_SUB = "KeyLine is free. Get a phone number with my code and we both get a free month of phone service once you pay."
     const val REFER_BUTTON = "Get invite code"
     /** 2.2.33 HOSS: connecting states, timeout card, removal and settings copy. */
     const val CONNECTING_JMP = "Connecting to JMP…"
@@ -407,11 +407,16 @@ object PhoneLinkCopy {
     const val CODE_NONE = "No code yet. Try again later."
     const val ADD_LINE_NEXT = "Sign in with this code on the other phone."
     /** 2.2.38: the one invite text (Copy invite and Share). Wording lives only here. Says nothing about Phone Link calls or texts being private. */
-    fun referShareText(code: String) = "Take back your privacy. I'm using KeyLine for private, encrypted chats and calls, and you can get a US or Canada phone number in the app too.\n\n" +
-        "It's Android only for now, no iPhone yet. Best setup: a Pixel 10a with GrapheneOS.\n\n" +
-        "Get it here: https://keyline.tech/invite#" + code + "\n" +
-        "After you install, tap the link again and my code is filled in: " + code + ". We both get a month free after you pay.\n\n" +
-        "Why it matters: https://x.com/iluminatibot/status/2135555255341613531"
+    /** 2.2.45: Zen-approved referral wording (Dec 27, 2026). No X link; says the app is free and gives the phone number price. */
+    fun referShareText(code: String) = "Take back your privacy with KeyLine. The app is completely free.\n\n" +
+        "- Private, encrypted chats and calls with other KeyLine users\n" +
+        "- No email or phone number needed to sign up\n\n" +
+        "If you want, you can get a new phone number or bring your existing one over for \$6.99 a month.\n\n" +
+        "- Unlimited texts, including international\n" +
+        "- Lock your phone number to help stop hackers from stealing it and your login codes\n\n" +
+        "Use my code and we both get a free month of phone service once you pay.\n\n" +
+        "Android only for now. Get it here: https://keyline.tech/invite#" + code + "\n" +
+        "After you install, tap the link again and my code is filled in: " + code
     const val REMOVED_UNDO = "Removed."
     const val UNDO = "Undo"
     /** 2.2.33: Refer a friend, placed on the active Phone Link screen (not only in line settings). */
