@@ -1,0 +1,581 @@
+package pc.android.mesh
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import pc.android.home.KeylineColors
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Native Meshtastic text chat UI using the existing KeyLine theme.
+ *
+ * Privacy rules:
+ * - Nothing scans, connects, or asks for Bluetooth permission until the user taps Find radio or Connect.
+ * - Always shows a short warning that mesh chats are less private than KeyLine, plus an extra warning
+ *   for default/public channels.
+ * - Keeps UI copy short, simple, and free of jargon.
+ */
+@Composable
+fun MeshChatScreen(
+    controller: MeshChatController,
+    onBack: () -> Unit,
+    onRequestBluetoothAccess: (onGranted: () -> Unit) -> Unit = { it() },
+) {
+    val state by controller.state.collectAsState()
+    var showRadioPicker by rememberSaveable { mutableStateOf(false) }
+    var showNodePicker by rememberSaveable { mutableStateOf(false) }
+
+    val active = state.activeConversation
+    when {
+        showRadioPicker -> MeshRadioPickerView(
+            state = state,
+            onStartScan = { onRequestBluetoothAccess { controller.startScan() } },
+            onStopScan = { controller.stopScan() },
+            onConnect = { radio ->
+                onRequestBluetoothAccess {
+                    controller.connectRadio(radio.name, radio.address)
+                    showRadioPicker = false
+                }
+            },
+            onClose = {
+                controller.stopScan()
+                showRadioPicker = false
+            },
+        )
+        showNodePicker -> MeshNodePickerView(
+            nodes = state.nodes.filter { it.nodeNum != state.myNodeNum && !it.isUnmessagable },
+            onPick = { node ->
+                controller.openOrCreateDirectChat(node.nodeNum)
+                showNodePicker = false
+            },
+            onClose = { showNodePicker = false },
+        )
+        active != null -> MeshConversationView(
+            conversation = active,
+            connection = state.connection,
+            onBack = { controller.closeConversation() },
+            onSend = { text -> controller.sendMessage(active.id, text) },
+            onRetry = { msgId -> controller.retryMessage(active.id, msgId) },
+        )
+        else -> MeshChatListView(
+            state = state,
+            onBack = onBack,
+            onFindRadio = { showRadioPicker = true },
+            onReconnect = { onRequestBluetoothAccess { controller.reconnectSaved() } },
+            onDisconnect = { controller.disconnect() },
+            onOpenConversation = { controller.openConversation(it) },
+            onNewDirectChat = { showNodePicker = true },
+            onDismissError = { controller.dismissError() },
+        )
+    }
+}
+
+@Composable
+private fun MeshChatListView(
+    state: MeshChatUiState,
+    onBack: () -> Unit,
+    onFindRadio: () -> Unit,
+    onReconnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onOpenConversation: (String) -> Unit,
+    onNewDirectChat: () -> Unit,
+    onDismissError: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).testTag("kl-mesh-chat")) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onBack, modifier = Modifier.testTag("kl-mesh-chat-back")) {
+                Text("Back", color = KeylineColors.Accent, fontSize = 14.sp)
+            }
+            Spacer(Modifier.width(4.dp))
+            Text("Mesh chat", color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (state.totalUnreadCount > 0) {
+                UnreadBadge(state.totalUnreadCount, tag = "kl-mesh-total-unread")
+            }
+        }
+
+        // Privacy warning banner (always shown).
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(12.dp)).background(KeylineColors.Surface)
+                .border(1.dp, KeylineColors.Amber.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .testTag("kl-mesh-privacy-banner"),
+        ) {
+            Text(MeshChatCopy.LESS_PRIVATE_WARNING, color = KeylineColors.Amber, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+
+        // Connection card.
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(16.dp)).background(KeylineColors.Surface)
+                .border(1.dp, KeylineColors.Outline, RoundedCornerShape(16.dp))
+                .padding(12.dp).testTag("kl-mesh-conn-card"),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val dotColor = when (state.connection) {
+                    is MeshConnectionState.Connected -> KeylineColors.Accent
+                    is MeshConnectionState.Scanning, is MeshConnectionState.Connecting, is MeshConnectionState.Syncing -> KeylineColors.Amber
+                    is MeshConnectionState.Error -> KeylineColors.Red
+                    MeshConnectionState.Disconnected -> KeylineColors.Dim
+                }
+                Box(Modifier.size(10.dp).clip(CircleShape).background(dotColor))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    state.connection.shortLabel,
+                    color = KeylineColors.Text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).testTag("kl-mesh-conn-label"),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.connection.isConnected || state.connection.isBusy) {
+                    MeshPillButton("Disconnect", "kl-mesh-disconnect", primary = false, onClick = onDisconnect, modifier = Modifier.weight(1f))
+                } else {
+                    MeshPillButton("Find radio", "kl-mesh-find-radio", primary = true, onClick = onFindRadio, modifier = Modifier.weight(1f))
+                    if (state.savedRadio != null) {
+                        MeshPillButton("Reconnect", "kl-mesh-reconnect", primary = false, onClick = onReconnect, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        state.errorBanner?.let { err ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(KeylineColors.SurfaceHigh)
+                    .padding(horizontal = 12.dp, vertical = 8.dp).testTag("kl-mesh-error"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(err, color = KeylineColors.Red, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = onDismissError) { Text("OK", color = KeylineColors.Accent, fontSize = 12.sp) }
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Chats", color = KeylineColors.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            val messagableNodes = state.nodes.count { it.nodeNum != state.myNodeNum && !it.isUnmessagable }
+            if (messagableNodes > 0) {
+                Text(
+                    "New direct chat ($messagableNodes)",
+                    color = KeylineColors.Accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable(onClick = onNewDirectChat).padding(4.dp).testTag("kl-mesh-new-dm"),
+                )
+            }
+        }
+
+        if (state.conversations.isEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp).testTag("kl-mesh-empty"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("No mesh chats yet", color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                Text("Tap Find radio to connect your Meshtastic radio over Bluetooth.", color = KeylineColors.Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                Text(MeshChatCopy.NO_RADIO_SETTINGS_NOTE, color = KeylineColors.Dim, fontSize = 12.sp)
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize().testTag("kl-mesh-chat-list"),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(state.conversations, key = { it.id }) { conv ->
+                    MeshConversationRow(conv, onClick = { onOpenConversation(conv.id) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeshConversationRow(conv: MeshConversation, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KeylineColors.Surface)
+            .border(1.dp, KeylineColors.Outline, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick).padding(12.dp).testTag("kl-mesh-row-${conv.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (conv.isChannel) "#" else "DM",
+                color = if (conv.isDefaultPublic) KeylineColors.Amber else KeylineColors.Accent,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(conv.title, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (conv.isDefaultPublic) "Public" else MeshChatCopy.PLATFORM_LABEL,
+                    color = if (conv.isDefaultPublic) KeylineColors.Amber else KeylineColors.Dim,
+                    fontSize = 11.sp,
+                )
+            }
+            Text(
+                conv.lastMessagePreview.ifBlank { if (conv.isChannel) "Channel chat" else "Direct chat" },
+                color = KeylineColors.Muted,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (conv.unreadCount > 0) {
+            Spacer(Modifier.width(8.dp))
+            UnreadBadge(conv.unreadCount, tag = "kl-mesh-unread-${conv.id}")
+        }
+    }
+}
+
+@Composable
+private fun MeshConversationView(
+    conversation: MeshConversation,
+    connection: MeshConnectionState,
+    onBack: () -> Unit,
+    onSend: (String) -> MeshChatController.SendResult,
+    onRetry: (String) -> MeshChatController.SendResult,
+) {
+    var draft by rememberSaveable(conversation.id) { mutableStateOf("") }
+    var sendError by remember(conversation.id) { mutableStateOf<String?>(null) }
+    val byteCount = remember(draft) { MeshtasticProtocol.utf8ByteLength(draft.trim()) }
+    val overLimit = byteCount > MeshtasticProtocol.MAX_TEXT_PAYLOAD_BYTES
+
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).testTag("kl-mesh-thread")) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onBack, modifier = Modifier.testTag("kl-mesh-thread-back")) {
+                Text("Back", color = KeylineColors.Accent, fontSize = 14.sp)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(conversation.title, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (conversation.isChannel) MeshChatCopy.LESS_PRIVATE_WARNING else MeshChatCopy.DIRECT_CHAT_NOTE,
+                    color = KeylineColors.Muted,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+
+        if (conversation.isChannel && conversation.isDefaultPublic) {
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(KeylineColors.Surface)
+                    .border(1.dp, KeylineColors.Amber, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp).testTag("kl-mesh-public-warning"),
+            ) {
+                Text(MeshChatCopy.PUBLIC_CHANNEL_WARNING, color = KeylineColors.Amber, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+
+        if (!connection.isConnected) {
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(KeylineColors.SurfaceHigh)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text("Radio not connected. Connect to send.", color = KeylineColors.Muted, fontSize = 12.sp)
+            }
+        }
+
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth().testTag("kl-mesh-messages"),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(conversation.messages, key = { it.id }) { msg ->
+                MeshMessageBubble(msg, onRetry = { onRetry(msg.id) })
+            }
+        }
+
+        sendError?.let { err ->
+            Text(err, color = KeylineColors.Red, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp).testTag("kl-mesh-send-error"))
+        }
+
+        // Composer bar.
+        Column(Modifier.fillMaxWidth().background(KeylineColors.Surface).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(KeylineColors.SurfaceHigh)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    if (draft.isEmpty()) {
+                        Text("Message over radio", color = KeylineColors.Dim, fontSize = 15.sp)
+                    }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it; sendError = null },
+                        textStyle = TextStyle(color = KeylineColors.Text, fontSize = 15.sp),
+                        cursorBrush = SolidColor(KeylineColors.Accent),
+                        modifier = Modifier.fillMaxWidth().testTag("kl-mesh-input"),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                val canSend = connection.isConnected && draft.isNotBlank() && !overLimit
+                Box(
+                    Modifier.height(40.dp).clip(CircleShape)
+                        .background(if (canSend) KeylineColors.Accent else KeylineColors.SurfaceHigh)
+                        .clickable(enabled = canSend) {
+                            when (val res = onSend(draft)) {
+                                is MeshChatController.SendResult.Queued -> { draft = ""; sendError = null }
+                                is MeshChatController.SendResult.Rejected -> { sendError = res.reason }
+                            }
+                        }
+                        .padding(horizontal = 16.dp).testTag("kl-mesh-send"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Send", color = if (canSend) KeylineColors.AccentInk else KeylineColors.Dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = 6.dp, end = 6.dp), horizontalArrangement = Arrangement.End) {
+                Text(
+                    "$byteCount/${MeshtasticProtocol.MAX_TEXT_PAYLOAD_BYTES} bytes",
+                    color = if (overLimit) KeylineColors.Red else KeylineColors.Dim,
+                    fontSize = 11.sp,
+                    modifier = Modifier.testTag("kl-mesh-byte-count"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeshMessageBubble(msg: MeshChatMessage, onRetry: () -> Unit) {
+    val align = if (msg.isFromMe) Alignment.End else Alignment.Start
+    val bg = if (msg.isFromMe) KeylineColors.Accent.copy(alpha = 0.22f) else KeylineColors.Surface
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = align) {
+        Column(
+            Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(14.dp)).background(bg)
+                .border(1.dp, KeylineColors.Outline, RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            if (!msg.isFromMe) {
+                Text(msg.senderName, color = KeylineColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+            }
+            Text(msg.body, color = KeylineColors.Text, fontSize = 15.sp)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(formatShortTime(msg.timestampMs), color = KeylineColors.Dim, fontSize = 10.sp)
+                if (msg.isFromMe) {
+                    val (statusText, statusColor) = when (msg.status) {
+                        MeshDeliveryStatus.SENDING -> "Sending" to KeylineColors.Muted
+                        MeshDeliveryStatus.SENT_TO_RADIO -> "Sent" to KeylineColors.Muted
+                        MeshDeliveryStatus.DELIVERED -> "Delivered" to KeylineColors.Accent
+                        MeshDeliveryStatus.FAILED -> (msg.failureReason ?: "Failed") to KeylineColors.Red
+                    }
+                    Text(statusText, color = statusColor, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                    if (msg.status == MeshDeliveryStatus.FAILED) {
+                        Text(
+                            "Retry",
+                            color = KeylineColors.Accent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable(onClick = onRetry).testTag("kl-mesh-retry-${msg.id}"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeshRadioPickerView(
+    state: MeshChatUiState,
+    onStartScan: () -> Unit,
+    onStopScan: () -> Unit,
+    onConnect: (MeshDiscoveredRadio) -> Unit,
+    onClose: () -> Unit,
+) {
+    val isScanning = state.connection is MeshConnectionState.Scanning
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).testTag("kl-mesh-radio-picker")) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Find radio", color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onClose) { Text("Close", color = KeylineColors.Accent) }
+        }
+        Text(
+            "Turn on your Meshtastic radio and keep it nearby. Bluetooth is used only when you tap Search.",
+            color = KeylineColors.Muted,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        )
+        Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            MeshPillButton(
+                label = if (isScanning) "Stop search" else "Search for radios",
+                tag = "kl-mesh-scan-btn",
+                primary = !isScanning,
+                onClick = { if (isScanning) onStopScan() else onStartScan() },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(state.discoveredRadios, key = { it.address }) { radio ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KeylineColors.Surface)
+                        .border(1.dp, KeylineColors.Outline, RoundedCornerShape(14.dp))
+                        .clickable { onConnect(radio) }.padding(14.dp).testTag("kl-mesh-radio-${radio.address}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(radio.name, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (radio.isBonded) "Paired · ${radio.address}" else "${radio.address} · ${radio.rssi} dBm",
+                            color = KeylineColors.Muted,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Text("Connect", color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeshNodePickerView(
+    nodes: List<MeshRadioNode>,
+    onPick: (MeshRadioNode) -> Unit,
+    onClose: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).testTag("kl-mesh-node-picker")) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Direct chat", color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onClose) { Text("Close", color = KeylineColors.Accent) }
+        }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(nodes, key = { it.nodeNum }) { node ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KeylineColors.Surface)
+                        .border(1.dp, KeylineColors.Outline, RoundedCornerShape(14.dp))
+                        .clickable { onPick(node) }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(node.displayName, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        val hopsText = node.hopsAway?.let { if (it == 0) "Direct" else "$it hops" } ?: "Mesh node"
+                        Text(hopsText, color = KeylineColors.Muted, fontSize = 12.sp)
+                    }
+                    Text("Chat", color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnreadBadge(count: Int, tag: String) {
+    Box(
+        Modifier.defaultMinSize(minWidth = 22.dp, minHeight = 22.dp).clip(CircleShape)
+            .background(KeylineColors.Accent).padding(horizontal = 6.dp).testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(if (count > 99) "99+" else "$count", color = KeylineColors.AccentInk, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun MeshPillButton(label: String, tag: String, primary: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.height(40.dp).clip(CircleShape)
+            .background(if (primary) KeylineColors.Accent else KeylineColors.SurfaceHigh)
+            .clickable(onClick = onClick).testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (primary) KeylineColors.AccentInk else KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private fun formatShortTime(ms: Long): String {
+    if (ms <= 0L) return ""
+    return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+}
+
+/** App-wired Mesh Chat screen. Performs zero Bluetooth access until the user taps Search or Connect. */
+@Composable
+fun MeshChatScreenForApp(onBack: () -> Unit) {
+    val ctx = LocalContext.current.applicationContext
+    val controller = remember(ctx) {
+        MeshChatController(
+            transport = AndroidBleMeshTransport(ctx),
+            store = EncryptedMeshStore.forContext(ctx),
+        )
+    }
+    DisposableEffect(controller) {
+        onDispose { controller.close() }
+    }
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        val action = pendingAction
+        pendingAction = null
+        if (results.values.all { it }) {
+            action?.invoke()
+        } else {
+            controller.handleTransportEvent(MeshTransportEvent.Error(MeshBluetoothPermissions.permissionHelpText()))
+        }
+    }
+    MeshChatScreen(
+        controller = controller,
+        onBack = onBack,
+        onRequestBluetoothAccess = { onGranted ->
+            if (MeshBluetoothPermissions.hasScanAndConnectPermissions(ctx)) {
+                onGranted()
+            } else {
+                pendingAction = onGranted
+                launcher.launch(MeshBluetoothPermissions.requiredPermissions())
+            }
+        },
+    )
+}

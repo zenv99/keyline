@@ -173,16 +173,54 @@ fun MeshNetworkScreen(
     openUrl: (String) -> Unit,
     openStore: () -> Unit = { openUrl(MeshLinks.MESH_STORE_URL) },
     initialCountry: String? = null,
+    meshChatContent: (@Composable (onBack: () -> Unit) -> Unit)? = null,
+    onOpenMeshChat: (() -> Unit)? = null,
+    meshUnreadCount: Int = 0,
 ) {
     var iso by rememberSaveable { mutableStateOf(MeshRegions.find(initialCountry)?.iso) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    var inChat by rememberSaveable { mutableStateOf(false) }
     val country = MeshRegions.find(iso)
+    if (inChat && meshChatContent != null) {
+        meshChatContent { inChat = false }
+        return
+    }
     if (picking) {
         MeshCountryPicker(onPick = { iso = it.iso; picking = false }, onClose = { picking = false })
         return
     }
-    LazyColumn(Modifier.fillMaxSize().testTag("kl-mesh"), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize()) {
+        if (meshChatContent != null || onOpenMeshChat != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(KeylineColors.Surface)
+                    .border(1.dp, KeylineColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                    .clickable {
+                        if (onOpenMeshChat != null) onOpenMeshChat() else inChat = true
+                    }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .testTag("kl-mesh-open-chat"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Mesh chat", color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Connect radio over Bluetooth · no internet", color = KeylineColors.Muted, fontSize = 12.sp)
+                }
+                if (meshUnreadCount > 0) {
+                    Box(
+                        Modifier.defaultMinSize(minWidth = 22.dp, minHeight = 22.dp).clip(CircleShape)
+                            .background(KeylineColors.Accent).padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(if (meshUnreadCount > 99) "99+" else "$meshUnreadCount", color = KeylineColors.AccentInk, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text("Open", color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("kl-mesh"), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             MeshCard(Modifier.testTag("kl-mesh-section-setup")) {
                 Text("1 · Set it up in 5 minutes", color = KeylineColors.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -244,6 +282,7 @@ fun MeshNetworkScreen(
                 Text(MeshCopy.TRADEMARK, color = KeylineColors.Dim, fontSize = 11.sp, modifier = Modifier.testTag("kl-mesh-trademark"))
             }
         }
+        }
     }
 }
 
@@ -289,5 +328,6 @@ fun MeshNetworkScreenForApp(initialCountry: String? = null) {
         openUrl = { pc.android.net.AffiliateLinks.openInCustomTab(ctx, it) },
         openStore = { pc.android.net.AffiliateLinks.openInSystemBrowser(ctx, MeshLinks.MESH_STORE_URL) },
         initialCountry = initialCountry,
+        meshChatContent = { onBack -> pc.android.mesh.MeshChatScreenForApp(onBack = onBack) },
     )
 }
