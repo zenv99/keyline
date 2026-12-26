@@ -90,10 +90,16 @@ class Keyline241AddContactTest {
     }
 
     @Test fun build_without_whatsapp_and_signal_hides_their_rows() {
-        assertEquals(base2241, addContactPlatforms(myNumber = true, bridges = pc.android.bridgesentry.BridgesEntry.addContactPlatforms()))
+        assertEquals(base2241, addContactPlatforms(myNumber = true, bridges = listOf(AddContactPlatform.IMESSAGE)))
         assertEquals(listOf(AddContactPlatform.KEYLINE, AddContactPlatform.IMESSAGE), addContactPlatforms(myNumber = false, bridges = listOf(AddContactPlatform.IMESSAGE)))
         assertEquals(listOf(AddContactPlatform.KEYLINE), addContactPlatforms(myNumber = false, bridges = emptyList()))
-        home(addContactPlatforms())
+        val expectedBridges = buildList {
+            if (pc.android.bridges.whatsapp.WhatsAppBridgeFactory.AVAILABLE) add(AddContactPlatform.WHATSAPP)
+            if (pc.android.bridges.signal.SignalBridgeFactory.AVAILABLE) add(AddContactPlatform.SIGNAL)
+            add(AddContactPlatform.IMESSAGE)
+        }
+        assertEquals(expectedBridges, pc.android.bridgesentry.BridgesEntry.addContactPlatforms())
+        home(addContactPlatforms(myNumber = true, bridges = listOf(AddContactPlatform.IMESSAGE)))
         rule.onNodeWithTag("kl-fab").performClick(); rule.onNodeWithTag("kl-new-add-contact").performClick()
         rule.onNodeWithTag(tag(AddContactPlatform.KEYLINE)).assertExists()
         rule.onNodeWithTag(tag(AddContactPlatform.WHATSAPP)).assertDoesNotExist()
