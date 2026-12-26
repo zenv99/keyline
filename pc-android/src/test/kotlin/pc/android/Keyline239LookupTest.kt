@@ -69,4 +69,30 @@ class Keyline239LookupTest {
         assertFalse(PhoneTextClip.looksLikeLoginCode("Call me when you land, flight 1234"))
         assertFalse(PhoneTextClip.looksLikeLoginCode("Thanks!"))
     }
+
+    // 2.2.44: fold no longer compiles a regex, and names are folded once per contact.
+    @Test fun fold_handles_ascii_and_accented_names() {
+        assertEquals("emile ozturk", ContactLookup.fold("Émile Öztürk"))
+        assertEquals("cafe", ContactLookup.fold("CAFÉ"))
+        assertEquals("ann lee 2", ContactLookup.fold("Ann Lee 2"))
+        assertEquals("", ContactLookup.fold(""))
+        val e = c(1, "Émile Öztürk", "+1 555 555 0101")
+        assertEquals("emile ozturk", e.foldedName)
+        assertEquals("15555550101", e.rawDigits)
+        assertEquals("5555550101", e.key)
+    }
+
+    @Test fun five_thousand_contacts_search_is_fast() {
+        val all = (1..5000).map { c(it.toLong(), if (it % 7 == 0) "Émile $it" else "Person $it", "555%07d".format(1000000 + it)) }
+        ContactLookup.search(all, "") // warm up
+        val t = System.nanoTime()
+        val empty = ContactLookup.search(all, "")
+        val named = ContactLookup.search(all, "emile")
+        val digits = ContactLookup.search(all, "5551")
+        val ms = (System.nanoTime() - t) / 1_000_000
+        assertEquals(5000, empty.size)
+        assertEquals((1..5000).count { it % 7 == 0 }, named.size)
+        assertTrue(digits.isNotEmpty())
+        assertTrue("search took $ms ms", ms < 500)
+    }
 }

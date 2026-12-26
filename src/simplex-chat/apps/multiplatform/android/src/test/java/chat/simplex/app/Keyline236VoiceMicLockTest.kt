@@ -350,11 +350,11 @@ class Keyline236VoiceMicLockTest {
   }
 
   @Test fun version_is_2_2_39_vc474() {
-    assertEquals("2.2.43", chat.simplex.common.PcBranding.VERSION_NAME)
+    assertEquals("2.2.44", chat.simplex.common.PcBranding.VERSION_NAME)
     val g = File(mp, "android/build.gradle.kts").readText()
-    assertTrue(g.contains("val keylineVersionName = \"2.2.43\""))
-    assertTrue(g.contains("it.versionCode.set(478)"))
-    val log = File(mp, "../../../../fastlane/metadata/android/en-US/changelogs/478.txt").readText()
-    assertTrue(log.startsWith("KeyLine 2.2.43:"))
+    assertTrue(g.contains("val keylineVersionName = \"2.2.44\""))
+    assertTrue(g.contains("it.versionCode.set(479)"))
+    val log = File(mp, "../../../../fastlane/metadata/android/en-US/changelogs/479.txt").readText()
+    assertTrue(log.startsWith("KeyLine 2.2.44:"))
   }
 }

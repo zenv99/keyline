@@ -14,7 +14,7 @@ class KeylineSourceLink2210Test {
 
   @Test fun tagMatchesVersionName() {
     // 2.2.15 to 2.2.27: the in-app source tag stays v2.2.14-source until a newer source tag is published (not changed here).
-    val v = chat.simplex.common.PcBranding.VERSION_NAME.removeSuffix(" test").let { if (it == "2.2.15" || it == "2.2.16" || it == "2.2.17" || it == "2.2.18" || it == "2.2.19" || it == "2.2.20" || it == "2.2.21" || it == "2.2.22" || it == "2.2.23" || it == "2.2.24" || it == "2.2.25" || it == "2.2.26" || it == "2.2.27" || it == "2.2.28" || it == "2.2.29" || it == "2.2.30" || it == "2.2.31" || it == "2.2.32" || it == "2.2.33" || it == "2.2.34" || it == "2.2.35" || it == "2.2.36" || it == "2.2.37" || it == "2.2.38" || it == "2.2.39" || it == "2.2.40" || it == "2.2.41" || it == "2.2.42" || it == "2.2.43") "2.2.14" else it }
+    val v = chat.simplex.common.PcBranding.VERSION_NAME.removeSuffix(" test").let { if (it == "2.2.15" || it == "2.2.16" || it == "2.2.17" || it == "2.2.18" || it == "2.2.19" || it == "2.2.20" || it == "2.2.21" || it == "2.2.22" || it == "2.2.23" || it == "2.2.24" || it == "2.2.25" || it == "2.2.26" || it == "2.2.27" || it == "2.2.28" || it == "2.2.29" || it == "2.2.30" || it == "2.2.31" || it == "2.2.32" || it == "2.2.33" || it == "2.2.34" || it == "2.2.35" || it == "2.2.36" || it == "2.2.37" || it == "2.2.38" || it == "2.2.39" || it == "2.2.40" || it == "2.2.41" || it == "2.2.42" || it == "2.2.43" || it == "2.2.44") "2.2.14" else it }
     val tabs = File(root, "pc-android/src/main/kotlin/pc/android/home/KeylineTabs.kt").readText()
     assertTrue(tabs.contains("const val KEYLINE_SOURCE_TAG = \"v$v-source\""))
     assertTrue(tabs.contains("const val KEYLINE_SOURCE_REPO = \"github.com/zenv99/keyline-source\""))

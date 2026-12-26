@@ -1,0 +1,2 @@
+KeyLine 2.2.44:
+- Fix My Number freezing while your contacts load

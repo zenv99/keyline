@@ -18,10 +18,13 @@ data class PhoneContact(
     val label: String,
     val photoUri: String? = null,
 ) {
-    val check: NumberCheck get() = PhoneNumbers.check(raw)
-    val e164: String? get() = (check as? NumberCheck.Ok)?.e164
+    /** 2.2.44: worked out once when the contact is read (off the main thread), not again on every lookup. */
+    val foldedName: String = ContactLookup.fold(name)
+    val rawDigits: String = raw.filter { it.isDigit() }
+    val check: NumberCheck = PhoneNumbers.check(raw)
+    val e164: String? = (check as? NumberCheck.Ok)?.e164
     /** Same person and number: last 10 digits for US/Canada, else all digits. */
-    val key: String get() = e164?.let { PhoneNumbers.key(it) } ?: raw.filter { it.isDigit() }
+    val key: String = e164?.let { PhoneNumbers.key(it) } ?: rawDigits
 }
 
 /** What can be done with a typed, pasted or saved number. */
@@ -74,7 +77,14 @@ object PhoneNumbers {
 
 object ContactLookup {
     /** Lower case, accents removed: "Émile" and "emile" match. */
-    fun fold(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase()
+    fun fold(s: String): String {
+        // 2.2.44: no regex. Compiling \p{Mn} on every call froze the main thread (2.2.43 stall log).
+        if (s.all { it.code < 128 }) return s.lowercase()
+        val norm = Normalizer.normalize(s, Normalizer.Form.NFD)
+        val sb = StringBuilder(norm.length)
+        for (ch in norm) if (Character.getType(ch) != Character.NON_SPACING_MARK.toInt()) sb.append(ch)
+        return sb.toString().lowercase()
+    }
 
     /** Name contains the query (any part, accents and case ignored), or the number contains the query digits. */
     fun matches(c: PhoneContact, query: String): Boolean {
@@ -83,19 +93,32 @@ object ContactLookup {
         val digits = q.filter { it.isDigit() }
         val phoneLike = q.all { it.isDigit() || it in "+-(). " }
         if (phoneLike && digits.isNotEmpty()) {
-            val cd = c.raw.filter { it.isDigit() }
+            val cd = c.rawDigits
             val qd = if (digits.length == 11 && digits[0] == '1') digits.substring(1) else digits
             return cd.contains(digits) || cd.contains(qd)
         }
         val f = fold(q)
-        return fold(c.name).contains(f)
+        return c.foldedName.contains(f)
     }
 
     /** Contacts matching [query], A to Z by name, one row per contact and number. */
     fun search(all: List<PhoneContact>, query: String): List<PhoneContact> {
         val seen = HashSet<String>()
-        return all.filter { matches(it, query) }
-            .sortedWith(compareBy({ fold(it.name) }, { it.raw }))
+        // 2.2.44: the query is worked out once, and names and numbers are already folded when the contact is read.
+        val q = query.trim()
+        val matched = if (q.isEmpty()) all else {
+            val digits = q.filter { it.isDigit() }
+            val phoneLike = q.all { it.isDigit() || it in "+-(). " }
+            if (phoneLike && digits.isNotEmpty()) {
+                val qd = if (digits.length == 11 && digits[0] == '1') digits.substring(1) else digits
+                all.filter { it.rawDigits.contains(digits) || it.rawDigits.contains(qd) }
+            } else {
+                val foldedQuery = fold(q)
+                all.filter { it.foldedName.contains(foldedQuery) }
+            }
+        }
+        return matched
+            .sortedWith(compareBy({ it.foldedName }, { it.raw }))
             .filter { seen.add(it.contactId.toString() + "|" + it.key) }
     }
 
