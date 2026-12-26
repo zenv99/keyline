@@ -13,7 +13,7 @@ class KeylineLegal20Test {
     assertEquals("2.2.45", chat.simplex.common.PcBranding.VERSION_NAME)
     assertEquals("KeyLine 2.2.45", chat.simplex.common.PcBranding.DISPLAY_NAME)
     val g = src("android/build.gradle.kts")
-    assertTrue(g.contains("val keylineVersionName = \"2.2.44\""))
+    assertTrue(g.contains("val keylineVersionName = \"2.2.45\""))
     assertTrue(g.contains("it.versionName.set(keylineVersionName); it.versionCode.set(480)"))
     assertTrue(g.contains("\"keyline-\$keylineVersionName-\\\$1.apk\""))
   }
