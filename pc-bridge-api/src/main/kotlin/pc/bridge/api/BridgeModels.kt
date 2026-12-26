@@ -27,6 +27,42 @@ enum class BridgeKind(
         displayName = "Signal",
         badgeLabel = "Signal",
         privacyNote = "Uses Signal servers. Not KeyLine private chats.",
+    ),
+    TELEGRAM(
+        id = "telegram",
+        displayName = "Telegram",
+        badgeLabel = "Telegram",
+        privacyNote = "Uses Telegram servers. Not KeyLine private chats.",
+    ),
+    MESSENGER(
+        id = "messenger",
+        displayName = "Messenger",
+        badgeLabel = "Messenger",
+        privacyNote = "Uses Meta servers. Not KeyLine private chats.",
+    ),
+    INSTAGRAM(
+        id = "instagram",
+        displayName = "Instagram",
+        badgeLabel = "Instagram",
+        privacyNote = "Uses Meta servers. Not KeyLine private chats.",
+    ),
+    GOOGLE_MESSAGES(
+        id = "google_messages",
+        displayName = "Google Messages",
+        badgeLabel = "Google Messages",
+        privacyNote = "Uses Google and phone carriers. Not private.",
+    ),
+    SLACK(
+        id = "slack",
+        displayName = "Slack",
+        badgeLabel = "Slack",
+        privacyNote = "Uses Slack servers. Not KeyLine private chats.",
+    ),
+    MESHCORE(
+        id = "meshcore",
+        displayName = "MeshCore",
+        badgeLabel = "MeshCore",
+        privacyNote = "Local radio mesh. Not KeyLine private chats.",
     );
 
     companion object {

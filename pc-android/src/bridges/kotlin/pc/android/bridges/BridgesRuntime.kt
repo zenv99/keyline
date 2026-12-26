@@ -10,6 +10,7 @@ import pc.android.bridges.bluebubbles.BlueBubblesConnector
 import pc.android.bridges.store.EncryptedBridgeStore
 import pc.android.bridges.store.KeystoreBridgeCipher
 import pc.android.bridges.signal.SignalBridgeFactory
+import pc.android.bridges.telegram.TelegramBridgeFactory
 import pc.android.bridges.whatsapp.WhatsAppBridgeFactory
 import pc.android.bridgesentry.BridgeMessageNote
 import pc.bridge.api.BridgeConnectionState
@@ -33,6 +34,7 @@ class BridgesRuntime(
     val blueBubbles: BridgeConnector,
     val whatsapp: LinkedDeviceConnector?,
     val signal: LinkedDeviceConnector? = null,
+    val telegram: LinkedDeviceConnector? = null,
     private val socksProxyProvider: () -> Pair<String, Int>?,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
@@ -58,6 +60,9 @@ class BridgesRuntime(
                 if (signal != null) {
                     jobs += scope.launch { signal.events.collect { onBridgeEvent(it) } }
                 }
+                if (telegram != null) {
+                    jobs += scope.launch { telegram.events.collect { onBridgeEvent(it) } }
+                }
                 eventJobs = jobs
             }
         }
@@ -75,6 +80,7 @@ class BridgesRuntime(
             runCatching { blueBubbles.disconnect() }
             runCatching { whatsapp?.disconnect() }
             runCatching { signal?.disconnect() }
+            runCatching { telegram?.disconnect() }
         }
     }
 
@@ -142,6 +148,15 @@ class BridgesRuntime(
                 signal.connect(live, secret = "", socksProxy = proxy)
             }
         }
+        val tgAcc = accounts.firstOrNull { it.kind == BridgeKind.TELEGRAM }
+        if (tgAcc != null && telegram != null && telegram.state.value !is BridgeConnectionState.Connected && telegram.state.value !is BridgeConnectionState.Connecting) {
+            scope.launch {
+                val proxy = if (tgAcc.useTorProxy) socksProxyProvider() else null
+                if (!tgAcc.useTorProxy || proxy != null) {
+                    telegram.connect(tgAcc, secret = "", socksProxy = proxy)
+                }
+            }
+        }
     }
 
     private fun onBridgeEvent(event: BridgeEvent) {
@@ -178,7 +193,8 @@ class BridgesRuntime(
                     val bb = BlueBubblesConnector(pollIntervalMs = IMESSAGE_BG_POLL_MS)
                     val wa = WhatsAppBridgeFactory.create(appCtx, store)
                     val sig = SignalBridgeFactory.create(appCtx, store)
-                    BridgesRuntime(store, bb, wa, sig, socksProxyProvider).also { instance = it }
+                    val tg = TelegramBridgeFactory.create(appCtx, store)
+                    BridgesRuntime(store, bb, wa, sig, tg, socksProxyProvider).also { instance = it }
                 }
             }
         }

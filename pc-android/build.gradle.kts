@@ -17,6 +17,10 @@ android {
         // next public build"), debug and release. Off only for a build made with -PkeylinePaidLinks=false.
         val paidLinks = project.findProperty("keylinePaidLinks")?.toString() != "false"
         buildConfigField("boolean", "KEYLINE_PAID_LINKS", if (paidLinks) "true" else "false")
+        val tgApiId = project.findProperty("keyline.telegramApiId")?.toString()?.toIntOrNull() ?: 0
+        val tgApiHash = project.findProperty("keyline.telegramApiHash")?.toString()?.replace("\\", "\\\\")?.replace("\"", "\\\"") ?: ""
+        buildConfigField("int", "KEYLINE_TELEGRAM_API_ID", tgApiId.toString())
+        buildConfigField("String", "KEYLINE_TELEGRAM_API_HASH", "\"$tgApiHash\"")
     }
     sourceSets["main"].java.srcDirs("src/main/kotlin", "../pc-identity/src/main/kotlin")
     // Withdrawn Keyline-sold number plans: test-only, never compiled into the customer APK. See docs/internal/legacy-plans.md.
@@ -43,19 +47,22 @@ android {
     val sigSoFile = file("src/bridges/signal-on/jniLibs/arm64-v8a/libklsignal.so")
     val sigBridgeFlag = project.findProperty("keyline.signalBridge")?.toString()
     val signalBridgeEnabled = bridgesEnabled && (sigBridgeFlag == "true" || (sigBridgeFlag != "false" && sigSoFile.exists()))
+    val tgBridgeFlag = project.findProperty("keyline.telegramBridge")?.toString()
+    val telegramBridgeEnabled = bridgesEnabled && (tgBridgeFlag == "true")
     if (bridgesEnabled) {
         sourceSets["main"].java.srcDirs(
             "src/bridges/kotlin",
             "src/bridges/entry-on/kotlin",
             if (whatsappBridgeEnabled) "src/bridges/whatsapp-on/kotlin" else "src/bridges/whatsapp-off/kotlin",
             if (signalBridgeEnabled) "src/bridges/signal-on/kotlin" else "src/bridges/signal-off/kotlin",
+            if (telegramBridgeEnabled) "src/bridges/telegram-on/kotlin" else "src/bridges/telegram-off/kotlin",
         )
         if (signalBridgeEnabled) {
             sourceSets["main"].jniLibs.srcDirs("src/bridges/signal-on/jniLibs")
         }
     } else {
         sourceSets["main"].java.srcDirs("src/bridges/entry-off/kotlin")
-        sourceSets["test"].java.srcDirs("src/bridges/kotlin", "src/bridges/whatsapp-off/kotlin", "src/bridges/signal-off/kotlin")
+        sourceSets["test"].java.srcDirs("src/bridges/kotlin", "src/bridges/whatsapp-off/kotlin", "src/bridges/signal-off/kotlin", "src/bridges/telegram-off/kotlin")
     }
     if (project.findProperty("keyline.plus") == "true") {
         sourceSets["main"].java.srcDirs("src/plus/kotlin")
@@ -76,6 +83,12 @@ dependencies {
     val waFlag = project.findProperty("keyline.whatsappBridge")?.toString()
     if (bridgesOn && (waFlag == "true" || (waFlag != "false" && waAar.exists()))) {
         implementation(files(waAar))
+    }
+    val tgAar = file("libs/tdlib.aar")
+    val tgFlag = project.findProperty("keyline.telegramBridge")?.toString()
+    if (bridgesOn && tgFlag == "true") {
+        if (tgAar.exists()) implementation(files(tgAar))
+        else implementation("io.github.tdlib-android:core:0.1.7")
     }
     // same audited crypto as pc-identity (no new crypto)
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
