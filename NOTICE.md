@@ -44,6 +44,15 @@ Only in builds with Phone Link (`-Pkeyline.phonelink=true`), under `pc-android/s
 
 WebRTC for JMP calls is the system WebView's (the same engine KeyLine's own calls use); no WebRTC library is added.
 
+## Third-party code in Bridges (WhatsApp)
+
+Only in builds with the WhatsApp bridge (`-Pkeyline.whatsappBridge=true`, default when `pc-android/libs/klwhatsapp.aar` is present), under `pc-bridge-whatsapp-go/` and `pc-android/src/bridges/`:
+
+- **whatsmeow** (Mozilla Public License 2.0, https://go.mau.fi/whatsmeow). Copyright Tulir Asokan and the whatsmeow / Beeper contributors. Used on-device via `gomobile bind` as an unmodified Go library to implement the WhatsApp Web multi-device protocol with no KeyLine server. MPL-2.0 source for the wrapper is in `pc-bridge-whatsapp-go/` and upstream whatsmeow source is at https://github.com/tulir/whatsmeow.
+- **modernc.org/sqlite** (BSD-3-Clause, https://modernc.org/sqlite). Pure-Go SQLite driver used for whatsmeow's local session database, which KeyLine encrypts at rest inside `EncryptedBridgeStore`.
+
+- **presage / presage-store-sqlite** (GNU AGPL v3.0 only, https://github.com/whisperfish/presage). Copyright Whisperfish contributors. Used on-device via JNI (`pc-bridge-signal-rs/`) only when built with `-Pkeyline.signalBridge=true`, with bundled SQLCipher (BSD-3-Clause) for encrypted-at-rest session storage.
+
 ## Not included
 
 Not part of the shipped APK and not in this tree: signing keys and signing configuration, local machine

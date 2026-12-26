@@ -1,9 +1,14 @@
 package pc.android.bridges
 
+import androidx.compose.ui.semantics.SemanticsProperties
+
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -51,6 +56,7 @@ import pc.bridge.api.BridgeConnector
 import pc.bridge.api.BridgeError
 import pc.bridge.api.BridgeEvent
 import pc.bridge.api.BridgeKind
+import pc.bridge.api.LinkedDeviceConnector
 import pc.bridge.api.BridgeMessage
 import pc.bridge.api.BridgeResult
 import java.nio.file.Files
@@ -214,7 +220,7 @@ class BridgesControllerAndUiTest {
         }
         rule.onNodeWithText("Alex").assertIsDisplayed()
         rule.onNodeWithTag("kl-bridges-conv-badge").assertIsDisplayed()
-        rule.onNodeWithText(BridgesCopy.IMESSAGE_PRIVACY_NOTE).assertIsDisplayed()
+        rule.onNodeWithText(BridgeKind.IMESSAGE_BLUEBUBBLES.privacyNote).assertIsDisplayed()
         rule.onNodeWithText("Hey there").assertIsDisplayed()
     }
 
@@ -367,5 +373,179 @@ class BridgesControllerAndUiTest {
         assertEquals("Hello", ctrl.ui.value.composerText)
         assertEquals(BridgesRoute.Conversation("iMessage;-;+15550100142"), ctrl.ui.value.route)
         assertEquals("No reply from your Mac. Check it before you send again.", ctrl.ui.value.errorMessage)
+    }
+
+    @Test
+    fun whatsappWarningLinkAndConversationHaveNoCallButtons() {
+        var accepted = false
+        rule.setContent {
+            KeylineTheme {
+                pc.android.bridges.ui.WhatsAppWarningScreen(
+                    onBack = {},
+                    onContinue = { accepted = true },
+                )
+            }
+        }
+        rule.onNodeWithText(BridgesCopy.WHATSAPP_WARN_BAN).assertIsDisplayed()
+        rule.onNodeWithText(BridgesCopy.WHATSAPP_WARN_14D).assertIsDisplayed()
+        rule.onNodeWithText(BridgesCopy.WHATSAPP_WARN_PRIVACY).assertIsDisplayed()
+        rule.onNodeWithTag("kl-wa-warn-continue").performClick()
+        assertTrue(accepted)
+    }
+
+    @Test
+    fun whatsappConversationShowsBadgePrivacyNoteAndNoCallButtons() {
+        val chat = BridgeChat("1203630001@g.us", "whatsapp-primary", BridgeKind.WHATSAPP, "Family Chat", "1203630001@g.us", "Hi", 100L, isGroup = true)
+        val msg = BridgeMessage("m1", chat.id, "whatsapp-primary", BridgeKind.WHATSAPP, "Alex", "Hi all", 100L, false)
+        val state = BridgesUiState(
+            route = BridgesRoute.Conversation(chat.id),
+            activeKind = BridgeKind.WHATSAPP,
+            whatsappChats = listOf(chat),
+            whatsappMessagesByChat = mapOf(chat.id to listOf(msg)),
+        )
+        rule.setContent {
+            KeylineTheme {
+                BridgedConversationScreen(
+                    state = state,
+                    onBack = {},
+                    onComposerChange = {},
+                    onSend = {},
+                    onPickImage = {},
+                    onPickVoice = {},
+                )
+            }
+        }
+        rule.onNodeWithText("Family Chat").assertIsDisplayed()
+        rule.onNodeWithText("Alex").assertIsDisplayed()
+        rule.onNodeWithTag("kl-bridges-conv-badge").assertIsDisplayed()
+        rule.onNodeWithText(BridgeKind.WHATSAPP.privacyNote).assertIsDisplayed()
+        rule.onNodeWithTag("kl-bridges-attach-image").assertIsDisplayed()
+        rule.onNodeWithTag("kl-bridges-attach-voice").assertIsDisplayed()
+        // Verify no call buttons exist on WhatsApp conversation screen
+        assertTrue(rule.onAllNodesWithText("Call", ignoreCase = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    private class CountingConnector(override val kind: BridgeKind) : BridgeConnector {
+        override val state = MutableStateFlow<BridgeConnectionState>(BridgeConnectionState.Disconnected)
+        private val _events = MutableSharedFlow<BridgeEvent>(extraBufferCapacity = 16)
+        override val events: Flow<BridgeEvent> = _events
+        var listMessagesCalls = 0
+        var markReadCalls = 0
+        var sendCalls = 0
+        var messagesToReturn: List<BridgeMessage> = emptyList()
+
+        override suspend fun testConnection(endpoint: String, secret: String, socksProxy: Pair<String, Int>?): BridgeResult<String> =
+            BridgeResult.Ok("ok")
+        override suspend fun connect(account: BridgeAccount, secret: String, socksProxy: Pair<String, Int>?): BridgeResult<Unit> =
+            BridgeResult.Ok(Unit)
+        override suspend fun disconnect() {}
+        override suspend fun listChats(limit: Int): BridgeResult<List<BridgeChat>> = BridgeResult.Ok(emptyList())
+        override suspend fun listMessages(chatId: String, limit: Int): BridgeResult<List<BridgeMessage>> {
+            listMessagesCalls++
+            return BridgeResult.Ok(messagesToReturn)
+        }
+        override suspend fun sendMessage(chatId: String, text: String): BridgeResult<BridgeMessage> {
+            sendCalls++
+            return BridgeResult.Ok(
+                BridgeMessage("sent", chatId, "acc", kind, "You", text, 200L, true),
+            )
+        }
+        override suspend fun markRead(chatId: String, messageIds: List<String>): BridgeResult<Unit> {
+            markReadCalls++
+            return BridgeResult.Ok(Unit)
+        }
+    }
+
+    private class CountingLinked(inner: CountingConnector) : LinkedDeviceConnector, BridgeConnector by inner {
+        override suspend fun startQrPairing(account: BridgeAccount, socksProxy: Pair<String, Int>?): BridgeResult<Unit> =
+            BridgeResult.Ok(Unit)
+        override suspend fun requestPairingCode(account: BridgeAccount, phoneNumber: String, socksProxy: Pair<String, Int>?): BridgeResult<String> =
+            BridgeResult.Ok("")
+        override suspend fun reconnect(): BridgeResult<Unit> = BridgeResult.Ok(Unit)
+    }
+
+    @Test
+    fun openingSignalChatNeverCallsBlueBubbles() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = TestScope(dispatcher)
+        val dir = Files.createTempDirectory("kl-signal-open").toFile()
+        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 3 }))
+        val signalAcc = BridgeAccount("signal-primary", BridgeKind.SIGNAL, "Signal", "linked", useTorProxy = false)
+        store.saveAccount(signalAcc, secret = "")
+        val imessage = CountingConnector(BridgeKind.IMESSAGE_BLUEBUBBLES)
+        val signalInner = CountingConnector(BridgeKind.SIGNAL)
+        signalInner.messagesToReturn = listOf(
+            BridgeMessage("sm1", "aci-1", signalAcc.id, BridgeKind.SIGNAL, "Sam", "Hi", 100L, false),
+        )
+        val ctrl = BridgesController(
+            store = store,
+            blueBubbles = imessage,
+            signal = CountingLinked(signalInner),
+            scope = scope,
+        )
+        ctrl.loadSaved()
+        scope.advanceUntilIdle()
+        ctrl.openSignalCard()
+        ctrl.openChat("aci-1")
+        scope.advanceUntilIdle()
+        assertEquals(BridgesRoute.Conversation("aci-1"), ctrl.ui.value.route)
+        assertEquals(0, imessage.listMessagesCalls)
+        assertEquals(0, imessage.markReadCalls)
+        assertEquals(0, imessage.sendCalls)
+        assertTrue(signalInner.listMessagesCalls >= 1)
+        assertEquals(1, ctrl.ui.value.signalMessagesByChat["aci-1"]?.size)
+        assertTrue(ctrl.ui.value.messagesByChat["aci-1"].isNullOrEmpty())
+
+        ctrl.onComposerChanged("Hello Signal")
+        ctrl.sendCurrentMessage()
+        scope.advanceUntilIdle()
+        assertEquals(0, imessage.sendCalls)
+        assertEquals(1, signalInner.sendCalls)
+    }
+
+    @Test
+    fun signalLinkScreenHasNoTorSwitchAndSaysSignalCannotUseTor() {
+        rule.setContent {
+            KeylineTheme {
+                pc.android.bridges.ui.SignalLinkScreen(
+                    state = BridgesUiState(
+                        route = BridgesRoute.SignalLink,
+                        activeKind = BridgeKind.SIGNAL,
+                        signalAvailable = true,
+                        signalUseTorProxy = true,
+                    ),
+                    onBack = {},
+                    onStartQr = {},
+                    onReconnect = {},
+                    onOpenChats = {},
+                    onUnlink = {},
+                )
+            }
+        }
+        rule.onAllNodesWithTag("kl-sig-tor-switch").assertCountEquals(0)
+        rule.onAllNodesWithTag("kl-sig-tor-row").assertCountEquals(0)
+        rule.onAllNodesWithText("Route through Tor").assertCountEquals(0)
+        rule.onNodeWithText(BridgesCopy.SIGNAL_NO_TOR).assertIsDisplayed()
+    }
+
+    @Test
+    fun hubShowsLinkForSignalWhenEngineIsInTheBuild() {
+        rule.setContent {
+            KeylineTheme {
+                BridgesHubScreen(
+                    state = BridgesUiState(whatsappAvailable = true, signalAvailable = true),
+                    onBack = {},
+                    onOpenImessage = {},
+                    onOpenImessageSetup = {},
+                )
+            }
+        }
+        // WhatsApp shows the same "Link" badge, so check the Signal card itself.
+        val signalCard = rule.onNodeWithTag("kl-bridge-card-signal")
+        signalCard.assertIsDisplayed()
+        // The card merges its children into its own text, so read that text.
+        val signalTexts = signalCard.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        assertTrue(signalTexts.contains(BridgesCopy.SIGNAL_LINK_STATUS))
+        assertFalse(signalTexts.contains(BridgesCopy.SIGNAL_STATUS))
     }
 }

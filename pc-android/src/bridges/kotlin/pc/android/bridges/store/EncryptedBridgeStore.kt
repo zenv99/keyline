@@ -18,6 +18,7 @@ import pc.android.KeystoreSeedWrapper
 import pc.bridge.api.BridgeAccount
 import pc.bridge.api.BridgeChat
 import pc.bridge.api.BridgeKind
+import pc.bridge.api.BridgeMediaKind
 import pc.bridge.api.BridgeMessage
 import pc.bridge.api.MessageDeliveryStatus
 import pc.identity.SeedWrapper
@@ -162,7 +163,9 @@ class EncryptedBridgeStore(
 
         chatsFile(accountId).delete()
         val prefix = "msg_${hashKey(accountId)}_"
-        dir.listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
+        val mediaPrefix = "media_${hashKey(accountId)}_"
+        dir.listFiles()?.filter { it.name.startsWith(prefix) || it.name.startsWith(mediaPrefix) }?.forEach { it.delete() }
+        sessionFile(accountId).delete()
     }
 
     fun saveChats(accountId: String, chats: List<BridgeChat>) = synchronized(lock) {
@@ -198,6 +201,53 @@ class EncryptedBridgeStore(
             .sortedBy { it.timestampMs }
     }
 
+    /** Update delivery/read status for an existing message in place. */
+    fun updateMessageStatus(
+        accountId: String,
+        chatId: String,
+        messageId: String,
+        status: MessageDeliveryStatus,
+    ): Boolean = synchronized(lock) {
+        val existing = loadMessages(accountId, chatId)
+        var changed = false
+        val updated = existing.map { msg ->
+            if (msg.id == messageId && msg.status != status) {
+                changed = true
+                msg.copy(status = status)
+            } else msg
+        }
+        if (changed) saveMessages(accountId, chatId, updated)
+        changed
+    }
+
+    /** Encrypt and store opaque linked-device session state (e.g. WhatsApp SQLite DB) at rest. */
+    fun saveSessionBlob(accountId: String, plainBytes: ByteArray) = synchronized(lock) {
+        atomicWrite(sessionFile(accountId), cipher.encrypt(plainBytes))
+    }
+
+    /** Decrypt and return saved linked-device session state, or null if none exists. */
+    fun loadSessionBlob(accountId: String): ByteArray? = synchronized(lock) {
+        val file = sessionFile(accountId)
+        if (!file.exists()) return null
+        cipher.decrypt(file.readBytes())
+    }
+
+    fun deleteSessionBlob(accountId: String) = synchronized(lock) {
+        sessionFile(accountId).delete()
+    }
+
+    /** Encrypt and store bridged media attachment bytes (pictures, voice notes) at rest. */
+    fun saveMediaBlob(accountId: String, mediaId: String, plainBytes: ByteArray) = synchronized(lock) {
+        atomicWrite(mediaFile(accountId, mediaId), cipher.encrypt(plainBytes))
+    }
+
+    /** Decrypt and return bridged media attachment bytes, or null if missing. */
+    fun loadMediaBlob(accountId: String, mediaId: String): ByteArray? = synchronized(lock) {
+        val file = mediaFile(accountId, mediaId)
+        if (!file.exists()) return null
+        cipher.decrypt(file.readBytes())
+    }
+
     fun clearAll() = synchronized(lock) {
         dir.listFiles()?.filter { it.name.endsWith(".enc") }?.forEach { it.delete() }
     }
@@ -222,6 +272,9 @@ class EncryptedBridgeStore(
     private fun chatsFile(accountId: String) = File(dir, "chats_${hashKey(accountId)}.enc")
     private fun messagesFile(accountId: String, chatId: String) =
         File(dir, "msg_${hashKey(accountId)}_${hashKey(chatId)}.enc")
+    private fun sessionFile(accountId: String) = File(dir, "session_${hashKey(accountId)}.enc")
+    private fun mediaFile(accountId: String, mediaId: String) =
+        File(dir, "media_${hashKey(accountId)}_${hashKey(mediaId)}.enc")
 
     private fun hashKey(value: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
@@ -289,6 +342,10 @@ class EncryptedBridgeStore(
         put("timestampMs", timestampMs)
         put("isFromMe", isFromMe)
         put("status", status.name)
+        if (mediaKind != BridgeMediaKind.NONE) put("mediaKind", mediaKind.name)
+        if (mediaId != null) put("mediaId", mediaId)
+        if (mediaMimeType != null) put("mediaMimeType", mediaMimeType)
+        if (mediaDurationSec != null) put("mediaDurationSec", mediaDurationSec)
     }
 
     private fun JsonObject.toBridgeMessage(): BridgeMessage? {
@@ -298,6 +355,8 @@ class EncryptedBridgeStore(
         val kind = BridgeKind.fromId(str("kind") ?: return null) ?: return null
         val status = runCatching { MessageDeliveryStatus.valueOf(str("status") ?: "SENT") }
             .getOrDefault(MessageDeliveryStatus.SENT)
+        val mediaKind = runCatching { BridgeMediaKind.valueOf(str("mediaKind") ?: "NONE") }
+            .getOrDefault(BridgeMediaKind.NONE)
         return BridgeMessage(
             id = id,
             chatId = chatId,
@@ -308,6 +367,10 @@ class EncryptedBridgeStore(
             timestampMs = long("timestampMs") ?: 0L,
             isFromMe = bool("isFromMe") ?: false,
             status = status,
+            mediaKind = mediaKind,
+            mediaId = str("mediaId"),
+            mediaMimeType = str("mediaMimeType"),
+            mediaDurationSec = int("mediaDurationSec"),
         )
     }
 

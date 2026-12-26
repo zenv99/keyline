@@ -162,7 +162,7 @@ class OkHttpBlueBubblesHttpClient(
  */
 class BlueBubblesConnector(
     private val http: BlueBubblesHttpClient = OkHttpBlueBubblesHttpClient(),
-    private val pollIntervalMs: Long = 5_000L,
+    pollIntervalMs: Long = 5_000L,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : BridgeConnector {
 
@@ -180,6 +180,8 @@ class BlueBubblesConnector(
     @Volatile private var activeProxy: Pair<String, Int>? = null
     private var pollJob: Job? = null
     private val seenMessageIds = LinkedHashSet<String>()
+    @Volatile private var consecutivePollFailures: Int = 0
+    @Volatile private var lastServerLabel: String = "Connected to Mac"
 
     override suspend fun testConnection(
         endpoint: String,
@@ -230,6 +232,8 @@ class BlueBubblesConnector(
                 activeAccount = account.copy(endpoint = normalized)
                 activeSecret = secret.trim()
                 activeProxy = proxyToUse
+                consecutivePollFailures = 0
+                lastServerLabel = check.value
                 updateState(account.id, BridgeConnectionState.Connected(check.value))
                 startPolling()
                 BridgeResult.Ok(Unit)
@@ -406,7 +410,20 @@ class BlueBubblesConnector(
 
     /** Runs one poll cycle and emits ChatUpdated / MessageReceived events for new activity. */
     suspend fun pollOnce() {
-        val chats = listChats(limit = 30).getOrNull() ?: return
+        val accId = activeAccount?.id ?: return
+        val chatsRes = listChats(limit = 30)
+        if (chatsRes is BridgeResult.Err) {
+            consecutivePollFailures += 1
+            if (consecutivePollFailures >= 2 && _state.value !is BridgeConnectionState.Error) {
+                updateState(accId, BridgeConnectionState.Error(chatsRes.error))
+            }
+            return
+        }
+        if (consecutivePollFailures > 0 || _state.value !is BridgeConnectionState.Connected) {
+            consecutivePollFailures = 0
+            updateState(accId, BridgeConnectionState.Connected(lastServerLabel))
+        }
+        val chats = (chatsRes as BridgeResult.Ok).value
         chats.forEach { chat ->
             _events.tryEmit(BridgeEvent.ChatUpdated(chat))
             val latest = listMessages(chat.id, limit = 5).getOrNull() ?: return@forEach
@@ -419,12 +436,28 @@ class BlueBubblesConnector(
         }
     }
 
+    @Volatile private var currentPollIntervalMs: Long = pollIntervalMs
+
+    /** Current delay between polls, in milliseconds. */
+    val pollIntervalMs: Long get() = currentPollIntervalMs
+
+    /**
+     * Changes the delay between polls. Restarts the poll loop if connected, so the new
+     * delay applies right away. 0 or less stops polling.
+     */
+    fun setPollIntervalMs(ms: Long) {
+        if (ms == currentPollIntervalMs) return
+        currentPollIntervalMs = ms
+        if (activeAccount != null) startPolling()
+    }
+
     private fun startPolling() {
         pollJob?.cancel()
-        if (pollIntervalMs <= 0L) return
+        val interval = currentPollIntervalMs
+        if (interval <= 0L) return
         pollJob = scope.launch {
             while (isActive && activeAccount != null) {
-                delay(pollIntervalMs)
+                delay(interval)
                 if (activeAccount != null) {
                     runCatching { pollOnce() }
                 }
@@ -516,11 +549,26 @@ class BlueBubblesConnector(
         return data.mapNotNull { elem ->
             val obj = elem as? JsonObject ?: return@mapNotNull null
             val guid = obj.str("guid") ?: return@mapNotNull null
-            val text = obj.str("text")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val rawText = obj.str("text")?.takeIf { it.isNotEmpty() }
+            val attachments = obj["attachments"] as? JsonArray
+            val firstMime = (attachments?.firstOrNull() as? JsonObject)?.str("mimeType").orEmpty().lowercase()
+            val text = rawText ?: when {
+                attachments == null || attachments.isEmpty() -> return@mapNotNull null
+                firstMime.startsWith("image/") -> "[Picture]"
+                firstMime.startsWith("audio/") -> "[Voice message]"
+                else -> "[Attachment]"
+            }
             val isFromMe = obj.bool("isFromMe") ?: false
             val handle = obj["handle"] as? JsonObject
             val sender = if (isFromMe) "You" else handle?.str("address") ?: "Contact"
             val ts = obj.long("dateCreated") ?: 0L
+            val dateRead = obj.long("dateRead") ?: 0L
+            val dateDelivered = obj.long("dateDelivered") ?: 0L
+            val status = when {
+                dateRead > 0L -> MessageDeliveryStatus.READ
+                dateDelivered > 0L -> MessageDeliveryStatus.DELIVERED
+                else -> MessageDeliveryStatus.SENT
+            }
             BridgeMessage(
                 id = guid,
                 chatId = chatId,
@@ -530,7 +578,7 @@ class BlueBubblesConnector(
                 body = text,
                 timestampMs = ts,
                 isFromMe = isFromMe,
-                status = MessageDeliveryStatus.SENT,
+                status = status,
             )
         }.sortedBy { it.timestampMs }
     }

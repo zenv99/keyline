@@ -128,4 +128,53 @@ class EncryptedBridgeStoreTest {
         assertEquals(listOf(acc), store2.loadAccounts())
         assertEquals("pw123", store2.loadSecret("k1"))
     }
+
+    @Test
+    fun upgradesLegacy2240StoreWithoutMediaFieldsAndNoDataLoss() {
+        val dir = Files.createTempDirectory("kl-store-upgrade").toFile()
+        val cipher = AesGcmBridgeCipher(ByteArray(32) { 0x55 })
+        // Write raw 2.2.40-era encrypted files (no mediaKind/mediaId/mediaMimeType/mediaDurationSec keys)
+        val accJson = """[{"id":"bluebubbles-primary","kind":"imessage_bluebubbles","label":"iMessage","endpoint":"https://mac.local","useTorProxy":true,"createdAtMs":1700000000000}]"""
+        val credJson = """{"bluebubbles-primary":"keep-my-password"}"""
+        val msgJson = """[{"id":"m-legacy","chatId":"c-1","accountId":"bluebubbles-primary","kind":"imessage_bluebubbles","senderLabel":"Alex","body":"Old message","timestampMs":1700000001000,"isFromMe":false,"status":"SENT"}]"""
+
+        fun hashKey(v: String) = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(v.toByteArray(Charsets.UTF_8)).take(12).joinToString("") { "%02x".format(it) }
+
+        java.io.File(dir, "accounts.enc").writeBytes(cipher.encrypt(accJson.toByteArray(Charsets.UTF_8)))
+        java.io.File(dir, "creds.enc").writeBytes(cipher.encrypt(credJson.toByteArray(Charsets.UTF_8)))
+        java.io.File(dir, "msg_${hashKey("bluebubbles-primary")}_${hashKey("c-1")}.enc")
+            .writeBytes(cipher.encrypt(msgJson.toByteArray(Charsets.UTF_8)))
+
+        val store = EncryptedBridgeStore(dir, cipher)
+        assertEquals(1, store.loadAccounts().size)
+        assertEquals("keep-my-password", store.loadSecret("bluebubbles-primary"))
+        val msgs = store.loadMessages("bluebubbles-primary", "c-1")
+        assertEquals(1, msgs.size)
+        assertEquals("Old message", msgs.first().body)
+        assertEquals(pc.bridge.api.BridgeMediaKind.NONE, msgs.first().mediaKind)
+    }
+
+    @Test
+    fun sessionAndMediaBlobsAreEncryptedAtRestAndDeletedOnAccountRemoval() {
+        val dir = Files.createTempDirectory("kl-store-blobs").toFile()
+        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 0x77 }))
+        val acc = BridgeAccount("wa-1", BridgeKind.WHATSAPP, "WhatsApp", "1555@s.whatsapp.net", true, 100L)
+        store.saveAccount(acc, "")
+        val sessionPlain = "SQLite format 3\u0000secret-signal-ratchet-key".toByteArray()
+        val mediaPlain = byteArrayOf(10, 20, 30, 40, 50)
+        store.saveSessionBlob("wa-1", sessionPlain)
+        store.saveMediaBlob("wa-1", "img-1", mediaPlain)
+
+        // Ensure plaintext is never stored raw on disk
+        val allDiskText = dir.listFiles().orEmpty().joinToString("") { String(it.readBytes(), Charsets.ISO_8859_1) }
+        assertFalse(allDiskText.contains("secret-signal-ratchet-key"))
+
+        assertTrue(sessionPlain.contentEquals(store.loadSessionBlob("wa-1")!!))
+        assertTrue(mediaPlain.contentEquals(store.loadMediaBlob("wa-1", "img-1")!!))
+
+        store.deleteAccount("wa-1")
+        assertNull(store.loadSessionBlob("wa-1"))
+        assertNull(store.loadMediaBlob("wa-1", "img-1"))
+    }
 }

@@ -14,19 +14,19 @@ enum class BridgeKind(
         id = "imessage_bluebubbles",
         displayName = "iMessage",
         badgeLabel = "iMessage",
-        privacyNote = "Relayed through your Mac",
+        privacyNote = "Uses a Mac that stays on. Not KeyLine private chats.",
     ),
     WHATSAPP(
         id = "whatsapp",
         displayName = "WhatsApp",
         badgeLabel = "WhatsApp",
-        privacyNote = "Relayed through WhatsApp",
+        privacyNote = "Uses WhatsApp servers. Not KeyLine private chats.",
     ),
     SIGNAL(
         id = "signal",
         displayName = "Signal",
         badgeLabel = "Signal",
-        privacyNote = "Relayed through Signal",
+        privacyNote = "Uses Signal servers. Not KeyLine private chats.",
     );
 
     companion object {
@@ -69,7 +69,14 @@ enum class MessageDeliveryStatus {
     SENDING,
     SENT,
     DELIVERED,
+    READ,
     FAILED,
+}
+
+enum class BridgeMediaKind {
+    NONE,
+    IMAGE,
+    VOICE,
 }
 
 /** A single message in a bridged conversation. */
@@ -83,7 +90,19 @@ data class BridgeMessage(
     val timestampMs: Long,
     val isFromMe: Boolean,
     val status: MessageDeliveryStatus = MessageDeliveryStatus.SENT,
+    val mediaKind: BridgeMediaKind = BridgeMediaKind.NONE,
+    val mediaId: String? = null,
+    val mediaMimeType: String? = null,
+    val mediaDurationSec: Int? = null,
 )
+
+/** Pairing progress for linked-device bridges (WhatsApp, Signal). */
+sealed class BridgePairingEvent {
+    data class QrCode(val qrData: String, val timeoutSec: Int = 60) : BridgePairingEvent()
+    data class PairingCode(val code: String) : BridgePairingEvent()
+    data class Linked(val deviceId: String, val displayLabel: String = "") : BridgePairingEvent()
+    data class Failed(val error: BridgeError) : BridgePairingEvent()
+}
 
 /** Plain-English bridge errors suitable for direct display in the UI. */
 sealed class BridgeError(
@@ -139,6 +158,8 @@ sealed class BridgeEvent {
         val messageId: String,
         val status: MessageDeliveryStatus,
     ) : BridgeEvent()
+    data class PairingUpdated(val accountId: String, val pairing: BridgePairingEvent) : BridgeEvent()
+    data class LoggedOut(val accountId: String, val reason: String) : BridgeEvent()
 }
 
 /** Typed result wrapper for bridge operations. */
@@ -189,4 +210,52 @@ interface BridgeConnector {
 
     /** Send a plain-text message to a bridged conversation. */
     suspend fun sendMessage(chatId: String, text: String): BridgeResult<BridgeMessage>
+
+    /** Send an image message (optional; connectors without media support return Unsupported). */
+    suspend fun sendImage(
+        chatId: String,
+        bytes: ByteArray,
+        mimeType: String,
+        caption: String = "",
+    ): BridgeResult<BridgeMessage> = BridgeResult.Err(BridgeError.Unsupported("Pictures are not supported on this bridge."))
+
+    /** Send a voice message (optional; connectors without media support return Unsupported). */
+    suspend fun sendVoice(
+        chatId: String,
+        bytes: ByteArray,
+        mimeType: String,
+        durationSec: Int,
+    ): BridgeResult<BridgeMessage> = BridgeResult.Err(BridgeError.Unsupported("Voice messages are not supported on this bridge."))
+
+    /** Mark received messages as read on the remote network. */
+    suspend fun markRead(chatId: String, messageIds: List<String>): BridgeResult<Unit> =
+        BridgeResult.Ok(Unit)
+
+    /** Log out / unlink the bridge device and clear remote session where supported. */
+    suspend fun unlink(): BridgeResult<Unit> {
+        disconnect()
+        return BridgeResult.Ok(Unit)
+    }
+}
+
+/**
+ * Extension of [BridgeConnector] for on-device linked-device bridges (WhatsApp, Signal)
+ * that link via QR code or phone pairing code instead of a server URL and password.
+ */
+interface LinkedDeviceConnector : BridgeConnector {
+    /** Start a new linked-device QR pairing flow; QR updates arrive via [BridgeEvent.PairingUpdated]. */
+    suspend fun startQrPairing(
+        account: BridgeAccount,
+        socksProxy: Pair<String, Int>? = null,
+    ): BridgeResult<Unit>
+
+    /** Request a phone-number pairing code (for linking when the app is on the same phone). */
+    suspend fun requestPairingCode(
+        account: BridgeAccount,
+        phoneNumber: String,
+        socksProxy: Pair<String, Int>? = null,
+    ): BridgeResult<String>
+
+    /** Reconnect an already-linked account using its saved session and proxy settings. */
+    suspend fun reconnect(): BridgeResult<Unit>
 }

@@ -1,5 +1,6 @@
 package pc.android.bridgesentry
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import pc.android.home.AddContactPlatform
 
@@ -11,14 +12,23 @@ object BridgesEntry {
     @Volatile
     var socksProxyProvider: () -> Pair<String, Int>? = { null }
 
-    @Composable
-    fun Host(onBack: () -> Unit) {}
+    fun onServiceStart(
+        ctx: Context,
+        notify: (BridgeMessageNote) -> Unit,
+        cancel: (kindId: String, chatId: String) -> Unit = { _, _ -> },
+    ) {}
+
+    fun onServiceStop(ctx: Context) {}
+
+    fun onForeground(ctx: Context, visible: Boolean) {}
+
+    fun onRadioWake(ctx: Context) {}
 
     // 2.2.41 Add contact: no bridges in this build, so no bridge rows.
     fun addContactPlatforms(): List<AddContactPlatform> = emptyList()
-    fun isLinked(ctx: android.content.Context, p: AddContactPlatform): Boolean = false
-    fun chatForAddress(ctx: android.content.Context, p: AddContactPlatform, address: String): String? = null
+    fun isLinked(ctx: Context, p: AddContactPlatform): Boolean = false
+    fun chatForAddress(ctx: Context, p: AddContactPlatform, address: String): String? = null
 
     @Composable
-    fun Host(onBack: () -> Unit, startPlatform: AddContactPlatform?, startChatId: String?) {}
+    fun Host(onBack: () -> Unit, startPlatform: AddContactPlatform? = null, startChatId: String? = null) {}
 }

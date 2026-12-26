@@ -1,0 +1,31 @@
+[package]
+name = "klsignal"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+
+[lib]
+name = "klsignal"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# presage (Whisperfish, AGPL-3.0-only), pinned to commit 81815abf15f7c7efe476f7476481a86171cd2e40 (2026-12-11).
+presage = { git = "https://github.com/whisperfish/presage", rev = "81815abf15f7c7efe476f7476481a86171cd2e40", default-features = false, features = ["cdsi"] }
+presage-store-sqlite = { git = "https://github.com/whisperfish/presage", rev = "81815abf15f7c7efe476f7476481a86171cd2e40", default-features = false, features = ["bundled-sqlcipher"] }
+# Bundled SQLCipher with whisperfish's pure-Rust crypto provider, so Android needs no system OpenSSL (libcrypto).
+libsqlite3-sys = { path = "vendor/rusqlite-2a42b33/libsqlite3-sys", features = ["bundled-sqlcipher-custom-crypto"] }
+futures = "0.3"
+hex = "0.4"
+base64 = "0.22"
+serde_json = "1.0"
+tokio = { version = "1.48", features = ["rt-multi-thread", "sync", "time"] }
+uuid = "1.12"
+# Link URL type from presage Manager::link_secondary_device (already in Cargo.lock via presage).
+url = "2.5.9"
+jni = "0.21"
+
+# Cargo ignores the [patch] table of a git dependency, so repeat presage's own patch
+# (whisperfish/presage Cargo.toml at 81815abf) to build the same SQLCipher.
+# Vendored copy of whisperfish/rusqlite 2a42b33 with an Android arm64 c_char fix (see vendor/rusqlite-2a42b33/KEYLINE-PATCH.txt).
+[patch.crates-io]
+libsqlite3-sys = { path = "vendor/rusqlite-2a42b33/libsqlite3-sys" }

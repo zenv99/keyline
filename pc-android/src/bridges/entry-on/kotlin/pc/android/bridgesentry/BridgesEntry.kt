@@ -5,16 +5,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import pc.android.bridges.bluebubbles.BlueBubblesConnector
-import pc.android.bridges.store.KeystoreBridgeCipher
+import kotlinx.coroutines.runBlocking
+import pc.android.bridges.BridgesRuntime
+import pc.android.bridges.signal.SignalBridgeFactory
+import pc.android.bridges.signal.SignalConnector
 import pc.android.bridges.ui.BridgesController
 import pc.android.bridges.ui.BridgesCopy
 import pc.android.bridges.ui.BridgesFlowScreen
+import pc.android.bridges.whatsapp.WhatsAppBridgeFactory
+import pc.android.bridges.whatsapp.WhatsAppConnector
 import pc.android.home.AddContactPlatform
 import pc.bridge.api.BridgeKind
+import pc.bridge.api.BridgeResult
 
 /**
- * Settings entry for KeyLine Bridges (-Pkeyline.bridges=true, default on).
+ * Settings & background service entry for KeyLine Bridges (-Pkeyline.bridges=true, default on).
+ * Reuses KeyLine's existing SimplexService foreground service (no second permanent notification).
  * When built with -Pkeyline.bridges=false, entry-off replaces this with AVAILABLE = false.
  */
 object BridgesEntry {
@@ -26,25 +32,49 @@ object BridgesEntry {
     @Volatile
     var socksProxyProvider: () -> Pair<String, Int>? = { null }
 
-    /** 2.2.41 Add contact: bridge platforms in this build. WhatsApp and Signal are not in 2.2.41, so only iMessage. */
-    fun addContactPlatforms(): List<AddContactPlatform> = listOf(AddContactPlatform.IMESSAGE)
+    /** 2.2.45 Add contact: bridge platforms in this build (WhatsApp, Signal when enabled, plus iMessage). */
+    fun addContactPlatforms(): List<AddContactPlatform> = buildList {
+        if (WhatsAppBridgeFactory.AVAILABLE) add(AddContactPlatform.WHATSAPP)
+        if (SignalBridgeFactory.AVAILABLE) add(AddContactPlatform.SIGNAL)
+        add(AddContactPlatform.IMESSAGE)
+    }
 
     /** 2.2.41 Add contact: true if [p] has a saved link. Reads the encrypted store: call off the main thread. */
     fun isLinked(ctx: Context, p: AddContactPlatform): Boolean = runCatching {
         val kind = kindOf(p) ?: return false
-        KeystoreBridgeCipher.forContext(ctx.applicationContext).loadAccounts().any { it.kind == kind }
+        val runtime = BridgesRuntime.getOrCreate(ctx.applicationContext) { socksProxyProvider() }
+        runtime.store.loadAccounts().any { it.kind == kind }
     }.getOrDefault(false)
 
     /**
-     * 2.2.41 Add contact: the chat to open for [address] (phone number or, for iMessage, email) on [p]. An existing chat with
+     * Add contact: the chat to open for [address] (phone number or, for iMessage, email) on [p]. An existing chat with
      * that address wins; otherwise a new chat id for that address. Null if this bridge can't open a chat by address.
-     * Reads the encrypted store: call off the main thread.
+     * Reads the encrypted store (and for Signal may run CDSI phone lookup): call off the main thread.
      */
     fun chatForAddress(ctx: Context, p: AddContactPlatform, address: String): String? = runCatching {
-        if (p != AddContactPlatform.IMESSAGE) return null
-        val store = KeystoreBridgeCipher.forContext(ctx.applicationContext)
-        val acc = store.loadAccounts().firstOrNull { it.kind == BridgeKind.IMESSAGE_BLUEBUBBLES } ?: return null
-        chatForImessageAddress(store.loadChats(acc.id).map { Triple(it.id, it.address, it.isGroup) }, address)
+        val runtime = BridgesRuntime.getOrCreate(ctx.applicationContext) { socksProxyProvider() }
+        val store = runtime.store
+        when (p) {
+            AddContactPlatform.IMESSAGE -> {
+                val acc = store.loadAccounts().firstOrNull { it.kind == BridgeKind.IMESSAGE_BLUEBUBBLES } ?: return null
+                chatForImessageAddress(store.loadChats(acc.id).map { Triple(it.id, it.address, it.isGroup) }, address)
+            }
+            AddContactPlatform.WHATSAPP -> {
+                val acc = store.loadAccounts().firstOrNull { it.kind == BridgeKind.WHATSAPP } ?: return null
+                chatForWhatsAppAddress(store.loadChats(acc.id).map { Triple(it.id, it.address, it.isGroup) }, address)
+            }
+            AddContactPlatform.SIGNAL -> {
+                val acc = store.loadAccounts().firstOrNull { it.kind == BridgeKind.SIGNAL } ?: return null
+                val existing = store.loadChats(acc.id).firstOrNull { c ->
+                    !c.isGroup && sameAddress(c.address, address)
+                }?.id
+                if (existing != null) return existing
+                val sig = runtime.signal as? SignalConnector ?: return null
+                val res = runBlocking { sig.lookupPhoneNumber(address.trim()) }
+                (res as? BridgeResult.Ok)?.value
+            }
+            else -> null
+        }
     }.getOrNull()
 
     /**
@@ -59,6 +89,17 @@ object BridgesEntry {
         return hit?.first ?: "iMessage;-;$want"
     }
 
+    /**
+     * Existing 1:1 WhatsApp chat whose address or JID matches [address], else "<digits>@s.whatsapp.net".
+     */
+    fun chatForWhatsAppAddress(chats: List<Triple<String, String, Boolean>>, address: String): String? {
+        val digits = WhatsAppConnector.normalizePhoneDigits(address) ?: return null
+        val hit = chats.firstOrNull { (id, addr, group) ->
+            !group && !id.endsWith("@g.us") && (sameAddress(addr, digits) || sameAddress(id.substringBefore("@"), digits))
+        }
+        return hit?.first ?: "$digits@s.whatsapp.net"
+    }
+
     private fun sameAddress(a: String, b: String): Boolean {
         if (a.isBlank() || b.isBlank()) return false
         if (a.contains("@") || b.contains("@")) return a.trim().equals(b.trim(), ignoreCase = true)
@@ -69,31 +110,69 @@ object BridgesEntry {
 
     private fun kindOf(p: AddContactPlatform): BridgeKind? = when (p) {
         AddContactPlatform.IMESSAGE -> BridgeKind.IMESSAGE_BLUEBUBBLES
+        AddContactPlatform.WHATSAPP -> BridgeKind.WHATSAPP
+        AddContactPlatform.SIGNAL -> BridgeKind.SIGNAL
         else -> null
     }
 
+    fun onServiceStart(
+        ctx: Context,
+        notify: (BridgeMessageNote) -> Unit,
+        cancel: (kindId: String, chatId: String) -> Unit = { _, _ -> },
+    ) {
+        BridgesRuntime.getOrCreate(ctx) { socksProxyProvider() }.startBackground(notify, cancel)
+    }
+
+    fun onServiceStop(ctx: Context) {
+        BridgesRuntime.getOrCreate(ctx) { socksProxyProvider() }.stopBackground()
+    }
+
+    /** Called by SimplexApp when KeyLine comes to the screen or leaves it. */
+    fun onForeground(ctx: Context, visible: Boolean) {
+        BridgesRuntime.getOrCreate(ctx) { socksProxyProvider() }.setAppVisible(visible)
+    }
+
+    fun onRadioWake(ctx: Context) {
+        BridgesRuntime.getOrCreate(ctx) { socksProxyProvider() }.onRadioWake()
+    }
+
     /**
-     * [startPlatform] (2.2.41 Add contact): open straight on that platform. With [startChatId], on that chat; without it,
+     * [startPlatform] (Add contact): open straight on that platform. With [startChatId], on that chat; without it,
      * on its setup (or its chats if already linked).
      */
     @Composable
     fun Host(onBack: () -> Unit, startPlatform: AddContactPlatform? = null, startChatId: String? = null) {
         val ctx = LocalContext.current.applicationContext
-        val controller = remember {
-            val store = KeystoreBridgeCipher.forContext(ctx)
-            val connector = BlueBubblesConnector()
+        val runtime = remember { BridgesRuntime.getOrCreate(ctx) { socksProxyProvider() } }
+        val controller = remember(runtime) {
             BridgesController(
-                store = store,
-                blueBubbles = connector,
+                store = runtime.store,
+                blueBubbles = runtime.blueBubbles,
+                whatsapp = runtime.whatsapp,
+                signal = runtime.signal,
                 socksProxyProvider = { socksProxyProvider() },
+                onActiveChatChanged = { kind, chatId -> runtime.setOpenChat(kind, chatId) },
             )
         }
         LaunchedEffect(controller) {
             controller.loadSaved()
-            if (startPlatform == AddContactPlatform.IMESSAGE) {
-                if (startChatId != null) controller.openImessageChatFromAddContact(startChatId) else controller.startImessageFromAddContact()
+            when (startPlatform) {
+                AddContactPlatform.IMESSAGE ->
+                    if (startChatId != null) controller.openImessageChatFromAddContact(startChatId) else controller.startImessageFromAddContact()
+                AddContactPlatform.WHATSAPP ->
+                    if (startChatId != null) controller.openWhatsAppChatFromAddContact(startChatId) else controller.startWhatsAppFromAddContact()
+                AddContactPlatform.SIGNAL ->
+                    if (startChatId != null) controller.openSignalChatFromAddContact(startChatId) else controller.startSignalFromAddContact()
+                else -> Unit
             }
         }
-        BridgesFlowScreen(controller = controller, onClose = onBack, closeOnBack = startPlatform != null)
+        BridgesFlowScreen(
+            controller = controller,
+            onClose = {
+                runtime.setOpenChat(null, null)
+                onBack()
+            },
+            closeOnBack = startPlatform != null,
+        )
     }
 }

@@ -127,6 +127,7 @@ class SimplexApp: Application(), LifecycleEventObserver {
     if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_STOP) {
       chat.simplex.common.views.keyline.KeylineTor.appForegroundTick?.invoke() // Keyline 1.1.0: Tor hold follows foreground
       runCatching { pc.android.phonelinkentry.PhoneLinkEntry.onForeground(isAppOnForeground) } // built-in JMP: XEP-0352 active/inactive
+      runCatching { pc.android.bridgesentry.BridgesEntry.onForeground(this, isAppOnForeground) } // bridges: iMessage poll rate follows the screen
     }
     withLongRunningApi {
       when (event) {

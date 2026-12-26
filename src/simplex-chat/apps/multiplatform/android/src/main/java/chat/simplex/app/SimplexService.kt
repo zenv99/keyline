@@ -104,6 +104,7 @@ class SimplexService: Service() {
     stopAfterStart = false
     saveServiceState(this, ServiceState.STOPPED)
     runCatching { pc.android.phonelinkentry.PhoneLinkEntry.onServiceStop(this) }
+    runCatching { pc.android.bridgesentry.BridgesEntry.onServiceStop(this) }
 
     // If notification service is enabled and battery optimization is disabled, restart the service
     if (SimplexApp.context.allowToStartServiceAfterAppExit())
@@ -162,7 +163,14 @@ class SimplexService: Service() {
             notify = { note -> NtfManager.displayJmpText(note) },
             ring = { number, lineId -> NtfManager.notifyJmpCall(number, lineId) },
             read = { lineId, thread -> NtfManager.cancelJmpText(lineId, thread) })
-          chat.simplex.common.KeylineRadioWake.hook = { pc.android.phonelinkentry.PhoneLinkEntry.onRadioWake() }
+          pc.android.bridgesentry.BridgesEntry.onServiceStart(self,
+            notify = { note -> NtfManager.displayBridgeText(note) },
+            cancel = { kindId, chatId -> NtfManager.cancelBridgeText(kindId, chatId) })
+          runCatching { pc.android.bridgesentry.BridgesEntry.onForeground(self, chat.simplex.common.platform.isAppOnForeground) }
+          chat.simplex.common.KeylineRadioWake.hook = {
+            pc.android.phonelinkentry.PhoneLinkEntry.onRadioWake()
+            pc.android.bridgesentry.BridgesEntry.onRadioWake(self)
+          }
         }
 // Permanent wakelock prevents deep sleep and results in high battery usage.
 // Instead, the app relies on being whitelisted for unrestricted battery usage,
