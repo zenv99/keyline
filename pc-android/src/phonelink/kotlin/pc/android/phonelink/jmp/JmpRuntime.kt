@@ -471,7 +471,10 @@ object JmpRuntime {
 
     fun onServiceStop(ctx: Context) {
         clients.values.forEach { it.stop() }
-        flushPendingWrites(ctx)
+        // SimplexService.onDestroy runs on the main thread. Waiting here for the encrypted-write queue (up to 10 s per store)
+        // froze the screen for seconds. The writes stay queued and finish on their own thread; only the wait moves off main.
+        val app = ctx.applicationContext
+        scope.launch { runCatching { flushPendingWrites(app) } }
         netCallback?.let { cb -> runCatching { ctx.applicationContext.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) } }
         netCallback = null
         stopAlarm(ctx.applicationContext)

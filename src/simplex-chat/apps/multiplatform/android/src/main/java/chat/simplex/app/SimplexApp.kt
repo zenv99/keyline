@@ -59,6 +59,7 @@ class SimplexApp: Application(), LifecycleEventObserver {
     super.onCreate()
     chat.simplex.common.KeylineDeliveryLog.init(filesDir) // KeyLine 2.2.17: always-on delivery log
     chat.simplex.common.KeylineDeliveryLog.log("app", "process start")
+    KeylineMainWatchdog.start() // 2.2.43: logs where the main thread is stuck when it stalls (see KeylineMainWatchdog)
     runCatching {
       pc.android.phonelinkentry.PhoneLinkEntry.wireDiagnostics(
         log = { chat.simplex.common.KeylineDeliveryLog.log("jmp", it) },

@@ -1,0 +1,3 @@
+KeyLine 2.2.43:
+- Stop waiting for saved-lines writes when the background service shuts down, so closing it cannot freeze the screen
+- Add a stall logger that records where the app froze in Delivery check
