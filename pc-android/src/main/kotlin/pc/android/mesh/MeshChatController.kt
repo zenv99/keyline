@@ -72,7 +72,7 @@ class MeshChatController(
     private val contactBinding: KeylineContactBindingProvider = object : KeylineContactBindingProvider {},
     private val persistDispatcher: CoroutineDispatcher? = null,
 ) {
-    private val myKeyPair: KeylineMeshE2e.KeyPair
+    private var myKeyPair: KeylineMeshE2e.KeyPair
     private val peersByNode = LinkedHashMap<Long, MeshE2ePeerState>()
     private val reassembler = MeshFragmentReassembler()
     private val persistMutex = Mutex()
@@ -83,9 +83,11 @@ class MeshChatController(
 
     private var pendingConfigId: Long = 0L
     private var connectingRadio: MeshSavedRadio? = null
+    @Volatile private var storeLocked = false
 
     init {
         val persisted = store.load()
+        storeLocked = store.loadFailed()
         val loadedKeyPair = if (!persisted.myE2ePrivKeyB64.isNullOrBlank() && !persisted.myE2ePubKeyB64.isNullOrBlank()) {
             runCatching {
                 KeylineMeshE2e.KeyPair(decodeB64(persisted.myE2ePrivKeyB64), decodeB64(persisted.myE2ePubKeyB64))
@@ -110,13 +112,70 @@ class MeshChatController(
                 nodes = persisted.nodes,
                 conversations = hydratedConvs,
                 totalUnreadCount = hydratedConvs.sumOf { it.unreadCount },
+                storeUnreadable = storeLocked,
             )
         )
         state = _state.asStateFlow()
-        if (needSaveNewKey) persistCurrentState()
+        if (needSaveNewKey && !storeLocked) persistCurrentState()
 
         scope.launch {
             transport.events.collect { event -> handleTransportEvent(event) }
+        }
+    }
+
+
+    /** Try to open the saved mesh data again. Does not replace the file. */
+    fun retryOpenStore(): Boolean {
+        if (!storeLocked) return true
+        val persisted = store.load()
+        if (store.loadFailed()) return false
+        applyPersisted(persisted)
+        storeLocked = false
+        _state.update { it.copy(storeUnreadable = false) }
+        return true
+    }
+
+    /** Replace unreadable mesh data with a new empty store. Requires explicit confirmation. */
+    fun resetUnreadableStore(confirmed: Boolean): Boolean {
+        if (!confirmed || !storeLocked) return false
+        store.clear()
+        storeLocked = false
+        peersByNode.clear()
+        val fresh = KeylineMeshE2e.generateKeyPair()
+        myKeyPair = fresh
+        _state.value = MeshChatUiState(
+            connection = MeshConnectionState.Disconnected,
+            myKeyCard = KeylineMeshE2e.encodeKeyCard(pubKey = fresh.publicKey, identity = cachedLocalIdentity),
+            storeUnreadable = false,
+        )
+        persistCurrentState()
+        return true
+    }
+
+    private fun applyPersisted(persisted: PersistedMeshState) {
+        val loadedKeyPair = if (!persisted.myE2ePrivKeyB64.isNullOrBlank() && !persisted.myE2ePubKeyB64.isNullOrBlank()) {
+            runCatching {
+                KeylineMeshE2e.KeyPair(decodeB64(persisted.myE2ePrivKeyB64), decodeB64(persisted.myE2ePubKeyB64))
+            }.getOrNull()
+        } else null
+        if (loadedKeyPair != null) myKeyPair = loadedKeyPair
+        peersByNode.clear()
+        persisted.e2ePeers.forEach { peersByNode[it.peerNodeNum] = it }
+        val hydratedConvs = sortConversations(persisted.conversations.map { hydrateConversationE2e(it) })
+        _state.update {
+            it.copy(
+                savedRadio = persisted.savedRadio,
+                myNodeNum = persisted.myNodeNum,
+                myKeyCard = KeylineMeshE2e.encodeKeyCard(
+                    pubKey = myKeyPair.publicKey,
+                    nodeNum = persisted.myNodeNum.takeIf { n -> n != 0L },
+                    identity = cachedLocalIdentity,
+                ),
+                channels = persisted.channels,
+                nodes = persisted.nodes,
+                conversations = hydratedConvs,
+                totalUnreadCount = hydratedConvs.sumOf { c -> c.unreadCount },
+            )
         }
     }
 
@@ -232,7 +291,10 @@ class MeshChatController(
         val parsed = KeylineMeshE2e.parseKeyCard(keyCardText)
             ?: return KeyImportResult.Invalid("Invalid KeyLine mesh key.")
         if (parsed.publicKey.contentEquals(myKeyPair.publicKey)) {
-            return KeyImportResult.Invalid("That is your own key.")
+            return KeyImportResult.Invalid("That is your key.")
+        }
+        if (parsed.nodeNum != null && parsed.nodeNum != nodeNum) {
+            return KeyImportResult.Invalid("This key is for a different radio.")
         }
         val idPub = parsed.keylineIdentityPub
         val boundContact = idPub?.let { contactBinding.findContact(it) }
@@ -325,6 +387,7 @@ class MeshChatController(
 
     /** Sends a text message. When extra KeyLine encryption is enabled on a DM, NEVER silently falls back to plaintext. */
     fun sendMessage(conversationId: String, rawText: String): SendResult {
+        if (storeLocked) return SendResult.Blocked("Mesh data can't be opened. Sending is paused.")
         val s = _state.value
         if (!s.connection.isConnected) {
             return SendResult.Rejected("Connect your radio first.")
@@ -721,6 +784,8 @@ class MeshChatController(
         val senderNode = _state.value.nodes.firstOrNull { it.nodeNum == packet.from }
         val senderName = if (isFromMe) "You" else senderNode?.displayName ?: MeshtasticProtocol.formatNodeId(packet.from)
         val ts = if (packet.rxTimeSec > 0L) packet.rxTimeSec * 1000L else clockMs()
+        val conv = _state.value.conversations.firstOrNull { it.id == convId }
+        val unmarked = !isChannel && conv?.extraEncryptionEnabled == true
         val msg = MeshChatMessage(
             id = "in-${packet.id}-${packet.from}",
             packetId = packet.id,
@@ -734,6 +799,7 @@ class MeshChatController(
             channelIndex = packet.channel,
             isPkiEncrypted = packet.pkiEncrypted,
             isKeylineEncrypted = false,
+            notKeylineEncrypted = unmarked,
         )
         val shouldIncrementUnread = !isFromMe && _state.value.activeConversationId != convId
         appendMessage(convId, msg, incrementUnread = shouldIncrementUnread)
@@ -861,7 +927,7 @@ class MeshChatController(
                 val msgs = (c.messages + msg).takeLast(MAX_MESSAGES_PER_CHAT)
                 c.copy(
                     messages = msgs,
-                    lastMessagePreview = msg.body,
+                    lastMessagePreview = if (msg.notKeylineEncrypted) "Not KeyLine encrypted: ${msg.body}" else msg.body,
                     lastMessageAtMs = msg.timestampMs,
                     unreadCount = if (incrementUnread) c.unreadCount + 1 else c.unreadCount,
                 )
@@ -905,6 +971,7 @@ class MeshChatController(
     }
 
     private fun persistCurrentState() {
+        if (storeLocked) return
         val s = _state.value
         val snapshot = PersistedMeshState(
             version = 2,

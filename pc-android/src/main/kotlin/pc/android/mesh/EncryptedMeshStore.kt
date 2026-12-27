@@ -107,6 +107,8 @@ interface MeshStore {
     fun load(): PersistedMeshState
     fun save(state: PersistedMeshState)
     fun clear()
+    /** True when an existing store file could not be decrypted or decoded. The file is left unchanged. */
+    fun loadFailed(): Boolean = false
 }
 
 class EncryptedMeshStore(
@@ -114,14 +116,19 @@ class EncryptedMeshStore(
     private val cipher: MeshCipher,
 ) : MeshStore {
     private val stateFile = File(dir, "mesh-state.enc")
+    @Volatile private var failed = false
+
+    override fun loadFailed(): Boolean = failed
 
     @Synchronized
     override fun load(): PersistedMeshState {
+        failed = false
         if (!stateFile.exists()) return PersistedMeshState()
         return try {
             val plain = cipher.decrypt(stateFile.readBytes()).toString(Charsets.UTF_8)
             decodeState(Json.parseToJsonElement(plain).jsonObject)
         } catch (_: Exception) {
+            failed = true
             PersistedMeshState()
         }
     }
@@ -229,6 +236,7 @@ class EncryptedMeshStore(
                                     put("channelIndex", m.channelIndex)
                                     put("isPkiEncrypted", m.isPkiEncrypted)
                                     put("isKeylineEncrypted", m.isKeylineEncrypted)
+                                    put("notKeylineEncrypted", m.notKeylineEncrypted)
                                 })
                             }
                         })
@@ -314,6 +322,7 @@ class EncryptedMeshStore(
                         channelIndex = m["channelIndex"]?.jsonPrimitive?.intOrNull ?: 0,
                         isPkiEncrypted = m["isPkiEncrypted"]?.jsonPrimitive?.booleanOrNull ?: false,
                         isKeylineEncrypted = m["isKeylineEncrypted"]?.jsonPrimitive?.booleanOrNull ?: false,
+                        notKeylineEncrypted = m["notKeylineEncrypted"]?.jsonPrimitive?.booleanOrNull ?: false,
                     )
                 } ?: emptyList()
                 MeshConversation(

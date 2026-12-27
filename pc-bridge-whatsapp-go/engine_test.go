@@ -142,3 +142,24 @@ func TestIncomingMediaTooLarge(t *testing.T) {
 		t.Fatal("unknown length should still download")
 	}
 }
+
+func TestCappedMediaFileStopsOversizedStream(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "cap-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	c := &cappedMediaFile{File: f, limit: 8}
+	if _, err := c.Write([]byte("12345678")); err != nil {
+		t.Fatalf("write within limit: %v", err)
+	}
+	if _, err := c.Write([]byte("9")); err == nil {
+		t.Fatal("expected oversized stream to stop")
+	}
+	if !c.exceeded {
+		t.Fatal("expected exceeded flag")
+	}
+	if _, err := c.WriteAt([]byte("abcdefghi"), 0); err == nil {
+		t.Fatal("expected oversized WriteAt to stop")
+	}
+}

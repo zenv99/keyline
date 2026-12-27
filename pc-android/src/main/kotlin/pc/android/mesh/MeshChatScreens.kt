@@ -129,6 +129,8 @@ fun MeshChatScreen(
             onOpenConversation = { controller.openConversation(it) },
             onNewDirectChat = { showNodePicker = true },
             onDismissError = { controller.dismissError() },
+            onRetryStore = { controller.retryOpenStore() },
+            onResetStore = { controller.resetUnreadableStore(true) },
         )
     }
     }
@@ -145,7 +147,10 @@ private fun MeshChatListView(
     onOpenConversation: (String) -> Unit,
     onNewDirectChat: () -> Unit,
     onDismissError: () -> Unit,
+    onRetryStore: () -> Unit = {},
+    onResetStore: () -> Unit = {},
 ) {
+    var confirmReset by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).testTag("kl-mesh-chat")) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -164,6 +169,31 @@ private fun MeshChatListView(
             }
         }
 
+
+        if (state.storeUnreadable) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(KeylineColors.Surface)
+                    .border(1.dp, KeylineColors.Red, RoundedCornerShape(12.dp))
+                    .padding(12.dp).testTag("kl-mesh-store-locked"),
+            ) {
+                Text("Mesh data can't be opened. Sending is paused.", color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(8.dp))
+                if (!confirmReset) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MeshPillButton("Try again", "kl-mesh-store-retry", primary = true, onClick = onRetryStore, modifier = Modifier.weight(1f))
+                        MeshPillButton("Reset", "kl-mesh-store-reset", primary = false, onClick = { confirmReset = true }, modifier = Modifier.weight(1f))
+                    }
+                } else {
+                    Text("Reset mesh data? Saved mesh keys will be deleted.", color = KeylineColors.Text, fontSize = 12.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MeshPillButton("Cancel", "kl-mesh-store-reset-cancel", primary = false, onClick = { confirmReset = false }, modifier = Modifier.weight(1f))
+                        MeshPillButton("Reset", "kl-mesh-store-reset-confirm", primary = true, onClick = { confirmReset = false; onResetStore() }, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
         Box(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
                 .clip(RoundedCornerShape(12.dp)).background(KeylineColors.Surface)
@@ -308,7 +338,8 @@ private fun MeshConversationRow(conv: MeshConversation, onClick: () -> Unit) {
                 Text(badgeLabel, color = badgeColor, fontSize = 11.sp)
             }
             Text(
-                conv.lastMessagePreview.ifBlank { if (conv.isChannel) "Channel chat" else "Direct chat" },
+                conv.messages.lastOrNull()?.takeIf { it.notKeylineEncrypted }?.let { "Not KeyLine encrypted: ${it.body}" }
+                    ?: conv.lastMessagePreview.ifBlank { if (conv.isChannel) "Channel chat" else "Direct chat" },
                 color = KeylineColors.Muted,
                 fontSize = 13.sp,
                 maxLines = 1,
@@ -684,6 +715,9 @@ private fun MeshMessageBubble(msg: MeshChatMessage, onRetry: () -> Unit) {
                 Text(formatShortTime(msg.timestampMs), color = KeylineColors.Dim, fontSize = 10.sp)
                 if (msg.isKeylineEncrypted) {
                     Text("KL", color = KeylineColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                if (msg.notKeylineEncrypted) {
+                    Text("Not KeyLine encrypted", color = KeylineColors.Amber, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("kl-mesh-not-encrypted-${msg.id}"))
                 }
                 if (msg.isFromMe) {
                     val (statusText, statusColor) = when (msg.status) {

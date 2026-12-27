@@ -126,6 +126,8 @@ data class MeshChatMessage(
     val channelIndex: Int = 0,
     val isPkiEncrypted: Boolean = false,
     val isKeylineEncrypted: Boolean = false,
+    /** Regular mesh text that arrived in a direct chat while extra encryption was on. */
+    val notKeylineEncrypted: Boolean = false,
     val fragmentPacketIds: List<Long> = emptyList(),
     val ackedFragmentIds: List<Long> = emptyList(),
 )
@@ -187,6 +189,7 @@ data class MeshChatUiState(
     val activeConversationId: String? = null,
     val totalUnreadCount: Int = 0,
     val errorBanner: String? = null,
+    val storeUnreadable: Boolean = false,
 ) {
     val activeConversation: MeshConversation?
         get() = activeConversationId?.let { id -> conversations.firstOrNull { it.id == id } }
