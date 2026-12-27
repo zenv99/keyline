@@ -1331,6 +1331,16 @@ private fun exportKeylineBackup(
           onError("KeyLine couldn't find your current account password on this phone, so it can't lock a new backup password. Try again after unlocking KeyLine.")
           return@stopChatRunBlockStartChat true
         }
+        // Save the current settings into the database before the password change closes it. After the change the
+        // export skips saving settings, so without this the backup could miss or hold old network proxy and privacy settings.
+        val settingsSaved = pc.android.home.KeylineBackupSettings.saveBeforePasswordChange(chatModel.chatDbChanged.value) {
+          chatModel.controller.apiSaveAppSettings(AppSettings.current.prepareForExport())
+        }
+        if (!settingsSaved) {
+          Log.e(TAG, "keyline backup: settings not saved")
+          onError("Couldn't save the backup. Try again.")
+          return@stopChatRunBlockStartChat true
+        }
         val err = try {
           chatModel.controller.apiStorageEncryption(current, passphrase)
         } finally {
