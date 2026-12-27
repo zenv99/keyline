@@ -1,63 +1,79 @@
 package pc.android.mesh
 
-import org.bouncycastle.crypto.digests.SHA256Digest
-import org.bouncycastle.crypto.generators.HKDFBytesGenerator
-import org.bouncycastle.crypto.modes.ChaCha20Poly1305
-import org.bouncycastle.crypto.params.AEADParameters
-import org.bouncycastle.crypto.params.HKDFParameters
-import org.bouncycastle.crypto.params.KeyParameter
-import org.bouncycastle.math.ec.rfc7748.X25519
+import org.bouncycastle.crypto.hpke.HPKE
+import pc.identity.CanonicalWriter
 import pc.identity.Crypto
+import pc.identity.IdentityKeyPair
+import pc.identity.PublicIdentity
 import java.security.MessageDigest
-import java.security.SecureRandom
-import java.util.Arrays
 import java.util.Base64
 
 /**
- * Extra KeyLine end-to-end encryption layer over Meshtastic one-to-one messages (wire format KLM1).
+ * Extra KeyLine end-to-end encryption layer over Meshtastic one-to-one messages (wire format KLH1).
  *
- * Reuses only established, audited primitives already bundled in pc-identity (Bouncy Castle):
- * - X25519 (RFC 7748) static-static + per-message ephemeral-static Diffie-Hellman
- * - HKDF-SHA256 (RFC 5869) directional key derivation bound to both static public keys and msgSeq
- * - ChaCha20-Poly1305 (RFC 8439) AEAD with 128-bit authentication tag per fragment
+ * Uses the standardized RFC 9180 HPKE (Hybrid Public Key Encryption) implementation from
+ * Bouncy Castle (`org.bouncycastle.crypto.hpke.HPKE` in `org.bouncycastle:bcprov-jdk18on:1.87`),
+ * already bundled in KeyLine with no custom cryptographic construction:
+ * - Mode: `HPKE.mode_auth` (RFC 9180 §5.1.3 sender-authenticated HPKE: `setupAuthS` / `setupAuthR`)
+ * - KEM:  `HPKE.kem_X25519_SHA256` (DHKEM(X25519, HKDF-SHA256))
+ * - KDF:  `HPKE.kdf_HKDF_SHA256`
+ * - AEAD: `HPKE.aead_CHACHA20_POLY1305` (128-bit Poly1305 tag)
+ *
+ * Key cards (`klmesh1:...`) optionally carry an RFC 8032 Ed25519 signature (via `pc.identity`)
+ * binding the mesh HPKE X25519 public key to the sender's verified KeyLine Ed25519 identity.
  *
  * Separate from SimpleX internet ratchet state so lossy/out-of-order LoRa traffic can never
  * desynchronize internet chats. Every encoded fragment fits strictly within Meshtastic
  * DATA_PAYLOAD_LEN (233 bytes) on PortNum.PRIVATE_APP (256).
  */
 object KeylineMeshE2e {
-    val MAGIC: ByteArray = "KLM1".toByteArray(Charsets.US_ASCII)
-    const val HEADER_LEN: Int = 50 // 4 magic + 8 senderKeyTag + 4 msgSeq + 1 fragIdx + 1 fragCnt + 32 ephPub
+    val MAGIC: ByteArray = "KLH1".toByteArray(Charsets.US_ASCII)
+    const val HEADER_LEN: Int = 50 // 4 magic + 8 senderKeyTag + 4 msgSeq + 1 fragIdx + 1 fragCnt + 32 HPKE enc
     const val AEAD_TAG_LEN: Int = 16
     const val MAX_FRAGMENTS: Int = 8
     const val MAX_FRAG_PLAINTEXT_BYTES: Int = MeshtasticProtocol.MAX_TEXT_PAYLOAD_BYTES - HEADER_LEN - AEAD_TAG_LEN // 167
     const val MAX_E2E_PLAINTEXT_BYTES: Int = MAX_FRAG_PLAINTEXT_BYTES * MAX_FRAGMENTS // 1336
     const val KEY_CARD_PREFIX: String = "klmesh1:"
-    private const val KEY_CARD_VERSION: Byte = 0x01
 
-    private val KEY_ID_DOMAIN = "kl-mesh-keyid-v1".toByteArray(Charsets.US_ASCII)
+    private const val KEY_CARD_VERSION_UNBOUND: Byte = 0x01
+    private const val KEY_CARD_VERSION_BOUND: Byte = 0x02
+
+    private val KEY_ID_DOMAIN = "kl-mesh-hpke-keyid-v1".toByteArray(Charsets.US_ASCII)
     private val FP_DOMAIN = "kl-mesh-fp-v1".toByteArray(Charsets.US_ASCII)
-    private val HKDF_INFO_PREFIX = "kl-mesh-e2e-v1".toByteArray(Charsets.US_ASCII)
+    private val HPKE_INFO = "keyline-mesh-hpke-v1".toByteArray(Charsets.US_ASCII)
+    private const val IDENTITY_BIND_DOMAIN = "kl-mesh-hpke-bind-v1"
+
+    private fun newHpke(): HPKE = HPKE(
+        HPKE.mode_auth,
+        HPKE.kem_X25519_SHA256,
+        HPKE.kdf_HKDF_SHA256,
+        HPKE.aead_CHACHA20_POLY1305,
+    )
 
     data class KeyPair(val privateKey: ByteArray, val publicKey: ByteArray) {
-        init { require(privateKey.size == 32 && publicKey.size == 32) { "X25519 keys must be 32 bytes" } }
+        init { require(privateKey.size == 32 && publicKey.size == 32) { "HPKE X25519 keys must be 32 bytes" } }
     }
 
-    data class ParsedKeyCard(val publicKey: ByteArray, val nodeNum: Long?)
+    data class ParsedKeyCard(
+        val publicKey: ByteArray,
+        val nodeNum: Long?,
+        val keylineIdentityPub: ByteArray? = null,
+    )
 
     sealed class DecryptFragmentResult {
         data class Ok(val msgSeq: Long, val fragIndex: Int, val fragCount: Int, val chunk: ByteArray) : DecryptFragmentResult()
-        data object NotKlm1 : DecryptFragmentResult()
+        data object NotHpke : DecryptFragmentResult()
         data object KeyMismatch : DecryptFragmentResult()
         data object AuthFailed : DecryptFragmentResult()
     }
 
-    fun generateKeyPair(rng: SecureRandom = Crypto.rng): KeyPair {
-        val priv = ByteArray(32)
-        X25519.generatePrivateKey(rng, priv)
-        val pub = ByteArray(32)
-        X25519.generatePublicKey(priv, 0, pub, 0)
-        return KeyPair(priv, pub)
+    fun generateKeyPair(): KeyPair {
+        val hpke = newHpke()
+        val kp = hpke.generatePrivateKey()
+        return KeyPair(
+            privateKey = hpke.serializePrivateKey(kp.private),
+            publicKey = hpke.serializePublicKey(kp.public),
+        )
     }
 
     fun keyTag(pubKey: ByteArray): ByteArray {
@@ -85,46 +101,91 @@ object KeylineMeshE2e {
         }
     }
 
-    /** Encodes a compact QR / shareable text key card: klmesh1:<base64url(ver || pub32 [|| nodeNum4])>. */
-    fun encodeKeyCard(pubKey: ByteArray, nodeNum: Long? = null): String {
+    private fun identityBindingStatement(hpkePub: ByteArray, identityPub: ByteArray): ByteArray =
+        CanonicalWriter(IDENTITY_BIND_DOMAIN).bytes(hpkePub).bytes(identityPub).toByteArray()
+
+    /**
+     * Encodes a compact QR / shareable text key card:
+     * - Without [identity]: v1 `klmesh1:<b64url(0x01 || hpkePub32 [|| nodeNum4])>`
+     * - With [identity]:    v2 `klmesh1:<b64url(0x02 || hpkePub32 || hasNode1 [|| nodeNum4] || ed25519Pub32 || ed25519Sig64)>`
+     *   binding the HPKE public key to the sender's KeyLine Ed25519 identity.
+     */
+    fun encodeKeyCard(
+        pubKey: ByteArray,
+        nodeNum: Long? = null,
+        identity: IdentityKeyPair? = null,
+    ): String {
         require(pubKey.size == 32)
-        val raw = if (nodeNum != null && nodeNum != 0L) {
-            ByteArray(37).also {
-                it[0] = KEY_CARD_VERSION
-                pubKey.copyInto(it, 1)
-                writeU32BE(it, 33, nodeNum)
-            }
+        val validNode = nodeNum?.takeIf { it != 0L }
+        val raw = if (identity == null) {
+            val base = byteArrayOf(KEY_CARD_VERSION_UNBOUND) + pubKey
+            if (validNode != null) {
+                base + ByteArray(4).also { writeU32BE(it, 0, validNode) }
+            } else base
         } else {
-            ByteArray(33).also {
-                it[0] = KEY_CARD_VERSION
-                pubKey.copyInto(it, 1)
+            val idPub = identity.publicKey.bytes
+            val sig = identity.sign(identityBindingStatement(pubKey, idPub))
+            val nodeBytes = if (validNode != null) {
+                byteArrayOf(1) + ByteArray(4).also { writeU32BE(it, 0, validNode) }
+            } else {
+                byteArrayOf(0)
             }
+            byteArrayOf(KEY_CARD_VERSION_BOUND) + pubKey + nodeBytes + idPub + sig
         }
         return KEY_CARD_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(raw)
     }
 
-    fun parseKeyCard(input: String): ParsedKeyCard? {
-        val trimmed = input.trim()
+    /**
+     * Parses a `klmesh1:...` key card. For v2 identity-bound cards, cryptographically verifies the
+     * Ed25519 signature over `(hpkePub, keylineIdentityPub)` and returns null if invalid.
+     */
+    fun parseKeyCard(text: String): ParsedKeyCard? {
+        val trimmed = text.trim()
         if (!trimmed.startsWith(KEY_CARD_PREFIX)) return null
         val raw = try {
             Base64.getUrlDecoder().decode(trimmed.removePrefix(KEY_CARD_PREFIX))
         } catch (_: Exception) {
             return null
         }
-        if (raw.size != 33 && raw.size != 37) return null
-        if (raw[0] != KEY_CARD_VERSION) return null
-        val pub = raw.copyOfRange(1, 33)
-        if (pub.all { it == 0.toByte() }) return null
-        val nodeNum = if (raw.size == 37) readU32BE(raw, 33).takeIf { it != 0L } else null
-        return ParsedKeyCard(pub, nodeNum)
+        if (raw.isEmpty()) return null
+        return when (raw[0]) {
+            KEY_CARD_VERSION_UNBOUND -> {
+                if (raw.size != 33 && raw.size != 37) return null
+                val pub = raw.copyOfRange(1, 33)
+                val nodeNum = if (raw.size == 37) readU32BE(raw, 33) else null
+                ParsedKeyCard(publicKey = pub, nodeNum = nodeNum, keylineIdentityPub = null)
+            }
+            KEY_CARD_VERSION_BOUND -> {
+                if (raw.size < 1 + 32 + 1 + 32 + 64) return null
+                val pub = raw.copyOfRange(1, 33)
+                val hasNode = raw[33].toInt()
+                if (hasNode != 0 && hasNode != 1) return null
+                val expectedSize = 1 + 32 + 1 + (if (hasNode == 1) 4 else 0) + 32 + 64
+                if (raw.size != expectedSize) return null
+                var off = 34
+                val nodeNum = if (hasNode == 1) readU32BE(raw, off).also { off += 4 } else null
+                val idPub = raw.copyOfRange(off, off + 32); off += 32
+                val sig = raw.copyOfRange(off, off + 64)
+                val verified = runCatching {
+                    PublicIdentity(idPub).verify(identityBindingStatement(pub, idPub), sig)
+                }.getOrDefault(false)
+                if (!verified) return null
+                ParsedKeyCard(publicKey = pub, nodeNum = nodeNum, keylineIdentityPub = idPub)
+            }
+            else -> null
+        }
     }
 
-    fun isKlm1Payload(bytes: ByteArray): Boolean =
-        bytes.size >= HEADER_LEN + AEAD_TAG_LEN &&
-            bytes[0] == MAGIC[0] && bytes[1] == MAGIC[1] && bytes[2] == MAGIC[2] && bytes[3] == MAGIC[3]
+    fun isHpkePayload(payload: ByteArray): Boolean =
+        payload.size >= HEADER_LEN + AEAD_TAG_LEN &&
+            payload[0] == MAGIC[0] && payload[1] == MAGIC[1] &&
+            payload[2] == MAGIC[2] && payload[3] == MAGIC[3]
 
     /**
-     * Encrypts and fragments a UTF-8 plaintext into 1..8 KLM1 packets, each strictly <= 233 bytes.
+     * Encrypts [plaintextUtf8] into 1..[MAX_FRAGMENTS] KLH1 fragments using RFC 9180 HPKE
+     * `mode_auth` (DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305).
+     * Each fragment is independently authenticated with a fresh HPKE encapsulation and fits
+     * strictly within Meshtastic's 233-byte payload limit.
      */
     fun encryptMessage(
         myPrivKey: ByteArray,
@@ -132,150 +193,99 @@ object KeylineMeshE2e {
         peerPubKey: ByteArray,
         msgSeq: Long,
         plaintextUtf8: ByteArray,
-        rng: SecureRandom = Crypto.rng,
     ): List<ByteArray> {
-        require(myPrivKey.size == 32 && myPubKey.size == 32 && peerPubKey.size == 32) { "Invalid key length" }
-        require(msgSeq in 1L..0xFFFFFFFFL) { "Invalid message sequence" }
+        require(myPrivKey.size == 32 && myPubKey.size == 32 && peerPubKey.size == 32)
+        require(msgSeq > 0L && msgSeq <= 0xFFFFFFFFL) { "msgSeq out of uint32 range" }
         require(plaintextUtf8.isNotEmpty() && plaintextUtf8.size <= MAX_E2E_PLAINTEXT_BYTES) {
-            "Message size ${plaintextUtf8.size} exceeds limit $MAX_E2E_PLAINTEXT_BYTES"
+            "Plaintext must be 1..$MAX_E2E_PLAINTEXT_BYTES bytes"
         }
 
-        val dhStatic = ByteArray(32)
-        X25519.calculateAgreement(myPrivKey, 0, peerPubKey, 0, dhStatic, 0)
-        if (dhStatic.all { it == 0.toByte() }) throw IllegalArgumentException("Low-order peer public key")
+        val hpke = newHpke()
+        val skS = hpke.deserializePrivateKey(myPrivKey, myPubKey)
+        val pkR = hpke.deserializePublicKey(peerPubKey)
 
-        val ephPriv = ByteArray(32)
-        val ephPub = ByteArray(32)
-        X25519.generatePrivateKey(rng, ephPriv)
-        X25519.generatePublicKey(ephPriv, 0, ephPub, 0)
-        val dhEph = ByteArray(32)
-        X25519.calculateAgreement(ephPriv, 0, peerPubKey, 0, dhEph, 0)
-        ephPriv.fill(0)
-        if (dhEph.all { it == 0.toByte() }) {
-            dhStatic.fill(0)
-            throw IllegalArgumentException("Low-order ephemeral agreement")
-        }
+        val fragCount = (plaintextUtf8.size + MAX_FRAG_PLAINTEXT_BYTES - 1) / MAX_FRAG_PLAINTEXT_BYTES
+        require(fragCount in 1..MAX_FRAGMENTS)
+        val senderTag = keyTag(myPubKey)
 
-        val msgKey = deriveMessageKey(dhStatic, dhEph, senderPub = myPubKey, receiverPub = peerPubKey, msgSeq = msgSeq)
-        dhStatic.fill(0)
-        dhEph.fill(0)
+        val out = ArrayList<ByteArray>(fragCount)
+        for (i in 0 until fragCount) {
+            val start = i * MAX_FRAG_PLAINTEXT_BYTES
+            val end = minOf(plaintextUtf8.size, start + MAX_FRAG_PLAINTEXT_BYTES)
+            val chunk = plaintextUtf8.copyOfRange(start, end)
 
-        try {
-            val fragCount = (plaintextUtf8.size + MAX_FRAG_PLAINTEXT_BYTES - 1) / MAX_FRAG_PLAINTEXT_BYTES
-            require(fragCount in 1..MAX_FRAGMENTS)
-            val senderTag = keyTag(myPubKey)
-            val out = ArrayList<ByteArray>(fragCount)
-            for (fragIdx in 0 until fragCount) {
-                val start = fragIdx * MAX_FRAG_PLAINTEXT_BYTES
-                val end = (start + MAX_FRAG_PLAINTEXT_BYTES).coerceAtMost(plaintextUtf8.size)
-                val chunk = plaintextUtf8.copyOfRange(start, end)
-                val header = buildHeader(senderTag, msgSeq, fragIdx, fragCount, ephPub)
-                val nonce = buildNonce(msgSeq, fragIdx, fragCount)
-                val aad = buildAad(header, senderPub = myPubKey, receiverPub = peerPubKey)
-                val cipher = ChaCha20Poly1305()
-                cipher.init(true, AEADParameters(KeyParameter(msgKey), 128, nonce, aad))
-                val ct = ByteArray(cipher.getOutputSize(chunk.size))
-                val n = cipher.processBytes(chunk, 0, chunk.size, ct, 0)
-                cipher.doFinal(ct, n)
-                val packet = ByteArray(header.size + ct.size)
-                header.copyInto(packet, 0)
-                ct.copyInto(packet, header.size)
-                check(packet.size <= MeshtasticProtocol.MAX_TEXT_PAYLOAD_BYTES)
-                out.add(packet)
+            val ctx = hpke.setupAuthS(pkR, HPKE_INFO, skS)
+            val enc = ctx.encapsulation
+            check(enc.size == 32) { "Unexpected HPKE X25519 encapsulation length: ${enc.size}" }
+
+            val header = buildHeader(senderTag, msgSeq, i, fragCount, enc)
+            val aad = buildAad(header, myPubKey, peerPubKey)
+            val ct = ctx.seal(aad, chunk)
+
+            val packet = ByteArray(HEADER_LEN + ct.size)
+            header.copyInto(packet, 0)
+            ct.copyInto(packet, HEADER_LEN)
+            check(packet.size <= MeshtasticProtocol.MAX_TEXT_PAYLOAD_BYTES) {
+                "KLH1 fragment exceeded Meshtastic 233-byte limit: ${packet.size}"
             }
-            return out
-        } finally {
-            msgKey.fill(0)
+            out += packet
         }
+        return out
     }
 
-    /** Authenticates and decrypts a single KLM1 fragment from a pinned peer. */
+    /**
+     * Authenticates and decrypts a single KLH1 fragment using RFC 9180 HPKE `mode_auth`.
+     * Returns [DecryptFragmentResult.KeyMismatch] if the sender key tag does not match the pinned
+     * peer key, and [DecryptFragmentResult.AuthFailed] on any tampering or invalid header.
+     */
     fun decryptFragment(
         myPrivKey: ByteArray,
         myPubKey: ByteArray,
-        peerPubKey: ByteArray,
-        fragmentBytes: ByteArray,
+        expectedPeerPubKey: ByteArray,
+        payload: ByteArray,
     ): DecryptFragmentResult {
-        if (!isKlm1Payload(fragmentBytes)) return DecryptFragmentResult.NotKlm1
-        val senderTag = fragmentBytes.copyOfRange(4, 12)
-        val expectedTag = keyTag(peerPubKey)
-        if (!MessageDigest.isEqual(senderTag, expectedTag)) return DecryptFragmentResult.KeyMismatch
+        if (!isHpkePayload(payload)) return DecryptFragmentResult.NotHpke
+        require(myPrivKey.size == 32 && myPubKey.size == 32 && expectedPeerPubKey.size == 32)
 
-        val msgSeq = readU32BE(fragmentBytes, 12)
-        val fragIdx = fragmentBytes[16].toInt() and 0xFF
-        val fragCount = fragmentBytes[17].toInt() and 0xFF
-        if (msgSeq == 0L || fragCount !in 1..MAX_FRAGMENTS || fragIdx >= fragCount) {
+        val senderTag = payload.copyOfRange(4, 12)
+        val expectedTag = keyTag(expectedPeerPubKey)
+        if (!MessageDigest.isEqual(senderTag, expectedTag)) {
+            return DecryptFragmentResult.KeyMismatch
+        }
+
+        val msgSeq = readU32BE(payload, 12)
+        val fragIdx = payload[16].toInt() and 0xFF
+        val fragCount = payload[17].toInt() and 0xFF
+        if (msgSeq <= 0L || fragCount !in 1..MAX_FRAGMENTS || fragIdx !in 0 until fragCount) {
             return DecryptFragmentResult.AuthFailed
         }
-        val ephPub = fragmentBytes.copyOfRange(18, 50)
-        val header = fragmentBytes.copyOfRange(0, HEADER_LEN)
-        val ct = fragmentBytes.copyOfRange(HEADER_LEN, fragmentBytes.size)
 
-        val dhStatic = ByteArray(32)
-        val dhEph = ByteArray(32)
-        X25519.calculateAgreement(myPrivKey, 0, peerPubKey, 0, dhStatic, 0)
-        X25519.calculateAgreement(myPrivKey, 0, ephPub, 0, dhEph, 0)
-        if (dhStatic.all { it == 0.toByte() } || dhEph.all { it == 0.toByte() }) {
-            dhStatic.fill(0)
-            dhEph.fill(0)
-            return DecryptFragmentResult.AuthFailed
-        }
-        val msgKey = deriveMessageKey(dhStatic, dhEph, senderPub = peerPubKey, receiverPub = myPubKey, msgSeq = msgSeq)
-        dhStatic.fill(0)
-        dhEph.fill(0)
+        val enc = payload.copyOfRange(18, 50)
+        val header = payload.copyOfRange(0, HEADER_LEN)
+        val ct = payload.copyOfRange(HEADER_LEN, payload.size)
+        val aad = buildAad(header, expectedPeerPubKey, myPubKey)
 
         return try {
-            val nonce = buildNonce(msgSeq, fragIdx, fragCount)
-            val aad = buildAad(header, senderPub = peerPubKey, receiverPub = myPubKey)
-            val cipher = ChaCha20Poly1305()
-            cipher.init(false, AEADParameters(KeyParameter(msgKey), 128, nonce, aad))
-            val pt = ByteArray(cipher.getOutputSize(ct.size))
-            val n = cipher.processBytes(ct, 0, ct.size, pt, 0)
-            val total = n + cipher.doFinal(pt, n)
-            DecryptFragmentResult.Ok(msgSeq, fragIdx, fragCount, pt.copyOf(total))
+            val hpke = newHpke()
+            val skR = hpke.deserializePrivateKey(myPrivKey, myPubKey)
+            val pkS = hpke.deserializePublicKey(expectedPeerPubKey)
+            val ctx = hpke.setupAuthR(enc, skR, HPKE_INFO, pkS)
+            val plain = ctx.open(aad, ct)
+            DecryptFragmentResult.Ok(msgSeq, fragIdx, fragCount, plain)
         } catch (_: Exception) {
             DecryptFragmentResult.AuthFailed
-        } finally {
-            msgKey.fill(0)
         }
     }
 
-    private fun deriveMessageKey(
-        dhStatic: ByteArray,
-        dhEph: ByteArray,
-        senderPub: ByteArray,
-        receiverPub: ByteArray,
-        msgSeq: Long,
-    ): ByteArray {
-        val ikm = dhStatic + dhEph
-        val salt = if (Arrays.compareUnsigned(senderPub, receiverPub) <= 0) senderPub + receiverPub else receiverPub + senderPub
-        val seqBytes = ByteArray(4).also { writeU32BE(it, 0, msgSeq) }
-        val info = HKDF_INFO_PREFIX + senderPub + receiverPub + seqBytes
-        val hkdf = HKDFBytesGenerator(SHA256Digest())
-        hkdf.init(HKDFParameters(ikm, salt, info))
-        val key = ByteArray(32)
-        hkdf.generateBytes(key, 0, 32)
-        ikm.fill(0)
-        return key
-    }
-
-    private fun buildHeader(senderTag: ByteArray, msgSeq: Long, fragIdx: Int, fragCount: Int, ephPub: ByteArray): ByteArray {
+    private fun buildHeader(senderTag: ByteArray, msgSeq: Long, fragIdx: Int, fragCount: Int, enc: ByteArray): ByteArray {
         val h = ByteArray(HEADER_LEN)
         MAGIC.copyInto(h, 0)
         senderTag.copyInto(h, 4)
         writeU32BE(h, 12, msgSeq)
         h[16] = fragIdx.toByte()
         h[17] = fragCount.toByte()
-        ephPub.copyInto(h, 18)
+        enc.copyInto(h, 18)
         return h
-    }
-
-    private fun buildNonce(msgSeq: Long, fragIdx: Int, fragCount: Int): ByteArray {
-        val n = ByteArray(12)
-        writeU32BE(n, 4, msgSeq)
-        n[8] = fragIdx.toByte()
-        n[9] = fragCount.toByte()
-        return n
     }
 
     private fun buildAad(header: ByteArray, senderPub: ByteArray, receiverPub: ByteArray): ByteArray =
@@ -318,7 +328,7 @@ object MeshReplayWindow {
     }
 }
 
-/** Bounded in-memory reassembler for authenticated multi-fragment KLM1 messages. */
+/** Bounded in-memory reassembler for authenticated multi-fragment KLH1 messages. */
 internal class MeshFragmentReassembler(private val maxPending: Int = 32) {
     private data class Key(val peerNodeNum: Long, val msgSeq: Long)
     private class Bucket(val fragCount: Int) {

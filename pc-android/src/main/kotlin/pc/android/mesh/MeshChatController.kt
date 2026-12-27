@@ -1,5 +1,6 @@
 package pc.android.mesh
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -9,12 +10,48 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import pc.android.IdentityRepository
+import pc.identity.IdentityKeyPair
+import pc.identity.PublicIdentity
 import java.security.SecureRandom
 import java.util.Base64
 
+data class BoundKeylineContact(
+    val name: String,
+    val fullNumber: String,
+    val verified: Boolean,
+    val keyChanged: Boolean,
+)
+
+/** Optional binding to KeyLine's on-device Ed25519 identity and verified contacts. */
+interface KeylineContactBindingProvider {
+    fun localIdentity(): IdentityKeyPair? = null
+    fun findContact(identityPub: ByteArray): BoundKeylineContact? = null
+}
+
+class IdentityRepositoryContactBindingProvider(
+    private val repo: IdentityRepository,
+) : KeylineContactBindingProvider {
+    override fun localIdentity(): IdentityKeyPair? =
+        runCatching { repo.load()?.identity }.getOrNull()
+
+    override fun findContact(identityPub: ByteArray): BoundKeylineContact? = runCatching {
+        val pub = PublicIdentity(identityPub)
+        val match = repo.contacts().firstOrNull { it.trust.key == pub } ?: return@runCatching null
+        BoundKeylineContact(
+            name = match.name,
+            fullNumber = match.trust.key.fullNumber,
+            verified = match.trust.verified && !match.trust.keyChanged,
+            keyChanged = match.trust.keyChanged,
+        )
+    }.getOrNull()
+}
+
 /**
  * State machine for native Meshtastic text chat in KeyLine, including optional one-to-one
- * extra KeyLine encryption (KLM1 over PortNum.PRIVATE_APP).
+ * extra KeyLine encryption (RFC 9180 HPKE mode_auth / KLH1 over PortNum.PRIVATE_APP).
  *
  * Privacy & security guarantees:
  * - Never starts scanning or connecting until the user explicitly calls [startScan] or [connectRadio].
@@ -32,10 +69,14 @@ class MeshChatController(
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val rng: SecureRandom = SecureRandom(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val contactBinding: KeylineContactBindingProvider = object : KeylineContactBindingProvider {},
+    private val persistDispatcher: CoroutineDispatcher? = null,
 ) {
     private val myKeyPair: KeylineMeshE2e.KeyPair
     private val peersByNode = LinkedHashMap<Long, MeshE2ePeerState>()
     private val reassembler = MeshFragmentReassembler()
+    private val persistMutex = Mutex()
+    private val cachedLocalIdentity: IdentityKeyPair? by lazy { contactBinding.localIdentity() }
 
     private val _state: MutableStateFlow<MeshChatUiState>
     val state: StateFlow<MeshChatUiState>
@@ -51,7 +92,7 @@ class MeshChatController(
             }.getOrNull()
         } else null
         val needSaveNewKey = loadedKeyPair == null
-        myKeyPair = loadedKeyPair ?: KeylineMeshE2e.generateKeyPair(rng)
+        myKeyPair = loadedKeyPair ?: KeylineMeshE2e.generateKeyPair()
         persisted.e2ePeers.forEach { peersByNode[it.peerNodeNum] = it }
 
         val hydratedConvs = sortConversations(persisted.conversations.map { hydrateConversationE2e(it) })
@@ -60,7 +101,11 @@ class MeshChatController(
                 connection = MeshConnectionState.Disconnected,
                 savedRadio = persisted.savedRadio,
                 myNodeNum = persisted.myNodeNum,
-                myKeyCard = KeylineMeshE2e.encodeKeyCard(myKeyPair.publicKey, persisted.myNodeNum.takeIf { it != 0L }),
+                myKeyCard = KeylineMeshE2e.encodeKeyCard(
+                    pubKey = myKeyPair.publicKey,
+                    nodeNum = persisted.myNodeNum.takeIf { it != 0L },
+                    identity = cachedLocalIdentity,
+                ),
                 channels = persisted.channels,
                 nodes = persisted.nodes,
                 conversations = hydratedConvs,
@@ -189,6 +234,12 @@ class MeshChatController(
         if (parsed.publicKey.contentEquals(myKeyPair.publicKey)) {
             return KeyImportResult.Invalid("That is your own key.")
         }
+        val idPub = parsed.keylineIdentityPub
+        val boundContact = idPub?.let { contactBinding.findContact(it) }
+        if (boundContact?.keyChanged == true) {
+            return KeyImportResult.Invalid("KeyLine contact key changed. Verify them in KeyLine first.")
+        }
+        val idPubB64 = idPub?.let { encodeB64(it) }
         val newPubB64 = encodeB64(parsed.publicKey)
         val newSafety = KeylineMeshE2e.formatSafetyCode(KeylineMeshE2e.safetyCodeForPair(myKeyPair.publicKey, parsed.publicKey))
         val existing = peersByNode[nodeNum]
@@ -199,13 +250,25 @@ class MeshChatController(
                 verified = true,
                 keyChanged = false,
                 extraEncryptionEnabled = true,
+                keylineIdentityPubB64 = idPubB64,
+                boundContactName = boundContact?.name,
+                boundKeylineNumber = boundContact?.fullNumber,
+                boundContactVerified = boundContact?.verified == true,
             )
             refreshConversationsE2e()
             persistCurrentState()
             return KeyImportResult.Added(newSafety)
         }
         if (existing.peerPubKeyB64 == newPubB64) {
-            peersByNode[nodeNum] = existing.copy(verified = true, keyChanged = false, pendingNewPubKeyB64 = null)
+            peersByNode[nodeNum] = existing.copy(
+                verified = true,
+                keyChanged = false,
+                pendingNewPubKeyB64 = null,
+                keylineIdentityPubB64 = idPubB64 ?: existing.keylineIdentityPubB64,
+                boundContactName = boundContact?.name ?: existing.boundContactName,
+                boundKeylineNumber = boundContact?.fullNumber ?: existing.boundKeylineNumber,
+                boundContactVerified = boundContact?.verified ?: existing.boundContactVerified,
+            )
             refreshConversationsE2e()
             persistCurrentState()
             return KeyImportResult.Unchanged(newSafety)
@@ -304,7 +367,6 @@ class MeshChatController(
                 peerPubKey = peerPub,
                 msgSeq = msgSeq,
                 plaintextUtf8 = utf8,
-                rng = rng,
             )
         } catch (_: Exception) {
             return SendResult.Blocked("Encryption failed. ${MeshChatCopy.NO_FALLBACK_NOTE}")
@@ -409,17 +471,29 @@ class MeshChatController(
     }
 
     fun retryMessage(conversationId: String, messageId: String): SendResult {
-        val conv = _state.value.conversations.firstOrNull { it.id == conversationId }
+        val s = _state.value
+        val conv = s.conversations.firstOrNull { it.id == conversationId }
             ?: return SendResult.Rejected("Chat not found.")
         val failed = conv.messages.firstOrNull { it.id == messageId && it.isFromMe && it.status == MeshDeliveryStatus.FAILED }
             ?: return SendResult.Rejected("Message not found.")
-        _state.update { s ->
-            val list = s.conversations.map { c ->
-                if (c.id == conversationId) c.copy(messages = c.messages.filterNot { it.id == messageId }) else c
-            }
-            s.copy(conversations = list)
+        if (!s.connection.isConnected) {
+            return SendResult.Rejected("Connect your radio first.")
         }
-        return sendMessage(conversationId, failed.body)
+        // Never downgrade a previously KeyLine-encrypted message to a regular mesh message on retry.
+        if (failed.isKeylineEncrypted && !conv.isActivelyKeylineEncrypted) {
+            return SendResult.Blocked("Extra encryption is not active. ${MeshChatCopy.NO_FALLBACK_NOTE}")
+        }
+        val res = sendMessage(conversationId, failed.body)
+        if (res is SendResult.Queued) {
+            _state.update { cur ->
+                val list = cur.conversations.map { c ->
+                    if (c.id == conversationId) c.copy(messages = c.messages.filterNot { it.id == messageId }) else c
+                }
+                cur.copy(conversations = list)
+            }
+            persistCurrentState()
+        }
+        return res
     }
 
     sealed class SendResult {
@@ -471,7 +545,7 @@ class MeshChatController(
             _state.update {
                 it.copy(
                     myNodeNum = info.myNodeNum,
-                    myKeyCard = KeylineMeshE2e.encodeKeyCard(myKeyPair.publicKey, info.myNodeNum.takeIf { n -> n != 0L }),
+                    myKeyCard = KeylineMeshE2e.encodeKeyCard(myKeyPair.publicKey, info.myNodeNum.takeIf { n -> n != 0L }, cachedLocalIdentity),
                 )
             }
         }
@@ -571,7 +645,7 @@ class MeshChatController(
         val data = packet.decoded ?: return
         when (data.portnum) {
             MeshtasticProtocol.PortNum.TEXT_MESSAGE_APP -> handleIncomingText(packet, data)
-            MeshtasticProtocol.PortNum.PRIVATE_APP -> handleIncomingKlm1(packet, data)
+            MeshtasticProtocol.PortNum.PRIVATE_APP -> handleIncomingHpke(packet, data)
             MeshtasticProtocol.PortNum.ROUTING_APP -> handleRoutingAck(data)
             MeshtasticProtocol.PortNum.NODEINFO_APP -> {
                 if (packet.from != 0L && data.payload.isNotEmpty()) {
@@ -582,8 +656,8 @@ class MeshChatController(
         }
     }
 
-    private fun handleIncomingKlm1(packet: MeshPacket, data: MeshData) {
-        if (!KeylineMeshE2e.isKlm1Payload(data.payload)) return
+    private fun handleIncomingHpke(packet: MeshPacket, data: MeshData) {
+        if (!KeylineMeshE2e.isHpkePayload(data.payload)) return
         // Extra KeyLine encryption is strictly one-to-one direct messages.
         if (packet.to == MeshtasticProtocol.NODENUM_BROADCAST) return
         val senderNode = packet.from
@@ -594,14 +668,9 @@ class MeshChatController(
         val peerPub = runCatching { decodeB64(peer.peerPubKeyB64) }.getOrNull() ?: return
 
         when (val res = KeylineMeshE2e.decryptFragment(myKeyPair.privateKey, myKeyPair.publicKey, peerPub, data.payload)) {
-            KeylineMeshE2e.DecryptFragmentResult.NotKlm1 -> return
+            KeylineMeshE2e.DecryptFragmentResult.NotHpke -> return
             KeylineMeshE2e.DecryptFragmentResult.AuthFailed -> return // Tampered or invalid: drop without advancing replay window.
-            KeylineMeshE2e.DecryptFragmentResult.KeyMismatch -> {
-                peersByNode[senderNode] = peer.copy(keyChanged = true)
-                refreshConversationsE2e()
-                persistCurrentState()
-                return
-            }
+            KeylineMeshE2e.DecryptFragmentResult.KeyMismatch -> return // Drop mismatched unauthenticated packets (prevents radio DoS lockout).
             is KeylineMeshE2e.DecryptFragmentResult.Ok -> {
                 if (MeshReplayWindow.isReplay(res.msgSeq, peer.highestRecvSeq, peer.recvWindowMask)) return
                 val complete = reassembler.addFragment(senderNode, res.msgSeq, res.fragIndex, res.fragCount, res.chunk) ?: return
@@ -741,18 +810,39 @@ class MeshChatController(
     }
 
     private fun hydrateConversationE2e(conv: MeshConversation): MeshConversation {
-        if (conv.isChannel) return conv.copy(extraEncryptionEnabled = false, peerHasE2eKey = false, peerKeyChanged = false, safetyCode = null)
+        if (conv.isChannel) {
+            return conv.copy(
+                extraEncryptionEnabled = false,
+                peerHasE2eKey = false,
+                peerKeyChanged = false,
+                safetyCode = null,
+                boundContactName = null,
+                boundContactVerified = false,
+            )
+        }
         val peerNode = conv.peerNodeNum ?: return conv
-        val peer = peersByNode[peerNode] ?: return conv.copy(peerHasE2eKey = false, peerKeyChanged = false, safetyCode = null)
+        val peer = peersByNode[peerNode] ?: return conv.copy(
+            peerHasE2eKey = false,
+            peerKeyChanged = false,
+            safetyCode = null,
+            boundContactName = null,
+            boundContactVerified = false,
+        )
         val safety = runCatching {
             val pub = decodeB64(peer.peerPubKeyB64)
             KeylineMeshE2e.formatSafetyCode(KeylineMeshE2e.safetyCodeForPair(myKeyPair.publicKey, pub))
         }.getOrNull()
+        val liveBound = peer.keylineIdentityPubB64?.let { b64 ->
+            runCatching { contactBinding.findContact(decodeB64(b64)) }.getOrNull()
+        }
+        val effectiveKeyChanged = peer.keyChanged || (liveBound?.keyChanged == true)
         return conv.copy(
             extraEncryptionEnabled = peer.extraEncryptionEnabled,
             peerHasE2eKey = true,
-            peerKeyChanged = peer.keyChanged,
+            peerKeyChanged = effectiveKeyChanged,
             safetyCode = safety,
+            boundContactName = liveBound?.name ?: peer.boundContactName,
+            boundContactVerified = liveBound?.verified ?: peer.boundContactVerified,
         )
     }
 
@@ -816,19 +906,25 @@ class MeshChatController(
 
     private fun persistCurrentState() {
         val s = _state.value
-        store.save(
-            PersistedMeshState(
-                version = 2,
-                savedRadio = s.savedRadio,
-                myNodeNum = s.myNodeNum,
-                myE2ePrivKeyB64 = encodeB64(myKeyPair.privateKey),
-                myE2ePubKeyB64 = encodeB64(myKeyPair.publicKey),
-                e2ePeers = peersByNode.values.toList(),
-                channels = s.channels,
-                nodes = s.nodes,
-                conversations = s.conversations,
-            )
+        val snapshot = PersistedMeshState(
+            version = 2,
+            savedRadio = s.savedRadio,
+            myNodeNum = s.myNodeNum,
+            myE2ePrivKeyB64 = encodeB64(myKeyPair.privateKey),
+            myE2ePubKeyB64 = encodeB64(myKeyPair.publicKey),
+            e2ePeers = peersByNode.values.toList(),
+            channels = s.channels,
+            nodes = s.nodes,
+            conversations = s.conversations,
         )
+        val disp = persistDispatcher
+        if (disp == null) {
+            store.save(snapshot)
+        } else {
+            scope.launch(disp) {
+                persistMutex.withLock { store.save(snapshot) }
+            }
+        }
     }
 
     private fun nextPacketId(): Long {

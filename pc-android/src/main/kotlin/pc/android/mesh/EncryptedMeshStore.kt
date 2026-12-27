@@ -165,6 +165,10 @@ class EncryptedMeshStore(
                         put("highestRecvSeq", p.highestRecvSeq)
                         put("recvWindowMask", p.recvWindowMask)
                         put("extraEncryptionEnabled", p.extraEncryptionEnabled)
+                        p.keylineIdentityPubB64?.let { put("keylineIdentityPubB64", it) }
+                        p.boundContactName?.let { put("boundContactName", it) }
+                        p.boundKeylineNumber?.let { put("boundKeylineNumber", it) }
+                        put("boundContactVerified", p.boundContactVerified)
                     })
                 }
             })
@@ -257,6 +261,10 @@ class EncryptedMeshStore(
                     highestRecvSeq = p["highestRecvSeq"]?.jsonPrimitive?.longOrNull ?: 0L,
                     recvWindowMask = p["recvWindowMask"]?.jsonPrimitive?.longOrNull ?: 0L,
                     extraEncryptionEnabled = p["extraEncryptionEnabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+                    keylineIdentityPubB64 = p["keylineIdentityPubB64"]?.jsonPrimitive?.contentOrNull,
+                    boundContactName = p["boundContactName"]?.jsonPrimitive?.contentOrNull,
+                    boundKeylineNumber = p["boundKeylineNumber"]?.jsonPrimitive?.contentOrNull,
+                    boundContactVerified = p["boundContactVerified"]?.jsonPrimitive?.booleanOrNull ?: false,
                 )
             } ?: emptyList()
             val channels = (o["channels"] as? JsonArray)?.mapNotNull { el ->

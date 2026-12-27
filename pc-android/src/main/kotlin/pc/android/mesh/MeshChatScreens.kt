@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -30,7 +32,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pc.android.home.KeylineColors
+import pc.android.IdentityRepository
+import pc.android.PrivateNumberActivity
 import pc.android.ui.QrCode
+import pc.android.ui.QrScannerView
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -56,10 +62,18 @@ fun MeshChatScreen(
     var showNodePicker by rememberSaveable { mutableStateOf(false) }
     var showMyKey by rememberSaveable { mutableStateOf(false) }
     var showPeerKeyForConv by rememberSaveable { mutableStateOf<String?>(null) }
+    val draftsByConv = remember { mutableStateMapOf<String, String>() }
 
     val active = state.activeConversation
     val peerKeyConv = showPeerKeyForConv?.let { id -> state.conversations.firstOrNull { it.id == id } }
 
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(KeylineColors.Obsidian)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .testTag("kl-mesh-safe-root"),
+    ) {
     when {
         showMyKey -> MeshMyKeyView(
             keyCard = state.myKeyCard,
@@ -98,6 +112,8 @@ fun MeshChatScreen(
         active != null -> MeshConversationView(
             conversation = active,
             connection = state.connection,
+            draft = draftsByConv[active.id] ?: "",
+            onDraftChange = { draftsByConv[active.id] = it },
             onBack = { controller.closeConversation() },
             onOpenPeerKey = { showPeerKeyForConv = active.id },
             onSend = { text -> controller.sendMessage(active.id, text) },
@@ -114,6 +130,7 @@ fun MeshChatScreen(
             onNewDirectChat = { showNodePicker = true },
             onDismissError = { controller.dismissError() },
         )
+    }
     }
 }
 
@@ -309,12 +326,13 @@ private fun MeshConversationRow(conv: MeshConversation, onClick: () -> Unit) {
 private fun MeshConversationView(
     conversation: MeshConversation,
     connection: MeshConnectionState,
+    draft: String,
+    onDraftChange: (String) -> Unit,
     onBack: () -> Unit,
     onOpenPeerKey: () -> Unit,
     onSend: (String) -> MeshChatController.SendResult,
     onRetry: (String) -> MeshChatController.SendResult,
 ) {
-    var draft by rememberSaveable(conversation.id) { mutableStateOf("") }
     var sendError by remember(conversation.id) { mutableStateOf<String?>(null) }
     val maxBytes = if (!conversation.isChannel && conversation.extraEncryptionEnabled) {
         KeylineMeshE2e.MAX_E2E_PLAINTEXT_BYTES
@@ -335,6 +353,8 @@ private fun MeshConversationView(
             Column(Modifier.weight(1f)) {
                 Text(conversation.title, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val subtitle = when {
+                    conversation.isActivelyKeylineEncrypted && conversation.boundContactVerified ->
+                        "${MeshChatCopy.EXTRA_ENCRYPTED_BADGE} · Verified"
                     conversation.isActivelyKeylineEncrypted -> MeshChatCopy.EXTRA_ENCRYPTED_BADGE
                     conversation.isChannel -> MeshChatCopy.LESS_PRIVATE_WARNING
                     else -> MeshChatCopy.DIRECT_CHAT_NOTE
@@ -431,7 +451,7 @@ private fun MeshConversationView(
                     }
                     BasicTextField(
                         value = draft,
-                        onValueChange = { draft = it; sendError = null },
+                        onValueChange = { onDraftChange(it); sendError = null },
                         textStyle = TextStyle(color = KeylineColors.Text, fontSize = 15.sp),
                         cursorBrush = SolidColor(KeylineColors.Accent),
                         modifier = Modifier.fillMaxWidth().testTag("kl-mesh-input"),
@@ -444,7 +464,7 @@ private fun MeshConversationView(
                         .background(if (canSend) KeylineColors.Accent else KeylineColors.SurfaceHigh)
                         .clickable(enabled = canSend) {
                             when (val res = onSend(draft)) {
-                                is MeshChatController.SendResult.Queued -> { draft = ""; sendError = null }
+                                is MeshChatController.SendResult.Queued -> { onDraftChange(""); sendError = null }
                                 is MeshChatController.SendResult.Rejected -> { sendError = res.reason }
                                 is MeshChatController.SendResult.Blocked -> { sendError = res.reason }
                             }
@@ -472,7 +492,7 @@ private fun MeshMyKeyView(keyCard: String, onClose: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxSize().background(KeylineColors.Obsidian).padding(16.dp).testTag("kl-mesh-my-key-sheet"),
+        Modifier.fillMaxSize().background(KeylineColors.Obsidian).verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-mesh-my-key-sheet"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -520,15 +540,37 @@ private fun MeshPeerKeyView(
     onClose: () -> Unit,
 ) {
     var pasted by rememberSaveable(conversation.id) { mutableStateOf("") }
+    var scanning by rememberSaveable(conversation.id) { mutableStateOf(false) }
     var statusMsg by remember(conversation.id) { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).padding(16.dp).testTag("kl-mesh-peer-key-sheet")) {
+    fun importAndReport(raw: String) {
+        when (val r = onImportKey(raw)) {
+            is MeshChatController.KeyImportResult.Added -> { pasted = ""; statusMsg = "Key saved. Extra encryption is on." }
+            is MeshChatController.KeyImportResult.Unchanged -> { pasted = ""; statusMsg = "Key matches." }
+            is MeshChatController.KeyImportResult.KeyChanged -> { pasted = ""; statusMsg = MeshChatCopy.KEY_CHANGED_WARNING }
+            is MeshChatController.KeyImportResult.Invalid -> { statusMsg = r.reason }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(KeylineColors.Obsidian).verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-mesh-peer-key-sheet"),
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Extra encryption", color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             TextButton(onClick = onClose) { Text("Close", color = KeylineColors.Accent) }
         }
         Spacer(Modifier.height(8.dp))
         Text(MeshChatCopy.EXTRA_ENCRYPTED_NOTE, color = KeylineColors.Muted, fontSize = 12.sp)
+        conversation.boundContactName?.let { name ->
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (conversation.boundContactVerified) "Verified KeyLine contact: $name" else "KeyLine contact: $name (unverified)",
+                color = if (conversation.boundContactVerified) KeylineColors.Accent else KeylineColors.Amber,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.testTag("kl-mesh-bound-contact"),
+            )
+        }
         Spacer(Modifier.height(12.dp))
 
         if (conversation.peerKeyChanged) {
@@ -568,7 +610,30 @@ private fun MeshPeerKeyView(
             Spacer(Modifier.height(14.dp))
         }
 
-        Text("Paste contact's klmesh1: key", color = KeylineColors.Muted, fontSize = 13.sp)
+        if (scanning) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KeylineColors.Surface).padding(12.dp).testTag("kl-mesh-qr-scanner-box"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Point camera at contact's key QR", color = KeylineColors.Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                QrScannerView(onResult = { scanned ->
+                    scanning = false
+                    importAndReport(scanned)
+                })
+                Spacer(Modifier.height(10.dp))
+                MeshPillButton("Cancel scan", "kl-mesh-scan-cancel", primary = false, onClick = { scanning = false }, modifier = Modifier.fillMaxWidth())
+            }
+            Spacer(Modifier.height(12.dp))
+        } else {
+            MeshPillButton("Scan QR", "kl-mesh-scan-peer-key", primary = true, onClick = {
+                statusMsg = null
+                scanning = true
+            }, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
+        }
+
+        Text("Or paste contact's key", color = KeylineColors.Muted, fontSize = 13.sp)
         Spacer(Modifier.height(6.dp))
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KeylineColors.SurfaceHigh).padding(12.dp),
@@ -583,13 +648,8 @@ private fun MeshPeerKeyView(
             )
         }
         Spacer(Modifier.height(10.dp))
-        MeshPillButton("Save key", "kl-mesh-save-peer-key", primary = true, onClick = {
-            when (val r = onImportKey(pasted)) {
-                is MeshChatController.KeyImportResult.Added -> { pasted = ""; statusMsg = "Key saved. Extra encryption is on." }
-                is MeshChatController.KeyImportResult.Unchanged -> { pasted = ""; statusMsg = "Key matches." }
-                is MeshChatController.KeyImportResult.KeyChanged -> { pasted = ""; statusMsg = MeshChatCopy.KEY_CHANGED_WARNING }
-                is MeshChatController.KeyImportResult.Invalid -> { statusMsg = r.reason }
-            }
+        MeshPillButton("Save key", "kl-mesh-save-peer-key", primary = false, onClick = {
+            importAndReport(pasted)
         }, modifier = Modifier.fillMaxWidth())
 
         statusMsg?.let { m ->
@@ -766,11 +826,29 @@ private fun formatShortTime(ms: Long): String {
 @Composable
 fun MeshChatScreenForApp(onBack: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
-    val controller = remember(ctx) {
-        MeshChatController(
-            transport = AndroidBleMeshTransport(ctx),
-            store = EncryptedMeshStore.forContext(ctx),
+    val controllerState = produceState<MeshChatController?>(initialValue = null, ctx) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val contactBinding = runCatching {
+                val idRepo = IdentityRepository(File(ctx.noBackupFilesDir, "pc-identity"), PrivateNumberActivity.wrapperFactory(ctx))
+                IdentityRepositoryContactBindingProvider(idRepo)
+            }.getOrElse { object : KeylineContactBindingProvider {} }
+            MeshChatController(
+                transport = AndroidBleMeshTransport(ctx),
+                store = EncryptedMeshStore.forContext(ctx),
+                contactBinding = contactBinding,
+                persistDispatcher = kotlinx.coroutines.Dispatchers.IO,
+            )
+        }
+    }
+    val controller = controllerState.value
+    if (controller == null) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(KeylineColors.Obsidian)
+                .windowInsetsPadding(WindowInsets.safeDrawing),
         )
+        return
     }
     DisposableEffect(controller) {
         onDispose { controller.close() }

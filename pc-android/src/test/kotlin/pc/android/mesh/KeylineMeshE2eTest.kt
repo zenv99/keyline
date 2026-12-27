@@ -1,6 +1,7 @@
 package pc.android.mesh
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
@@ -9,7 +10,12 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import pc.android.IdentityRepository
+import pc.identity.IdentityKeyPair
+import pc.identity.SeedWrapper
+import pc.identity.VerifyMethod
 import java.io.File
+import java.util.Base64
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class KeylineMeshE2eTest {
@@ -26,6 +32,13 @@ class KeylineMeshE2eTest {
         override fun disconnect() {}
         override fun sendToRadio(bytes: ByteArray): Boolean { sentToRadio += bytes.copyOf(); return true }
         fun emit(ev: MeshTransportEvent) { flow.tryEmit(ev) }
+    }
+
+    private object TestSeedWrapper : SeedWrapper {
+        override val hardwareBacked: Boolean = false
+        override val strongBox: Boolean = false
+        override fun wrap(seed: ByteArray): ByteArray = seed.copyOf()
+        override fun unwrap(blob: ByteArray): ByteArray = blob.copyOf()
     }
 
     private fun newStore(dir: File): EncryptedMeshStore =
@@ -57,6 +70,7 @@ class KeylineMeshE2eTest {
         val parsed = KeylineMeshE2e.parseKeyCard(card)!!
         assertArrayEquals(alice.publicKey, parsed.publicKey)
         assertEquals(0x11223344L, parsed.nodeNum)
+        assertNull(parsed.keylineIdentityPub)
         assertNull(KeylineMeshE2e.parseKeyCard("not-a-key"))
         assertNull(KeylineMeshE2e.parseKeyCard("klmesh1:AAAA"))
 
@@ -66,16 +80,44 @@ class KeylineMeshE2eTest {
         assertEquals(s1, s2)
     }
 
-    @Test fun encrypt_decrypt_tamper_and_out_of_order_fragmentation() {
+    @Test fun key_card_identity_binding_and_signature_verification() {
+        val aliceMesh = KeylineMeshE2e.generateKeyPair()
+        val aliceId = IdentityKeyPair.generate()
+        val card = KeylineMeshE2e.encodeKeyCard(aliceMesh.publicKey, 0x11223344L, identity = aliceId)
+        assertTrue(card.startsWith("klmesh1:"))
+
+        val parsed = KeylineMeshE2e.parseKeyCard(card)!!
+        assertArrayEquals(aliceMesh.publicKey, parsed.publicKey)
+        assertEquals(0x11223344L, parsed.nodeNum)
+        assertArrayEquals(aliceId.publicKey.bytes, parsed.keylineIdentityPub)
+
+        // Tampering with 1 bit of the signature or HPKE public key must fail verification.
+        val raw = Base64.getUrlDecoder().decode(card.removePrefix("klmesh1:"))
+        val badSig = raw.copyOf().also { it[it.size - 1] = (it[it.size - 1].toInt() xor 0x01).toByte() }
+        assertNull(KeylineMeshE2e.parseKeyCard("klmesh1:" + Base64.getUrlEncoder().withoutPadding().encodeToString(badSig)))
+
+        val badPub = raw.copyOf().also { it[5] = (it[5].toInt() xor 0x80).toByte() }
+        assertNull(KeylineMeshE2e.parseKeyCard("klmesh1:" + Base64.getUrlEncoder().withoutPadding().encodeToString(badPub)))
+    }
+
+    @Test fun hpke_encrypt_decrypt_tamper_and_out_of_order_fragmentation() {
         val alice = KeylineMeshE2e.generateKeyPair()
         val bob = KeylineMeshE2e.generateKeyPair()
+        val charlie = KeylineMeshE2e.generateKeyPair()
         // 500 bytes requires 3 fragments (167 + 167 + 166), each strictly <= 233 bytes.
         val longMsg = "KeyLine-Secret-".repeat(34).take(500)
         val frags = KeylineMeshE2e.encryptMessage(alice.privateKey, alice.publicKey, bob.publicKey, msgSeq = 1L, plaintextUtf8 = longMsg.toByteArray())
         assertEquals(3, frags.size)
-        frags.forEach { assertTrue("Fragment ${it.size} exceeds 233 bytes", it.size <= MeshtasticProtocol.MAX_TEXT_PAYLOAD_BYTES) }
+        frags.forEach {
+            assertTrue("Fragment ${it.size} exceeds 233 bytes", it.size <= MeshtasticProtocol.MAX_TEXT_PAYLOAD_BYTES)
+            assertTrue("Missing KLH1 magic", KeylineMeshE2e.isHpkePayload(it))
+        }
 
-        // Tampering with ciphertext or header fails Poly1305 auth.
+        // Fresh HPKE encapsulation per encryption: two encryptions of the same message differ.
+        val frags2 = KeylineMeshE2e.encryptMessage(alice.privateKey, alice.publicKey, bob.publicKey, msgSeq = 1L, plaintextUtf8 = longMsg.toByteArray())
+        assertFalse(frags[0].contentEquals(frags2[0]))
+
+        // Tampering with ciphertext or header fails HPKE Poly1305 auth.
         val tamperedCt = frags[0].copyOf().also { it[it.size - 1] = (it[it.size - 1].toInt() xor 0x01).toByte() }
         assertEquals(
             KeylineMeshE2e.DecryptFragmentResult.AuthFailed,
@@ -85,6 +127,12 @@ class KeylineMeshE2eTest {
         assertEquals(
             KeylineMeshE2e.DecryptFragmentResult.AuthFailed,
             KeylineMeshE2e.decryptFragment(bob.privateKey, bob.publicKey, alice.publicKey, tamperedHeader),
+        )
+
+        // Wrong receiver fails HPKE auth.
+        assertEquals(
+            KeylineMeshE2e.DecryptFragmentResult.AuthFailed,
+            KeylineMeshE2e.decryptFragment(charlie.privateKey, charlie.publicKey, alice.publicKey, frags[0]),
         )
 
         // Reflection back to sender fails.
@@ -105,27 +153,46 @@ class KeylineMeshE2eTest {
         assertEquals(longMsg, assembled!!.toString(Charsets.UTF_8))
     }
 
-    @Test fun end_to_end_controller_replay_protection_fragment_acks_and_persistence() {
+    @Test fun end_to_end_controller_verified_contact_binding_replay_protection_and_persistence() {
+        val aliceIdRepo = IdentityRepository(tmp.newFolder("alice-id"), TestSeedWrapper)
+        val bobIdRepo = IdentityRepository(tmp.newFolder("bob-id"), TestSeedWrapper)
+        val aliceIdState = aliceIdRepo.create()
+        val bobIdState = bobIdRepo.create()
+        // Alice has verified Bob in KeyLine; Bob has verified Alice.
+        aliceIdRepo.markVerified("Bob", bobIdState.publicKey, VerifyMethod.QR_IN_PERSON)
+        bobIdRepo.markVerified("Alice", aliceIdState.publicKey, VerifyMethod.QR_IN_PERSON)
+
         val aliceT = FakeTransport()
         val bobT = FakeTransport()
         val aliceDir = tmp.newFolder("alice")
         val bobDir = tmp.newFolder("bob")
-        val alice = MeshChatController(aliceT, newStore(aliceDir), scope = TestScope(UnconfinedTestDispatcher()))
-        val bob = MeshChatController(bobT, newStore(bobDir), scope = TestScope(UnconfinedTestDispatcher()))
+        val alice = MeshChatController(
+            aliceT, newStore(aliceDir),
+            scope = TestScope(UnconfinedTestDispatcher()),
+            contactBinding = IdentityRepositoryContactBindingProvider(aliceIdRepo),
+        )
+        val bob = MeshChatController(
+            bobT, newStore(bobDir),
+            scope = TestScope(UnconfinedTestDispatcher()),
+            contactBinding = IdentityRepositoryContactBindingProvider(bobIdRepo),
+        )
 
         val aliceNode = 0x10000001L
         val bobNode = 0x20000002L
         connectController(alice, aliceT, aliceNode, bobNode)
         connectController(bob, bobT, bobNode, aliceNode)
 
-        // Exchange KeyLine mesh key cards beforehand.
+        // Exchange KeyLine-identity-bound mesh key cards.
         assertTrue(alice.importPeerKey(bobNode, bob.myKeyCard()) is MeshChatController.KeyImportResult.Added)
         assertTrue(bob.importPeerKey(aliceNode, alice.myKeyCard()) is MeshChatController.KeyImportResult.Added)
 
         val aliceDmId = alice.openOrCreateDirectChat(bobNode)
-        assertTrue(alice.state.value.conversations.first { it.id == aliceDmId }.isActivelyKeylineEncrypted)
+        val aliceConv = alice.state.value.conversations.first { it.id == aliceDmId }
+        assertTrue(aliceConv.isActivelyKeylineEncrypted)
+        assertEquals("Bob", aliceConv.boundContactName)
+        assertTrue(aliceConv.boundContactVerified)
 
-        // Send a 400-byte encrypted message (3 fragments over PRIVATE_APP = 256).
+        // Send a 400-byte HPKE-encrypted message (3 fragments over PRIVATE_APP = 256).
         val secretText = "Confidential flight plan ".repeat(16).trim()
         val res = alice.sendMessage(aliceDmId, secretText)
         assertTrue(res is MeshChatController.SendResult.Queued)
@@ -138,6 +205,7 @@ class KeylineMeshE2eTest {
         sentPackets.forEach {
             assertEquals(MeshtasticProtocol.PortNum.PRIVATE_APP, it.decoded?.portnum)
             assertTrue(it.decoded!!.payload.size <= MeshtasticProtocol.MAX_TEXT_PAYLOAD_BYTES)
+            assertTrue(KeylineMeshE2e.isHpkePayload(it.decoded.payload))
             assertFalse(it.decoded.payload.toString(Charsets.ISO_8859_1).contains("Confidential"))
         }
 
@@ -149,14 +217,29 @@ class KeylineMeshE2eTest {
         assertEquals(1, bobConv.messages.size)
         assertEquals(secretText, bobConv.messages.first().body)
         assertTrue(bobConv.messages.first().isKeylineEncrypted)
+        assertEquals("Alice", bobConv.boundContactName)
+        assertTrue(bobConv.boundContactVerified)
         assertEquals(1, bobConv.unreadCount)
 
+        // Unauthenticated spoofed radio packet with wrong key tag is dropped without locking out the peer.
+        val eve = KeylineMeshE2e.generateKeyPair()
+        val spoofed = KeylineMeshE2e.encryptMessage(eve.privateKey, eve.publicKey, alice.state.value.myKeyCard.let { KeylineMeshE2e.parseKeyCard(it)!!.publicKey }, 99L, "spoof".toByteArray()).first()
+        val spoofPkt = MeshPacket(from = aliceNode, to = bobNode, decoded = MeshData(portnum = MeshtasticProtocol.PortNum.PRIVATE_APP, payload = spoofed), id = 7777L)
+        bobT.emit(MeshTransportEvent.FromRadioPacket(encodeFromRadio { writeBytes(2, spoofPkt.encode()) }))
+        assertFalse(bob.state.value.conversations.first { it.id == bobDmId }.peerKeyChanged)
+
         // Replay of the exact same 3 fragments is rejected (even after Bob restarts).
-        val bobReloaded = MeshChatController(FakeTransport(), newStore(bobDir), scope = TestScope(UnconfinedTestDispatcher()))
+        val bobReloaded = MeshChatController(
+            FakeTransport(), newStore(bobDir),
+            scope = TestScope(UnconfinedTestDispatcher()),
+            contactBinding = IdentityRepositoryContactBindingProvider(bobIdRepo),
+        )
         for (p in sentPackets) {
             bobReloaded.handleTransportEvent(MeshTransportEvent.FromRadioPacket(encodeFromRadio { writeBytes(2, p.encode()) }))
         }
-        assertEquals(1, bobReloaded.state.value.conversations.first { it.id == bobDmId }.messages.size)
+        val reloadedConv = bobReloaded.state.value.conversations.first { it.id == bobDmId }
+        assertEquals(1, reloadedConv.messages.size)
+        assertTrue(reloadedConv.boundContactVerified)
 
         // Multi-fragment ACK tracking: stays SENT_TO_RADIO until all 3 fragments are ACKed.
         for (i in sentPackets.indices) {
@@ -203,5 +286,76 @@ class KeylineMeshE2eTest {
         assertTrue(controller.acceptChangedPeerKey(peerNode))
         assertTrue(controller.sendMessage(dmId, "Verified now") is MeshChatController.SendResult.Queued)
         assertEquals(1, transport.sentToRadio.size)
+    }
+
+    @Test fun upgrade_preserves_existing_v1_v2_data_and_handles_disconnect_reconnect() {
+        val dir = tmp.newFolder("upgrade-reconn")
+        val cipher = AesGcmMeshCipher(ByteArray(32) { (it * 13 + 1).toByte() })
+        val store = EncryptedMeshStore(dir, cipher)
+
+        // Simulate a legacy v1 encrypted store (no E2E keys or contact binding fields yet).
+        val legacyJson = """
+            {"version":1,"myNodeNum":268435457,"savedRadio":{"name":"Heltec V3","address":"AA:BB:CC:DD:EE:99"},
+             "channels":[{"index":0,"name":"LongFast","role":"PRIMARY","security":"DEFAULT_PUBLIC_KEY","uplinkEnabled":false}],
+             "nodes":[{"nodeNum":536870914,"longName":"Bob Radio","shortName":"BOB","lastHeardSec":100,"hasPublicKey":false,"channelIndex":0,"isUnmessagable":false}],
+             "conversations":[{"id":"mesh-ch-0","isChannel":true,"channelIndex":0,"title":"LongFast","isDefaultPublic":true,"unreadCount":1,
+               "lastMessagePreview":"Legacy hello","lastMessageAtMs":1000,
+               "messages":[{"id":"m1","packetId":10,"conversationId":"mesh-ch-0","senderNodeNum":536870914,"senderName":"Bob Radio",
+                 "body":"Legacy hello","timestampMs":1000,"isFromMe":false,"status":"DELIVERED","channelIndex":0,"isPkiEncrypted":false}]}]}
+        """.trimIndent()
+        File(dir, "mesh-state.enc").writeBytes(cipher.encrypt(legacyJson.toByteArray(Charsets.UTF_8)))
+
+        val t = FakeTransport()
+        val ctrl = MeshChatController(t, store, scope = TestScope(UnconfinedTestDispatcher()))
+        // Legacy radio, channel, and message are preserved on upgrade, and new HPKE keypair is generated.
+        assertEquals("Heltec V3", ctrl.state.value.savedRadio?.name)
+        assertEquals("Legacy hello", ctrl.state.value.conversations.first { it.id == "mesh-ch-0" }.messages.first().body)
+        assertTrue(ctrl.myKeyCard().startsWith("klmesh1:"))
+
+        // Connect, enable E2E, disconnect, verify failed encrypted retry never downgrades or loses message, then reconnect.
+        val peerNode = 0x20000002L
+        connectController(ctrl, t, 0x10000001L, peerNode)
+        val peerKey = KeylineMeshE2e.generateKeyPair()
+        assertTrue(ctrl.importPeerKey(peerNode, KeylineMeshE2e.encodeKeyCard(peerKey.publicKey)) is MeshChatController.KeyImportResult.Added)
+        val dmId = ctrl.openOrCreateDirectChat(peerNode)
+
+        // Disconnect radio mid-session -> sending fails cleanly, reconnect restores connection & keeps E2E state.
+        t.emit(MeshTransportEvent.Disconnected("Bluetooth link lost"))
+        assertTrue(ctrl.state.value.connection is MeshConnectionState.Disconnected)
+        assertTrue(ctrl.sendMessage(dmId, "Offline msg") is MeshChatController.SendResult.Rejected)
+
+        // Reconnect saved radio -> E2E key & encrypted sending work immediately.
+        ctrl.reconnectSaved()
+        connectController(ctrl, t, 0x10000001L, peerNode)
+        assertTrue(ctrl.sendMessage(dmId, "Back online") is MeshChatController.SendResult.Queued)
+        assertEquals(1, t.sentToRadio.size)
+    }
+
+    @Test fun off_main_persistence_runs_on_supplied_dispatcher() {
+        val saveThreads = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val trackingStore = object : MeshStore {
+            override fun load(): PersistedMeshState = PersistedMeshState()
+            override fun save(state: PersistedMeshState) {
+                saveThreads += Thread.currentThread().name
+                latch.countDown()
+            }
+            override fun clear() {}
+        }
+        val bgExec = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "mesh-bg-io-test") }
+        try {
+            val bgDisp = bgExec.asCoroutineDispatcher()
+            val ctrl = MeshChatController(
+                FakeTransport(),
+                trackingStore,
+                scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + bgDisp),
+                persistDispatcher = bgDisp,
+            )
+            assertTrue("Expected async save on background dispatcher", latch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue("Expected save on mesh-bg-io-test, got $saveThreads", saveThreads.any { it.startsWith("mesh-bg-io-test") })
+            ctrl.close()
+        } finally {
+            bgExec.shutdownNow()
+        }
     }
 }

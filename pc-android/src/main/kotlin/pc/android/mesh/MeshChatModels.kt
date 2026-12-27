@@ -4,7 +4,7 @@ package pc.android.mesh
  * Domain models for native Meshtastic text chat in KeyLine.
  *
  * Supports both regular Meshtastic chats (labeled less private) and optional one-to-one
- * extra KeyLine encryption (KLM1 over PRIVATE_APP) with explicit key exchange, replay protection,
+ * extra KeyLine encryption (RFC 9180 HPKE mode_auth / KLH1 over PRIVATE_APP) with explicit key exchange, replay protection,
  * key-change blocking, and no silent fallback.
  */
 object MeshChatCopy {
@@ -106,6 +106,10 @@ data class MeshE2ePeerState(
     val highestRecvSeq: Long = 0L,
     val recvWindowMask: Long = 0L,
     val extraEncryptionEnabled: Boolean = true,
+    val keylineIdentityPubB64: String? = null,
+    val boundContactName: String? = null,
+    val boundKeylineNumber: String? = null,
+    val boundContactVerified: Boolean = false,
 )
 
 data class MeshChatMessage(
@@ -141,6 +145,8 @@ data class MeshConversation(
     val peerHasE2eKey: Boolean = false,
     val peerKeyChanged: Boolean = false,
     val safetyCode: String? = null,
+    val boundContactName: String? = null,
+    val boundContactVerified: Boolean = false,
 ) {
     /** True only when extra KeyLine encryption is actually active and the pinned key has not changed. */
     val isActivelyKeylineEncrypted: Boolean
