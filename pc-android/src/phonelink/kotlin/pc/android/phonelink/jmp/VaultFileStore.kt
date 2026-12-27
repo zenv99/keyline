@@ -243,7 +243,10 @@ class VaultFileStore(
 
     companion object {
         private val fileVersions = ConcurrentHashMap<String, AtomicLong>()
-        private fun versionOf(key: String): Long = fileVersions[key]?.get() ?: 0L
+        private fun versionOf(key: String): Long = (fileVersions[key]?.get() ?: 0L) + restoreEpoch.get()
+        private val restoreEpoch = AtomicLong(0L)
+        /** 2.2.47: backup restore replaced vault files on disk. Every cached read is dropped on its next use. */
+        fun invalidateAllAfterRestore() { restoreEpoch.incrementAndGet() }
         private fun bumpVersion(key: String): Long = fileVersions.computeIfAbsent(key) { AtomicLong(0L) }.incrementAndGet()
         fun newWriterExecutor(threadName: String): ExecutorService = Executors.newSingleThreadExecutor { r ->
             Thread(r, threadName).apply { isDaemon = true }

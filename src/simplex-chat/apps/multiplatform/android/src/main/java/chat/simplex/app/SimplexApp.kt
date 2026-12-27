@@ -57,6 +57,8 @@ class SimplexApp: Application(), LifecycleEventObserver {
 
   override fun onCreate() {
     super.onCreate()
+    // KeyLine 2.2.47: if a backup restore stopped midway, put the previous data back before the chat database opens.
+    runCatching { pc.android.home.keylineRecoverInterruptedRestore(this) }
     chat.simplex.common.KeylineDeliveryLog.init(filesDir) // KeyLine 2.2.17: always-on delivery log
     chat.simplex.common.KeylineDeliveryLog.log("app", "process start")
     KeylineMainWatchdog.start() // 2.2.43: logs where the main thread is stuck when it stalls (see KeylineMainWatchdog)

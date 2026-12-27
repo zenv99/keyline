@@ -49,7 +49,34 @@ object KeylineFullBackup {
         finally { tmp.delete() }
     }
 
-    fun readIdentity(archive: File): ByteArray? = ZipFile(archive).use { z -> z.getEntry(IDENTITY_ENTRY)?.let { e -> z.getInputStream(e).use(InputStream::readBytes) } }
+    fun readIdentity(archive: File): ByteArray? = readEntry(archive, IDENTITY_ENTRY)
+
+    fun readEntry(archive: File, name: String): ByteArray? = ZipFile(archive).use { z -> z.getEntry(name)?.let { e -> z.getInputStream(e).use(InputStream::readBytes) } }
+
+    /** 2.2.47: adds the identity entry and the complete-backup data entry (each replaces an older copy of itself). */
+    fun addEntriesInPlace(archive: File, entries: Map<String, ByteArray>) {
+        if (entries.isEmpty()) return
+        val tmp = File(archive.parentFile, archive.name + ".kl-tmp")
+        try {
+            ZipInputStream(archive.inputStream().buffered()).use { zin ->
+                ZipOutputStream(tmp.outputStream().buffered()).use { zout ->
+                    var e = zin.nextEntry
+                    val buf = ByteArray(64 * 1024)
+                    while (e != null) {
+                        val cur: ZipEntry = e
+                        if (cur.name !in entries) {
+                            zout.putNextEntry(ZipEntry(cur.name).also { n -> n.time = cur.time })
+                            if (!cur.isDirectory) { while (true) { val r = zin.read(buf); if (r < 0) break; zout.write(buf, 0, r) } }
+                            zout.closeEntry()
+                        }
+                        e = zin.nextEntry
+                    }
+                    for ((name, bytes) in entries) { zout.putNextEntry(ZipEntry(name)); zout.write(bytes); zout.closeEntry() }
+                }
+            }
+            if (!tmp.renameTo(archive)) tmp.copyTo(archive, overwrite = true)
+        } finally { tmp.delete() }
+    }
 
     /** Restores the identity from the backup. Throws on a wrong password. */
     fun restoreIdentity(repo: IdentityRepository, archive: File, passphrase: CharArray): RestoreResult {
