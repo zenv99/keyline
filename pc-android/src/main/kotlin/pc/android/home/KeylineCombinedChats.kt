@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,7 +27,8 @@ const val CONNECT_APP = "Connect"
 const val BRIDGES_ROW = "Bridges"
 const val MANAGE_APPS = "Manage apps"
 const val FILTER_ALL = "All"
-const val OTHER_APPS_NOTE = "Other apps are not as secure."
+const val OTHER_APPS = "Other apps"
+const val OTHER_APPS_NOTE = "Other apps are not as secure as KeyLine."
 const val BRIDGE_ROW_PREFIX = "bridge:"
 const val MESH_ROW_PREFIX = "mesh:"
 const val MESHTASTIC_LABEL = "Meshtastic"
@@ -128,111 +131,106 @@ object BridgeReadMarks {
     }
 }
 
+data class OtherAppLine(
+    val key: String,
+    val title: String,
+    val preview: String,
+    val unread: Int,
+    val linked: Boolean,
+)
+
+fun latestPreview(title: String, preview: String): String = when {
+    preview.isBlank() -> ""
+    title.isBlank() -> preview
+    preview.startsWith(title) -> preview
+    else -> "$title: $preview"
+}
+
 @Composable
-fun ConnectOtherAppsCard(
-    platforms: List<AddContactPlatform>,
-    onConnect: (AddContactPlatform) -> Unit,
-    showMeshtastic: Boolean = true,
-    onConnectMeshtastic: () -> Unit = {},
-) {
-    Column(
-        Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp)).background(KeylineColors.Surface)
-            .border(1.dp, KeylineColors.Outline, RoundedCornerShape(18.dp))
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-            .testTag("kl-connect-other-apps"),
+private fun UnreadBadge(count: Int, tag: String) {
+    if (count <= 0) return
+    Box(
+        Modifier.padding(start = 8.dp).defaultMinSize(22.dp, 22.dp).clip(CircleShape)
+            .background(KeylineColors.Accent).padding(horizontal = 6.dp).testTag(tag),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(CONNECT_OTHER_APPS, color = KeylineColors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(4.dp))
-        Text(OTHER_APPS_NOTE, color = KeylineColors.Muted, fontSize = 13.sp)
-        platforms.forEach { p ->
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).testTag("kl-connect-" + p.name.lowercase()),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(platformLabel(p), color = KeylineColors.Text, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                Text(
-                    CONNECT_APP,
-                    color = KeylineColors.Accent,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onConnect(p) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp).testTag("kl-connect-btn-" + p.name.lowercase()),
-                )
-            }
-        }
-        if (showMeshtastic) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).testTag("kl-connect-meshtastic"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(MESHTASTIC_LABEL, color = KeylineColors.Text, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                Text(
-                    CONNECT_APP,
-                    color = KeylineColors.Accent,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onConnectMeshtastic)
-                        .padding(horizontal = 8.dp, vertical = 6.dp).testTag("kl-connect-btn-meshtastic"),
-                )
-            }
-        }
+        Text(if (count > 99) "99+" else count.toString(), color = KeylineColors.AccentInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
-fun MeshtasticHomeRow(connected: Boolean, onOpen: () -> Unit) {
+fun OtherAppsHomeRow(unread: Int, onOpen: () -> Unit) {
     Row(
-        Modifier.padding(horizontal = 14.dp, vertical = 4.dp).fillMaxWidth()
+        Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth()
             .clip(RoundedCornerShape(16.dp)).background(KeylineColors.Surface)
-            .border(1.dp, KeylineColors.Outline, RoundedCornerShape(16.dp))
             .clickable(onClick = onOpen)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .testTag("kl-meshtastic-home"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(MESHTASTIC_LABEL, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Text(if (connected) "Manage ›" else CONNECT_APP, color = KeylineColors.Accent, fontSize = 15.sp)
-    }
-}
-
-@Composable
-fun BridgesManageRow(onManage: () -> Unit) {
-    Row(
-        Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp)).background(KeylineColors.Surface)
-            .border(1.dp, KeylineColors.Outline, RoundedCornerShape(16.dp))
-            .clickable(onClick = onManage)
             .padding(horizontal = 16.dp, vertical = 14.dp)
-            .testTag("kl-bridges-manage"),
+            .testTag("kl-other-apps-row"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(BRIDGES_ROW, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Text(MANAGE_APPS + " ›", color = KeylineColors.Accent, fontSize = 15.sp)
+        Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            repeat(2) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    repeat(2) {
+                        Box(Modifier.size(7.dp).clip(RoundedCornerShape(2.dp)).background(KeylineColors.Accent))
+                    }
+                }
+            }
+        }
+        Text(OTHER_APPS, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        UnreadBadge(unread, "kl-other-apps-unread")
+        Text("›", color = KeylineColors.Muted, fontSize = 20.sp, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
 @Composable
-fun ChatFilterRow(selected: ChatFilter, allUnread: Int, filters: List<ChatFilter>, onSelect: (ChatFilter) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp)
-            .testTag("kl-chat-filters"),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+fun OtherAppsScreen(
+    lines: List<OtherAppLine>,
+    onBack: () -> Unit,
+    onOpen: (OtherAppLine) -> Unit,
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onBack,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        filters.forEach { f ->
-            val on = f == selected
-            val label = if (f == ChatFilter.ALL && allUnread > 0) FILTER_ALL + "  " + (if (allUnread > 99) "99+" else allUnread.toString()) else f.label
-            Text(
-                label,
-                color = if (on) KeylineColors.AccentInk else KeylineColors.Text,
-                fontSize = 14.sp,
-                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.clip(CircleShape)
-                    .background(if (on) KeylineColors.Accent else KeylineColors.SurfaceHigh)
-                    .clickable { onSelect(f) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .testTag("kl-chat-filter-" + f.name.lowercase()),
-            )
+        KeylineTheme {
+            Column(
+                Modifier.fillMaxSize().background(KeylineColors.Obsidian)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .testTag("kl-other-apps-screen"),
+            ) {
+                SettingsBackTitle(OTHER_APPS, onBack = onBack, backTag = "kl-other-apps-back")
+                lines.forEach { line ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpen(line) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("kl-other-app-" + line.key),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(42.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(line.title.take(1), color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(line.title, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            if (line.preview.isNotBlank()) {
+                                Text(line.preview, color = KeylineColors.Muted, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
+                        }
+                        UnreadBadge(line.unread, "kl-other-app-unread-" + line.key)
+                        Text("›", color = KeylineColors.Muted, fontSize = 20.sp, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                Text(
+                    OTHER_APPS_NOTE,
+                    color = KeylineColors.Muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp).testTag("kl-other-apps-note"),
+                )
+            }
         }
     }
 }
@@ -256,14 +254,15 @@ fun CombinedHomeChats(
     val bridgesOn = pc.android.bridgesentry.BridgesEntry.AVAILABLE
     val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var summaries by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(emptyList<BridgeChatSummary>()) }
-    var linked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var linkedPlatforms by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(emptySet<AddContactPlatform>()) }
     var meshRows by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(emptyList<ChatRowUi>()) }
-    var meshLinked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    var meshHost by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
     var reload by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
-    var filter by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(ChatFilter.ALL.name) }
+    var otherOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var host by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
-    val platforms = androidx.compose.runtime.remember { addContactPlatforms().filter { it == AddContactPlatform.WHATSAPP || it == AddContactPlatform.SIGNAL || it == AddContactPlatform.IMESSAGE } }
+    var meshHost by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    val platforms = androidx.compose.runtime.remember {
+        addContactPlatforms().filter { it == AddContactPlatform.WHATSAPP || it == AddContactPlatform.SIGNAL || it == AddContactPlatform.IMESSAGE }
+    }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
@@ -272,93 +271,80 @@ fun CombinedHomeChats(
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
-    androidx.compose.runtime.LaunchedEffect(reload, host) {
+    androidx.compose.runtime.LaunchedEffect(reload, host, meshHost, otherOpen) {
         while (true) {
             val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                if (!bridgesOn) false to emptyList()
-                else pc.android.bridgesentry.BridgesEntry.anyLinked(ctx) to pc.android.bridgesentry.BridgesEntry.listHomeChats(ctx)
+                val chats = if (!bridgesOn) emptyList() else pc.android.bridgesentry.BridgesEntry.listHomeChats(ctx)
+                val linked = if (!bridgesOn) emptySet() else platforms.filter { pc.android.bridgesentry.BridgesEntry.isLinked(ctx, it) }.toSet()
+                Triple(chats, linked, loadMeshHome(ctx))
             }
-            linked = loaded.first
-            summaries = loaded.second
-            val mesh = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { loadMeshHome(ctx) }
-            meshLinked = mesh.first
-            meshRows = mesh.second
+            summaries = loaded.first
+            linkedPlatforms = loaded.second
+            meshRows = loaded.third.second
             kotlinx.coroutines.delay(3000)
         }
     }
-    val bridgeRows = summaries.map { s ->
-        ChatRowUi(
-            id = bridgeRowId(s.platform, s.accountId, s.chatId),
-            title = s.title.ifBlank { platformLabel(s.platform) },
-            preview = s.preview,
-            time = bridgeTime(s.lastMessageAtMs),
-            unread = s.unread,
-            deletable = false,
-            replyable = false,
-            platformLabel = platformLabel(s.platform),
-            sortMs = s.lastMessageAtMs,
+    val lines = buildList {
+        platforms.forEach { p ->
+            val chats = summaries.filter { it.platform == p }
+            val latest = chats.maxByOrNull { it.lastMessageAtMs }
+            add(
+                OtherAppLine(
+                    key = p.name.lowercase(),
+                    title = platformLabel(p),
+                    preview = latest?.let { latestPreview(it.title, it.preview) }.orEmpty(),
+                    unread = chats.sumOf { it.unread.coerceAtLeast(0) },
+                    linked = p in linkedPlatforms,
+                ),
+            )
+        }
+        val latestMesh = meshRows.maxByOrNull { it.sortMs }
+        add(
+            OtherAppLine(
+                key = "meshtastic",
+                title = MESHTASTIC_LABEL,
+                preview = latestMesh?.let { latestPreview(it.title, it.preview) }.orEmpty(),
+                unread = meshRows.sumOf { it.unread.coerceAtLeast(0) },
+                linked = true,
+            ),
         )
     }
-    val combined = combineChatRows(keylineRows, bridgeRows + meshRows, labelKeyline = true)
-    val anyLinked = linked || meshLinked
-    val selected = ChatFilter.entries.firstOrNull { it.name == filter } ?: ChatFilter.ALL
-    val shownFilter = if (anyLinked) selected else ChatFilter.ALL
-    val visible = filterCombined(combined, shownFilter)
-    val filters = buildList {
-        add(ChatFilter.ALL)
-        add(ChatFilter.KEYLINE)
-        platforms.forEach { add(filterFor(it)) }
-        add(ChatFilter.MESHTASTIC)
-    }
+    val otherUnread = lines.sumOf { it.unread }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            if (query.isBlank()) {
-                if (!anyLinked) ConnectOtherAppsCard(platforms, onConnect = { p -> host = "connect:" + p.name }, onConnectMeshtastic = { meshHost = "manage" })
-                else {
-                    if (bridgesOn) BridgesManageRow { host = "manage" }
-                    MeshtasticHomeRow(meshLinked) { meshHost = "manage" }
-                    ChatFilterRow(selected, unreadTotal(combined), filters) { filter = it.name }
-                }
-            }
+            if (query.isBlank()) OtherAppsHomeRow(otherUnread) { otherOpen = true }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 ChatRowsList(
-                    visible, query,
-                    onOpen = { r ->
-                        val meshId = parseMeshRowId(r.id)
-                        val parsed = parseBridgeRowId(r.id)
-                        if (meshId != null) meshHost = "chat:" + meshId
-                        else if (parsed == null) onOpenKeyline(r)
-                        else host = "chat:" + parsed.first.name + "\n" + parsed.third
-                    },
+                    keylineRows, query,
+                    onOpen = onOpenKeyline,
                     onSearchAction = onSearchAction,
-                    onDelete = onDelete?.let { cb -> { r -> if (!isBridgeRow(r.id) && !isMeshRow(r.id)) cb(r) } },
-                    onReply = onReply?.let { cb -> { r -> if (!isBridgeRow(r.id) && !isMeshRow(r.id)) cb(r) } },
-                    optionsMenu = optionsMenu?.let { menu -> { r, show -> if (!isBridgeRow(r.id) && !isMeshRow(r.id)) menu(r, show) } },
+                    onDelete = onDelete,
+                    onReply = onReply,
+                    optionsMenu = optionsMenu,
                     onGetConnected = onGetConnected,
                     deliveryFix = deliveryFix, onDeliveryFix = onDeliveryFix, keepRunning = keepRunning,
                     chatsPaused = chatsPaused, onTurnOnChats = onTurnOnChats,
                 )
             }
         }
-        if (meshHost.isNotEmpty()) {
-            val start = if (meshHost.startsWith("chat:")) meshHost.removePrefix("chat:").ifEmpty { null } else null
-            pc.android.mesh.MeshChatScreenForApp(
-                onBack = { meshHost = ""; reload++ },
-                startConversationId = start,
+        if (otherOpen && host.isEmpty() && meshHost.isEmpty()) {
+            OtherAppsScreen(
+                lines = lines,
+                onBack = { otherOpen = false },
+                onOpen = { line ->
+                    if (line.key == "meshtastic") meshHost = "manage"
+                    else host = "connect:" + line.key.uppercase()
+                },
             )
         }
+        if (meshHost.isNotEmpty()) {
+            pc.android.mesh.MeshChatScreenForApp(onBack = { meshHost = ""; reload++ })
+        }
         if (host.isNotEmpty()) {
-            val startPlatform = when {
-                host == "manage" -> null
-                host.startsWith("connect:") -> AddContactPlatform.entries.firstOrNull { it.name == host.removePrefix("connect:") }
-                host.startsWith("chat:") -> AddContactPlatform.entries.firstOrNull { it.name == host.removePrefix("chat:").substringBefore("\n") }
-                else -> null
-            }
-            val startChat = if (host.startsWith("chat:")) host.substringAfter("\n", "").ifEmpty { null } else null
+            val startPlatform = AddContactPlatform.entries.firstOrNull { it.name == host.removePrefix("connect:") }
             pc.android.bridgesentry.BridgesEntry.Host(
                 onBack = { host = ""; reload++ },
                 startPlatform = startPlatform,
-                startChatId = startChat,
             )
         }
     }

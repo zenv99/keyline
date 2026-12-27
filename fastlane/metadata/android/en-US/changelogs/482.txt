@@ -1,5 +1,3 @@
 KeyLine 2.2.47:
-- Connect other apps is on the Chats screen.
-- WhatsApp Signal iMessage and Meshtastic can be connected there.
-- Their chats show in the chat list.
-- Filters show All KeyLine WhatsApp Signal iMessage and Meshtastic.
+- Other apps is on the Chats screen.
+- WhatsApp Signal iMessage and Meshtastic open from Other apps.
