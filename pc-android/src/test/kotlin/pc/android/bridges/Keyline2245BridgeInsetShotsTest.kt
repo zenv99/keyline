@@ -143,11 +143,32 @@ class Keyline2245BridgeInsetShotsTest {
     }
 
     private fun openAddContact(platform: String) {
-        rule.onNodeWithTag("kl-fab").performClick()
-        rule.waitUntil(5_000) { has("kl-new-add-contact") }
-        rule.onNodeWithTag("kl-new-add-contact").performClick()
-        rule.waitUntil(5_000) { has("kl-add-contact-" + platform) }
-        rule.onNodeWithTag("kl-add-contact-" + platform).performClick()
+        // The new-action menu animates in, and a previous screen can leave Add contact already open.
+        rule.waitUntil(10_000) { has("kl-fab") || has("kl-add-contact") || has("kl-add-contact-" + platform) }
+        if (!has("kl-new-add-contact") && !has("kl-add-contact") && !has("kl-add-contact-" + platform) && has("kl-fab")) {
+            rule.onNodeWithTag("kl-fab").performClick()
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        try {
+            rule.waitUntil(10_000) { has("kl-new-add-contact") || has("kl-add-contact") || has("kl-add-contact-" + platform) }
+        } catch (e: Throwable) {
+            simulateInsets(0)
+            capture("2245-open-add-contact-FAILED", 0)
+            throw e
+        }
+        if (has("kl-new-add-contact")) {
+            rule.onNodeWithTag("kl-new-add-contact").performClick()
+            rule.waitUntil(10_000) { has("kl-add-contact-" + platform) || has("kl-add-contact") }
+        }
+        if (has("kl-add-contact-" + platform)) rule.onNodeWithTag("kl-add-contact-" + platform).performClick()
+    }
+
+    /** Clear only this Robolectric test store, so linked accounts from an earlier test cannot change Add contact. */
+    private fun clearTestBridgeStore() {
+        val dir = File(rule.activity.applicationContext.noBackupFilesDir, "pc-bridges")
+        dir.listFiles()?.forEach { it.delete() }
+        resetBridgeRuntime()
     }
 
     private fun seed(kind: BridgeKind, id: String, chatId: String) {
@@ -170,6 +191,7 @@ class Keyline2245BridgeInsetShotsTest {
     @org.junit.Before fun resetRuntimeBeforeTest() { resetBridgeRuntime() }
 
     @Test fun setup_screens_from_add_contact() {
+        clearTestBridgeStore()
         home()
         for ((p, tag) in listOf("whatsapp" to "kl-wa-warn-back", "signal" to "kl-sig-warn-back", "imessage" to "kl-bb-setup-back")) {
             openAddContact(p)
@@ -193,6 +215,7 @@ class Keyline2245BridgeInsetShotsTest {
     }
 
     @Test fun conversations_from_add_contact_with_keyboard() {
+        clearTestBridgeStore()
         home()
         val cases = listOf(
             Triple("whatsapp", BridgeKind.WHATSAPP, "whatsapp-primary" to "15559998888@s.whatsapp.net"),
