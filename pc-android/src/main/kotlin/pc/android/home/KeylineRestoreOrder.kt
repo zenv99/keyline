@@ -3,6 +3,8 @@ package pc.android.home
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
@@ -47,7 +49,7 @@ object KeylineRestoreOrder {
         makeRollbackCopy: () -> Unit,
         dropRollbackCopy: () -> Unit,
         replaceData: suspend () -> Unit,
-        rollback: suspend () -> Unit,
+        rollback: suspend (wasRunning: Boolean) -> Unit,
         restartChatIfWasRunning: suspend (wasRunning: Boolean) -> Unit,
         dropStaged: () -> Unit = {},
         onRefused: (stageFailed: Boolean) -> Unit = {},
@@ -62,6 +64,13 @@ object KeylineRestoreOrder {
                 try {
                     stopChatAndWait()
                     if (chatRunning()) throw IllegalStateException("chat still running")
+                } catch (e: CancellationException) {
+                    // Cancelled while stopping: put chat back if it had stopped, then let the cancellation through.
+                    withContext(NonCancellable) {
+                        dropStaged()
+                        if (!chatRunning()) KeylineRestoreHold.ownStart { restartChatIfWasRunning(true) }
+                    }
+                    throw e
                 } catch (e: Exception) {
                     dropStaged()
                     if (!chatRunning()) KeylineRestoreHold.ownStart { restartChatIfWasRunning(true) }
@@ -78,9 +87,15 @@ object KeylineRestoreOrder {
             return try {
                 replaceData()
                 Result.RESTORED
+            } catch (e: CancellationException) {
+                // Cancelled while replacing: roll back even though this job is cancelled, then let the cancellation through.
+                withContext(NonCancellable) {
+                    try { KeylineRestoreHold.ownStart { rollback(wasRunning) } } catch (e2: Exception) { }
+                }
+                throw e
             } catch (e: Exception) {
                 try {
-                    KeylineRestoreHold.ownStart { rollback() }
+                    KeylineRestoreHold.ownStart { rollback(wasRunning) }
                     Result.ROLLED_BACK
                 } catch (e2: Exception) {
                     Result.ROLLBACK_FAILED
@@ -90,4 +105,20 @@ object KeylineRestoreOrder {
             KeylineRestoreHold.end()
         }
     }
+}
+
+/**
+ * KeyLine 2.2.47: remembers whether chat was running before a restore stopped it.
+ * [observe] is the restore's chatRunning check, which is also called after the stop to confirm it; only the first
+ * answer is kept, so the later check cannot turn "was running" into false.
+ */
+class KeylineRestoreWasRunning {
+    private var saved: Boolean? = null
+
+    fun observe(running: Boolean): Boolean {
+        if (saved == null) saved = running
+        return running
+    }
+
+    fun wasRunning(): Boolean = saved == true
 }

@@ -39,6 +39,8 @@ class KeylineRestoreJournal(private val root: File, private val items: Map<Strin
     }
 
     private fun rollbackFiles() {
+        // 2.2.47: a restore that fully finished (state DONE) is kept; only its leftover copies are removed.
+        if (runCatching { state.readText().trim() }.getOrDefault("") == "DONE") { discard(); return }
         for ((name, f) in items) {
             val saved = File(prev, name)
             if (saved.exists()) {
@@ -55,6 +57,9 @@ class KeylineRestoreJournal(private val root: File, private val items: Map<Strin
     fun discard() { deleteRec(root) }
 
     fun pending(): Boolean = root.exists() && state.exists()
+
+    /** True when the restore fully finished and only cleanup of the copies was left. */
+    fun finished(): Boolean = root.exists() && runCatching { state.readText().trim() }.getOrDefault("") == "DONE"
 
     /** Called at app start, before the chat database is opened. */
     fun recover() {

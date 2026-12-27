@@ -1387,6 +1387,8 @@ private fun importKeylineBackupAndStart(
     var wasRunning = false
     var oldKey: String? = null
     var swapped = false
+    // 2.2.47: remembers once, before the stop, whether chat was running; later checks must not change it.
+    val chatWas = pc.android.home.KeylineRestoreWasRunning()
     try {
       archivePath = saveArchiveFromURI(uri)
       if (archivePath == null) {
@@ -1412,7 +1414,7 @@ private fun importKeylineBackupAndStart(
       val result = pc.android.home.KeylineRestoreOrder.run(
         verifyBackup = { true },
         stage = { true },
-        chatRunning = { wasRunning = chatModel.chatRunning.value == true; wasRunning },
+        chatRunning = { chatWas.observe(chatModel.chatRunning.value == true) },
         stopChatAndWait = {
           chat.simplex.common.views.database.stopChatAsync(chatModel)
           platform.androidChatStopped()
@@ -1472,8 +1474,12 @@ private fun importKeylineBackupAndStart(
             onDone()
           }
         },
-        rollback = {
-          if (journal?.pending() == true) {
+        rollback = { was ->
+          wasRunning = was
+          if (journal?.finished() == true) {
+            // The restore had fully finished; keep the restored data and the chat it started.
+            journal?.rollback()
+          } else if (journal?.pending() == true) {
             if (chatModel.chatRunning.value == true) { chat.simplex.common.views.database.stopChatAsync(chatModel); platform.androidChatStopped() }
             journal?.rollback()
             pc.android.home.keylineCompleteBackupFor(androidAppContext).dropStaged()
@@ -1505,11 +1511,17 @@ private fun importKeylineBackupAndStart(
         pc.android.home.KeylineRestoreOrder.Result.ROLLED_BACK -> onError("Restore failed. Your data was not changed.")
         else -> onError("Check the password and try again.")
       }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
     } catch (e: Exception) {
       Log.e(TAG, "importKeylineBackup: ${e.javaClass.simpleName}")
+      wasRunning = chatWas.wasRunning()
       // 2.2.47: put back what was on this phone before the restore, and restart chat if it was running.
       val rolledBack = runCatching {
-        if (journal?.pending() == true) {
+        if (journal?.finished() == true) {
+          journal?.rollback()
+          true
+        } else if (journal?.pending() == true) {
           if (chatModel.chatRunning.value == true) { chat.simplex.common.views.database.stopChatAsync(chatModel); platform.androidChatStopped() }
           journal?.rollback()
           pc.android.home.keylineCompleteBackupFor(androidAppContext).dropStaged()
