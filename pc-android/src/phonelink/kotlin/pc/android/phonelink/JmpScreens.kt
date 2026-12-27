@@ -318,6 +318,30 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
         }
     }
     LaunchedEffect(list.size) { if (list.isNotEmpty()) state.scrollToItem(list.size - 1) }
+    // Pictures decode after the first scroll. If the newest message was showing, stay there when a picture grows.
+    // If the user scrolled up to read older messages, leave their position alone.
+    val followNewest = remember { mutableStateOf(true) }
+    LaunchedEffect(state) {
+        var lastIndex = state.firstVisibleItemIndex
+        var lastOffset = state.firstVisibleItemScrollOffset
+        snapshotFlow {
+            Triple(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, threadContentStamp(state)) to threadAtNewest(state)
+        }.collect { (pos, atNewest) ->
+            val (index, offset, _) = pos
+            val moved = index != lastIndex || offset != lastOffset
+            if (moved) {
+                // A scroll moves the first visible message. Follow the newest message only if that scroll ended there.
+                followNewest.value = atNewest
+                lastIndex = index
+                lastOffset = offset
+            } else if (followNewest.value && !atNewest && state.layoutInfo.totalItemsCount > 0) {
+                // A picture finished loading and grew. Stay on the newest message.
+                state.scrollToItem(state.layoutInfo.totalItemsCount - 1)
+                lastIndex = state.firstVisibleItemIndex
+                lastOffset = state.firstVisibleItemScrollOffset
+            }
+        }
+    }
     CompositionLocalProvider(LocalCopyNumber provides rememberCopyNumber()) {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 16.dp).testTag("kl-jmp-thread-screen"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth()) {
@@ -1013,4 +1037,23 @@ internal fun plainFieldLabel(f: pc.android.phonelink.jmp.FormField): String {
         "pin" in key.split(' ', '_', '-') -> "Transfer PIN"
         else -> f.title
     }
+}
+
+private fun threadAtNewest(state: androidx.compose.foundation.lazy.LazyListState): Boolean {
+    val info = state.layoutInfo
+    if (info.totalItemsCount == 0) return true
+    val last = info.visibleItemsInfo.lastOrNull() ?: return false
+    return last.index == info.totalItemsCount - 1 && last.offset + last.size <= info.viewportEndOffset + 1
+}
+
+private fun threadContentStamp(state: androidx.compose.foundation.lazy.LazyListState): Long {
+    val info = state.layoutInfo
+    var stamp = info.totalItemsCount.toLong()
+    for (item in info.visibleItemsInfo) {
+        stamp = stamp * 31 + item.index
+        stamp = stamp * 31 + item.size
+        stamp = stamp * 31 + item.offset
+    }
+    stamp = stamp * 31 + info.viewportEndOffset
+    return stamp
 }

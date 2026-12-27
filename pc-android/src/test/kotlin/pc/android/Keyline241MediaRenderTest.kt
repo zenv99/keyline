@@ -103,6 +103,12 @@ class Keyline241MediaRenderTest {
             }
         }
         rule.waitForIdle()
+        // The picture is decoded off the main thread. Wait until it is on screen so this check
+        // always runs after the picture has taken its full height.
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodesWithTag("kl-jmp-img-m1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.waitForIdle()
         rule.onNodeWithTag("kl-jmp-thread-screen").assertIsDisplayed()
         rule.onNodeWithTag("kl-jmp-attach-photo").assertIsDisplayed()
         rule.onNodeWithTag("kl-jmp-record-voice").assertIsDisplayed()
