@@ -1447,7 +1447,7 @@ private fun importKeylineBackupAndStart(
       }.onFailure { Log.e(TAG, "keyline restore identity: ${it.javaClass.simpleName}") }.getOrDefault(false)
       if (!identityOk) throw Exception("identity restore failed")
       // 2.2.47: My Number, Phone Link unlock, Meshtastic and bridge links, re-locked with this phone's keys. Older backups have none.
-      pc.android.home.keylineCompleteBackupFor(androidAppContext).commitStaged(stagedData)
+      pc.android.home.keylineCompleteBackupFor(androidAppContext).commitStagedAndInvalidate(stagedData)
       val restoreNote = pc.android.home.KeylineBackupCheck.restoreNote(true, stagedData.present, 0)
       journal!!.markDone()
       journal!!.discard()

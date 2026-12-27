@@ -43,8 +43,8 @@ class VaultFileStore(
     }
 
     private sealed class PendingOp {
-        class Write(val bytes: ByteArray) : PendingOp()
-        object Delete : PendingOp()
+        class Write(val bytes: ByteArray, val epoch: Long) : PendingOp()
+        class Delete(val epoch: Long) : PendingOp()
     }
 
     private class CachedEntry(val entry: Entry, val version: Long)
@@ -63,55 +63,72 @@ class VaultFileStore(
     /** Reads [name], decrypting at most once into memory. A failed decrypt is never cached as empty. */
     fun readChecked(name: String): ReadResult {
         val key = fileKey(name)
-        val ver = versionOf(key)
-        synchronized(cacheLock) {
-            val c = cache[name]
-            if (c != null && c.version == ver) {
-                return when (val e = c.entry) {
-                    is Entry.Missing -> ReadResult.Missing
-                    is Entry.Data -> ReadResult.Ok(e.bytes)
-                }
+        while (true) {
+            val ver = versionOf(key)
+            synchronized(cacheLock) {
+                cachedLocked(name, ver)?.let { return it }
             }
+            val step = readDisk(name, key, ver)
+            if (step != null) return step
+            // A write, delete or restore happened while this read was looking at the disk: read again.
         }
-        val f = File(dir, name)
-        if (!f.exists()) {
+    }
+
+    /** The cached value if it is current for [ver]. Call under [cacheLock]. */
+    private fun cachedLocked(name: String, ver: Long): ReadResult? {
+        val c = cache[name] ?: return null
+        if (c.version != ver) return null
+        return when (val e = c.entry) {
+            is Entry.Missing -> ReadResult.Missing
+            is Entry.Data -> ReadResult.Ok(e.bytes)
+        }
+    }
+
+    /** One disk read. Returns null when the file changed during the read. */
+    private fun readDisk(name: String, key: String, ver: Long): ReadResult? {
+        synchronized(cacheLock) {
+            val cur = versionOf(key)
+            cachedLocked(name, cur)?.let { return it }
+            if (cur != ver) return null
+        }
+        // The disk look shares [storeLock] with writes, deletes and restore replacement, so it never sees a half replaced file.
+        var missing = false
+        var bytes: ByteArray? = null
+        synchronized(storeLock) {
+            val f = File(dir, name)
+            if (!f.exists()) missing = true else bytes = f.readBytes()
+        }
+        if (missing) {
+            afterDiskReadForTest?.invoke()
             synchronized(cacheLock) {
                 val curVer = versionOf(key)
-                val c = cache[name]
-                if (c != null && c.version == curVer) {
-                    return when (val e = c.entry) {
-                        is Entry.Data -> ReadResult.Ok(e.bytes)
-                        is Entry.Missing -> ReadResult.Missing
-                    }
-                }
-                if (curVer == ver) {
-                    cache[name] = CachedEntry(Entry.Missing, ver)
-                    unreadable.remove(name)
-                }
+                cachedLocked(name, curVer)?.let { return it }
+                if (curVer != ver) return null
+                cache[name] = CachedEntry(Entry.Missing, ver)
+                unreadable.remove(name)
                 return ReadResult.Missing
             }
         }
         val plain = try {
-            wrapper.unwrap(f.readBytes())
+            wrapper.unwrap(bytes!!)
         } catch (_: Throwable) {
+            afterDiskReadForTest?.invoke()
             synchronized(cacheLock) {
-                if (cache[name]?.version != versionOf(key)) unreadable.add(name)
+                val curVer = versionOf(key)
+                // The file was replaced while it was read: not a decrypt failure, read again.
+                if (curVer != ver) return null
+                cachedLocked(name, curVer)?.let { return it }
+                unreadable.add(name)
             }
             return ReadResult.Failed
         }
+        afterDiskReadForTest?.invoke()
         synchronized(cacheLock) {
             unreadable.remove(name)
             val curVer = versionOf(key)
-            val c = cache[name]
-            if (c != null && c.version == curVer) {
-                return when (val e = c.entry) {
-                    is Entry.Data -> ReadResult.Ok(e.bytes)
-                    is Entry.Missing -> ReadResult.Missing
-                }
-            }
-            if (curVer == ver) {
-                cache[name] = CachedEntry(Entry.Data(plain), ver)
-            }
+            cachedLocked(name, curVer)?.let { return it }
+            if (curVer != ver) return null
+            cache[name] = CachedEntry(Entry.Data(plain), ver)
             return ReadResult.Ok(plain)
         }
     }
@@ -128,12 +145,13 @@ class VaultFileStore(
      */
     fun writeAsync(name: String, data: ByteArray, guardUnreadable: Boolean = true): Boolean {
         val copy = data.copyOf()
+        synchronized(storeLock) {
         synchronized(cacheLock) {
             if (guardUnreadable && name in unreadable) return false
             cache[name] = CachedEntry(Entry.Data(copy), bumpVersion(fileKey(name)))
             unreadable.remove(name)
             if (asyncWrites) {
-                pending[name] = PendingOp.Write(copy)
+                pending[name] = PendingOp.Write(copy, restoreEpoch.get())
                 if (scheduled.add(name)) {
                     executor?.execute { drain(name) }
                 }
@@ -141,6 +159,7 @@ class VaultFileStore(
             }
         }
         writeAtomic(name, copy)
+        }
         return true
     }
 
@@ -151,6 +170,9 @@ class VaultFileStore(
      */
     fun writeSync(name: String, data: ByteArray, guardUnreadable: Boolean = false) {
         val copy = data.copyOf()
+        val epoch: Long
+        synchronized(storeLock) {
+        epoch = restoreEpoch.get()
         synchronized(cacheLock) {
             if (guardUnreadable && name in unreadable) {
                 throw IllegalStateException("Refusing to overwrite unreadable encrypted file: $name")
@@ -159,12 +181,16 @@ class VaultFileStore(
             unreadable.remove(name)
             pending.remove(name)
         }
+        }
+        // Disk I/O stays outside [storeLock] here: this may wait for the background writer, whose drain takes [storeLock].
+        // A restore that replaced the file after this save was asked for wins: the older bytes are not written over it.
+        val disk = { synchronized(storeLock) { if (restoreEpoch.get() == epoch) writeAtomic(name, copy) } }
         try {
             val ex = executor
             if (ex != null) {
-                ex.submit(Callable { writeAtomic(name, copy) }).get()
+                ex.submit(Callable { disk() }).get()
             } else {
-                writeAtomic(name, copy)
+                disk()
             }
         } catch (e: ExecutionException) {
             synchronized(cacheLock) { cache.remove(name) }
@@ -176,11 +202,12 @@ class VaultFileStore(
     }
 
     fun deleteAsync(name: String) {
+        synchronized(storeLock) {
         synchronized(cacheLock) {
             cache[name] = CachedEntry(Entry.Missing, bumpVersion(fileKey(name)))
             unreadable.remove(name)
             if (asyncWrites) {
-                pending[name] = PendingOp.Delete
+                pending[name] = PendingOp.Delete(restoreEpoch.get())
                 if (scheduled.add(name)) {
                     executor?.execute { drain(name) }
                 }
@@ -188,19 +215,25 @@ class VaultFileStore(
             }
         }
         deleteDisk(name)
+        }
     }
 
     fun deleteSync(name: String) {
+        val epoch: Long
+        synchronized(storeLock) {
+        epoch = restoreEpoch.get()
         synchronized(cacheLock) {
             cache[name] = CachedEntry(Entry.Missing, bumpVersion(fileKey(name)))
             unreadable.remove(name)
             pending.remove(name)
         }
+        }
+        val disk = { synchronized(storeLock) { if (restoreEpoch.get() == epoch) deleteDisk(name) } }
         val ex = executor
         if (ex != null) {
-            runCatching { ex.submit(Callable { deleteDisk(name) }).get() }
+            runCatching { ex.submit(Callable { disk() }).get() }
         } else {
-            deleteDisk(name)
+            disk()
         }
     }
 
@@ -221,9 +254,12 @@ class VaultFileStore(
                 next
             }
             runCatching {
-                when (op) {
-                    is PendingOp.Write -> writeAtomic(name, op.bytes)
-                    is PendingOp.Delete -> deleteDisk(name)
+                // Queued before a restore replaced the files: do not write the old data back over the restored data.
+                synchronized(storeLock) {
+                    when (op) {
+                        is PendingOp.Write -> if (op.epoch == restoreEpoch.get()) writeAtomic(name, op.bytes)
+                        is PendingOp.Delete -> if (op.epoch == restoreEpoch.get()) deleteDisk(name)
+                    }
                 }
             }
         }
@@ -243,11 +279,23 @@ class VaultFileStore(
 
     companion object {
         private val fileVersions = ConcurrentHashMap<String, AtomicLong>()
+        /** Held while vault files are read from disk, written, deleted, or replaced by a restore. Lock order: [storeLock] -> cacheLock. */
+        private val storeLock = Any()
         private fun versionOf(key: String): Long = (fileVersions[key]?.get() ?: 0L) + restoreEpoch.get()
         private val restoreEpoch = AtomicLong(0L)
         /** 2.2.47: backup restore replaced vault files on disk. Every cached read is dropped on its next use. */
-        fun invalidateAllAfterRestore() { restoreEpoch.incrementAndGet() }
-        private fun bumpVersion(key: String): Long = fileVersions.computeIfAbsent(key) { AtomicLong(0L) }.incrementAndGet()
+        fun invalidateAllAfterRestore() { synchronized(storeLock) { restoreEpoch.incrementAndGet() } }
+        /**
+         * 2.2.47: runs a restore's replacement of vault files (commit or rollback) and then drops every cached read,
+         * with no vault read, write or delete in between.
+         */
+        fun <T> replacingFilesForRestore(replace: () -> T): T = synchronized(storeLock) {
+            try { replace() } finally { restoreEpoch.incrementAndGet() }
+        }
+        /** Same combined version that [versionOf] reads, so a value cached by a write or delete is found after a restore too. */
+        private fun bumpVersion(key: String): Long = fileVersions.computeIfAbsent(key) { AtomicLong(0L) }.incrementAndGet() + restoreEpoch.get()
+        /** Test only: runs after the disk was looked at and before the version is checked again. */
+        @Volatile internal var afterDiskReadForTest: (() -> Unit)? = null
         fun newWriterExecutor(threadName: String): ExecutorService = Executors.newSingleThreadExecutor { r ->
             Thread(r, threadName).apply { isDaemon = true }
         }

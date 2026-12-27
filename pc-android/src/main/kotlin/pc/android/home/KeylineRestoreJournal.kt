@@ -34,6 +34,11 @@ class KeylineRestoreJournal(private val root: File, private val items: Map<Strin
 
     /** Puts the previous data back and removes the journal. */
     fun rollback() {
+        // 2.2.47: previous files come back and cached vault reads are dropped as one step against vault reads and writes.
+        pc.android.phonelink.jmp.VaultFileStore.replacingFilesForRestore { rollbackFiles() }
+    }
+
+    private fun rollbackFiles() {
         for ((name, f) in items) {
             val saved = File(prev, name)
             if (saved.exists()) {

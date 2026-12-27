@@ -153,7 +153,11 @@ class KeylineCompleteBackup(
             KeylineRestoreJournal.copyRec(from, live)
         }
         KeylineRestoreJournal.deleteRec(stage)
-        runCatching { pc.android.phonelink.jmp.VaultFileStore.invalidateAllAfterRestore() }
+    }
+
+    /** Replaces live data with the staged files, and drops cached vault reads, as one step against vault reads and writes. */
+    fun commitStagedAndInvalidate(staged: Staged) {
+        pc.android.phonelink.jmp.VaultFileStore.replacingFilesForRestore { commitStaged(staged) }
     }
 
     fun dropStaged() { KeylineRestoreJournal.deleteRec(File(noBackupDir, STAGE)) }
@@ -166,7 +170,7 @@ class KeylineCompleteBackup(
         journal.prepare()
         try {
             journal.markSwapping()
-            commitStaged(staged)
+            commitStagedAndInvalidate(staged)
             journal.markDone()
             journal.discard()
         } catch (e: Throwable) {
