@@ -73,7 +73,7 @@ private class TdLibTelegramEngine(
     }
 
     override fun setSocks5Proxy(host: String, port: Int) {
-        client.send(TdApi.AddProxy(host, port, true, TdApi.ProxyTypeSocks5("", "")), null)
+        client.send(TdApi.AddProxy(TdApi.Proxy(host, port, TdApi.ProxyTypeSocks5("", "")), true, ""), null)
     }
 
     override fun disableProxy() {
@@ -116,33 +116,27 @@ private class TdLibTelegramEngine(
 
     override fun sendText(chatId: Long, text: String): String {
         val content = TdApi.InputMessageText(TdApi.FormattedText(text, emptyArray()), null, false)
-        return sendSync(TdApi.SendMessage(chatId, 0L, null, null, null, content))
+        return sendSync(TdApi.SendMessage(chatId, null, null, null, null, content))
     }
 
     override fun sendPhoto(chatId: Long, filePath: String, caption: String): String {
         val content = TdApi.InputMessagePhoto(
-            TdApi.InputFileLocal(filePath),
-            null,
-            intArrayOf(),
-            0,
-            0,
+            TdApi.InputPhoto(TdApi.InputFileLocal(filePath), null, null, intArrayOf(), 0, 0),
             TdApi.FormattedText(caption, emptyArray()),
             false,
             null,
             false,
         )
-        return sendSync(TdApi.SendMessage(chatId, 0L, null, null, null, content))
+        return sendSync(TdApi.SendMessage(chatId, null, null, null, null, content))
     }
 
     override fun sendVoice(chatId: Long, filePath: String, durationSec: Int): String {
         val content = TdApi.InputMessageVoiceNote(
-            TdApi.InputFileLocal(filePath),
-            durationSec,
-            byteArrayOf(),
+            TdApi.InputVoiceNote(TdApi.InputFileLocal(filePath), durationSec, byteArrayOf()),
             TdApi.FormattedText("", emptyArray()),
             null,
         )
-        return sendSync(TdApi.SendMessage(chatId, 0L, null, null, null, content))
+        return sendSync(TdApi.SendMessage(chatId, null, null, null, null, content))
     }
 
     override fun viewMessages(chatId: Long, messageIds: LongArray) {

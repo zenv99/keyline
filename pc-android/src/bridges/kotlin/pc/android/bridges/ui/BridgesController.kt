@@ -870,14 +870,22 @@ class BridgesController(
                 }
                 return@launch
             }
-            when (val res = conn.connect(account, secret, proxy)) {
+            // Telegram: connect() only starts TDLib, so start QR login or phone-code login instead.
+            val res: BridgeResult<Unit> = if (kind == BridgeKind.TELEGRAM && conn is TelegramConnector) {
+                if (ex.endpointInput.isNotBlank()) {
+                    when (val pr = conn.requestPairingCode(account, ex.endpointInput.trim(), proxy)) {
+                        is BridgeResult.Err -> pr
+                        is BridgeResult.Ok -> BridgeResult.Ok(Unit)
+                    }
+                } else {
+                    conn.startQrPairing(account, proxy)
+                }
+            } else {
+                conn.connect(account, secret, proxy)
+            }
+            when (res) {
                 is BridgeResult.Err -> _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = res.error.userMessage) }
                 is BridgeResult.Ok -> {
-                    if (kind == BridgeKind.TELEGRAM && conn is TelegramConnector && ex.endpointInput.isNotBlank()) {
-                        conn.submitPhoneNumber(ex.endpointInput.trim())
-                    } else if (kind == BridgeKind.TELEGRAM && conn is TelegramConnector) {
-                        conn.requestQrLogin()
-                    }
                     store.saveAccount(account, secret)
                     updateExtra(kind) { it.copy(account = account, secretInput = "", secondaryInput = "") }
                     val nextRoute = if (kind == BridgeKind.TELEGRAM) BridgesRoute.ExtraSetup(kind) else BridgesRoute.ChatList
@@ -903,7 +911,7 @@ class BridgesController(
 
     fun submitTelegramPassword(password: String) {
         val tg = extraConnectors[BridgeKind.TELEGRAM] as? TelegramConnector ?: return
-        scope.launch { tg.submitTwoFactorPassword(password) }
+        scope.launch { tg.submitPassword(password) }
     }
 
     fun unlinkExtraBridge(kind: BridgeKind) {
