@@ -207,6 +207,8 @@ class TelegramConnector(
             }
             val eng = ensureEngine(account)
             if (socksProxy != null) {
+                // Keep TDLib offline until the asynchronous addProxy result is known.
+                eng.holdNetworkOffline()
                 eng.setSocks5Proxy(socksProxy.first, socksProxy.second)
             } else {
                 eng.disableProxy()
@@ -224,6 +226,16 @@ class TelegramConnector(
                 deviceModel = "KeyLine Android",
                 applicationVersion = appVersion,
             )
+            if (socksProxy != null) {
+                val proxyOk = eng.awaitSocks5Proxy()
+                if (!proxyOk) {
+                    closeEngine()
+                    val err = BridgeError.ProxyUnavailable("Proxy is not usable.")
+                    setState(account.id, BridgeConnectionState.Error(err))
+                    return BridgeResult.Err(err)
+                }
+                eng.releaseNetwork()
+            }
             if (requestQr) {
                 eng.requestQrCodeAuthentication()
             }
@@ -231,6 +243,7 @@ class TelegramConnector(
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
+            if (socksProxy != null) closeEngine()
             val err = BridgeError.NetworkUnavailable("Could not start Telegram.", e.message)
             setState(account.id, BridgeConnectionState.Error(err))
             BridgeResult.Err(err)

@@ -51,6 +51,15 @@ interface TelegramEngine : Closeable {
     )
     fun setSocks5Proxy(host: String, port: Int)
     fun disableProxy()
+    /** Hold TDLib offline until a required proxy is confirmed. No-op for test engines. */
+    fun holdNetworkOffline() {}
+    /**
+     * Wait for the asynchronous addProxy result sent before setTdlibParameters.
+     * Must be called after setTdlibParameters, because TDLib answers that request only then.
+     * Returns false if TDLib rejected the proxy, did not enable it, or did not answer.
+     */
+    fun awaitSocks5Proxy(): Boolean = true
+    fun releaseNetwork() {}
     fun requestQrCodeAuthentication()
     fun setAuthenticationPhoneNumber(phoneNumber: String)
     fun checkAuthenticationCode(code: String)

@@ -65,8 +65,15 @@ class TelegramConnectorTest {
             lastDbKeySize = databaseEncryptionKey.size
         }
 
+        var proxyConfirm = true
+        var heldOffline = false
+        var releasedNetwork = false
+        var qrAfterProxyCheck = true
         override fun setSocks5Proxy(host: String, port: Int) { lastProxy = host to port }
         override fun disableProxy() { proxyDisabled = true; lastProxy = null }
+        override fun holdNetworkOffline() { heldOffline = true }
+        override fun awaitSocks5Proxy(): Boolean = proxyConfirm
+        override fun releaseNetwork() { releasedNetwork = true }
         override fun requestQrCodeAuthentication() { qrRequested = true }
         override fun setAuthenticationPhoneNumber(phoneNumber: String) { submittedPhone = phoneNumber }
         override fun checkAuthenticationCode(code: String) { submittedCode = code }
@@ -298,5 +305,27 @@ class TelegramConnectorTest {
         assertTrue(res is BridgeResult.Err)
         assertTrue(res.errorOrNull() is BridgeError.ProxyUnavailable)
         assertTrue(engines.single().closed)
+    }
+
+    @Test
+    fun asyncProxyErrorFailsClosedAndDoesNotReleaseNetwork() = runBlocking {
+        val store = EncryptedBridgeStore(tempDir(), AesGcmBridgeCipher(fixedKey(7)))
+        val engines = mutableListOf<FakeTelegramEngine>()
+        val conn = TelegramConnector(
+            store = store,
+            workDir = tempDir(),
+            credentialsConfig = TelegramCredentialsConfig(777, "valid-hash"),
+            engineFactory = { FakeTelegramEngine(it).also { f -> f.proxyConfirm = false; engines += f } },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val res = conn.startQrPairing(testAccount(useTor = true), socksProxy = "127.0.0.1" to 9050)
+        assertTrue(res is BridgeResult.Err)
+        assertTrue(res.errorOrNull() is BridgeError.ProxyUnavailable)
+        val fake = engines.single()
+        assertTrue("TDLib must be held offline until the proxy result is known", fake.heldOffline)
+        assertTrue("a rejected proxy must close the client", fake.closed)
+        assertFalse("network must stay offline after an async proxy error", fake.releasedNetwork)
+        assertFalse("QR login must not start after an async proxy error", fake.qrRequested)
+        assertEquals(1, fake.parametersCalls)
     }
 }

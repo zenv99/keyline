@@ -77,8 +77,27 @@ private class TdLibTelegramEngine(
         client.send(params, null)
     }
 
+    private val proxyLatch = CountDownLatch(1)
+    private val proxyEnabled = AtomicReference(false)
+
+    override fun holdNetworkOffline() {
+        client.send(TdApi.SetNetworkType(TdApi.NetworkTypeNone()), null)
+    }
+
     override fun setSocks5Proxy(host: String, port: Int) {
-        client.send(TdApi.AddProxy(TdApi.Proxy(host, port, TdApi.ProxyTypeSocks5("", "")), true, ""), null)
+        client.send(TdApi.AddProxy(TdApi.Proxy(host, port, TdApi.ProxyTypeSocks5("", "")), true, "")) { res ->
+            proxyEnabled.set(res is TdApi.AddedProxy && res.isEnabled)
+            proxyLatch.countDown()
+        }
+    }
+
+    override fun awaitSocks5Proxy(): Boolean {
+        val answered = proxyLatch.await(15, TimeUnit.SECONDS)
+        return answered && proxyEnabled.get()
+    }
+
+    override fun releaseNetwork() {
+        client.send(TdApi.SetNetworkType(TdApi.NetworkTypeOther()), null)
     }
 
     override fun disableProxy() {
