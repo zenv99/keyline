@@ -276,7 +276,8 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
     private fun waitForPreviousResumeConnect() {
         val prev = resumeConnectThread ?: return
         if (!prev.isAlive) return
-        prev.join(stallBeforeDirectMs + 5_000L)
+        // A stalled TCP connect can outlive the socket close until Smack's 30 s connect timeout.
+        prev.join(35_000L)
         if (prev.isAlive) throw java.io.IOException("previous resume still running")
     }
 
@@ -371,7 +372,23 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
         }
     }
 
+    /** Remembers sockets created for this connection, including one still connecting, so a stall can close it. */
+    private class TrackingSocketFactory : SocketFactory() {
+        val sockets = java.util.concurrent.CopyOnWriteArrayList<Socket>()
+        private fun track(s: Socket): Socket { sockets += s; return s }
+        override fun createSocket(): Socket = track(Socket())
+        override fun createSocket(h: String?, p: Int): Socket = track(Socket(h, p))
+        override fun createSocket(h: String?, p: Int, la: InetAddress?, lp: Int): Socket = track(Socket(h, p, la, lp))
+        override fun createSocket(h: InetAddress?, p: Int): Socket = track(Socket(h, p))
+        override fun createSocket(h: InetAddress?, p: Int, la: InetAddress?, lp: Int): Socket = track(Socket(h, p, la, lp))
+    }
+
     private fun closeSocketOnly(c: XMPPTCPConnection) {
+        runCatching {
+            val cfgField = XMPPTCPConnection::class.java.getDeclaredField("config").apply { isAccessible = true }
+            val cfg = cfgField.get(c) as org.jivesoftware.smack.ConnectionConfiguration
+            (cfg.getSocketFactory() as? TrackingSocketFactory)?.sockets?.forEach { runCatching { it.close() } }
+        }
         for (name in listOf("socket", "secureSocket")) {
             runCatching {
                 val f = XMPPTCPConnection::class.java.getDeclaredField(name).apply { isAccessible = true }
@@ -470,6 +487,7 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
     private fun build(account: JmpAccount, net: JmpNet): XMPPTCPConnection {
         val b = JmpConnect.base(account.domain, net)
         configure(b, account)
+        if (!net.viaTor) b.setSocketFactory(TrackingSocketFactory())
         val c = XMPPTCPConnection(b.build())
         if (!SmackConfiguration.isDisabledSmackClass(SMACK_ROSTER_CLASS)) {
             runCatching { org.jivesoftware.smack.roster.Roster.getInstanceFor(c).isRosterLoadedAtLogin = false }
