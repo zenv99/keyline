@@ -253,22 +253,18 @@ class Keyline2245BridgeInsetShotsTest {
     }
 
     @Test fun settings_bridges_no_double_padding() {
+        // 2.2.47: the Settings entry is gone. The hub still opens from Chats and must stay below the status bar.
         rule.setContent {
             KeylineTheme {
-                ProfileQrSheet(KeylineSamples.me, initialTab = ProfileSheetTab.SETTINGS, onCopy = { _, _ -> }, onShare = {}, onCreateLink = {}, onClose = {},
-                    settings = { KeylineSettingsTab(KeylineSamples.settings, SettingsActions()) }, onEditProfile = {}) { }
+                pc.android.bridgesentry.BridgesEntry.Host(onBack = {})
             }
         }
-        rule.onNodeWithTag("kl-set-bridges").performScrollTo().performClick()
         rule.waitUntil(10_000) { has("kl-bridges-back") }
         simulateInsets(0)
         val o = originY()
-        val sheetTop = o + bounds("kl-profile-sheet").top
         val header = o + bounds("kl-bridges-back").top
-        log.appendText("settings bridges hub: sheet content top=$sheetTop header top=$header status=$status cutout=$cutout\n"); println("MEASURE settings sheetTop=$sheetTop header=$header status=$status cutout=$cutout")
+        log.appendText("bridges hub: header top=$header status=$status cutout=$cutout\n")
         capture("2245-settings-bridges-hub", 0)
-        assertTrue("settings bridges header overlaps status bar / cutout", header >= cutout - 1)
-        // Double padding would push the header down by about another status bar plus the sheet header.
-        assertTrue("settings bridges header has extra (double) top padding: header $header, sheet $sheetTop", header - sheetTop < 260 * d)
+        assertTrue("bridges header overlaps status bar / cutout", header >= cutout - 1)
     }
 }

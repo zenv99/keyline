@@ -49,6 +49,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -159,6 +160,16 @@ fun BridgesFlowScreen(
     val landed = remember { mutableStateOf<BridgesRoute?>(null) }
     if (landed.value == null && state.route != BridgesRoute.Hub) landed.value = state.route
     val context = LocalContext.current
+    val openConversation = state.route as? pc.android.bridges.ui.BridgesRoute.Conversation
+    LaunchedEffect(openConversation?.chatId, state.activeKind) {
+        val chatId = openConversation?.chatId ?: return@LaunchedEffect
+        val accountId = when (state.activeKind) {
+            pc.bridge.api.BridgeKind.WHATSAPP -> state.whatsappAccount?.id
+            pc.bridge.api.BridgeKind.SIGNAL -> state.signalAccount?.id
+            else -> state.account?.id
+        } ?: return@LaunchedEffect
+        pc.android.bridgesentry.BridgesEntry.markChatRead(context, accountId, chatId)
+    }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {

@@ -231,8 +231,7 @@ class BridgesControllerAndUiTest {
                 KeylineSettingsTab(KeylineSamples.settings, SettingsActions(onPermanentLink = {}), paged = true)
             }
         }
-        rule.onNodeWithTag("kl-set-bridges").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(BridgesCopy.ROW_TITLE).assertIsDisplayed()
+        rule.onNodeWithTag("kl-set-bridges").assertDoesNotExist()
     }
 
     // ---- 2.2.41 Add contact: first iMessage to someone new (BlueBubbles POST /api/v1/chat/new) ----

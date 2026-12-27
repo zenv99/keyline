@@ -36,6 +36,9 @@ object BridgesEntry {
     fun isLinked(ctx: Context, p: AddContactPlatform): Boolean = false
     fun chatForAddress(ctx: Context, p: AddContactPlatform, address: String): String? = null
     fun listContacts(ctx: Context): List<BridgeContactRef> = emptyList()
+    fun listHomeChats(ctx: Context): List<pc.android.home.BridgeChatSummary> = emptyList()
+    fun anyLinked(ctx: Context): Boolean = false
+    fun markChatRead(ctx: Context, accountId: String, chatId: String) {}
 
     @Composable
     fun Host(onBack: () -> Unit, startPlatform: AddContactPlatform? = null, startChatId: String? = null) {}

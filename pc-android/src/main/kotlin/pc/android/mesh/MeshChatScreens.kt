@@ -56,7 +56,11 @@ fun MeshChatScreen(
     controller: MeshChatController,
     onBack: () -> Unit,
     onRequestBluetoothAccess: (onGranted: () -> Unit) -> Unit = { it() },
+    startConversationId: String? = null,
 ) {
+    androidx.compose.runtime.LaunchedEffect(startConversationId) {
+        if (!startConversationId.isNullOrBlank()) controller.openConversation(startConversationId)
+    }
     val state by controller.state.collectAsState()
     var showRadioPicker by rememberSaveable { mutableStateOf(false) }
     var showNodePicker by rememberSaveable { mutableStateOf(false) }
@@ -863,7 +867,7 @@ private fun formatShortTime(ms: Long): String {
 
 /** App-wired Mesh Chat screen. Performs zero Bluetooth access until the user taps Search or Connect. */
 @Composable
-fun MeshChatScreenForApp(onBack: () -> Unit) {
+fun MeshChatScreenForApp(onBack: () -> Unit, startConversationId: String? = null) {
     val ctx = LocalContext.current.applicationContext
     val controllerState = produceState<MeshChatController?>(initialValue = null, ctx) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -905,6 +909,7 @@ fun MeshChatScreenForApp(onBack: () -> Unit) {
     MeshChatScreen(
         controller = controller,
         onBack = onBack,
+        startConversationId = startConversationId,
         onRequestBluetoothAccess = { onGranted ->
             if (MeshBluetoothPermissions.hasScanAndConnectPermissions(ctx)) {
                 onGranted()

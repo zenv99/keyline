@@ -421,9 +421,6 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions, paged: Boolean = fals
         if (menu) Group {
             SettingsPage.entries.forEach { p -> SettingRow(p.icon(), p.title, p.sub, p.tag, onClick = { page = p }) }
         }
-        if (menu && pc.android.bridgesentry.BridgesEntry.AVAILABLE) Group {
-            SettingRow(KeylineIcons.Chat, pc.android.bridgesentry.BridgesEntry.ROW_TITLE, pc.android.bridgesentry.BridgesEntry.ROW_SUB, "kl-set-bridges", onClick = { bridgesOpen = true })
-        }
         if (show(SettingsPage.PRIVACY)) {
         if (flat) SectionHeader("Privacy & security")
         Group {
@@ -481,9 +478,6 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions, paged: Boolean = fals
         if (flat) SectionHeader("Chats & media")
         Group {
             SettingRow(Icons.Default.DateRange, "Disappearing messages", "Allow disappearing messages only if your contact allows them.", "kl-set-disappearing", onClick = a.onDisappearingMessages, subMaxLines = 3)
-            if (flat && pc.android.bridgesentry.BridgesEntry.AVAILABLE) {
-                SettingRow(KeylineIcons.Chat, pc.android.bridgesentry.BridgesEntry.ROW_TITLE, pc.android.bridgesentry.BridgesEntry.ROW_SUB, "kl-set-bridges", onClick = { bridgesOpen = true })
-            }
             SettingRow(Icons.Default.Build, "All settings", "Every option, including profiles and chat preferences", "kl-set-all", onClick = a.onAllSettings)
         }
         }

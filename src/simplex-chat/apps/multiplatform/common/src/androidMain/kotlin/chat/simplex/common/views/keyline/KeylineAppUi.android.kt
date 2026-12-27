@@ -526,9 +526,10 @@ fun rowOf(chat: Chat): ChatRowUi {
     is ChatInfo.Direct, is ChatInfo.Group, is ChatInfo.Local -> true
     else -> false
   }
+  val ts = chat.chatItems.lastOrNull()?.meta?.itemTs ?: info.chatTs
   return ChatRowUi(chat.id, info.chatViewName.ifEmpty { if (kind == ChatKind.PENDING) "Pending contact" else "…" }, previewOf(chat),
-    timeOf(chat.chatItems.lastOrNull()?.meta?.itemTs ?: info.chatTs), chat.chatStats.unreadCount, kind, avatar = avatar(info.image),
-    deletable = deletable, replyable = replyable)
+    timeOf(ts), chat.chatStats.unreadCount, kind, avatar = avatar(info.image),
+    deletable = deletable, replyable = replyable, sortMs = ts.toEpochMilliseconds())
 }
 
 private fun open(chat: Chat, scope: CoroutineScope) {
@@ -1162,14 +1163,19 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
           (ch.chatItems.lastOrNull()?.content as? CIContent.RcvCall)?.status == CICallStatus.Missed },
         chats = { q ->
           // Reply uses the same open() path; Keyline already focuses the composer (keyboard up) when a chat opens.
-          ChatRowsList(rows, q, onOpen = { r -> byId[r.id]?.let { open(it, scope) } }, onSearchAction = ::searchAction,
+          CombinedHomeChats(
+            keylineRows = rows,
+            query = q,
+            onOpenKeyline = { r -> byId[r.id]?.let { open(it, scope) } },
+            onSearchAction = ::searchAction,
             onDelete = { r -> byId[r.id]?.let { requestDeleteChat(it) } },
             onReply = { r -> byId[r.id]?.let { open(it, scope) } },
             optionsMenu = { r, showMenu -> byId[r.id]?.let { KeylineChatListMenu(it, showMenu) } },
             onGetConnected = { openGetConnected() },
             deliveryFix = deliveryFix, onDeliveryFix = onDeliveryFix,
             keepRunning = if (showKeepRunning) ({ KeylineKeepRunning(delivery.batteryUnrestricted) { keepRunningDone = true } }) else null,
-            chatsPaused = chatModel.chatRunning.value == false, onTurnOnChats = { chat.simplex.common.platform.keylineTurnOnChats() })
+            chatsPaused = chatModel.chatRunning.value == false, onTurnOnChats = { chat.simplex.common.platform.keylineTurnOnChats() },
+          )
         },
         calls = { q ->
           val direct = chats.mapNotNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.let { c -> it to c } }

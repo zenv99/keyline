@@ -46,7 +46,11 @@ enum class HomeTab(val label: String) { CALLS("Calls"), NUMBERS("Numbers"), CHAT
 enum class ChatKind { DIRECT, PRIVATE_GROUP, PUBLIC_GROUP, NOTES, REQUEST, PENDING }
 data class ChatRowUi(val id: String, val title: String, val preview: String, val time: String, val unread: Int = 0,
                      val kind: ChatKind = ChatKind.DIRECT, val muted: Boolean = false, val avatar: ImageBitmap? = null,
-                     val deletable: Boolean = true, val replyable: Boolean = true)
+                     val deletable: Boolean = true, val replyable: Boolean = true,
+                     /** 2.2.47: platform label on a bridged chat (WhatsApp, Signal, iMessage). Empty for KeyLine. */
+                     val platformLabel: String = "",
+                     /** 2.2.47: last activity, used only to order the combined chat list. */
+                     val sortMs: Long = 0L)
 data class MeUi(val displayName: String, val handle: String, val keylineId: String, val link: String?, val avatar: ImageBitmap? = null, val versionName: String = "")
 enum class NewAction { NEW_CHAT, SCAN_QR, PRIVATE_GROUP, PUBLIC_GROUP, GET_NUMBER }
 enum class CallDir { IN, OUT, MISSED }
@@ -359,6 +363,7 @@ fun ChatRow(r: ChatRowUi, onClick: () -> Unit, onLongClick: (() -> Unit)? = null
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(r.title, color = KeylineColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (r.platformLabel.isNotEmpty()) { Spacer(Modifier.width(6.dp)); RecommendedPill(r.platformLabel, KeylineColors.Blue) }
                 when (r.kind) {
                     ChatKind.PUBLIC_GROUP -> { Spacer(Modifier.width(6.dp)); RecommendedPill("Public", KeylineColors.Amber) }
                     ChatKind.PRIVATE_GROUP -> { Spacer(Modifier.width(6.dp)); RecommendedPill("Private", KeylineColors.Blue) }
