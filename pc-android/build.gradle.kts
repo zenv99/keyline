@@ -48,7 +48,11 @@ android {
     val sigBridgeFlag = project.findProperty("keyline.signalBridge")?.toString()
     val signalBridgeEnabled = bridgesEnabled && (sigBridgeFlag == "true" || (sigBridgeFlag != "false" && sigSoFile.exists()))
     val tgBridgeFlag = project.findProperty("keyline.telegramBridge")?.toString()
-    val telegramBridgeEnabled = bridgesEnabled && (tgBridgeFlag == "true")
+    // Telegram stays off while the TDLib startup leak is unresolved.
+    // -Pkeyline.telegramBridge=true alone must not enable it.
+    // Local tests may opt in with -Pkeyline.telegramBridgeLocalTest=true.
+    val telegramLocalTest = project.findProperty("keyline.telegramBridgeLocalTest")?.toString() == "true"
+    val telegramBridgeEnabled = bridgesEnabled && (tgBridgeFlag == "true") && telegramLocalTest
     val metaBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.metaBridge")?.toString() == "true")
     val gmessagesBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.gmessagesBridge")?.toString() == "true")
     val slackBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.slackBridge")?.toString() == "true")
@@ -117,7 +121,8 @@ dependencies {
     }
     val tgAar = file("libs/tdlib.aar")
     val tgFlag = project.findProperty("keyline.telegramBridge")?.toString()
-    if (bridgesOn && tgFlag == "true") {
+    val tgLocalTest = project.findProperty("keyline.telegramBridgeLocalTest")?.toString() == "true"
+    if (bridgesOn && tgFlag == "true" && tgLocalTest) {
         if (tgAar.exists()) implementation(files(tgAar))
         else implementation("io.github.tdlib-android:core:0.1.7")
     }
