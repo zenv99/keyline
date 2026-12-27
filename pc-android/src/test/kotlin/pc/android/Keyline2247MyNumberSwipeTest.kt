@@ -59,8 +59,8 @@ class Keyline2247MyNumberSwipeTest {
         val c = client(dir, stream)
         c.start()
         assertEquals(3, c.texts.value.size)
-        c.deleteThread(a)
-        c.deleteText("one")
+        c.deleteThread(c.snapshotThread(a))
+        c.deleteText("one", b, false)
         c.deleteCall("call-gone")
         assertEquals(listOf("keep"), c.texts.value.map { it.id })
         assertEquals(listOf("call-keep"), c.callLog.value.map { it.id })
@@ -106,7 +106,7 @@ class Keyline2247MyNumberSwipeTest {
                             tab, {}, {}, JmpClient.Status.ONLINE, TabsFixture.oneLine, {}, "(555) 010-0101", false, {},
                             TabsFixture.texts, TabsFixture.marks, TabsFixture.calls, 1, 2,
                             onOpenThread = { opened += it }, onCall = {},
-                            onDeleteThread = { deletedThreads += it }, onDeleteCall = { deletedCalls += it },
+                            onDeleteThread = { deletedThreads += it.thread }, onDeleteCall = { deletedCalls += it },
                             onCallsViewed = {}, chooseContact = null,
                             setup = {},
                             swipePreview = preview,
@@ -158,7 +158,7 @@ class Keyline2247MyNumberSwipeTest {
         val deleted = mutableListOf<String>()
         rule.setContent {
             KeylineTheme {
-                JmpThreadScreen("+15555550101", TabsFixture.texts, JmpClient.Status.ONLINE, {}, {}, {}, onDeleteText = { deleted += it })
+                JmpThreadScreen("+15555550101", TabsFixture.texts, JmpClient.Status.ONLINE, {}, {}, {}, onDeleteText = { deleted += it.id })
             }
         }
         action("kl-phone-history-swipe", "Delete")
@@ -230,5 +230,94 @@ class Keyline2247MyNumberSwipeTest {
         simulateInsets()
         insetShot("2247-my-number-call-swipe-right-reply.png")
     }
+
+    @Test fun deletingOneTextDoesNotDeleteSameIdInAnotherConversationOrDirection() {
+        val dir = Files.createTempDirectory("kl2247collide").toFile()
+        val vault = JmpVault(dir, wrapper)
+        vault.saveAccount(JmpAccount("me@example.com", "pw"))
+        val a = "+15555550101"
+        val b = "+15555550102"
+        vault.saveTexts(listOf(
+            JmpText("same", a, false, "in a", 1_000, JmpText.State.RECEIVED),
+            JmpText("same", a, true, "out a", 1_100, JmpText.State.SENT),
+            JmpText("same", b, false, "in b", 1_200, JmpText.State.RECEIVED),
+        ))
+        vault.flush()
+        val c = client(dir)
+        assertEquals(3, c.texts.value.size)
+        c.deleteText("same", a, false)
+        assertEquals(listOf("in b", "out a"), c.texts.value.map { it.body }.sorted())
+        vault.flush()
+
+        val stream = FakeJmpStream()
+        val again = client(dir, stream)
+        again.start()
+        assertEquals(listOf("in b", "out a"), again.texts.value.map { it.body }.sorted())
+        stream.incoming(a + "@cheogram.com", "in a", id = "same")
+        assertFalse(again.texts.value.any { it.thread == a && !it.out && it.id == "same" })
+        assertTrue(again.texts.value.any { it.thread == a && it.out && it.id == "same" })
+        assertTrue(again.texts.value.any { it.thread == b && !it.out && it.id == "same" })
+        assertEquals("me@example.com", JmpVault(dir, wrapper).account()?.jid)
+    }
+
+    @Test fun conversationDeleteKeepsTextsThatArrivedAfterConfirmationOpened() {
+        val dir = Files.createTempDirectory("kl2247snap").toFile()
+        val vault = JmpVault(dir, wrapper)
+        vault.saveAccount(JmpAccount("me@example.com", "pw"))
+        val a = "+15555550101"
+        val b = "+15555550102"
+        vault.saveTexts(listOf(
+            JmpText("old", a, false, "before", 2_000, JmpText.State.RECEIVED),
+            JmpText("keep-b", b, false, "other chat", 2_100, JmpText.State.RECEIVED),
+        ))
+        vault.flush()
+        val stream = FakeJmpStream()
+        val c = client(dir, stream)
+        c.start()
+        val snapshot = c.snapshotThread(a)
+        stream.incoming(a + "@cheogram.com", "arrived while confirming", id = "later")
+        assertTrue(c.texts.value.any { it.id == "later" })
+        c.deleteThread(snapshot)
+        assertFalse(c.texts.value.any { it.id == "old" })
+        assertTrue(c.texts.value.any { it.id == "later" && it.body == "arrived while confirming" })
+        assertTrue(c.texts.value.any { it.id == "keep-b" })
+        vault.flush()
+
+        val stream2 = FakeJmpStream()
+        val again = client(dir, stream2)
+        again.start()
+        assertFalse(again.texts.value.any { it.id == "old" })
+        assertTrue(again.texts.value.any { it.id == "later" })
+        stream2.incoming(a + "@cheogram.com", "before", id = "old")
+        assertFalse(again.texts.value.any { it.id == "old" })
+        assertTrue(again.texts.value.any { it.id == "later" })
+    }
+
+    @Test fun conversationDeleteDoesNotHideSameIdInAnotherConversation() {
+        val dir = Files.createTempDirectory("kl2247threadcollide").toFile()
+        val vault = JmpVault(dir, wrapper)
+        vault.saveAccount(JmpAccount("me@example.com", "pw"))
+        val a = "+15555550101"
+        val b = "+15555550102"
+        vault.saveTexts(listOf(
+            JmpText("same", a, false, "delete me", 3_000, JmpText.State.RECEIVED),
+            JmpText("same", b, false, "keep me", 3_100, JmpText.State.RECEIVED),
+            JmpText("same", a, true, "outgoing same id", 3_200, JmpText.State.SENT),
+        ))
+        vault.flush()
+        val c = client(dir)
+        c.deleteThread(c.snapshotThread(a))
+        assertEquals(listOf("keep me"), c.texts.value.map { it.body })
+        vault.flush()
+        val stream = FakeJmpStream()
+        val again = client(dir, stream)
+        again.start()
+        assertEquals(listOf("keep me"), again.texts.value.map { it.body })
+        stream.incoming(b + "@cheogram.com", "keep me", id = "same")
+        assertTrue(again.texts.value.any { it.thread == b && it.id == "same" })
+        stream.incoming(a + "@cheogram.com", "delete me", id = "same")
+        assertFalse(again.texts.value.any { it.thread == a && !it.out && it.id == "same" })
+    }
+
 }
 

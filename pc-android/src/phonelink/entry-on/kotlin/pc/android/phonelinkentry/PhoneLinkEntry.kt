@@ -417,7 +417,7 @@ object PhoneLinkEntry {
                 DisposableEffect(thread, activeLineId) { jmp.openThread = thread; onDispose { jmp.openThread = null } }
                 JmpThreadScreen(thread, texts, status, onSend = { jmp.send(thread, it) }, onRetry = { jmp.retry(it) }, onBack = { screen = 0 },
                     onCall = { ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, thread, activeLine?.id)) },
-                    onDeleteText = { jmp.deleteText(it) },
+                    onDeleteText = { jmp.deleteText(it.id, it.thread, it.out) },
                     failReasons = failReasons,
                     onSendImage = { uri, caption ->
                         scope.launch(kotlinx.coroutines.Dispatchers.IO) {

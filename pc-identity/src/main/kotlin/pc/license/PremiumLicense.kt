@@ -34,10 +34,11 @@ object PremiumLicense {
     private val DOMAIN = "keyline-plus-v1\u0000".toByteArray(Charsets.US_ASCII)
 
         /** Licensing master public key (keys-local/license-master.pub, rotated 25 Nov 2026). */
-    const val MASTER_PUBLIC_KEY_HEX = "f6b0c7ca2861dd04584b18bae3d80fb09529bc3e0ddd6ceefc161531fd1d40f2"
+    const val MASTER_PUBLIC_KEY_HEX = "e7ffb17d502dff717943218d002b96aafda4ca58dc18c1d691fc2f14e63c4dbc"
 
     /** Retired pre-Nov 25 2026 licensing master public keys (v2 and v1), used only to show a clear message. */
     val RETIRED_PUBLIC_KEYS_HEX = listOf(
+        "f6b0c7ca2861dd04584b18bae3d80fb09529bc3e0ddd6ceefc161531fd1d40f2",
         "eb9774cc5cc6d920d32232c7aa513f674913153d6222e03f34d499a27b71304b",
         "80ddf71d1777d5569330e4c896086842c39145632dd049c10df1d4e69ad04a1a",
     )
