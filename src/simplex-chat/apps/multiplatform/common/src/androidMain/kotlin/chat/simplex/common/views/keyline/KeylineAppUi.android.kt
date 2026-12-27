@@ -1331,9 +1331,16 @@ private fun exportKeylineBackup(
           onError("KeyLine couldn't find your current account password on this phone, so it can't lock a new backup password. Try again after unlocking KeyLine.")
           return@stopChatRunBlockStartChat true
         }
-        val err = chatModel.controller.apiStorageEncryption(current, passphrase)
+        val err = try {
+          chatModel.controller.apiStorageEncryption(current, passphrase)
+        } finally {
+          // Changing the database password closes the chat database. Mark it changed so the export does not
+          // write settings into the closed database and chat reopens it afterward (also when the change failed).
+          chatModel.chatDbChanged.value = true
+        }
         if (err != null) {
           onError("Couldn't set the backup password. ${err.string}")
+          if (stopped) reopenChatDatabaseIfChanged()
           return@stopChatRunBlockStartChat true
         }
         DatabaseUtils.ksDatabasePassword.set(passphrase)
@@ -1368,9 +1375,20 @@ private fun exportKeylineBackup(
       withLongRunningApi { saveLauncher.launch(archiveFile.substringAfterLast(File.separator)) }
     } catch (e: Throwable) {
       onError(e.message ?: "Couldn't export the backup.")
+    } finally {
+      // If chat was already stopped, nothing starts it again here, so reopen the database now.
+      if (stopped) reopenChatDatabaseIfChanged()
     }
     true
   }
+}
+
+/** Reopens the chat database after a backup changed its password while chat was already stopped. Chat stays stopped. */
+private suspend fun reopenChatDatabaseIfChanged() {
+  if (!chatModel.chatDbChanged.value) return
+  runCatching { initChatController() }
+    .onSuccess { chatModel.chatDbChanged.value = false }
+    .onFailure { Log.e(TAG, "keyline backup: reopen database: ${it.javaClass.simpleName}") }
 }
 
 private fun importKeylineBackupAndStart(
