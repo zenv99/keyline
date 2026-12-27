@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds pc-android/libs/klbridges.aar (arm64-v8a, min API 26).
-# One gomobile library containing WhatsApp, Meta, Google Messages and Slack,
+# One gomobile library containing WhatsApp, Meta, Google Messages, Slack, X, Discord and LinkedIn,
 # so those bridges share one libgojni.so and one copy of the go.* runtime classes.
 set -euo pipefail
 
@@ -24,5 +24,5 @@ mkdir -p "$OUT_DIR" "$GOPATH" "$GOCACHE" "$GOMODCACHE" "$TMPDIR"
 
 cd "$GO_DIR"
 go mod tidy
-gomobile bind -target=android/arm64 -androidapi=26 -ldflags="-s -w" -o "$OUT_AAR" klwhatsapp klmeta klgmessages klslack
+gomobile bind -target=android/arm64 -androidapi=26 -ldflags="-s -w" -o "$OUT_AAR" klwhatsapp klmeta klgmessages klslack klx kldiscord kllinkedin
 ls -lh "$OUT_AAR"

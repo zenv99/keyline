@@ -101,7 +101,10 @@ dependencies {
     val extraGoBridge = bridgesOn && (
         project.findProperty("keyline.metaBridge")?.toString() == "true" ||
         project.findProperty("keyline.gmessagesBridge")?.toString() == "true" ||
-        project.findProperty("keyline.slackBridge")?.toString() == "true"
+        project.findProperty("keyline.slackBridge")?.toString() == "true" ||
+        project.findProperty("keyline.xBridge")?.toString() == "true" ||
+        project.findProperty("keyline.discordBridge")?.toString() == "true" ||
+        project.findProperty("keyline.linkedinBridge")?.toString() == "true"
     )
     val combinedAar = file("libs/klbridges.aar")
     if (extraGoBridge) {

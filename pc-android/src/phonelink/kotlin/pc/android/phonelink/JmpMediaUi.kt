@@ -372,15 +372,7 @@ internal fun JmpMediaBubble(
                             .testTag("kl-jmp-img-" + text.id),
                     )
                 } else {
-                    // Keep the picture slot at its largest height until the file is decoded off the main thread.
-                    // Otherwise the thread scrolls to the newest message while the slot is still short, then the
-                    // picture grows and pushes that message out of view.
-                    Box(
-                        Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(PhoneLinkCopy.MEDIA_PHOTO, color = KeylineColors.Muted, fontSize = 13.sp)
-                    }
+                    Text(PhoneLinkCopy.MEDIA_PHOTO, color = KeylineColors.Muted, fontSize = 13.sp)
                 }
                 MediaActionRow(text.id, onSaveMedia, onShareMedia)
             }

@@ -165,12 +165,18 @@ class BridgesController(
     private val googleMessages: BridgeConnector? = null,
     private val slack: BridgeConnector? = null,
     private val meshcore: BridgeConnector? = null,
+    private val x: BridgeConnector? = null,
+    private val discord: BridgeConnector? = null,
+    private val linkedin: BridgeConnector? = null,
     telegramAvailable: Boolean = telegram != null,
     messengerAvailable: Boolean = messenger != null,
     instagramAvailable: Boolean = instagram != null,
     googleMessagesAvailable: Boolean = googleMessages != null,
     slackAvailable: Boolean = slack != null,
     meshcoreAvailable: Boolean = meshcore != null,
+    xAvailable: Boolean = x != null,
+    discordAvailable: Boolean = discord != null,
+    linkedinAvailable: Boolean = linkedin != null,
 ) {
     private val extraConnectors: Map<BridgeKind, BridgeConnector> = buildMap {
         if (telegram != null) put(BridgeKind.TELEGRAM, telegram)
@@ -179,6 +185,9 @@ class BridgesController(
         if (googleMessages != null) put(BridgeKind.GOOGLE_MESSAGES, googleMessages)
         if (slack != null) put(BridgeKind.SLACK, slack)
         if (meshcore != null) put(BridgeKind.MESHCORE, meshcore)
+        if (x != null) put(BridgeKind.X, x)
+        if (discord != null) put(BridgeKind.DISCORD, discord)
+        if (linkedin != null) put(BridgeKind.LINKEDIN, linkedin)
     }
 
     private val _ui = MutableStateFlow(
@@ -192,6 +201,9 @@ class BridgesController(
                 BridgeKind.GOOGLE_MESSAGES to ExtraBridgeState(BridgeKind.GOOGLE_MESSAGES, available = googleMessagesAvailable && googleMessages != null),
                 BridgeKind.SLACK to ExtraBridgeState(BridgeKind.SLACK, available = slackAvailable && slack != null),
                 BridgeKind.MESHCORE to ExtraBridgeState(BridgeKind.MESHCORE, available = meshcoreAvailable && meshcore != null, useTorProxy = false),
+                BridgeKind.X to ExtraBridgeState(BridgeKind.X, available = xAvailable && x != null),
+                BridgeKind.DISCORD to ExtraBridgeState(BridgeKind.DISCORD, available = discordAvailable && discord != null),
+                BridgeKind.LINKEDIN to ExtraBridgeState(BridgeKind.LINKEDIN, available = linkedinAvailable && linkedin != null),
             ),
         ),
     )

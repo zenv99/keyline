@@ -408,6 +408,9 @@ fun BridgesHubScreen(
             BridgeKind.GOOGLE_MESSAGES,
             BridgeKind.SLACK,
             BridgeKind.MESHCORE,
+            BridgeKind.X,
+            BridgeKind.DISCORD,
+            BridgeKind.LINKEDIN,
         )
         extraOrder.forEach { kind ->
             val ex = state.extraBridges[kind]
@@ -1656,6 +1659,38 @@ fun ExtraBridgeSetupScreen(
                     placeholder = { Text("xoxd-...") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("kl-slack-cookie-input"),
+                )
+            }
+            BridgeKind.X -> {
+                Text("Paste your X session cookies.", color = KeylineColors.Muted, fontSize = 14.sp)
+                OutlinedTextField(
+                    value = extra.secretInput,
+                    onValueChange = onSecretChange,
+                    label = { Text("Session cookies") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth().testTag("kl-x-cookies-input"),
+                )
+            }
+            BridgeKind.DISCORD -> {
+                Text("Paste your Discord token.", color = KeylineColors.Muted, fontSize = 14.sp)
+                OutlinedTextField(
+                    value = extra.secretInput,
+                    onValueChange = onSecretChange,
+                    label = { Text("Token") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("kl-discord-token-input"),
+                )
+            }
+            BridgeKind.LINKEDIN -> {
+                Text("Paste your LinkedIn session cookies.", color = KeylineColors.Muted, fontSize = 14.sp)
+                OutlinedTextField(
+                    value = extra.secretInput,
+                    onValueChange = onSecretChange,
+                    label = { Text("Session cookies") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth().testTag("kl-linkedin-cookies-input"),
                 )
             }
             BridgeKind.MESHCORE -> {

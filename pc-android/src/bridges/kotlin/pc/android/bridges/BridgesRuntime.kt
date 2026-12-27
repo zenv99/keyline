@@ -14,6 +14,9 @@ import pc.android.bridges.gmessages.GoogleMessagesBridgeFactory
 import pc.android.bridges.meshcore.MeshCoreBridgeFactory
 import pc.android.bridges.meta.MetaBridgeFactory
 import pc.android.bridges.slack.SlackBridgeFactory
+import pc.android.bridges.x.XBridgeFactory
+import pc.android.bridges.discord.DiscordBridgeFactory
+import pc.android.bridges.linkedin.LinkedInBridgeFactory
 import pc.android.bridges.telegram.TelegramBridgeFactory
 import pc.android.bridges.whatsapp.WhatsAppBridgeFactory
 import pc.android.bridgesentry.BridgeMessageNote
@@ -44,6 +47,9 @@ class BridgesRuntime(
     val googleMessages: LinkedDeviceConnector? = null,
     val slack: BridgeConnector? = null,
     val meshcore: BridgeConnector? = null,
+    val x: BridgeConnector? = null,
+    val discord: BridgeConnector? = null,
+    val linkedin: BridgeConnector? = null,
     private val socksProxyProvider: () -> Pair<String, Int>?,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
@@ -75,6 +81,9 @@ class BridgesRuntime(
                 if (googleMessages != null) jobs += scope.launch { googleMessages.events.collect { onBridgeEvent(it) } }
                 if (slack != null) jobs += scope.launch { slack.events.collect { onBridgeEvent(it) } }
                 if (meshcore != null) jobs += scope.launch { meshcore.events.collect { onBridgeEvent(it) } }
+                if (x != null) jobs += scope.launch { x.events.collect { onBridgeEvent(it) } }
+                if (discord != null) jobs += scope.launch { discord.events.collect { onBridgeEvent(it) } }
+                if (linkedin != null) jobs += scope.launch { linkedin.events.collect { onBridgeEvent(it) } }
                 eventJobs = jobs
             }
         }
@@ -98,6 +107,9 @@ class BridgesRuntime(
             runCatching { googleMessages?.disconnect() }
             runCatching { slack?.disconnect() }
             runCatching { meshcore?.disconnect() }
+            runCatching { x?.disconnect() }
+            runCatching { discord?.disconnect() }
+            runCatching { linkedin?.disconnect() }
         }
     }
 
@@ -216,7 +228,10 @@ class BridgesRuntime(
                     val gm = GoogleMessagesBridgeFactory.create(appCtx, store)
                     val sl = SlackBridgeFactory.create(appCtx, store)
                     val mc = MeshCoreBridgeFactory.create(appCtx, store)
-                    BridgesRuntime(store, bb, wa, sig, tg, msgr, ig, gm, sl, mc, socksProxyProvider).also { instance = it }
+                    val x = XBridgeFactory.create(appCtx, store)
+                    val discord = DiscordBridgeFactory.create(appCtx, store)
+                    val linkedin = LinkedInBridgeFactory.create(appCtx, store)
+                    BridgesRuntime(store, bb, wa, sig, tg, msgr, ig, gm, sl, mc, x, discord, linkedin, socksProxyProvider).also { instance = it }
                 }
             }
         }
