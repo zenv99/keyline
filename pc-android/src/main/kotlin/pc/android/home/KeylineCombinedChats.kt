@@ -37,6 +37,12 @@ enum class ChatFilter(val label: String) {
     SIGNAL("Signal"),
     IMESSAGE("iMessage"),
     MESHTASTIC("Meshtastic"),
+    TELEGRAM("Telegram"),
+    MESSENGER("Messenger"),
+    INSTAGRAM("Instagram"),
+    GOOGLE_MESSAGES("Google Messages"),
+    SLACK("Slack"),
+    MESHCORE("MeshCore"),
 }
 
 data class BridgeChatSummary(
@@ -69,6 +75,12 @@ fun platformLabel(p: AddContactPlatform): String = when (p) {
     AddContactPlatform.WHATSAPP -> "WhatsApp"
     AddContactPlatform.SIGNAL -> "Signal"
     AddContactPlatform.IMESSAGE -> "iMessage"
+    AddContactPlatform.TELEGRAM -> "Telegram"
+    AddContactPlatform.MESSENGER -> "Messenger"
+    AddContactPlatform.INSTAGRAM -> "Instagram"
+    AddContactPlatform.GOOGLE_MESSAGES -> "Google Messages"
+    AddContactPlatform.SLACK -> "Slack"
+    AddContactPlatform.MESHCORE -> "MeshCore"
     else -> "KeyLine"
 }
 
@@ -76,6 +88,12 @@ fun filterFor(p: AddContactPlatform): ChatFilter = when (p) {
     AddContactPlatform.WHATSAPP -> ChatFilter.WHATSAPP
     AddContactPlatform.SIGNAL -> ChatFilter.SIGNAL
     AddContactPlatform.IMESSAGE -> ChatFilter.IMESSAGE
+    AddContactPlatform.TELEGRAM -> ChatFilter.TELEGRAM
+    AddContactPlatform.MESSENGER -> ChatFilter.MESSENGER
+    AddContactPlatform.INSTAGRAM -> ChatFilter.INSTAGRAM
+    AddContactPlatform.GOOGLE_MESSAGES -> ChatFilter.GOOGLE_MESSAGES
+    AddContactPlatform.SLACK -> ChatFilter.SLACK
+    AddContactPlatform.MESHCORE -> ChatFilter.MESHCORE
     else -> ChatFilter.KEYLINE
 }
 
@@ -263,7 +281,7 @@ fun CombinedHomeChats(
     var reload by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
     var filter by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(ChatFilter.ALL.name) }
     var host by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
-    val platforms = androidx.compose.runtime.remember { addContactPlatforms().filter { it == AddContactPlatform.WHATSAPP || it == AddContactPlatform.SIGNAL || it == AddContactPlatform.IMESSAGE } }
+    val platforms = androidx.compose.runtime.remember { addContactPlatforms().filter { it != AddContactPlatform.KEYLINE && it != AddContactPlatform.MY_NUMBER } }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->

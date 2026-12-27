@@ -12,6 +12,11 @@ import pc.android.bridges.signal.SignalConnector
 import pc.android.bridges.ui.BridgesController
 import pc.android.bridges.ui.BridgesCopy
 import pc.android.bridges.ui.BridgesFlowScreen
+import pc.android.bridges.gmessages.GoogleMessagesBridgeFactory
+import pc.android.bridges.meshcore.MeshCoreBridgeFactory
+import pc.android.bridges.meta.MetaBridgeFactory
+import pc.android.bridges.slack.SlackBridgeFactory
+import pc.android.bridges.telegram.TelegramBridgeFactory
 import pc.android.bridges.whatsapp.WhatsAppBridgeFactory
 import pc.android.bridges.whatsapp.WhatsAppConnector
 import pc.android.home.AddContactPlatform
@@ -44,6 +49,14 @@ object BridgesEntry {
         if (WhatsAppBridgeFactory.AVAILABLE) add(AddContactPlatform.WHATSAPP)
         if (SignalBridgeFactory.AVAILABLE) add(AddContactPlatform.SIGNAL)
         add(AddContactPlatform.IMESSAGE)
+        if (TelegramBridgeFactory.AVAILABLE) add(AddContactPlatform.TELEGRAM)
+        if (MetaBridgeFactory.AVAILABLE) {
+            add(AddContactPlatform.MESSENGER)
+            add(AddContactPlatform.INSTAGRAM)
+        }
+        if (GoogleMessagesBridgeFactory.AVAILABLE) add(AddContactPlatform.GOOGLE_MESSAGES)
+        if (SlackBridgeFactory.AVAILABLE) add(AddContactPlatform.SLACK)
+        if (MeshCoreBridgeFactory.AVAILABLE) add(AddContactPlatform.MESHCORE)
     }
 
     /** 2.2.41 Add contact: true if [p] has a saved link. Reads the encrypted store: call off the main thread. */
@@ -123,12 +136,7 @@ object BridgesEntry {
         val store = BridgesRuntime.getOrCreate(ctx.applicationContext) { socksProxyProvider() }.store
         val out = ArrayList<BridgeContactRef>()
         store.loadAccounts().forEach { acc ->
-            val p = when (acc.kind) {
-                BridgeKind.WHATSAPP -> AddContactPlatform.WHATSAPP
-                BridgeKind.SIGNAL -> AddContactPlatform.SIGNAL
-                BridgeKind.IMESSAGE_BLUEBUBBLES -> AddContactPlatform.IMESSAGE
-                else -> null
-            } ?: return@forEach
+            val p = platformOf(acc.kind) ?: return@forEach
             if (p !in addContactPlatforms()) return@forEach
             store.loadChats(acc.id).forEach { c -> out.add(BridgeContactRef(p, c.id, c.title, c.address)) }
         }
@@ -141,12 +149,7 @@ object BridgesEntry {
         val store = BridgesRuntime.getOrCreate(ctx.applicationContext) { socksProxyProvider() }.store
         val out = ArrayList<pc.android.home.BridgeChatSummary>()
         store.loadAccounts().forEach { acc ->
-            val p = when (acc.kind) {
-                BridgeKind.WHATSAPP -> AddContactPlatform.WHATSAPP
-                BridgeKind.SIGNAL -> AddContactPlatform.SIGNAL
-                BridgeKind.IMESSAGE_BLUEBUBBLES -> AddContactPlatform.IMESSAGE
-                else -> null
-            } ?: return@forEach
+            val p = platformOf(acc.kind) ?: return@forEach
             if (p !in addContactPlatforms()) return@forEach
             store.loadChats(acc.id).forEach { c ->
                 val incoming = store.loadMessages(acc.id, c.id).filter { !it.isFromMe }.map { it.timestampMs }
@@ -171,7 +174,25 @@ object BridgesEntry {
         AddContactPlatform.IMESSAGE -> BridgeKind.IMESSAGE_BLUEBUBBLES
         AddContactPlatform.WHATSAPP -> BridgeKind.WHATSAPP
         AddContactPlatform.SIGNAL -> BridgeKind.SIGNAL
+        AddContactPlatform.TELEGRAM -> BridgeKind.TELEGRAM
+        AddContactPlatform.MESSENGER -> BridgeKind.MESSENGER
+        AddContactPlatform.INSTAGRAM -> BridgeKind.INSTAGRAM
+        AddContactPlatform.GOOGLE_MESSAGES -> BridgeKind.GOOGLE_MESSAGES
+        AddContactPlatform.SLACK -> BridgeKind.SLACK
+        AddContactPlatform.MESHCORE -> BridgeKind.MESHCORE
         else -> null
+    }
+
+    private fun platformOf(kind: BridgeKind): AddContactPlatform? = when (kind) {
+        BridgeKind.WHATSAPP -> AddContactPlatform.WHATSAPP
+        BridgeKind.SIGNAL -> AddContactPlatform.SIGNAL
+        BridgeKind.IMESSAGE_BLUEBUBBLES -> AddContactPlatform.IMESSAGE
+        BridgeKind.TELEGRAM -> AddContactPlatform.TELEGRAM
+        BridgeKind.MESSENGER -> AddContactPlatform.MESSENGER
+        BridgeKind.INSTAGRAM -> AddContactPlatform.INSTAGRAM
+        BridgeKind.GOOGLE_MESSAGES -> AddContactPlatform.GOOGLE_MESSAGES
+        BridgeKind.SLACK -> AddContactPlatform.SLACK
+        BridgeKind.MESHCORE -> AddContactPlatform.MESHCORE
     }
 
     fun onServiceStart(
@@ -209,6 +230,18 @@ object BridgesEntry {
                 blueBubbles = runtime.blueBubbles,
                 whatsapp = runtime.whatsapp,
                 signal = runtime.signal,
+                telegram = runtime.telegram,
+                messenger = runtime.messenger,
+                instagram = runtime.instagram,
+                googleMessages = runtime.googleMessages,
+                slack = runtime.slack,
+                meshcore = runtime.meshcore,
+                telegramAvailable = TelegramBridgeFactory.AVAILABLE,
+                messengerAvailable = MetaBridgeFactory.AVAILABLE,
+                instagramAvailable = MetaBridgeFactory.AVAILABLE,
+                googleMessagesAvailable = GoogleMessagesBridgeFactory.AVAILABLE,
+                slackAvailable = SlackBridgeFactory.AVAILABLE,
+                meshcoreAvailable = MeshCoreBridgeFactory.AVAILABLE,
                 socksProxyProvider = { socksProxyProvider() },
                 onActiveChatChanged = { kind, chatId -> runtime.setOpenChat(kind, chatId) },
                 inviteLinkProvider = { inviteLinkProvider() },
@@ -223,6 +256,18 @@ object BridgesEntry {
                     if (startChatId != null) controller.openWhatsAppChatFromAddContact(startChatId) else controller.startWhatsAppFromAddContact()
                 AddContactPlatform.SIGNAL ->
                     if (startChatId != null) controller.openSignalChatFromAddContact(startChatId) else controller.startSignalFromAddContact()
+                AddContactPlatform.TELEGRAM,
+                AddContactPlatform.MESSENGER,
+                AddContactPlatform.INSTAGRAM,
+                AddContactPlatform.GOOGLE_MESSAGES,
+                AddContactPlatform.SLACK,
+                AddContactPlatform.MESHCORE -> {
+                    val k = kindOf(startPlatform)
+                    if (k != null) {
+                        if (startChatId != null) controller.openExtraChatFromHome(k, startChatId)
+                        else controller.openExtraBridgeCard(k)
+                    }
+                }
                 else -> Unit
             }
         }

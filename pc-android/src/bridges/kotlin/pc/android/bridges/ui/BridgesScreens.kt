@@ -218,6 +218,8 @@ fun BridgesFlowScreen(
                     onOpenWhatsAppSetup = controller::openWhatsAppSettings,
                     onOpenSignal = controller::openSignalCard,
                     onOpenSignalSetup = controller::openSignalSettings,
+                    onOpenExtra = controller::openExtraBridgeCard,
+                    onOpenExtraSetup = controller::openExtraBridgeSettings,
                 )
                 BridgesRoute.BlueBubblesSetup -> BlueBubblesSetupScreen(
                     state = state,
@@ -256,6 +258,24 @@ fun BridgesFlowScreen(
                     onOpenChats = controller::openSignalCard,
                     onUnlink = controller::unlinkSignal,
                 )
+                is BridgesRoute.ExtraSetup -> {
+                    val kind = (state.route as BridgesRoute.ExtraSetup).kind
+                    ExtraBridgeSetupScreen(
+                        kind = kind,
+                        extra = state.extraBridges[kind] ?: ExtraBridgeState(kind),
+                        state = state,
+                        onBack = { if (!controller.navigateBack()) onClose() },
+                        onEndpointChange = { controller.onExtraEndpointChanged(kind, it) },
+                        onSecretChange = { controller.onExtraSecretChanged(kind, it) },
+                        onSecondaryChange = { controller.onExtraSecondaryChanged(kind, it) },
+                        onTorChange = { controller.onExtraUseTorChanged(kind, it) },
+                        onConnect = { controller.connectExtraBridge(kind) },
+                        onSubmitTelegramCode = controller::submitTelegramCode,
+                        onSubmitTelegramPassword = controller::submitTelegramPassword,
+                        onOpenChats = { controller.openExtraBridgeCard(kind) },
+                        onUnlink = { controller.unlinkExtraBridge(kind) },
+                    )
+                }
                 BridgesRoute.ChatList -> BridgedChatsScreen(
                     state = state,
                     onBack = { if (!controller.navigateBack()) onClose() },
@@ -289,6 +309,8 @@ fun BridgesHubScreen(
     onOpenWhatsAppSetup: () -> Unit = {},
     onOpenSignal: () -> Unit = {},
     onOpenSignalSetup: () -> Unit = {},
+    onOpenExtra: (BridgeKind) -> Unit = {},
+    onOpenExtraSetup: (BridgeKind) -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -378,6 +400,44 @@ fun BridgesHubScreen(
                 }
             } else null,
         )
+
+        val extraOrder = listOf(
+            BridgeKind.TELEGRAM,
+            BridgeKind.MESSENGER,
+            BridgeKind.INSTAGRAM,
+            BridgeKind.GOOGLE_MESSAGES,
+            BridgeKind.SLACK,
+            BridgeKind.MESHCORE,
+        )
+        extraOrder.forEach { kind ->
+            val ex = state.extraBridges[kind]
+            if (ex != null && ex.available) {
+                val badge = when {
+                    ex.isConnected -> "Connected"
+                    ex.account != null -> "Linked"
+                    else -> "Set up"
+                }
+                BridgeCard(
+                    title = kind.displayName,
+                    subtitle = kind.privacyNote,
+                    badgeText = badge,
+                    badgeColor = if (ex.isConnected) KeylineColors.Accent else badgeColorFor(kind),
+                    enabled = true,
+                    tag = "kl-bridge-card-${kind.id}",
+                    onClick = { onOpenExtra(kind) },
+                    trailing = if (ex.account != null) {
+                        {
+                            IconButton(
+                                onClick = { onOpenExtraSetup(kind) },
+                                modifier = Modifier.testTag("kl-bridge-${kind.id}-gear"),
+                            ) {
+                                Icon(Icons.Default.Settings, contentDescription = "${kind.displayName} settings", tint = KeylineColors.Muted)
+                            }
+                        }
+                    } else null,
+                )
+            }
+        }
     }
 }
 
@@ -1162,7 +1222,7 @@ fun BridgedChatsScreen(
 }
 
 private fun badgeColorFor(kind: BridgeKind): Color = when (kind) {
-    BridgeKind.WHATSAPP -> KeylineColors.Accent
+    BridgeKind.WHATSAPP, BridgeKind.MESHCORE -> KeylineColors.Accent
     else -> KeylineColors.Blue
 }
 
@@ -1487,5 +1547,175 @@ private fun PrivacyNoticeBanner(text: String) {
             .testTag("kl-bridges-privacy-note"),
     ) {
         Text(text, color = KeylineColors.Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun ExtraBridgeSetupScreen(
+    kind: BridgeKind,
+    extra: ExtraBridgeState,
+    state: BridgesUiState,
+    onBack: () -> Unit,
+    onEndpointChange: (String) -> Unit,
+    onSecretChange: (String) -> Unit,
+    onSecondaryChange: (String) -> Unit,
+    onTorChange: (Boolean) -> Unit,
+    onConnect: () -> Unit,
+    onSubmitTelegramCode: (String) -> Unit = {},
+    onSubmitTelegramPassword: (String) -> Unit = {},
+    onOpenChats: () -> Unit = {},
+    onUnlink: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("kl-bridge-setup-${kind.id}"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SettingsBackTitle(kind.displayName, onBack = onBack, backTag = "kl-bridge-setup-back")
+        PrivacyNoticeBanner(kind.privacyNote)
+
+        when (kind) {
+            BridgeKind.TELEGRAM -> {
+                Text("Sign in with QR code or phone.", color = KeylineColors.Muted, fontSize = 14.sp)
+                extra.qrData?.let { qr ->
+                    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("kl-tg-qr-box"), contentAlignment = Alignment.Center) {
+                        QrCode(text = qr, label = "Telegram QR code", size = 210.dp)
+                    }
+                }
+                OutlinedTextField(
+                    value = extra.endpointInput,
+                    onValueChange = onEndpointChange,
+                    label = { Text("Phone (optional for QR)") },
+                    placeholder = { Text("+1 555 0100") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("kl-tg-phone-input"),
+                )
+                if (extra.account != null) {
+                    OutlinedTextField(
+                        value = extra.secretInput,
+                        onValueChange = onSecretChange,
+                        label = { Text("Login code") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("kl-tg-code-input"),
+                    )
+                    Button(
+                        onClick = { onSubmitTelegramCode(extra.secretInput) },
+                        enabled = extra.secretInput.isNotBlank() && !state.isBusy,
+                        modifier = Modifier.fillMaxWidth().height(46.dp).testTag("kl-tg-code-btn"),
+                    ) { Text("Verify code") }
+                    OutlinedTextField(
+                        value = extra.secondaryInput,
+                        onValueChange = onSecondaryChange,
+                        label = { Text("Two-step password (if set)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("kl-tg-2fa-input"),
+                    )
+                    Button(
+                        onClick = { onSubmitTelegramPassword(extra.secondaryInput) },
+                        enabled = extra.secondaryInput.isNotBlank() && !state.isBusy,
+                        modifier = Modifier.fillMaxWidth().height(46.dp).testTag("kl-tg-2fa-btn"),
+                    ) { Text("Submit password") }
+                }
+            }
+            BridgeKind.MESSENGER, BridgeKind.INSTAGRAM -> {
+                Text("Paste session cookies JSON to link on this phone.", color = KeylineColors.Muted, fontSize = 14.sp)
+                OutlinedTextField(
+                    value = extra.secretInput,
+                    onValueChange = onSecretChange,
+                    label = { Text("Session cookies JSON") },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth().testTag("kl-${kind.id}-cookies-input"),
+                )
+            }
+            BridgeKind.GOOGLE_MESSAGES -> {
+                Text("Open Google Messages > Device pairing and scan this QR code.", color = KeylineColors.Muted, fontSize = 14.sp)
+                extra.qrData?.let { qr ->
+                    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("kl-gm-qr-box"), contentAlignment = Alignment.Center) {
+                        QrCode(text = qr, label = "Google Messages QR code", size = 210.dp)
+                    }
+                }
+            }
+            BridgeKind.SLACK -> {
+                Text("Enter a workspace token (xoxp- or xoxc-). Add the d cookie if using xoxc-.", color = KeylineColors.Muted, fontSize = 14.sp)
+                OutlinedTextField(
+                    value = extra.secretInput,
+                    onValueChange = onSecretChange,
+                    label = { Text("Token") },
+                    placeholder = { Text("xoxp-... or xoxc-...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("kl-slack-token-input"),
+                )
+                OutlinedTextField(
+                    value = extra.secondaryInput,
+                    onValueChange = onSecondaryChange,
+                    label = { Text("Cookie d (optional)") },
+                    placeholder = { Text("xoxd-...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("kl-slack-cookie-input"),
+                )
+            }
+            BridgeKind.MESHCORE -> {
+                Text("Connect a MeshCore radio by Bluetooth, USB, or local Wi-Fi.", color = KeylineColors.Muted, fontSize = 14.sp)
+                OutlinedTextField(
+                    value = extra.endpointInput,
+                    onValueChange = onEndpointChange,
+                    label = { Text("Radio address") },
+                    placeholder = { Text("ble:AA:BB:CC:DD:EE:FF, usb:auto, or 127.0.0.1:4403") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("kl-meshcore-endpoint-input"),
+                )
+            }
+            else -> Unit
+        }
+
+        if (kind != BridgeKind.MESHCORE) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Route through Tor", color = KeylineColors.Text, fontSize = 14.sp)
+                Switch(
+                    checked = extra.useTorProxy,
+                    onCheckedChange = onTorChange,
+                    modifier = Modifier.testTag("kl-${kind.id}-tor-switch"),
+                )
+            }
+        }
+
+        state.statusMessage?.let { Text(it, color = KeylineColors.Accent, fontSize = 13.sp) }
+        state.errorMessage?.let { Text(it, color = KeylineColors.Red, fontSize = 13.sp) }
+
+        Button(
+            onClick = onConnect,
+            enabled = !state.isBusy,
+            colors = ButtonDefaults.buttonColors(containerColor = KeylineColors.Accent, contentColor = KeylineColors.Obsidian),
+            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("kl-${kind.id}-connect-btn"),
+        ) {
+            Text(
+                when {
+                    state.isBusy -> "Connecting..."
+                    kind == BridgeKind.GOOGLE_MESSAGES && extra.account == null -> "Get QR code"
+                    extra.account != null -> "Reconnect"
+                    else -> "Connect"
+                },
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
+        if (extra.account != null) {
+            OutlinedButton(
+                onClick = onOpenChats,
+                modifier = Modifier.fillMaxWidth().height(46.dp).testTag("kl-${kind.id}-chats-btn"),
+            ) { Text("Open chats", color = KeylineColors.Text) }
+            TextButton(
+                onClick = onUnlink,
+                modifier = Modifier.fillMaxWidth().testTag("kl-${kind.id}-unlink-btn"),
+            ) { Text("Disconnect", color = KeylineColors.Red) }
+        }
     }
 }

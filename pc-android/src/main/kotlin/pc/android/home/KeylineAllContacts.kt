@@ -41,6 +41,12 @@ enum class ContactPlace(val label: String) {
     WHATSAPP("WhatsApp"),
     SIGNAL("Signal"),
     IMESSAGE("iMessage"),
+    TELEGRAM("Telegram"),
+    MESSENGER("Messenger"),
+    INSTAGRAM("Instagram"),
+    GOOGLE_MESSAGES("Google Messages"),
+    SLACK("Slack"),
+    MESHCORE("MeshCore"),
 }
 
 /** One contact from outside KeyLine's own contacts. [ref] is the platform's own id (chat id, number or email). */
@@ -118,6 +124,12 @@ object AllContacts {
                     AddContactPlatform.WHATSAPP -> ContactPlace.WHATSAPP
                     AddContactPlatform.SIGNAL -> ContactPlace.SIGNAL
                     AddContactPlatform.IMESSAGE -> ContactPlace.IMESSAGE
+                    AddContactPlatform.TELEGRAM -> ContactPlace.TELEGRAM
+                    AddContactPlatform.MESSENGER -> ContactPlace.MESSENGER
+                    AddContactPlatform.INSTAGRAM -> ContactPlace.INSTAGRAM
+                    AddContactPlatform.GOOGLE_MESSAGES -> ContactPlace.GOOGLE_MESSAGES
+                    AddContactPlatform.SLACK -> ContactPlace.SLACK
+                    AddContactPlatform.MESHCORE -> ContactPlace.MESHCORE
                     else -> return@mapNotNull null
                 }
                 ExtraContact(place, chatId, title.ifBlank { address }.ifBlank { chatId }, address)
@@ -220,4 +232,10 @@ fun contactOpenTarget(ct: ContactUi): ContactOpen = when (ct.place) {
     ContactPlace.WHATSAPP -> ContactOpen.BridgeChat(AddContactPlatform.WHATSAPP, ct.ref)
     ContactPlace.SIGNAL -> ContactOpen.BridgeChat(AddContactPlatform.SIGNAL, ct.ref)
     ContactPlace.IMESSAGE -> ContactOpen.BridgeChat(AddContactPlatform.IMESSAGE, ct.ref)
+    ContactPlace.TELEGRAM -> ContactOpen.BridgeChat(AddContactPlatform.TELEGRAM, ct.ref)
+    ContactPlace.MESSENGER -> ContactOpen.BridgeChat(AddContactPlatform.MESSENGER, ct.ref)
+    ContactPlace.INSTAGRAM -> ContactOpen.BridgeChat(AddContactPlatform.INSTAGRAM, ct.ref)
+    ContactPlace.GOOGLE_MESSAGES -> ContactOpen.BridgeChat(AddContactPlatform.GOOGLE_MESSAGES, ct.ref)
+    ContactPlace.SLACK -> ContactOpen.BridgeChat(AddContactPlatform.SLACK, ct.ref)
+    ContactPlace.MESHCORE -> ContactOpen.BridgeChat(AddContactPlatform.MESHCORE, ct.ref)
 }
