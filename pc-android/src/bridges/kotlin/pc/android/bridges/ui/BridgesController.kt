@@ -303,7 +303,8 @@ class BridgesController(
                 if (event.state is BridgeConnectionState.Connected) {
                     _ui.update { it.copy(isBusy = false, statusMessage = "Connected", errorMessage = null) }
                 } else if (event.state is BridgeConnectionState.Error) {
-                    _ui.update { it.copy(isBusy = false, errorMessage = event.state.error.userMessage) }
+                    val errState = event.state as BridgeConnectionState.Error
+                    _ui.update { it.copy(isBusy = false, errorMessage = errState.error.userMessage) }
                 }
             }
             is BridgeEvent.PairingUpdated -> when (val p = event.pairing) {
@@ -316,7 +317,7 @@ class BridgesController(
                     val acc = curExtra.account ?: BridgeAccount(
                         id = defaultExtraAccountId(kind),
                         kind = kind,
-                        label = p.displayName.ifBlank { kind.displayName },
+                        label = p.displayLabel.ifBlank { kind.displayName },
                         endpoint = p.deviceId,
                         useTorProxy = curExtra.useTorProxy,
                         createdAtMs = System.currentTimeMillis(),
@@ -352,13 +353,6 @@ class BridgesController(
                 val refreshed = store.loadMessages(event.message.accountId, event.message.chatId)
                 updateExtra(kind) { ex ->
                     ex.copy(messagesByChat = ex.messagesByChat + (event.message.chatId to refreshed))
-                }
-            }
-            is BridgeEvent.HistorySynced -> {
-                val accId = _ui.value.extraBridges[kind]?.account?.id ?: return
-                val refreshed = store.loadMessages(accId, event.chatId)
-                updateExtra(kind) { ex ->
-                    ex.copy(messagesByChat = ex.messagesByChat + (event.chatId to refreshed))
                 }
             }
             else -> Unit

@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -215,6 +216,7 @@ fun OtherAppsScreen(
             Column(
                 Modifier.fillMaxSize().background(KeylineColors.Obsidian)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .verticalScroll(rememberScrollState())
                     .testTag("kl-other-apps-screen"),
             ) {
                 SettingsBackTitle(OTHER_APPS, onBack = onBack, backTag = "kl-other-apps-back")

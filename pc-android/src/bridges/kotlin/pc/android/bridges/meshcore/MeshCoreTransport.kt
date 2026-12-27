@@ -26,6 +26,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 fun interface MeshCoreFrameListener {
     fun onFrame(payload: ByteArray)
@@ -230,12 +231,12 @@ class AndroidBleMeshCoreTransport(private val appContext: Context) : MeshCoreTra
         closed.set(false)
         val device = adapter.getRemoteDevice(parsed.macAddress)
         val readyLatch = CountDownLatch(1)
-        @Volatile var connectError: String? = null
+        val connectError = AtomicReference<String?>(null)
 
         val cb = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
                 if (status != BluetoothGatt.GATT_SUCCESS || newState == BluetoothProfile.STATE_DISCONNECTED) {
-                    connectError = "Could not connect to MeshCore Bluetooth radio."
+                    connectError.set("Could not connect to MeshCore Bluetooth radio.")
                     readyLatch.countDown()
                     return
                 }
@@ -246,7 +247,7 @@ class AndroidBleMeshCoreTransport(private val appContext: Context) : MeshCoreTra
 
             override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    connectError = "Could not find MeshCore radio service."
+                    connectError.set("Could not find MeshCore radio service.")
                     readyLatch.countDown()
                     return
                 }
@@ -254,7 +255,7 @@ class AndroidBleMeshCoreTransport(private val appContext: Context) : MeshCoreTra
                 val rx = svc?.getCharacteristic(NUS_RX_CHAR_UUID)
                 val tx = svc?.getCharacteristic(NUS_TX_CHAR_UUID)
                 if (rx == null || tx == null) {
-                    connectError = "This Bluetooth device does not support MeshCore."
+                    connectError.set("This Bluetooth device does not support MeshCore.")
                     readyLatch.countDown()
                     return
                 }
@@ -277,7 +278,7 @@ class AndroidBleMeshCoreTransport(private val appContext: Context) : MeshCoreTra
 
             override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    connectError = "Could not enable MeshCore notifications."
+                    connectError.set("Could not enable MeshCore notifications.")
                 }
                 readyLatch.countDown()
             }
@@ -314,7 +315,7 @@ class AndroidBleMeshCoreTransport(private val appContext: Context) : MeshCoreTra
             close()
             error("Timed out connecting to MeshCore Bluetooth radio.")
         }
-        connectError?.let {
+        connectError.get()?.let {
             close()
             error(it)
         }

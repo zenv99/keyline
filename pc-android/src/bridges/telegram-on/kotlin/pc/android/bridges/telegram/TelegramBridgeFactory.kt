@@ -39,6 +39,11 @@ private class TdLibTelegramEngine(
     private val listener: TelegramEventListener,
 ) : TelegramEngine {
 
+    init {
+        // TDLib logs to stderr by default; keep phone numbers and chat ids out of logcat.
+        runCatching { Client.execute(TdApi.SetLogVerbosityLevel(0)) }
+    }
+
     private val client: Client = Client.create(
         { obj -> handleUpdate(obj) },
         { err -> emitError(err?.message ?: "TDLib error.") },
