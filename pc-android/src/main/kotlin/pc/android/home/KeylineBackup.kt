@@ -82,7 +82,7 @@ const val RESTORE_EXPLANATION =
     "Moving to a new phone? KeyLine has no logins or passwords on any server. Your account lives only on your device. To bring it over, open KeyLine on your old phone and scan the code shown here, or open a backup file you saved. Everything stays encrypted, and only you can unlock it."
 
 const val BACKUP_EXPLANATION =
-    "Saves your account into one encrypted file, locked with a password you choose. Keep it somewhere safe. Without the password, nobody can open it, not even us."
+    "Saves your chats and My Number into one encrypted file, locked with a password you choose. Keep it somewhere safe. Without the password, nobody can open it, not even us."
 
 @Composable
 fun KeylineRestoreScreen(onTransfer: () -> Unit, onOpenBackup: () -> Unit, onBack: () -> Unit) {
