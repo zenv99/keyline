@@ -464,3 +464,62 @@ class Keyline2246ResumeFailureTest {
         }
     }
 }
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
+class Keyline2246ResumeDnsTest {
+    private object FailingDns : org.jivesoftware.smack.util.dns.DNSResolver(false) {
+        override fun lookupSrvRecords0(name: org.minidns.dnsname.DnsName, failures: MutableList<org.jivesoftware.smack.util.rce.RemoteConnectionEndpointLookupFailure>, mode: org.jivesoftware.smack.ConnectionConfiguration.DnssecMode): MutableCollection<org.minidns.record.SRV> = mutableListOf()
+        override fun lookupHostAddress0(name: org.minidns.dnsname.DnsName, failures: MutableList<org.jivesoftware.smack.util.rce.RemoteConnectionEndpointLookupFailure>, mode: org.jivesoftware.smack.ConnectionConfiguration.DnssecMode): MutableList<InetAddress> =
+            throw java.net.UnknownHostException("smack dns failed")
+    }
+
+    @org.junit.Test fun smack_dns_failure_during_resume_uses_system_dns_on_the_same_stream() {
+        val up = runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", 5222), 500); true } }.getOrDefault(false)
+        org.junit.Assume.assumeTrue("no local XMPP server", up)
+        System.setProperty("javax.net.ssl.trustStore", "/workspace/keyline-share-test/certs/localtest-trust.p12")
+        System.setProperty("javax.net.ssl.trustStoreType", "PKCS12")
+        System.setProperty("javax.net.ssl.trustStorePassword", "changeit")
+        val prevResolve = JmpConnect.systemResolve
+        val savedDns = org.jivesoftware.smack.util.DNSUtil.getDNSResolver()
+        val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val prevLog = JmpConnect.log
+        try {
+            JmpConnect.systemResolve = { listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) }
+            JmpConnect.log = { logs += it }
+            SmackJmpTransport.setup(null)
+            val user = "rdns" + System.nanoTime().toString().takeLast(8)
+            val pw = "rdns-Pw1-" + user
+            SmackJmpRegistrar(null).register("localhost", user, pw, JmpNet())
+            val t = SmackJmpTransport(null) { "rdns1" }
+            val account = JmpAccount("$user@localhost", pw)
+            val resumed = java.util.concurrent.atomic.AtomicBoolean(false)
+            t.listener = object : JmpTransport.Listener {
+                override fun onConnected(resumedFlag: Boolean) { if (resumedFlag) resumed.set(true) }
+                override fun onDisconnected(error: Throwable?) {}
+                override fun onMessage(fromJid: String, body: String, stanzaId: String?) {}
+                override fun onAcked(stanzaId: String) {}
+                override fun onSendError(stanzaId: String, condition: String?) {}
+            }
+            t.connect(account, JmpNet())
+            assertTrue(t.connected)
+            val field = SmackJmpTransport::class.java.getDeclaredField("conn").apply { isAccessible = true }
+            val conn = field.get(t) as org.jivesoftware.smack.tcp.XMPPTCPConnection
+            conn.instantShutdown()
+            val gone = System.currentTimeMillis() + 3_000
+            while (t.connected && System.currentTimeMillis() < gone) Thread.sleep(20)
+            assertFalse(t.connected)
+            assertTrue(conn.isDisconnectedButSmResumptionPossible)
+            org.jivesoftware.smack.util.DNSUtil.setDNSResolver(FailingDns)
+            t.connect(account, JmpNet())
+            assertTrue("resume should connect when Smack DNS fails, logs=$logs", t.connected)
+            assertTrue("resume must keep the same connection", field.get(t) === conn)
+            assertTrue("resume should be a stream resumption, logs=$logs", resumed.get())
+            t.disconnect()
+        } finally {
+            if (savedDns != null) org.jivesoftware.smack.util.DNSUtil.setDNSResolver(savedDns)
+            JmpConnect.systemResolve = prevResolve
+            JmpConnect.log = prevLog
+        }
+    }
+}
