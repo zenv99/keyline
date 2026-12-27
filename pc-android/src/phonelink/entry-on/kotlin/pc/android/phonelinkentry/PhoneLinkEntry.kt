@@ -417,6 +417,7 @@ object PhoneLinkEntry {
                 DisposableEffect(thread, activeLineId) { jmp.openThread = thread; onDispose { jmp.openThread = null } }
                 JmpThreadScreen(thread, texts, status, onSend = { jmp.send(thread, it) }, onRetry = { jmp.retry(it) }, onBack = { screen = 0 },
                     onCall = { ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, thread, activeLine?.id)) },
+                    onDeleteText = { jmp.deleteText(it) },
                     failReasons = failReasons,
                     onSendImage = { uri, caption ->
                         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -829,6 +830,8 @@ object PhoneLinkEntry {
                     texts = texts, readMarks = marks, calls = callLog,
                     badgeCalls = counts.values.sumOf { it.missed }, badgeTexts = counts.values.sumOf { it.texts },
                     onOpenThread = { thread = it; screen = 4 },
+                    onDeleteThread = { jmp.deleteThread(it) },
+                    onDeleteCall = { jmp.deleteCall(it) },
                     onCall = { n -> ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n, activeLine?.id)) },
                     onCallsViewed = { shown -> (shown ?: activeLine?.id)?.let { id -> if ((actCtx as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) != false) JmpRuntime.markCallsViewed(ctx, id) } },
                     chooseContact = { fill -> pc.android.phonelink.ChooseContactRow(onNumber = fill, onNamesChanged = { namesVersion++ }) },

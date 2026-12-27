@@ -8,6 +8,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -35,6 +36,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -142,6 +145,9 @@ fun PhoneLinkTabsScreen(
     onCallsViewed: (String?) -> Unit,
     chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?,
     setup: @Composable () -> Unit,
+    swipePreview: androidx.compose.material3.SwipeToDismissBoxValue? = null,
+    onDeleteThread: ((String) -> Unit)? = null,
+    onDeleteCall: ((String) -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().testTag("kl-pt-screen")) {
         Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -156,9 +162,9 @@ fun PhoneLinkTabsScreen(
                 PhoneTab.CALLS -> {
                     val shownLine = lines.firstOrNull { it.selected }?.id
                     LaunchedEffect(shownLine) { onCallsViewed(shownLine) }
-                    CallsPane(calls, lineLabel, noNumber, onPickNumber, onCall, onOpenThread, chooseContact)
+                    CallsPane(calls, lineLabel, noNumber, onPickNumber, onCall, onOpenThread, chooseContact, onDeleteCall, swipePreview)
                 }
-                PhoneTab.TEXTS -> TextsPane(texts, readMarks, lineLabel, noNumber, onPickNumber, onOpenThread, onCall, chooseContact)
+                PhoneTab.TEXTS -> TextsPane(texts, readMarks, lineLabel, noNumber, onPickNumber, onOpenThread, onCall, chooseContact, onDeleteThread, swipePreview)
                 PhoneTab.SETUP -> setup()
             }
         }
@@ -339,7 +345,8 @@ private fun BoxScope.LookupFab(onClick: () -> Unit) {
 
 @Composable
 private fun CallsPane(calls: List<JmpCallEntry>, lineLabel: String?, noNumber: Boolean, onPickNumber: (() -> Unit)?, onCall: (String) -> Unit,
-                      onText: (String) -> Unit, chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?) {
+                      onText: (String) -> Unit, chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?, onDeleteCall: ((String) -> Unit)? = null, swipePreview: androidx.compose.material3.SwipeToDismissBoxValue? = null) {
+    var pendingCall by remember { mutableStateOf<JmpCallEntry?>(null) }
     val names = LocalContactNames.current
     var query by rememberSaveable { mutableStateOf("") }
     var browseAll by rememberSaveable { mutableStateOf(false) }
@@ -363,7 +370,13 @@ private fun CallsPane(calls: List<JmpCallEntry>, lineLabel: String?, noNumber: B
                         val missed = c.dir == JmpCallEntry.Dir.MISSED
                         val title = JmpContacts.title(c.thread, names)
                         val service = c.thread == JmpAddress.SERVICE_THREAD
-                        Row(Modifier.fillMaxWidth().holdToCopyNumber(c.thread, onTap = { onCall(c.thread) }, tapEnabled = !noNumber && !service)
+                        PhoneHistorySwipe(
+                            enabled = onDeleteCall != null,
+                            onDelete = { pendingCall = c },
+                            onReply = { onText(c.thread) },
+                            initialReveal = swipePreview ?: androidx.compose.material3.SwipeToDismissBoxValue.Settled,
+                        ) {
+                        Row(Modifier.fillMaxWidth().background(KeylineColors.Obsidian).holdToCopyNumber(c.thread, onTap = { onCall(c.thread) }, tapEnabled = !noNumber && !service)
                             .padding(horizontal = 16.dp, vertical = 9.dp).testTag("kl-pt-call-row"), verticalAlignment = Alignment.CenterVertically) {
                             Avatar(title, null, 48.dp); Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
@@ -377,6 +390,7 @@ private fun CallsPane(calls: List<JmpCallEntry>, lineLabel: String?, noNumber: B
                             }
                             if (!service && !noNumber) LookupAction(true, title, "kl-pt-call-text") { onText(c.thread) }
                             if (!noNumber && !service) IconButton({ onCall(c.thread) }, Modifier.size(48.dp).testTag("kl-pt-call-again")) { Icon(Icons.Default.Call, PhoneLinkCopy.CALL, tint = KeylineColors.Accent) }
+                        }
                         }
                     }
                     if (l.query.isNotBlank()) {
@@ -400,13 +414,17 @@ private fun CallsPane(calls: List<JmpCallEntry>, lineLabel: String?, noNumber: B
             }
         }
         LookupFab { browseAll = true; query = ""; runCatching { focus.requestFocus() }; kb?.show() }
+        pendingCall?.let { c ->
+            PhoneDeleteConfirm("Delete this call?", onConfirm = { onDeleteCall?.invoke(c.id); pendingCall = null }, onCancel = { pendingCall = null })
+        }
     }
     }
 }
 
 @Composable
 private fun TextsPane(texts: List<JmpText>, marks: Map<String, Long>, lineLabel: String?, noNumber: Boolean, onPickNumber: (() -> Unit)?, onOpen: (String) -> Unit,
-                      onCall: (String) -> Unit, chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?) {
+                      onCall: (String) -> Unit, chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?, onDeleteThread: ((String) -> Unit)? = null, swipePreview: androidx.compose.material3.SwipeToDismissBoxValue? = null) {
+    var pendingThread by remember { mutableStateOf<String?>(null) }
     val names = LocalContactNames.current
     var query by rememberSaveable { mutableStateOf("") }
     var browseAll by rememberSaveable { mutableStateOf(false) }
@@ -428,9 +446,21 @@ private fun TextsPane(texts: List<JmpText>, marks: Map<String, Long>, lineLabel:
                         val t = p.thread; val s = summaryOf[t] ?: return@items
                         val copyNumber = LocalCopyNumber.current
                         Box(Modifier.testTag("kl-jmp-thread-$t")) {
-                            ChatRow(ChatRowUi(id = t, title = if (pc.android.phonelink.jmp.JmpGroupThread.isGroup(t)) pc.android.phonelink.jmp.JmpGroupThread.displayTitle(t) else JmpContacts.title(t, names), preview = s.preview, time = callTime(s.last.atMs), unread = s.unread),
-                                onClick = { onOpen(t) }, onLongClick = if (t == JmpAddress.SERVICE_THREAD) null else ({ copyNumber(t) }),
+                            val row = ChatRowUi(id = t, title = if (pc.android.phonelink.jmp.JmpGroupThread.isGroup(t)) pc.android.phonelink.jmp.JmpGroupThread.displayTitle(t) else JmpContacts.title(t, names), preview = s.preview, time = callTime(s.last.atMs), unread = s.unread)
+                            if (onDeleteThread == null) {
+                                ChatRow(row, onClick = { onOpen(t) }, onLongClick = if (t == JmpAddress.SERVICE_THREAD) null else ({ copyNumber(t) }),
                                     onLongClickLabel = if (t == JmpAddress.SERVICE_THREAD) null else PhoneTextClip.COPY_NUMBER)
+                            } else if (swipePreview != null && swipePreview != androidx.compose.material3.SwipeToDismissBoxValue.Settled) {
+                                pc.android.home.ChatRowSwipeReveal(row, swipePreview, offsetDp = 56)
+                            } else {
+                                pc.android.home.ChatRowSwipe(
+                                    row,
+                                    onOpen = { onOpen(t) },
+                                    onDelete = { pendingThread = t },
+                                    onReply = { onOpen(t) },
+                                    onLongClick = if (t == JmpAddress.SERVICE_THREAD) null else ({ copyNumber(t) }),
+                                )
+                            }
                         }
                     }
                     if (l.query.isNotBlank()) {
@@ -454,6 +484,73 @@ private fun TextsPane(texts: List<JmpText>, marks: Map<String, Long>, lineLabel:
             }
         }
         LookupFab { browseAll = true; query = ""; runCatching { focus.requestFocus() }; kb?.show() }
+        pendingThread?.let { th ->
+            PhoneDeleteConfirm("Delete this conversation?", onConfirm = { onDeleteThread?.invoke(th); pendingThread = null }, onCancel = { pendingThread = null })
+        }
     }
     }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun PhoneHistorySwipe(
+    enabled: Boolean,
+    onDelete: () -> Unit,
+    onReply: () -> Unit,
+    initialReveal: androidx.compose.material3.SwipeToDismissBoxValue = androidx.compose.material3.SwipeToDismissBoxValue.Settled,
+    content: @Composable () -> Unit,
+) {
+    if (!enabled) { content(); return }
+    if (initialReveal != androidx.compose.material3.SwipeToDismissBoxValue.Settled) {
+        Box(Modifier.fillMaxWidth().testTag("kl-phone-history-swipe")) {
+            Box(Modifier.matchParentSize()) { pc.android.home.ChatRowSwipeBackground(initialReveal) }
+            Box(
+                Modifier.offset(x = (if (pc.android.home.chatListSwipeIsDelete(initialReveal)) -72 else 72).dp)
+                    .background(KeylineColors.Obsidian),
+            ) { content() }
+        }
+        return
+    }
+    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        initialValue = initialReveal,
+        confirmValueChange = { value ->
+            when {
+                pc.android.home.chatListSwipeIsDelete(value) -> { onDelete(); false }
+                pc.android.home.chatListSwipeIsReply(value) -> { onReply(); false }
+                value == androidx.compose.material3.SwipeToDismissBoxValue.Settled -> true
+                else -> false
+            }
+        },
+    )
+    androidx.compose.material3.SwipeToDismissBox(
+        state = state,
+        modifier = Modifier.testTag("kl-phone-history-swipe").semantics {
+            customActions = listOf(
+                CustomAccessibilityAction("Reply") { onReply(); true },
+                CustomAccessibilityAction("Delete") { onDelete(); true },
+            )
+        },
+        enableDismissFromStartToEnd = true,
+        enableDismissFromEndToStart = true,
+        backgroundContent = { pc.android.home.ChatRowSwipeBackground(state.dismissDirection) },
+    ) { content() }
+}
+
+@Composable
+internal fun PhoneDeleteConfirm(title: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(title, color = KeylineColors.Text) },
+        text = { Text("This removes it from this phone only.", color = KeylineColors.Muted) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onConfirm, modifier = Modifier.testTag("kl-phone-delete-confirm")) {
+                Text("Delete", color = KeylineColors.Red)
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onCancel, modifier = Modifier.testTag("kl-phone-delete-cancel")) {
+                Text("Cancel", color = KeylineColors.Accent)
+            }
+        },
+    )
 }
