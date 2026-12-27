@@ -1406,61 +1406,105 @@ private fun importKeylineBackupAndStart(
         onError("Check the password and try again.")
         return@withLongRunningApi
       }
-      wasRunning = chatModel.chatRunning.value == true
       oldKey = DatabaseUtils.ksDatabasePassword.get()
-      // Keep the current data before anything can delete it, including the database reset below.
       journal = pc.android.home.keylineRestoreJournalFor(androidAppContext, File(dataDir, "kl-restore-journal"))
-      try { journal!!.prepare() } catch (e: Exception) {
-        pc.android.home.keylineCompleteBackupFor(androidAppContext).dropStaged()
-        onError("Couldn't start the restore. Nothing was changed.")
-        return@withLongRunningApi
+      // 2.2.47: stop chat completely and wait before the rollback copy, so the copy cannot catch a write in progress.
+      val result = pc.android.home.KeylineRestoreOrder.run(
+        verifyBackup = { true },
+        stage = { true },
+        chatRunning = { wasRunning = chatModel.chatRunning.value == true; wasRunning },
+        stopChatAndWait = {
+          chat.simplex.common.views.database.stopChatAsync(chatModel)
+          platform.androidChatStopped()
+        },
+        makeRollbackCopy = { journal!!.prepare() },
+        dropRollbackCopy = {
+          runCatching { journal?.discard() }
+          pc.android.home.keylineCompleteBackupFor(androidAppContext).dropStaged()
+        },
+        dropStaged = { pc.android.home.keylineCompleteBackupFor(androidAppContext).dropStaged() },
+        replaceData = {
+          pc.android.home.KeylineRestoreHold.ownStart {
+            if (!ChatController.hasChatCtrl()) {
+              chatInitControllerRemovingDatabases()
+            }
+            journal!!.markSwapping()
+            swapped = true
+            if (chatModel.chatRunning.value == true) {
+              chat.simplex.common.views.database.stopChatAsync(chatModel)
+              platform.androidChatStopped()
+            }
+            chatModel.controller.apiDeleteStorage()
+            wallpapersDir.mkdirs()
+            val config = ArchiveConfig(archivePath!!, parentTempDirectory = databaseExportDir.toString())
+            val archiveErrors = chatModel.controller.apiImportArchive(config)
+            DatabaseUtils.ksDatabasePassword.set(passphrase)
+            appPrefs.storeDBPassphrase.set(true)
+            appPrefs.initialRandomDBPassphrase.set(false)
+            appPrefs.shouldImportAppSettings.set(true)
+            initChatController(useKey = passphrase, confirmMigrations = defaultMigrationConfirmation(appPrefs)) { CompletableDeferred(false) }
+            val user = chatModel.currentUser.value
+            if (user != null) {
+              chatModel.controller.startChat(user)
+            }
+            // 1.3.7: Keyline identity from the same backup file (older backups have no identity entry). Checked before, so this should not fail.
+            val identityOk = runCatching {
+              val r = KeylineFullBackup.restoreIdentity(KeylineIdentity.repo(androidAppContext), File(archivePath!!), passphrase.toCharArray())
+              KeylineIdentity.forget()
+              Log.d(TAG, "keyline restore: identity=${r.identity}")
+              r.identity || KeylineFullBackup.readIdentity(File(archivePath!!)) == null
+            }.onFailure { Log.e(TAG, "keyline restore identity: ${it.javaClass.simpleName}") }.getOrDefault(false)
+            if (!identityOk) throw Exception("identity restore failed")
+            // 2.2.47: My Number, Phone Link unlock, Meshtastic and bridge links, re-locked with this phone's keys. Older backups have none.
+            pc.android.home.keylineCompleteBackupFor(androidAppContext).commitStagedAndInvalidate(stagedData)
+            val restoreNote = pc.android.home.KeylineBackupCheck.restoreNote(true, stagedData.present, 0)
+            journal!!.markDone()
+            journal!!.discard()
+            platform.androidChatStartedAfterBeingOff()
+            appPrefs.onboardingStage.set(OnboardingStage.OnboardingComplete)
+            if (restoreNote != null) {
+              AlertManager.shared.showAlertMsg("Restored with a problem", restoreNote)
+            } else if (archiveErrors.isNotEmpty()) {
+              showArchiveImportedWithErrorsAlert(archiveErrors)
+            } else {
+              AlertManager.shared.showAlertMsg("Account restored", "Your KeyLine account is on this phone.")
+            }
+            onDone()
+          }
+        },
+        rollback = {
+          if (journal?.pending() == true) {
+            if (chatModel.chatRunning.value == true) { chat.simplex.common.views.database.stopChatAsync(chatModel); platform.androidChatStopped() }
+            journal?.rollback()
+            pc.android.home.keylineCompleteBackupFor(androidAppContext).dropStaged()
+            KeylineIdentity.forget()
+            runCatching { chatModel.controller.getChatCtrl()?.let { if (it != -1L) chat.simplex.common.platform.chatCloseStore(it) } }
+            if (oldKey != null) DatabaseUtils.ksDatabasePassword.set(oldKey!!)
+            initChatController(useKey = oldKey, confirmMigrations = defaultMigrationConfirmation(appPrefs)) { CompletableDeferred(false) }
+            val u = chatModel.currentUser.value
+            if (wasRunning && u != null) {
+              chatModel.controller.startChat(u)
+              platform.androidChatStartedAfterBeingOff()
+            }
+          } else {
+            throw Exception("no rollback copy")
+          }
+        },
+        restartChatIfWasRunning = { was ->
+          val u = chatModel.currentUser.value
+          if (was && u != null) {
+            chatModel.controller.startChat(u)
+            platform.androidChatStartedAfterBeingOff()
+          }
+        },
+      )
+      when (result) {
+        pc.android.home.KeylineRestoreOrder.Result.RESTORED -> {}
+        pc.android.home.KeylineRestoreOrder.Result.STOP_FAILED,
+        pc.android.home.KeylineRestoreOrder.Result.COPY_FAILED -> onError("Couldn't start the restore. Nothing was changed.")
+        pc.android.home.KeylineRestoreOrder.Result.ROLLED_BACK -> onError("Restore failed. Your data was not changed.")
+        else -> onError("Check the password and try again.")
       }
-      if (!ChatController.hasChatCtrl()) {
-        chatInitControllerRemovingDatabases()
-      }
-      journal!!.markSwapping()
-      swapped = true
-      // Keyline 2.0: restore from Settings replaces the account on this phone, so the chat is stopped first (upstream import does the same)
-      if (chatModel.chatRunning.value == true) {
-        chat.simplex.common.views.database.stopChatAsync(chatModel)
-        platform.androidChatStopped()
-      }
-      chatModel.controller.apiDeleteStorage()
-      wallpapersDir.mkdirs()
-      val config = ArchiveConfig(archivePath, parentTempDirectory = databaseExportDir.toString())
-      val archiveErrors = chatModel.controller.apiImportArchive(config)
-      DatabaseUtils.ksDatabasePassword.set(passphrase)
-      appPrefs.storeDBPassphrase.set(true)
-      appPrefs.initialRandomDBPassphrase.set(false)
-      appPrefs.shouldImportAppSettings.set(true)
-      initChatController(useKey = passphrase, confirmMigrations = defaultMigrationConfirmation(appPrefs)) { CompletableDeferred(false) }
-      val user = chatModel.currentUser.value
-      if (user != null) {
-        chatModel.controller.startChat(user)
-      }
-      // 1.3.7: Keyline identity from the same backup file (older backups have no identity entry). Checked before, so this should not fail.
-      val identityOk = runCatching {
-        val r = KeylineFullBackup.restoreIdentity(KeylineIdentity.repo(androidAppContext), File(archivePath), passphrase.toCharArray())
-        KeylineIdentity.forget()
-        Log.d(TAG, "keyline restore: identity=${r.identity}")
-        r.identity || KeylineFullBackup.readIdentity(File(archivePath)) == null
-      }.onFailure { Log.e(TAG, "keyline restore identity: ${it.javaClass.simpleName}") }.getOrDefault(false)
-      if (!identityOk) throw Exception("identity restore failed")
-      // 2.2.47: My Number, Phone Link unlock, Meshtastic and bridge links, re-locked with this phone's keys. Older backups have none.
-      pc.android.home.keylineCompleteBackupFor(androidAppContext).commitStagedAndInvalidate(stagedData)
-      val restoreNote = pc.android.home.KeylineBackupCheck.restoreNote(true, stagedData.present, 0)
-      journal!!.markDone()
-      journal!!.discard()
-      platform.androidChatStartedAfterBeingOff()
-      appPrefs.onboardingStage.set(OnboardingStage.OnboardingComplete)
-      if (restoreNote != null) {
-        AlertManager.shared.showAlertMsg("Restored with a problem", restoreNote)
-      } else if (archiveErrors.isNotEmpty()) {
-        showArchiveImportedWithErrorsAlert(archiveErrors)
-      } else {
-        AlertManager.shared.showAlertMsg("Account restored", "Your KeyLine account is on this phone.")
-      }
-      onDone()
     } catch (e: Exception) {
       Log.e(TAG, "importKeylineBackup: ${e.javaClass.simpleName}")
       // 2.2.47: put back what was on this phone before the restore, and restart chat if it was running.
