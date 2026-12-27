@@ -154,7 +154,7 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
                     JmpConnect.log("stream connect failed: " + JmpConnect.tagWithStream(e))   // 2.2.33: + stream condition
                     noteStreamError(e, "stream connect")
                     closeLater(c)
-                    val fallback = JmpConnect.connectDirect("stream", account.domain, net, e) { configure(it, account) }
+                    val fallback = JmpConnect.connectDirect("stream", account.domain, net, e) { configureDirect(it, account, net) }.also { attach(it) }
                     // 2.2.40: a superseded attempt closes its own fallback connection and never replaces a newer one.
                     val stale = synchronized(this) {
                         if (connectEpoch != myEpoch) true
@@ -276,8 +276,7 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
     private fun waitForPreviousResumeConnect() {
         val prev = resumeConnectThread ?: return
         if (!prev.isAlive) return
-        // A stalled TCP connect can outlive the socket close until Smack's 30 s connect timeout.
-        prev.join(35_000L)
+        prev.join(stallBeforeDirectMs + 5_000L)
         if (prev.isAlive) throw java.io.IOException("previous resume still running")
     }
 
@@ -375,7 +374,11 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
     /** Remembers sockets created for this connection, including one still connecting, so a stall can close it. */
     private class TrackingSocketFactory : SocketFactory() {
         val sockets = java.util.concurrent.CopyOnWriteArrayList<Socket>()
-        private fun track(s: Socket): Socket { sockets += s; return s }
+        private fun track(s: Socket): Socket {
+            sockets.removeAll { it.isClosed }
+            sockets += s
+            return s
+        }
         override fun createSocket(): Socket = track(Socket())
         override fun createSocket(h: String?, p: Int): Socket = track(Socket(h, p))
         override fun createSocket(h: String?, p: Int, la: InetAddress?, lp: Int): Socket = track(Socket(h, p, la, lp))
@@ -442,7 +445,7 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
         val directRef = java.util.concurrent.atomic.AtomicReference<XMPPTCPConnection?>(null)
         val directErrRef = java.util.concurrent.atomic.AtomicReference<Exception?>(null)
         Thread({
-            try { directRef.set(JmpConnect.connectDirect("stream", account.domain, net, java.io.IOException("stalled")) { configure(it, account) }) }
+            try { directRef.set(JmpConnect.connectDirect("stream", account.domain, net, java.io.IOException("stalled")) { configureDirect(it, account, net) }.also { attach(it) }) }
             catch (e: Exception) { directErrRef.set(e) }
             finally { directDone.countDown() }
         }, "jmp-direct-connect").apply { isDaemon = true; start() }
@@ -478,6 +481,12 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
         }
     }
 
+
+    private fun configureDirect(b: XMPPTCPConnectionConfiguration.Builder, account: JmpAccount, net: JmpNet) {
+        configure(b, account)
+        if (!net.viaTor) b.setSocketFactory(TrackingSocketFactory())
+    }
+
     private fun configure(b: XMPPTCPConnectionConfiguration.Builder, account: JmpAccount) {
         b.setXmppAddressAndPassword(account.bareJid, account.password)
             .setResource(resource?.invoke() ?: JmpDeviceResource.forContext(androidContext))
@@ -489,6 +498,12 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
         configure(b, account)
         if (!net.viaTor) b.setSocketFactory(TrackingSocketFactory())
         val c = XMPPTCPConnection(b.build())
+        attach(c)
+        return c
+    }
+
+    /** Stream management, listeners and stanza handlers. Direct fallback connections need the same wiring. */
+    private fun attach(c: XMPPTCPConnection) {
         if (!SmackConfiguration.isDisabledSmackClass(SMACK_ROSTER_CLASS)) {
             runCatching { org.jivesoftware.smack.roster.Roster.getInstanceFor(c).isRosterLoadedAtLogin = false }
         }
@@ -546,7 +561,6 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
                 return if (ok) IQ.createResultIQ(iq) else IQ.createErrorResponse(iq, StanzaError.Condition.item_not_found)
             }
         })
-        return c
     }
 
     override val ownJid: String? get() = conn?.user?.toString()

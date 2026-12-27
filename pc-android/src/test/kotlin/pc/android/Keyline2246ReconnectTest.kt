@@ -516,9 +516,9 @@ class Keyline2246ResumeDnsTest {
             t.connect(account, JmpNet())
             assertTrue("resume should connect when Smack DNS fails, logs=$logs", t.connected)
             assertTrue("resume must keep the same connection", field.get(t) === conn)
-            // The first connect may have used the direct fallback, whose connection has no listener.
-            // Server-side resumption is checked by the same connection staying signed in.
-            assertTrue(t.connected)
+            val resumedBy = System.currentTimeMillis() + 3_000
+            while (!resumed.get() && System.currentTimeMillis() < resumedBy) Thread.sleep(20)
+            assertTrue("resume should be a stream resumption, logs=$logs", resumed.get())
             t.disconnect()
         } finally {
             if (savedDns != null) org.jivesoftware.smack.util.DNSUtil.setDNSResolver(savedDns)
@@ -659,7 +659,9 @@ class Keyline2246ResumeHangDnsTest {
             assertTrue("hanging Smack DNS should recover within the limit, took ${ms}ms", ms < 20_000)
             assertTrue(t.connected)
             assertTrue("resume must keep the same connection", field.get(t) === conn)
-            assertTrue(t.connected)
+            val resumedBy = System.currentTimeMillis() + 3_000
+            while (!resumed.get() && System.currentTimeMillis() < resumedBy) Thread.sleep(20)
+            assertTrue("stream should resume", resumed.get())
             t.disconnect()
         } finally {
             if (savedDns != null) org.jivesoftware.smack.util.DNSUtil.setDNSResolver(savedDns)
