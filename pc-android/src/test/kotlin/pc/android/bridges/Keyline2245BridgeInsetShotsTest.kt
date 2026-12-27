@@ -28,6 +28,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import pc.android.ShadowKeystoreSeedWrapper
 import pc.android.bridges.store.KeystoreBridgeCipher
+import pc.android.phonelinkentry.PhoneLinkEntry
 import pc.android.KeylineSamples
 import pc.android.home.CallsTab
 import pc.android.home.ChatRowsList
@@ -130,7 +131,9 @@ class Keyline2245BridgeInsetShotsTest {
         assertTrue("$screen: header overlaps the status bar / cutout (top $top < $cutout)", top >= cutout - 1)
     }
 
-    private fun home() = rule.setContent {
+    private fun home() {
+        PhoneLinkEntry.openRequest.value = false
+        rule.setContent {
         KeylineTheme {
             Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color(0xFF0B0F14)) {
                 var tab by remember { mutableStateOf(HomeTab.CHATS) }; var q by remember { mutableStateOf("") }
@@ -140,6 +143,7 @@ class Keyline2245BridgeInsetShotsTest {
                     numbers = { NumbersTab() }, contacts = { query -> ContactsTab(KeylineSamples.contacts, query) }, settings = {})
             }
         }
+    }
     }
 
     private fun openAddContact(platform: String) {
