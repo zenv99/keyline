@@ -180,7 +180,16 @@ class TelegramConnector(
             return BridgeResult.Err(err)
         }
         if (account.useTorProxy && socksProxy == null) {
+            closeEngine()
             val err = BridgeError.ProxyUnavailable("Tor is not ready yet.")
+            setState(account.id, BridgeConnectionState.Error(err))
+            return BridgeResult.Err(err)
+        }
+        if (socksProxy != null && !proxyAcceptedByTdlib(socksProxy.first, socksProxy.second)) {
+            // TDLib rejects these in addProxy. The Java call is asynchronous and its
+            // result is not observed, so a rejected proxy would leave TDLib on a direct route.
+            closeEngine()
+            val err = BridgeError.ProxyUnavailable("Proxy is not usable.")
             setState(account.id, BridgeConnectionState.Error(err))
             return BridgeResult.Err(err)
         }
@@ -191,6 +200,11 @@ class TelegramConnector(
         setState(account.id, BridgeConnectionState.Connecting)
 
         return try {
+            // A live client may already hold direct sockets. Closing it before a
+            // required proxy is applied means reconnect cannot keep that route.
+            if (socksProxy != null) {
+                closeEngine()
+            }
             val eng = ensureEngine(account)
             if (socksProxy != null) {
                 eng.setSocks5Proxy(socksProxy.first, socksProxy.second)
@@ -552,6 +566,11 @@ class TelegramConnector(
         return obj.str("id").takeIf { it.isNotBlank() }
     }
 
+    private fun closeEngine() = synchronized(engineLock) {
+        runCatching { engine?.close() }
+        engine = null
+    }
+
     private fun ensureEngine(account: BridgeAccount): TelegramEngine = synchronized(engineLock) {
         engine ?: engineFactory.open { eventJson -> onEngineEventJson(eventJson) }.also { engine = it }
     }
@@ -580,6 +599,26 @@ class TelegramConnector(
     private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
 
     companion object {
+        /** Same checks TDLib 1.8.73 uses in Proxy::create_proxy before it enables a proxy. */
+        fun proxyAcceptedByTdlib(host: String, port: Int): Boolean {
+            if (host.isEmpty() || port <= 0 || port > 65535) return false
+            val bytes = host.toByteArray(Charsets.UTF_8)
+            if (bytes.size > 255) return false
+            // toByteArray replaces unpaired surrogates with '?', so reject them explicitly.
+            var i = 0
+            while (i < host.length) {
+                val c = host[i]
+                if (c.isHighSurrogate()) {
+                    if (i + 1 >= host.length || !host[i + 1].isLowSurrogate()) return false
+                    i += 2
+                    continue
+                }
+                if (c.isLowSurrogate()) return false
+                i++
+            }
+            return true
+        }
+
         fun normalizePhone(input: String): String? {
             val trimmed = input.trim()
             if (!trimmed.startsWith("+")) return null

@@ -36,6 +36,7 @@ class TelegramConnectorTest {
         var lastProxy: Pair<String, Int>? = null
         var proxyDisabled = false
         var lastApiId = 0
+        var parametersCalls = 0
         var lastDbKeySize = 0
         var qrRequested = false
         var submittedPhone: String? = null
@@ -60,6 +61,7 @@ class TelegramConnectorTest {
             applicationVersion: String,
         ) {
             lastApiId = apiId
+            parametersCalls++
             lastDbKeySize = databaseEncryptionKey.size
         }
 
@@ -224,5 +226,77 @@ class TelegramConnectorTest {
         assertEquals(TelegramAuthStep.WaitingPassword("pet"), conn.authStep.value)
         assertTrue(conn.submitPassword("my-2fa-pass") is BridgeResult.Ok)
         assertEquals("my-2fa-pass", fake.submittedPassword)
+    }
+
+    @Test
+    fun invalidProxyFailsClosedBeforeTdlibParameters() = runBlocking {
+        val store = EncryptedBridgeStore(tempDir(), AesGcmBridgeCipher(fixedKey(4)))
+        val engines = mutableListOf<FakeTelegramEngine>()
+        val conn = TelegramConnector(
+            store = store,
+            workDir = tempDir(),
+            credentialsConfig = TelegramCredentialsConfig(777, "valid-hash"),
+            engineFactory = { FakeTelegramEngine(it).also { f -> engines += f } },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val acc = testAccount(useTor = true)
+        assertTrue(conn.connect(acc, secret = "", socksProxy = "127.0.0.1" to 9050) is BridgeResult.Ok)
+        assertEquals(1, engines.size)
+        assertEquals(1, engines[0].parametersCalls)
+
+        val rejected = conn.connect(acc, secret = "", socksProxy = "127.0.0.1" to 0)
+        assertTrue(rejected is BridgeResult.Err)
+        assertTrue(rejected.errorOrNull() is BridgeError.ProxyUnavailable)
+        assertTrue("previous Telegram client must be closed when the proxy cannot be applied", engines[0].closed)
+        assertEquals("a rejected proxy must not start TDLib", 1, engines.size)
+        val emptyHost = conn.connect(acc, secret = "", socksProxy = "" to 9050)
+        assertTrue(emptyHost is BridgeResult.Err)
+        assertEquals(1, engines.size)
+    }
+
+    @Test
+    fun reconnectWithProxyClosesPreviousClientBeforeStartingAgain() = runBlocking {
+        val store = EncryptedBridgeStore(tempDir(), AesGcmBridgeCipher(fixedKey(5)))
+        val engines = mutableListOf<FakeTelegramEngine>()
+        val conn = TelegramConnector(
+            store = store,
+            workDir = tempDir(),
+            credentialsConfig = TelegramCredentialsConfig(777, "valid-hash"),
+            engineFactory = { FakeTelegramEngine(it).also { f -> engines += f } },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val acc = testAccount(useTor = false)
+        assertTrue(conn.connect(acc, secret = "", socksProxy = null) is BridgeResult.Ok)
+        assertEquals(1, engines.size)
+        assertTrue(engines[0].proxyDisabled)
+
+        assertTrue(conn.connect(acc, secret = "", socksProxy = "127.0.0.1" to 9050) is BridgeResult.Ok)
+        assertTrue("direct client must be closed before the proxy client starts", engines[0].closed)
+        assertEquals(2, engines.size)
+        assertEquals("127.0.0.1" to 9050, engines[1].lastProxy)
+        assertEquals(1, engines[1].parametersCalls)
+
+        assertTrue(conn.reconnect() is BridgeResult.Ok)
+        assertTrue(engines[1].closed)
+        assertEquals(3, engines.size)
+        assertEquals("127.0.0.1" to 9050, engines[2].lastProxy)
+    }
+
+    @Test
+    fun missingTorProxyClosesAnAlreadyOpenClient() = runBlocking {
+        val store = EncryptedBridgeStore(tempDir(), AesGcmBridgeCipher(fixedKey(6)))
+        val engines = mutableListOf<FakeTelegramEngine>()
+        val conn = TelegramConnector(
+            store = store,
+            workDir = tempDir(),
+            credentialsConfig = TelegramCredentialsConfig(777, "valid-hash"),
+            engineFactory = { FakeTelegramEngine(it).also { f -> engines += f } },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        assertTrue(conn.connect(testAccount(useTor = false), secret = "", socksProxy = null) is BridgeResult.Ok)
+        val res = conn.connect(testAccount(useTor = true), secret = "", socksProxy = null)
+        assertTrue(res is BridgeResult.Err)
+        assertTrue(res.errorOrNull() is BridgeError.ProxyUnavailable)
+        assertTrue(engines.single().closed)
     }
 }
