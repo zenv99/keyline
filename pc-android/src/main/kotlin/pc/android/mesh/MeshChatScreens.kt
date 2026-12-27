@@ -350,8 +350,9 @@ private fun MeshConversationView(
             TextButton(onClick = onBack, modifier = Modifier.testTag("kl-mesh-thread-back")) {
                 Text("Back", color = KeylineColors.Accent, fontSize = 14.sp)
             }
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(conversation.title, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(conversation.title, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("kl-mesh-thread-title"))
                 val subtitle = when {
                     conversation.isActivelyKeylineEncrypted && conversation.boundContactVerified ->
                         "${MeshChatCopy.EXTRA_ENCRYPTED_BADGE} · Verified"
@@ -363,9 +364,13 @@ private fun MeshConversationView(
                     subtitle,
                     color = if (conversation.isActivelyKeylineEncrypted) KeylineColors.Accent else KeylineColors.Muted,
                     fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("kl-mesh-thread-status"),
                 )
             }
             if (!conversation.isChannel) {
+                Spacer(Modifier.width(8.dp))
                 TextButton(onClick = onOpenPeerKey, modifier = Modifier.testTag("kl-mesh-peer-key-btn")) {
                     Text(
                         if (conversation.peerHasE2eKey) "Key" else "Add key",
