@@ -393,13 +393,19 @@ class JmpClient(
 
     @Volatile private var lastNetworkHandle: Long? = null
     @Volatile private var networkCheckRunning = false
+    /** Set when the current network was lost, so the same handle coming back is checked again. */
+    @Volatile private var networkWasLost = false
+    /** A network change arrived while a liveness check was running. Run one more check after it. */
+    @Volatile private var networkCheckAgain = false
 
     /**
      * A default network became available. The same network reported again does not restart an attempt already running.
      * A different network checks a stream that still says connected, because that stream can be dead after the switch.
      */
     fun onNetworkAvailable(handle: Long?) {
-        val same = handle != null && handle == lastNetworkHandle
+        val returned = networkWasLost
+        networkWasLost = false
+        val same = handle != null && handle == lastNetworkHandle && !returned
         if (handle != null) lastNetworkHandle = handle
         if (transport.connected) {
             if (same) return
@@ -415,25 +421,33 @@ class JmpClient(
 
     fun onNetworkLost(handle: Long?) {
         if (handle != null && lastNetworkHandle != null && handle != lastNetworkHandle) return
+        networkWasLost = true
         if (transport.connected) checkLiveAfterNetworkChange()
     }
 
     private fun checkLiveAfterNetworkChange() {
         synchronized(lock) {
-            if (networkCheckRunning || !wanted) return
+            if (!wanted) return
+            if (networkCheckRunning) { networkCheckAgain = true; return }
             networkCheckRunning = true
         }
         scope.launch(io) {
             try {
-                if (!wanted || !transport.connected) return@launch
-                val alive = runCatching { transport.ping() }.getOrDefault(false)
-                if (!alive && wanted) {
-                    JmpConnect.log("stream dead after network change")
-                    runCatching { transport.dropDeadKeepingResume() }
-                    onDisconnected(null)
-                }
+                do {
+                    networkCheckAgain = false
+                    if (!wanted || !transport.connected) break
+                    val alive = runCatching { transport.ping() }.getOrDefault(false)
+                    if (!alive && wanted) {
+                        JmpConnect.log("stream dead after network change")
+                        runCatching { transport.dropDeadKeepingResume() }
+                        onDisconnected(null)
+                        break
+                    }
+                } while (networkCheckAgain)
             } finally {
+                val again = networkCheckAgain
                 networkCheckRunning = false
+                if (again && wanted) checkLiveAfterNetworkChange()
             }
         }
     }

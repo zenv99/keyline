@@ -81,7 +81,12 @@ class Keyline2246ReconnectTest {
         override fun dropDeadKeepingResume() { droppedKeepingResume++; connected = false }
         override fun send(toJid: String, body: String, id: String) {}
         override fun setActive(active: Boolean) {}
-        override fun ping(): Boolean { pings.incrementAndGet(); return pingOk && connected }
+        @Volatile var pingHold: CountDownLatch? = null
+        override fun ping(): Boolean {
+            pings.incrementAndGet()
+            pingHold?.await(8, TimeUnit.SECONDS)
+            return pingOk && connected
+        }
         override fun iq(toJid: String, type: String, childXml: String, timeoutMs: Long): String = ""
     }
 
@@ -127,6 +132,50 @@ class Keyline2246ReconnectTest {
         val dropped = System.currentTimeMillis() + 5_000
         while (s.droppedKeepingResume == 0 && System.currentTimeMillis() < dropped) Thread.sleep(20)
         assertTrue("dead stream must be dropped", s.droppedKeepingResume > 0)
+        c.stop()
+    }
+
+
+    @Test fun second_network_change_during_ping_is_checked() {
+        val s = Scripted()
+        val c = client(s)
+        c.start()
+        val end = System.currentTimeMillis() + 5_000
+        while (!s.connected && System.currentTimeMillis() < end) Thread.sleep(20)
+        c.onNetworkAvailable(11L)
+        Thread.sleep(150)
+        val hold = CountDownLatch(1)
+        s.pingHold = hold
+        c.onNetworkAvailable(12L)
+        val started = System.currentTimeMillis() + 5_000
+        while (s.pings.get() < 1 && System.currentTimeMillis() < started) Thread.sleep(20)
+        val during = s.pings.get()
+        c.onNetworkAvailable(13L)
+        hold.countDown()
+        s.pingHold = null
+        val again = System.currentTimeMillis() + 5_000
+        while (s.pings.get() <= during && System.currentTimeMillis() < again) Thread.sleep(20)
+        assertTrue("a second network change during a ping must be checked, pings=${s.pings.get()} during=$during", s.pings.get() > during)
+        c.stop()
+    }
+
+    @Test fun same_network_drop_and_return_is_checked() {
+        val s = Scripted()
+        val c = client(s)
+        c.start()
+        val end = System.currentTimeMillis() + 5_000
+        while (!s.connected && System.currentTimeMillis() < end) Thread.sleep(20)
+        c.onNetworkAvailable(21L)
+        val first = System.currentTimeMillis() + 5_000
+        while (s.pings.get() == 0 && System.currentTimeMillis() < first) Thread.sleep(20)
+        Thread.sleep(150)
+        val before = s.pings.get()
+        c.onNetworkLost(21L)
+        Thread.sleep(150)
+        c.onNetworkAvailable(21L)
+        val back = System.currentTimeMillis() + 5_000
+        while (s.pings.get() <= before + 1 && System.currentTimeMillis() < back) Thread.sleep(20)
+        assertTrue("same network returning after a drop must be checked, pings=${s.pings.get()} before=$before", s.pings.get() > before + 1)
         c.stop()
     }
 
@@ -236,5 +285,182 @@ class Keyline2246ResumeTest {
         assertTrue("reconnect should reuse the resumable connection", same)
         t.disconnect()
         JmpConnect.systemResolve = prevResolve
+    }
+}
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
+class Keyline2246ResumeFailureTest {
+    private object AddrDns : org.jivesoftware.smack.util.dns.DNSResolver(false) {
+        @Volatile var addr: ByteArray = byteArrayOf(127, 0, 0, 1)
+        override fun lookupSrvRecords0(name: org.minidns.dnsname.DnsName, failures: MutableList<org.jivesoftware.smack.util.rce.RemoteConnectionEndpointLookupFailure>, mode: org.jivesoftware.smack.ConnectionConfiguration.DnssecMode): MutableCollection<org.minidns.record.SRV> = mutableListOf()
+        override fun lookupHostAddress0(name: org.minidns.dnsname.DnsName, failures: MutableList<org.jivesoftware.smack.util.rce.RemoteConnectionEndpointLookupFailure>, mode: org.jivesoftware.smack.ConnectionConfiguration.DnssecMode): MutableList<InetAddress> =
+            mutableListOf(InetAddress.getByAddress(addr))
+    }
+
+    private fun trust() {
+        System.setProperty("javax.net.ssl.trustStore", "/workspace/keyline-share-test/certs/localtest-trust.p12")
+        System.setProperty("javax.net.ssl.trustStoreType", "PKCS12")
+        System.setProperty("javax.net.ssl.trustStorePassword", "changeit")
+    }
+
+    private fun localUp() = runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", 5222), 500); true } }.getOrDefault(false)
+
+    private fun connOf(t: SmackJmpTransport) =
+        SmackJmpTransport::class.java.getDeclaredField("conn").apply { isAccessible = true }.get(t) as org.jivesoftware.smack.tcp.XMPPTCPConnection
+
+    private fun drop(t: SmackJmpTransport): org.jivesoftware.smack.tcp.XMPPTCPConnection {
+        val conn = connOf(t)
+        conn.instantShutdown()
+        val gone = System.currentTimeMillis() + 3_000
+        while (t.connected && System.currentTimeMillis() < gone) Thread.sleep(20)
+        assertFalse("stream should be down", t.connected)
+        assertTrue("dropped stream should still be resumable", conn.isDisconnectedButSmResumptionPossible)
+        return conn
+    }
+
+    @org.junit.Test fun stalled_resume_keeps_the_same_stream_and_does_not_fresh_login() {
+        org.junit.Assume.assumeTrue("no local XMPP server", localUp())
+        trust()
+        val prevResolve = JmpConnect.systemResolve
+        val savedDns = org.jivesoftware.smack.util.DNSUtil.getDNSResolver()
+        val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val prevLog = JmpConnect.log
+        try {
+            JmpConnect.systemResolve = { listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) }
+            JmpConnect.log = { logs += it }
+            SmackJmpTransport.setup(null)
+            val user = "rstall" + System.nanoTime().toString().takeLast(8)
+            val pw = "rstall-Pw1-" + user
+            SmackJmpRegistrar(null).register("localhost", user, pw, JmpNet())
+            val t = SmackJmpTransport(null) { "rstall1" }
+            val account = JmpAccount("$user@localhost", pw)
+            t.connect(account, JmpNet())
+            val conn = drop(t)
+            t.stallBeforeDirectMs = 2_000L
+            AddrDns.addr = byteArrayOf(192.toByte(), 0, 2, 1)
+            org.jivesoftware.smack.util.DNSUtil.setDNSResolver(AddrDns)
+            JmpConnect.systemResolve = { listOf(InetAddress.getByAddress(byteArrayOf(192.toByte(), 0, 2, 1))) }
+            val started = System.nanoTime()
+            val failed = runCatching { t.connect(account, JmpNet()) }.isFailure
+            val ms = (System.nanoTime() - started) / 1_000_000
+            assertTrue("stalled resume should fail instead of logging in fresh", failed)
+            assertTrue("stalled resume took too long: ${ms}ms", ms < 20_000)
+            assertTrue("stalled resume must keep the same connection", connOf(t) === conn)
+            assertTrue("stream should remain resumable", conn.isDisconnectedButSmResumptionPossible)
+            assertFalse("stalled resume must not start a fresh direct login, logs=$logs", logs.any { it.contains("direct fallback started") || it.contains("direct-connect ok") })
+            if (savedDns != null) org.jivesoftware.smack.util.DNSUtil.setDNSResolver(savedDns)
+            JmpConnect.systemResolve = { listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) }
+            t.connect(account, JmpNet())
+            assertTrue(t.connected)
+            assertTrue("later reconnect should resume the same stream", connOf(t) === conn)
+            t.disconnect()
+        } finally {
+            if (savedDns != null) org.jivesoftware.smack.util.DNSUtil.setDNSResolver(savedDns)
+            JmpConnect.systemResolve = prevResolve
+            JmpConnect.log = prevLog
+        }
+    }
+
+    @org.junit.Test fun failed_resume_keeps_the_same_stream_and_does_not_fresh_login() {
+        org.junit.Assume.assumeTrue("no local XMPP server", localUp())
+        trust()
+        val prevResolve = JmpConnect.systemResolve
+        val savedDns = org.jivesoftware.smack.util.DNSUtil.getDNSResolver()
+        val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val prevLog = JmpConnect.log
+        try {
+            JmpConnect.systemResolve = { listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) }
+            JmpConnect.log = { logs += it }
+            SmackJmpTransport.setup(null)
+            val user = "rfail" + System.nanoTime().toString().takeLast(8)
+            val pw = "rfail-Pw1-" + user
+            SmackJmpRegistrar(null).register("localhost", user, pw, JmpNet())
+            val t = SmackJmpTransport(null) { "rfail1" }
+            val account = JmpAccount("$user@localhost", pw)
+            t.connect(account, JmpNet())
+            val conn = drop(t)
+            AddrDns.addr = byteArrayOf(127, 0, 0, 2)
+            org.jivesoftware.smack.util.DNSUtil.setDNSResolver(AddrDns)
+            JmpConnect.systemResolve = { listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 2))) }
+            val failed = runCatching { t.connect(account, JmpNet()) }.isFailure
+            assertTrue("failed resume should stay a failure", failed)
+            assertTrue("failed resume must keep the same connection", connOf(t) === conn)
+            assertFalse("failed resume must not open a fresh direct login, logs=$logs", logs.any { it.contains("direct-connect ok") })
+            if (savedDns != null) org.jivesoftware.smack.util.DNSUtil.setDNSResolver(savedDns)
+            JmpConnect.systemResolve = { listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) }
+            t.connect(account, JmpNet())
+            assertTrue(t.connected)
+            assertTrue("later reconnect should resume the same stream", connOf(t) === conn)
+            t.disconnect()
+        } finally {
+            if (savedDns != null) org.jivesoftware.smack.util.DNSUtil.setDNSResolver(savedDns)
+            JmpConnect.systemResolve = prevResolve
+            JmpConnect.log = prevLog
+        }
+    }
+
+    @org.junit.Test fun network_change_during_resume_keeps_the_resumable_stream() {
+        org.junit.Assume.assumeTrue("no local XMPP server", localUp())
+        trust()
+        val prevResolve = JmpConnect.systemResolve
+        val savedDns = org.jivesoftware.smack.util.DNSUtil.getDNSResolver()
+        try {
+            JmpConnect.systemResolve = { listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) }
+            SmackJmpTransport.setup(null)
+            val user = "rnet" + System.nanoTime().toString().takeLast(8)
+            val pw = "rnet-Pw1-" + user
+            SmackJmpRegistrar(null).register("localhost", user, pw, JmpNet())
+            val t = SmackJmpTransport(null) { "rnet1" }
+            val account = JmpAccount("$user@localhost", pw)
+            t.connect(account, JmpNet())
+            val conn = drop(t)
+            t.stallBeforeDirectMs = 4_000L
+            AddrDns.addr = byteArrayOf(192.toByte(), 0, 2, 1)
+            org.jivesoftware.smack.util.DNSUtil.setDNSResolver(AddrDns)
+            JmpConnect.systemResolve = { listOf(InetAddress.getByAddress(byteArrayOf(192.toByte(), 0, 2, 1))) }
+            val first = Thread { runCatching { t.connect(account, JmpNet()) } }.apply { isDaemon = true; start() }
+            Thread.sleep(700)
+            val second = Thread { runCatching { t.connect(account, JmpNet()) } }.apply { isDaemon = true; start() }
+            Thread.sleep(500)
+            assertTrue("network change during resume must keep the resumable connection", connOf(t) === conn)
+            first.join(15_000)
+            second.join(15_000)
+            assertTrue("resume interrupted by a network change must still be resumable", conn.isDisconnectedButSmResumptionPossible)
+            assertTrue("connection must still be the resumable stream", connOf(t) === conn)
+            if (savedDns != null) org.jivesoftware.smack.util.DNSUtil.setDNSResolver(savedDns)
+            JmpConnect.systemResolve = { listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) }
+            t.connect(account, JmpNet())
+            assertTrue(t.connected)
+            assertTrue("reconnect after the network change should resume the same stream", connOf(t) === conn)
+            t.disconnect()
+        } finally {
+            if (savedDns != null) org.jivesoftware.smack.util.DNSUtil.setDNSResolver(savedDns)
+            JmpConnect.systemResolve = prevResolve
+        }
+    }
+
+    @org.junit.Test fun conflict_forces_a_new_connection_even_if_the_old_stream_is_resumable() {
+        org.junit.Assume.assumeTrue("no local XMPP server", localUp())
+        trust()
+        val prevResolve = JmpConnect.systemResolve
+        JmpConnect.systemResolve = { listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) }
+        try {
+            SmackJmpTransport.setup(null)
+            val user = "rconf" + System.nanoTime().toString().takeLast(8)
+            val pw = "rconf-Pw1-" + user
+            SmackJmpRegistrar(null).register("localhost", user, pw, JmpNet())
+            val t = SmackJmpTransport(null) { "rconf1" }
+            val account = JmpAccount("$user@localhost", pw)
+            t.connect(account, JmpNet())
+            val conn = drop(t)
+            SmackJmpTransport::class.java.getDeclaredField("rotateResource").apply { isAccessible = true }.setBoolean(t, true)
+            t.connect(account, JmpNet())
+            assertTrue(t.connected)
+            assertTrue("conflict must replace the resumable stream", connOf(t) !== conn)
+            t.disconnect()
+        } finally {
+            JmpConnect.systemResolve = prevResolve
+        }
     }
 }
