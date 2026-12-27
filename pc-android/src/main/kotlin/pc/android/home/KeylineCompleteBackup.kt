@@ -106,42 +106,84 @@ class KeylineCompleteBackup(
         finally { plain.fill(0) }
     }
 
-    /** Restores the data entry if the backup has one. Throws on a wrong password before writing anything. */
-    fun restore(archive: File, passphrase: CharArray): RestoreResult {
-        val blob = KeylineFullBackup.readEntry(archive, DATA_ENTRY) ?: return RestoreResult(false, 0)
+    class Staged(val present: Boolean, val files: Int, val stageDir: File?)
+
+    /** Decrypts and checks the data entry and writes every restored file into a staging folder. Live data is not touched. */
+    fun stage(archive: File, passphrase: CharArray): Staged {
+        val blob = KeylineFullBackup.readEntry(archive, DATA_ENTRY) ?: return Staged(false, 0, null)
         val entries = readEntries(blob, passphrase)
-        var written = 0
-        var failed = 0
-        val root = noBackupDir.canonicalFile
-        for (e in entries) {
-            if (!safePath(e.path)) { failed++; continue }
-            val target = File(noBackupDir, e.path)
-            if (!target.canonicalFile.path.startsWith(root.path + File.separator)) { failed++; continue }
-            val bytes = when (e.kind) {
-                PLAIN -> e.data
-                WRAP_JMP -> jmpWrapper().wrap(e.data)
-                WRAP_PHONELINK -> phoneLinkWrapper().wrap(e.data)
-                WRAP_PLUS -> plusWrapper().wrap(e.data)
-                WRAP_PHONEBOOK -> phoneBookWrapper().wrap(e.data)
-                DEK_MESH -> meshWrapper().wrap(e.data)
-                DEK_BRIDGE -> bridgeWrapper().wrap(e.data)
-                else -> { failed++; continue }
-            }
-            val ok = try {
+        val stage = File(noBackupDir, STAGE)
+        KeylineRestoreJournal.deleteRec(stage)
+        stage.mkdirs()
+        var n = 0
+        try {
+            for (e in entries) {
+                if (!safePath(e.path)) throw pc.identity.BackupException("damaged backup data")
+                val target = File(stage, e.path)
+                if (!target.canonicalFile.path.startsWith(stage.canonicalFile.path + File.separator)) throw pc.identity.BackupException("damaged backup data")
+                val bytes = when (e.kind) {
+                    PLAIN -> e.data
+                    WRAP_JMP -> jmpWrapper().wrap(e.data)
+                    WRAP_PHONELINK -> phoneLinkWrapper().wrap(e.data)
+                    WRAP_PLUS -> plusWrapper().wrap(e.data)
+                    WRAP_PHONEBOOK -> phoneBookWrapper().wrap(e.data)
+                    DEK_MESH -> meshWrapper().wrap(e.data)
+                    DEK_BRIDGE -> bridgeWrapper().wrap(e.data)
+                    else -> throw pc.identity.BackupException("damaged backup data")
+                }
                 target.parentFile?.mkdirs()
-                val tmp = File(target.parentFile, target.name + ".kl-restore")
-                tmp.writeBytes(bytes)
-                if (!tmp.renameTo(target)) { target.writeBytes(bytes); tmp.delete() }
-                true
-            } catch (e: Exception) { false }
-            if (ok) written++ else failed++
+                target.writeBytes(bytes)
+                n++
+            }
+        } catch (e: Throwable) {
+            KeylineRestoreJournal.deleteRec(stage)
+            throw e
         }
-        runCatching { pc.android.phonelink.jmp.VaultFileStore.invalidateAllAfterRestore() }
-        return RestoreResult(true, written, failed)
+        return Staged(true, n, stage)
     }
+
+    /** Replaces live data with the staged files, one managed item at a time. The journal holds the previous data. */
+    fun commitStaged(staged: Staged) {
+        val stage = staged.stageDir ?: return
+        for (name in MANAGED) {
+            val from = File(stage, name)
+            if (!from.exists()) continue
+            val live = File(noBackupDir, name)
+            KeylineRestoreJournal.deleteRec(live)
+            KeylineRestoreJournal.copyRec(from, live)
+        }
+        KeylineRestoreJournal.deleteRec(stage)
+        runCatching { pc.android.phonelink.jmp.VaultFileStore.invalidateAllAfterRestore() }
+    }
+
+    fun dropStaged() { KeylineRestoreJournal.deleteRec(File(noBackupDir, STAGE)) }
+
+    /** Restores the data entry if the backup has one. Stages first, then swaps. Throws before live data changes if anything is wrong. */
+    fun restore(archive: File, passphrase: CharArray): RestoreResult {
+        val staged = stage(archive, passphrase)
+        if (!staged.present) return RestoreResult(false, 0)
+        val journal = KeylineRestoreJournal(File(noBackupDir, JOURNAL), managedItems())
+        journal.prepare()
+        try {
+            journal.markSwapping()
+            commitStaged(staged)
+            journal.markDone()
+            journal.discard()
+        } catch (e: Throwable) {
+            journal.rollback()
+            dropStaged()
+            throw e
+        }
+        return RestoreResult(true, staged.files, 0)
+    }
+
+    fun managedItems(): Map<String, File> = MANAGED.associateWith { File(noBackupDir, it) }
 
     companion object {
         const val DATA_ENTRY = "keyline_data.pcbak"
+        const val STAGE = "kl-restore-stage"
+        const val JOURNAL = "kl-restore-journal"
+        val MANAGED = listOf("jmp", "jmp-media", "phonelink", "pc-plus", "pc-phonebook.bin", "pc-mesh", "pc-bridges")
         private const val MAGIC = "kldata1"
         private const val VERSION = 1
         private const val MAX_FILES = 200_000
