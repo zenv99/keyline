@@ -8,6 +8,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import pc.android.bridges.meshcore.MeshCoreConnector
+import pc.android.bridges.meshcore.MeshCoreEndpoint
+import pc.android.bridges.meshcore.MeshCoreStreamFrameDecoder
 import pc.android.bridges.meshcore.MeshCoreFrameListener
 import pc.android.bridges.meshcore.MeshCoreProtocol
 import pc.android.bridges.meshcore.MeshCoreTransport
@@ -101,5 +103,31 @@ class MeshCoreConnectorTest {
 
         conn.disconnect()
         assertTrue(fake.closed)
+    }
+
+    @Test
+    fun parsesBleUsbAndTcpEndpoints() {
+        assertEquals(MeshCoreEndpoint.Ble("AA:BB:CC:DD:EE:FF"), MeshCoreEndpoint.parse("ble:aa:bb:cc:dd:ee:ff"))
+        assertEquals(MeshCoreEndpoint.Usb("auto"), MeshCoreEndpoint.parse("usb"))
+        assertEquals(MeshCoreEndpoint.Usb("auto"), MeshCoreEndpoint.parse("usb:auto"))
+        assertEquals(MeshCoreEndpoint.Tcp("127.0.0.1", 4403), MeshCoreEndpoint.parse("127.0.0.1:4403"))
+        assertEquals(MeshCoreEndpoint.Tcp("192.168.1.20", 5000), MeshCoreEndpoint.parse("tcp:192.168.1.20:5000"))
+        assertEquals(null, MeshCoreEndpoint.parse("ble:not-a-mac"))
+        assertEquals(null, MeshCoreEndpoint.parse("bad-endpoint"))
+    }
+
+    @Test
+    fun streamDecoderHandlesChunkedAndMultiFrameInput() {
+        val decoder = MeshCoreStreamFrameDecoder()
+        val f1 = byteArrayOf(MeshCoreProtocol.FRAME_RADIO_TO_APP, 2, 0, MeshCoreProtocol.RESP_CODE_OK, 7)
+        val f2 = byteArrayOf(MeshCoreProtocol.FRAME_RADIO_TO_APP, 1, 0, MeshCoreProtocol.RESP_CODE_NO_MORE_MESSAGES)
+        val combined = byteArrayOf(0x00, 0x7F) + f1 + f2 // leading noise + 2 frames
+
+        val out1 = decoder.feed(combined, 0, 5) // partial first frame
+        assertEquals(0, out1.size)
+        val out2 = decoder.feed(combined, 5, combined.size - 5)
+        assertEquals(2, out2.size)
+        assertArrayEquals(byteArrayOf(MeshCoreProtocol.RESP_CODE_OK, 7), out2[0])
+        assertArrayEquals(byteArrayOf(MeshCoreProtocol.RESP_CODE_NO_MORE_MESSAGES), out2[1])
     }
 }

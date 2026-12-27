@@ -55,8 +55,8 @@ class MeshCoreConnector(
         secret: String,
         socksProxy: Pair<String, Int>?,
     ): BridgeResult<String> {
-        if (endpoint.isBlank()) {
-            return BridgeResult.Err(BridgeError.InvalidConfig("Enter your MeshCore radio address (e.g. 127.0.0.1:4403)."))
+        if (MeshCoreEndpoint.parse(endpoint) == null) {
+            return BridgeResult.Err(BridgeError.InvalidConfig("Enter ble:AA:BB:CC:DD:EE:FF, usb:auto, or host:port."))
         }
         return BridgeResult.Ok("MeshCore address looks valid.")
     }
