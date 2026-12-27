@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import pc.android.bridges.bluebubbles.BlueBubblesConnector
 import pc.android.bridges.store.EncryptedBridgeStore
 import pc.android.bridges.signal.SignalConnector
@@ -187,6 +189,29 @@ class BridgesController(
         extraRouteEpoch[kind] = next
         next
     }
+
+    // Connections that have been started but may not have published Connecting yet.
+    private val extraInFlight = mutableMapOf<BridgeKind, Int>()
+    private val extraRouteMutex = mutableMapOf<BridgeKind, Mutex>()
+
+    private fun beginExtraConnect(kind: BridgeKind) = synchronized(extraInFlight) {
+        extraInFlight[kind] = (extraInFlight[kind] ?: 0) + 1
+    }
+
+    private fun endExtraConnect(kind: BridgeKind) = synchronized(extraInFlight) {
+        val next = (extraInFlight[kind] ?: 1) - 1
+        if (next <= 0) extraInFlight.remove(kind) else extraInFlight[kind] = next
+    }
+
+    private fun extraConnectInFlight(kind: BridgeKind): Boolean =
+        synchronized(extraInFlight) { (extraInFlight[kind] ?: 0) > 0 }
+
+    private fun extraMutex(kind: BridgeKind): Mutex = synchronized(extraRouteMutex) {
+        extraRouteMutex.getOrPut(kind) { Mutex() }
+    }
+
+    private fun extraWantsTor(kind: BridgeKind, stored: Boolean): Boolean =
+        stored || _ui.value.extraBridges[kind]?.useTorProxy == true
 
     private val extraConnectors: Map<BridgeKind, BridgeConnector> = buildMap {
         if (telegram != null) put(BridgeKind.TELEGRAM, telegram)
@@ -629,22 +654,31 @@ class BridgesController(
                     )
                 }
                 val epoch = extraEpoch(kind)
+                beginExtraConnect(kind)
                 scope.launch {
-                    val secret = store.loadSecret(acc.id).orEmpty()
-                    val latest = store.loadAccounts().firstOrNull { it.id == acc.id } ?: acc
-                    if (extraEpoch(kind) != epoch) return@launch
-                    val proxy = if (latest.useTorProxy) socksProxyProvider() else null
-                    if (latest.useTorProxy && proxy == null) {
-                        conn.disconnect()
-                        return@launch
-                    }
-                    val ok = conn.connect(latest, secret, proxy) is BridgeResult.Ok
-                    if (extraEpoch(kind) != epoch) {
-                        conn.disconnect()
-                        return@launch
-                    }
-                    if (ok) {
-                        refreshChatsInternal(kind, latest.id)
+                    try {
+                        extraMutex(kind).withLock {
+                            val secret = store.loadSecret(acc.id).orEmpty()
+                            val latest = store.loadAccounts().firstOrNull { it.id == acc.id } ?: acc
+                            if (extraEpoch(kind) != epoch) return@withLock
+                            val wantTor = extraWantsTor(kind, latest.useTorProxy)
+                            val proxy = if (wantTor) socksProxyProvider() else null
+                            if (wantTor && proxy == null) {
+                                conn.disconnect()
+                                return@withLock
+                            }
+                            val routed = latest.copy(useTorProxy = wantTor)
+                            val ok = conn.connect(routed, secret, proxy) is BridgeResult.Ok
+                            if (extraEpoch(kind) != epoch) {
+                                conn.disconnect()
+                                return@withLock
+                            }
+                            if (ok) {
+                                refreshChatsInternal(kind, latest.id)
+                            }
+                        }
+                    } finally {
+                        endExtraConnect(kind)
                     }
                 }
             }
@@ -868,46 +902,56 @@ class BridgesController(
         if (acc != null && acc.useTorProxy != enabled) {
             val secret = store.loadSecret(acc.id).orEmpty()
             val saved = acc.copy(useTorProxy = enabled)
-            store.saveAccount(saved, secret)
-            updateExtra(kind) { it.copy(account = saved) }
+            // A failed save must not leave a direct connection up.
+            runCatching { store.saveAccount(saved, secret) }
+                .onSuccess { updateExtra(kind) { it.copy(account = saved) } }
         }
         if (!enabled) return
+        // Bump even before Connecting or a QR code is shown, so a start already under way cannot keep a direct route.
+        val epoch = bumpExtraEpoch(kind)
         val live = ex.connectionState is BridgeConnectionState.Connected ||
             ex.connectionState is BridgeConnectionState.Connecting ||
-            ex.qrData != null
+            ex.qrData != null ||
+            extraConnectInFlight(kind)
         if (!live) return
-        val epoch = bumpExtraEpoch(kind)
         val conn = extraConnectors[kind] ?: return
+        beginExtraConnect(kind)
         scope.launch {
-            conn.disconnect()
-            if (extraEpoch(kind) != epoch) return@launch
-            updateExtra(kind) { it.copy(connectionState = BridgeConnectionState.Disconnected, qrData = null) }
-            val proxy = socksProxyProvider()
-            if (proxy == null) {
-                _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = "Tor is not ready yet.") }
-                return@launch
-            }
-            val current = _ui.value.extraBridges[kind] ?: return@launch
-            val account = (current.account ?: BridgeAccount(
-                id = defaultExtraAccountId(kind),
-                kind = kind,
-                label = kind.displayName,
-                endpoint = current.endpointInput.trim(),
-                useTorProxy = true,
-                createdAtMs = System.currentTimeMillis(),
-            )).copy(useTorProxy = true)
-            val secret = current.account?.let { store.loadSecret(it.id).orEmpty() }.orEmpty()
-            val res = if (current.account == null && conn is pc.bridge.api.LinkedDeviceConnector) {
-                conn.startQrPairing(account, proxy)
-            } else {
-                conn.connect(account, secret, proxy)
-            }
-            if (extraEpoch(kind) != epoch) {
-                conn.disconnect()
-                return@launch
-            }
-            if (res is BridgeResult.Err) {
-                _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = res.error.userMessage) }
+            try {
+                extraMutex(kind).withLock {
+                    conn.disconnect()
+                    if (extraEpoch(kind) != epoch) return@withLock
+                    updateExtra(kind) { it.copy(connectionState = BridgeConnectionState.Disconnected, qrData = null) }
+                    val proxy = socksProxyProvider()
+                    if (proxy == null) {
+                        _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = "Tor is not ready yet.") }
+                        return@withLock
+                    }
+                    val current = _ui.value.extraBridges[kind] ?: return@withLock
+                    val account = (current.account ?: BridgeAccount(
+                        id = defaultExtraAccountId(kind),
+                        kind = kind,
+                        label = kind.displayName,
+                        endpoint = current.endpointInput.trim(),
+                        useTorProxy = true,
+                        createdAtMs = System.currentTimeMillis(),
+                    )).copy(useTorProxy = true)
+                    val secret = current.account?.let { store.loadSecret(it.id).orEmpty() }.orEmpty()
+                    val res = if (current.account == null && conn is pc.bridge.api.LinkedDeviceConnector) {
+                        conn.startQrPairing(account, proxy)
+                    } else {
+                        conn.connect(account, secret, proxy)
+                    }
+                    if (extraEpoch(kind) != epoch) {
+                        conn.disconnect()
+                        return@withLock
+                    }
+                    if (res is BridgeResult.Err) {
+                        _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = res.error.userMessage) }
+                    }
+                }
+            } finally {
+                endExtraConnect(kind)
             }
         }
     }
@@ -938,9 +982,12 @@ class BridgesController(
         }
         _ui.update { it.copy(isBusy = true, statusMessage = "Connecting...", errorMessage = null) }
         val epoch = extraEpoch(kind)
+        beginExtraConnect(kind)
         scope.launch {
+          try {
+            extraMutex(kind).withLock {
             if (kind == BridgeKind.GOOGLE_MESSAGES && conn is GoogleMessagesConnector && ex.account == null) {
-                if (extraEpoch(kind) != epoch) return@launch
+                if (extraEpoch(kind) != epoch) return@withLock
                 when (val res = conn.startQrPairing(account, proxy)) {
                     is BridgeResult.Err -> _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = res.error.userMessage) }
                     is BridgeResult.Ok -> Unit
@@ -948,8 +995,9 @@ class BridgesController(
                 if (extraEpoch(kind) != epoch) {
                     conn.disconnect()
                 }
-                return@launch
+                return@withLock
             }
+            if (extraEpoch(kind) != epoch) return@withLock
             // Telegram: connect() only starts TDLib, so start QR login or phone-code login instead.
             val res: BridgeResult<Unit> = if (kind == BridgeKind.TELEGRAM && conn is TelegramConnector) {
                 if (ex.endpointInput.isNotBlank()) {
@@ -965,7 +1013,7 @@ class BridgesController(
             }
             if (extraEpoch(kind) != epoch) {
                 conn.disconnect()
-                return@launch
+                return@withLock
             }
             when (res) {
                 is BridgeResult.Err -> _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = res.error.userMessage) }
@@ -987,6 +1035,10 @@ class BridgesController(
                     if (nextRoute == BridgesRoute.ChatList) refreshChatsInternal(kind, account.id)
                 }
             }
+            }
+          } finally {
+            endExtraConnect(kind)
+          }
         }
     }
 
