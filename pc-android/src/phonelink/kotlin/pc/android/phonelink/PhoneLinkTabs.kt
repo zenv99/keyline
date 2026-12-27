@@ -146,7 +146,7 @@ fun PhoneLinkTabsScreen(
     chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?,
     setup: @Composable () -> Unit,
     swipePreview: androidx.compose.material3.SwipeToDismissBoxValue? = null,
-    onDeleteThread: ((String) -> Unit)? = null,
+    onDeleteThread: ((pc.android.phonelink.jmp.ThreadDeleteSnapshot) -> Unit)? = null,
     onDeleteCall: ((String) -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().testTag("kl-pt-screen")) {
@@ -423,8 +423,8 @@ private fun CallsPane(calls: List<JmpCallEntry>, lineLabel: String?, noNumber: B
 
 @Composable
 private fun TextsPane(texts: List<JmpText>, marks: Map<String, Long>, lineLabel: String?, noNumber: Boolean, onPickNumber: (() -> Unit)?, onOpen: (String) -> Unit,
-                      onCall: (String) -> Unit, chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?, onDeleteThread: ((String) -> Unit)? = null, swipePreview: androidx.compose.material3.SwipeToDismissBoxValue? = null) {
-    var pendingThread by remember { mutableStateOf<String?>(null) }
+                      onCall: (String) -> Unit, chooseContact: (@Composable (onNumber: (String) -> Unit) -> Unit)?, onDeleteThread: ((pc.android.phonelink.jmp.ThreadDeleteSnapshot) -> Unit)? = null, swipePreview: androidx.compose.material3.SwipeToDismissBoxValue? = null) {
+    var pendingThread by remember { mutableStateOf<pc.android.phonelink.jmp.ThreadDeleteSnapshot?>(null) }
     val names = LocalContactNames.current
     var query by rememberSaveable { mutableStateOf("") }
     var browseAll by rememberSaveable { mutableStateOf(false) }
@@ -456,7 +456,7 @@ private fun TextsPane(texts: List<JmpText>, marks: Map<String, Long>, lineLabel:
                                 pc.android.home.ChatRowSwipe(
                                     row,
                                     onOpen = { onOpen(t) },
-                                    onDelete = { pendingThread = t },
+                                    onDelete = { pendingThread = snapshotThread(texts, t) },
                                     onReply = { onOpen(t) },
                                     onLongClick = if (t == JmpAddress.SERVICE_THREAD) null else ({ copyNumber(t) }),
                                 )
@@ -552,5 +552,15 @@ internal fun PhoneDeleteConfirm(title: String, onConfirm: () -> Unit, onCancel: 
                 Text("Cancel", color = KeylineColors.Accent)
             }
         },
+    )
+}
+
+
+private fun snapshotThread(texts: List<JmpText>, thread: String): pc.android.phonelink.jmp.ThreadDeleteSnapshot {
+    val mine = texts.filter { it.thread == thread }
+    return pc.android.phonelink.jmp.ThreadDeleteSnapshot(
+        thread,
+        mine.map { pc.android.phonelink.jmp.TextDeleteKey(it.id, it.thread, it.out) },
+        mine.maxOfOrNull { it.atMs } ?: System.currentTimeMillis(),
     )
 }

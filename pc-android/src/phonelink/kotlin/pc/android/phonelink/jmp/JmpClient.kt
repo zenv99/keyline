@@ -79,6 +79,12 @@ data class JmpText(
     enum class State { SENDING, SENT, DELIVERED, FAILED, RECEIVED }
 }
 
+/** One text, identified the same way the app stores it: id, thread and direction. */
+data class TextDeleteKey(val id: String, val thread: String, val out: Boolean)
+
+/** Conversation contents at the moment delete was requested. */
+data class ThreadDeleteSnapshot(val thread: String, val keys: List<TextDeleteKey>, val cutoffMs: Long)
+
 /** Encrypted local files in noBackupFilesDir: one for the sign-in, one for texts. Wrapped with the Keystore key like the unlock code. */
 class JmpVault(
     private val dir: File,
@@ -1176,8 +1182,17 @@ class JmpClient(
         list.groupBy { it.thread }.map { (k, v) -> k to v.maxBy { it.atMs } }.sortedByDescending { it.second.atMs }
 
 
+    private fun b64Mark(s: String): String = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(s.toByteArray(Charsets.UTF_8))
+
+    private fun textMark(kind: String, id: String, thread: String, out: Boolean): String =
+        kind + "|" + (if (out) "o" else "i") + "|" + b64Mark(thread) + "|" + b64Mark(id)
+
+    private fun sameText(a: JmpText, id: String, thread: String, out: Boolean): Boolean =
+        a.id == id && a.thread == thread && a.out == out
+
     private fun hiddenText(t: JmpText): Boolean {
-        if (hiddenMarks.any { it == "T|" + t.id }) return true
+        if (hiddenMarks.any { it == textMark("D", t.id, t.thread, t.out) }) return true
+        if (hiddenMarks.any { it == textMark("K", t.id, t.thread, t.out) }) return false
         val cut = hiddenMarks.mapNotNull { m ->
             if (!m.startsWith("H|")) return@mapNotNull null
             val last = m.lastIndexOf('|')
@@ -1196,21 +1211,31 @@ class JmpClient(
         runCatching { vault.saveHidden(hiddenMarks) }
     }
 
-    /** Delete one text conversation from this phone only. Later texts in it still arrive. */
-    fun deleteThread(thread: String) = synchronized(lock) {
+    /** Texts present when the delete confirmation opened. Later texts are not part of this snapshot. */
+    fun snapshotThread(thread: String): ThreadDeleteSnapshot = synchronized(lock) {
         val mine = _texts.value.filter { it.thread == thread }
-        val cut = mine.maxOfOrNull { it.atMs } ?: System.currentTimeMillis()
-        rememberHidden("H|" + thread + "|" + cut)
-        // Keep each deleted id too, so a sync copy that arrives with a new time still stays deleted.
-        mine.forEach { rememberHidden("T|" + it.id) }
-        val next = _texts.value.filterNot { it.thread == thread }
+        ThreadDeleteSnapshot(
+            thread,
+            mine.map { TextDeleteKey(it.id, it.thread, it.out) },
+            mine.maxOfOrNull { it.atMs } ?: clock(),
+        )
+    }
+
+    /** Delete the conversation snapshot from this phone only. Texts that arrived after the snapshot stay. */
+    fun deleteThread(snapshot: ThreadDeleteSnapshot) = synchronized(lock) {
+        val snap = snapshot.keys.map { Triple(it.id, it.thread, it.out) }.toSet()
+        rememberHidden("H|" + snapshot.thread + "|" + snapshot.cutoffMs)
+        snapshot.keys.forEach { rememberHidden(textMark("D", it.id, it.thread, it.out)) }
+        val later = _texts.value.filter { it.thread == snapshot.thread && Triple(it.id, it.thread, it.out) !in snap }
+        later.forEach { rememberHidden(textMark("K", it.id, it.thread, it.out)) }
+        val next = _texts.value.filterNot { it.thread == snapshot.thread && Triple(it.id, it.thread, it.out) in snap }
         if (next != _texts.value) { _texts.value = next; vault.saveTexts(next) }
     }
 
-    /** Delete one text from this phone only. */
-    fun deleteText(id: String) = synchronized(lock) {
-        rememberHidden("T|" + id)
-        val next = _texts.value.filterNot { it.id == id }
+    /** Delete one text from this phone only, matched by id, thread and direction. */
+    fun deleteText(id: String, thread: String, out: Boolean) = synchronized(lock) {
+        rememberHidden(textMark("D", id, thread, out))
+        val next = _texts.value.filterNot { sameText(it, id, thread, out) }
         if (next != _texts.value) { _texts.value = next; vault.saveTexts(next) }
     }
 

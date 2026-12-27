@@ -295,7 +295,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     ownDomain: String? = null,
     uploadHost: String? = null,
     mediaDir: java.io.File? = null,
-    onDeleteText: ((String) -> Unit)? = null,
+    onDeleteText: ((JmpText) -> Unit)? = null,
     swipePreview: androidx.compose.material3.SwipeToDismissBoxValue? = null) {
     val ctx = LocalContext.current
     val isGroup = pc.android.phonelink.jmp.JmpGroupThread.isGroup(thread)
@@ -304,7 +304,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     val hiddenCaptions = remember(list) { hiddenCaptionIds(list) }
     val shown = remember(list, hiddenCaptions) { if (hiddenCaptions.isEmpty()) list else list.filter { it.id !in hiddenCaptions } }
     var msg by rememberSaveable { mutableStateOf("") }
-    var pendingText by remember { mutableStateOf<String?>(null) }
+    var pendingText by remember { mutableStateOf<JmpText?>(null) }
     var replyTick by remember { mutableStateOf(0) }
     val state = rememberLazyListState()
     val openLink: (String) -> Unit = onOpenLink ?: { url -> JmpMediaActions.openHttpsLink(ctx, url) }
@@ -361,7 +361,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
             items(shown, key = { (if (it.out) "o" else "i") + it.id }) { t ->
                 pc.android.phonelink.PhoneHistorySwipe(
                     enabled = onDeleteText != null,
-                    onDelete = { pendingText = t.id },
+                    onDelete = { pendingText = t },
                     onReply = { replyTick++ },
                     initialReveal = swipePreview ?: androidx.compose.material3.SwipeToDismissBoxValue.Settled,
                 ) {
@@ -413,8 +413,8 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                 }
             }
         }
-        pendingText?.let { id ->
-            pc.android.phonelink.PhoneDeleteConfirm("Delete this text?", onConfirm = { onDeleteText?.invoke(id); pendingText = null }, onCancel = { pendingText = null })
+        pendingText?.let { item ->
+            pc.android.phonelink.PhoneDeleteConfirm("Delete this text?", onConfirm = { onDeleteText?.invoke(item); pendingText = null }, onCancel = { pendingText = null })
         }
         // 2.2.33 HOSS P0-5.5: the invite moved out of the thread into the header overflow (see below).
         if (isGroup) {
