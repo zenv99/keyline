@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -193,6 +194,8 @@ fun BridgesFlowScreen(
             color = KeylineColors.Obsidian,
             contentColor = KeylineColors.Text,
         ) {
+          // 2.2.45: keep every bridged screen below the status bar and display cutout (Add contact opens them over the full screen).
+          Box(Modifier.fillMaxSize().systemBarsPadding()) {
             when (state.route) {
                 BridgesRoute.Hub -> BridgesHubScreen(
                     state = state,
@@ -259,6 +262,7 @@ fun BridgesFlowScreen(
                     onInvite = controller::inviteToKeyLine,
                 )
             }
+          }
         }
     }
 }
