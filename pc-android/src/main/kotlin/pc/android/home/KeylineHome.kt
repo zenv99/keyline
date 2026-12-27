@@ -80,7 +80,8 @@ fun SecureCallPill(call: CallRowUi) {
     }
 }
 
-data class ContactUi(val key: Long, val name: String)
+/** [place], [ref] and [detail]: More > Contacts rows from other platforms (see KeylineAllContacts.kt). KeyLine rows keep the defaults. */
+data class ContactUi(val key: Long, val name: String, val place: ContactPlace = ContactPlace.KEYLINE, val ref: String = "", val detail: String = "")
 
 fun badgeLabel(b: BadgeState) = when (b) {
     BadgeState.SECURE -> "Private · Tor"; BadgeState.PARTIAL -> "Relay"; BadgeState.NOT_SECURE -> "Not secure"; BadgeState.CHECKING -> "Checking"
@@ -620,47 +621,62 @@ fun SectionHeader(t: String) = Text(t.uppercase(), color = KeylineColors.Dim, fo
 fun ContactsTab(contacts: List<ContactUi>, query: String, onOpen: (ContactUi) -> Unit = {}, onCall: (contactKey: Long, video: Boolean) -> Unit = { _, _ -> },
                 onScanQr: () -> Unit = {},
                 onSearchAction: ((String) -> Unit)? = null,
-                optionsMenu: (@Composable (ContactUi, MutableState<Boolean>) -> Unit)? = null) {
+                optionsMenu: (@Composable (ContactUi, MutableState<Boolean>) -> Unit)? = null,
+                /** More > Contacts shows every platform: "Show phone contacts" chip while the phone's contacts aren't allowed yet. */
+                onShowPhoneContacts: (() -> Unit)? = null) {
     val mode = LocalCommMode.current
     val q = query.trim().removePrefix("@").lowercase()
-    val c = contacts.filter { q.isEmpty() || it.name.lowercase().contains(q) }
+    val c = contacts.filter { contactMatchesQuery(it, query) }
     val groups = remember(c) { groupContactsByLetter(c) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val showIndex = q.isEmpty() && c.isNotEmpty()
+    // Label KeyLine rows only when other platforms are in the list, so a KeyLine-only list looks as before.
+    val mixed = remember(contacts) { contacts.any { it.place != ContactPlace.KEYLINE } }
     // Items before the first letter header: optional search-action row, then the Scan QR chip.
     val prefixItems = (if (query.isNotBlank() && onSearchAction != null) 1 else 0) + 1
     val headerIndex = remember(groups, prefixItems) { contactLetterToIndex(groups, prefixItems) }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize().testTag("kl-contacts-list"),
             state = listState,
             contentPadding = PaddingValues(bottom = 24.dp, end = if (showIndex) 36.dp else 0.dp),
+            modifier = Modifier.fillMaxSize().imePadding().testTag("kl-contacts-list"),
         ) {
             if (query.isNotBlank() && onSearchAction != null) item { SearchActionRow(query, onSearchAction) }
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AddContactChip(Icons.Default.Add, "Scan QR", "kl-contact-add-qr", onScanQr)
+                    if (onShowPhoneContacts != null) AddContactChip(Icons.Default.Person, "Show phone contacts", "kl-contact-show-phone", onShowPhoneContacts)
                 }
             }
             if (c.isEmpty()) {
                 item { SectionHeader("Contacts") }
-                item { Text("No contacts yet. Scan a QR code or share your invite link.", color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-contacts-empty")) }
+                item { Text(if (query.isBlank()) "No contacts yet. Scan a QR code or share your invite link." else "No contacts found.", color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-contacts-empty")) }
             } else {
                 groups.forEach { group ->
                     item(key = "letter-${group.letter}") {
                         Box(Modifier.testTag("kl-contact-letter-${group.letter}")) { SectionHeader(group.letter.toString()) }
                     }
-                    items(group.contacts, key = { it.key }) { ct ->
+                    items(group.contacts, key = { it.rowId() }) { ct ->
                         val showMenu = remember { mutableStateOf(false) }
                         Box {
                             Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(ct) }, onLongClick = { if (optionsMenu != null) showMenu.value = true }).padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-contact-row"), verticalAlignment = Alignment.CenterVertically) {
                                 Avatar(ct.name, null, 48.dp); Spacer(Modifier.width(14.dp))
-                                Text(ct.name, color = KeylineColors.Text, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                                IconButton({ onCall(ct.key, false) }, Modifier.testTag("kl-contact-voice")) { Icon(Icons.Default.Call, "${mode.callCta} (voice)", tint = mode.color) }
-                                IconButton({ onCall(ct.key, true) }, Modifier.testTag("kl-contact-video")) { Icon(KeylineIcons.Video, "Video call ${ct.name}", tint = mode.color) }
+                                Column(Modifier.weight(1f)) {
+                                    Text(ct.name, color = KeylineColors.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (ct.place != ContactPlace.KEYLINE || mixed) Text(
+                                        if (ct.detail.isNotBlank() && ct.detail != ct.name) ct.place.label + " · " + ct.detail else ct.place.label,
+                                        color = KeylineColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("kl-contact-place-" + ct.place.name.lowercase()),
+                                    )
+                                }
+                                // Call buttons are KeyLine calls: only on KeyLine contacts, never on another platform's row.
+                                if (ct.place == ContactPlace.KEYLINE) {
+                                    IconButton({ onCall(ct.key, false) }, Modifier.testTag("kl-contact-voice")) { Icon(Icons.Default.Call, "${mode.callCta} (voice)", tint = mode.color) }
+                                    IconButton({ onCall(ct.key, true) }, Modifier.testTag("kl-contact-video")) { Icon(KeylineIcons.Video, "Video call ${ct.name}", tint = mode.color) }
+                                }
                             }
-                            optionsMenu?.invoke(ct, showMenu)
+                            if (ct.place == ContactPlace.KEYLINE) optionsMenu?.invoke(ct, showMenu)
                         }
                     }
                 }

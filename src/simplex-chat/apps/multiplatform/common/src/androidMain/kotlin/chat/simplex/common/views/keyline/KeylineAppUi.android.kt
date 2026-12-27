@@ -1194,8 +1194,43 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
           val people = chats.mapNotNull { (it.chatInfo as? ChatInfo.Direct)?.contact }
             .filter { it.ready && it.active }
             .map { ContactUi(it.contactId, it.chatViewName) }
-          ContactsTab(people, q,
-            onOpen = { ct -> chats.firstOrNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.contactId == ct.key }?.let { open(it, scope) } },
+          // More > Contacts: all contacts (KeyLine, phone address book, saved numbers, connected platforms), read on this phone only.
+          var extras by remember { mutableStateOf(emptyList<ContactUi>()) }
+          var phoneGranted by remember { mutableStateOf(AllContacts.phoneContactsGranted(ctx)) }
+          var reload by remember { mutableStateOf(0) }
+          var phoneExplainer by remember { mutableStateOf(false) }
+          var phoneActions by remember { mutableStateOf<ContactUi?>(null) }
+          var bridgeOpen by remember { mutableStateOf<Pair<AddContactPlatform, String>?>(null) }
+          val askPhone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> phoneGranted = ok; reload++ }
+          val lifecycleOwner = LocalLifecycleOwner.current
+          DisposableEffect(lifecycleOwner) {
+            val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) { phoneGranted = AllContacts.phoneContactsGranted(ctx); reload++ } }
+            lifecycleOwner.lifecycle.addObserver(obs)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+          }
+          LaunchedEffect(reload, phoneGranted) {
+            extras = withContext(Dispatchers.IO) {
+              val phone = if (phoneGranted) AllContacts.loadPhoneContacts(ctx) else emptyList()
+              val saved = runCatching { AllContacts.savedNumbers(phoneStore.load().entries) }.getOrDefault(emptyList())
+              val bridges = AllContacts.loadBridgeContacts(ctx)
+              AllContacts.merge(emptyList(), phone, saved, bridges)
+            }
+          }
+          val all = remember(people, extras) { people + extras }
+          Box(Modifier.fillMaxSize()) {
+          ContactsTab(all, q,
+            onOpen = { ct ->
+              // Each row opens only its own platform (contactOpenTarget), never another platform's chat.
+              when (val t = contactOpenTarget(ct)) {
+                is ContactOpen.KeylineChat -> chats.firstOrNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.contactId == t.contactKey }?.let { open(it, scope) }
+                is ContactOpen.PhoneActions -> phoneActions = t.contact
+                is ContactOpen.EmailContact -> scope.launch {
+                  val id = withContext(Dispatchers.IO) { pc.android.bridgesentry.BridgesEntry.chatForAddress(ctx, AddContactPlatform.IMESSAGE, t.contact.detail) }
+                  if (id != null) bridgeOpen = AddContactPlatform.IMESSAGE to id else phoneActions = t.contact
+                }
+                is ContactOpen.BridgeChat -> bridgeOpen = t.platform to t.chatId
+              }
+            },
             onCall = { id, video ->
               chats.firstOrNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.contactId == id }?.let {
                 startChatCall(it.remoteHostId, it.chatInfo, if (video) CallMediaType.Video else CallMediaType.Audio)
@@ -1206,7 +1241,26 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
             optionsMenu = { ct, showMenu ->
               chats.firstOrNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.contactId == ct.key }?.let { KeylineChatListMenu(it, showMenu) }
             },
+            onShowPhoneContacts = if (phoneGranted) null else ({ phoneExplainer = true }),
           )
+          phoneActions?.let { ct ->
+            PhoneContactActionsSheet(
+              name = ct.name, number = ct.detail, place = ct.place,
+              onText = if (pc.android.phonelinkentry.PhoneLinkEntry.AVAILABLE && addContactPhone(ct.detail) != null)
+                ({ phoneActions = null; pc.android.phonelinkentry.PhoneLinkEntry.openThread(ctx, addContactPhone(ct.detail) ?: ct.detail) }) else null,
+              onCall = { phoneActions = null; if (ct.detail.isNotBlank() && !ct.detail.contains("@")) { if (!dialThroughKeylineNumber(ctx, ct.detail)) showToast("No phone app to place the call") } },
+              onClose = { phoneActions = null },
+            )
+            BackHandler { phoneActions = null }
+          }
+          if (phoneExplainer) ShowPhoneContactsExplainer(
+            onAllow = { phoneExplainer = false; runCatching { askPhone.launch(android.Manifest.permission.READ_CONTACTS) } },
+            onNotNow = { phoneExplainer = false },
+          )
+          bridgeOpen?.let { (p, id) ->
+            pc.android.bridgesentry.BridgesEntry.Host(onBack = { bridgeOpen = null; reload++ }, startPlatform = p, startChatId = id)
+          }
+          }
         },
         settings = { HomeSettings() })
     }
