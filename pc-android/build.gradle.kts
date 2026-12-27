@@ -53,6 +53,9 @@ android {
     val gmessagesBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.gmessagesBridge")?.toString() == "true")
     val slackBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.slackBridge")?.toString() == "true")
     val meshcoreBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.meshcoreBridge")?.toString() == "true")
+    val xBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.xBridge")?.toString() == "true")
+    val discordBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.discordBridge")?.toString() == "true")
+    val linkedinBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.linkedinBridge")?.toString() == "true")
     if (bridgesEnabled) {
         sourceSets["main"].java.srcDirs(
             "src/bridges/kotlin",
@@ -64,13 +67,16 @@ android {
             if (gmessagesBridgeEnabled) "src/bridges/gmessages-on/kotlin" else "src/bridges/gmessages-off/kotlin",
             if (slackBridgeEnabled) "src/bridges/slack-on/kotlin" else "src/bridges/slack-off/kotlin",
             if (meshcoreBridgeEnabled) "src/bridges/meshcore-on/kotlin" else "src/bridges/meshcore-off/kotlin",
+            if (xBridgeEnabled) "src/bridges/x-on/kotlin" else "src/bridges/x-off/kotlin",
+            if (discordBridgeEnabled) "src/bridges/discord-on/kotlin" else "src/bridges/discord-off/kotlin",
+            if (linkedinBridgeEnabled) "src/bridges/linkedin-on/kotlin" else "src/bridges/linkedin-off/kotlin",
         )
         if (signalBridgeEnabled) {
             sourceSets["main"].jniLibs.srcDirs("src/bridges/signal-on/jniLibs")
         }
     } else {
         sourceSets["main"].java.srcDirs("src/bridges/entry-off/kotlin")
-        sourceSets["test"].java.srcDirs("src/bridges/kotlin", "src/bridges/whatsapp-off/kotlin", "src/bridges/signal-off/kotlin", "src/bridges/telegram-off/kotlin", "src/bridges/meta-off/kotlin", "src/bridges/gmessages-off/kotlin", "src/bridges/slack-off/kotlin", "src/bridges/meshcore-off/kotlin")
+        sourceSets["test"].java.srcDirs("src/bridges/kotlin", "src/bridges/whatsapp-off/kotlin", "src/bridges/signal-off/kotlin", "src/bridges/telegram-off/kotlin", "src/bridges/meta-off/kotlin", "src/bridges/gmessages-off/kotlin", "src/bridges/slack-off/kotlin", "src/bridges/meshcore-off/kotlin", "src/bridges/x-off/kotlin", "src/bridges/discord-off/kotlin", "src/bridges/linkedin-off/kotlin")
     }
     if (project.findProperty("keyline.plus") == "true") {
         sourceSets["main"].java.srcDirs("src/plus/kotlin")
@@ -89,7 +95,21 @@ dependencies {
     val bridgesOn = project.findProperty("keyline.bridges")?.toString() != "false"
     val waAar = file("libs/klwhatsapp.aar")
     val waFlag = project.findProperty("keyline.whatsappBridge")?.toString()
-    if (bridgesOn && (waFlag == "true" || (waFlag != "false" && waAar.exists()))) {
+    val whatsappBridgeWanted = bridgesOn && (waFlag == "true" || (waFlag != "false" && waAar.exists()))
+    // Each gomobile AAR ships its own jni/arm64-v8a/libgojni.so and the same go.* runtime classes.
+    // Packaging more than one of them collides, so any extra Go bridge uses one combined library.
+    val extraGoBridge = bridgesOn && (
+        project.findProperty("keyline.metaBridge")?.toString() == "true" ||
+        project.findProperty("keyline.gmessagesBridge")?.toString() == "true" ||
+        project.findProperty("keyline.slackBridge")?.toString() == "true"
+    )
+    val combinedAar = file("libs/klbridges.aar")
+    if (extraGoBridge) {
+        if (!combinedAar.exists()) {
+            throw GradleException("libs/klbridges.aar is missing. Build it with scripts/build-all-bridges-aar.sh so WhatsApp and the extra Go bridges share one libgojni.so.")
+        }
+        implementation(files(combinedAar))
+    } else if (whatsappBridgeWanted) {
         implementation(files(waAar))
     }
     val tgAar = file("libs/tdlib.aar")
@@ -98,12 +118,7 @@ dependencies {
         if (tgAar.exists()) implementation(files(tgAar))
         else implementation("io.github.tdlib-android:core:0.1.7")
     }
-    val metaAar = file("libs/klmeta.aar")
-    if (bridgesOn && project.findProperty("keyline.metaBridge")?.toString() == "true" && metaAar.exists()) implementation(files(metaAar))
-    val gmAar = file("libs/klgmessages.aar")
-    if (bridgesOn && project.findProperty("keyline.gmessagesBridge")?.toString() == "true" && gmAar.exists()) implementation(files(gmAar))
-    val slackAar = file("libs/klslack.aar")
-    if (bridgesOn && project.findProperty("keyline.slackBridge")?.toString() == "true" && slackAar.exists()) implementation(files(slackAar))
+    // Meta, Google Messages and Slack are inside libs/klbridges.aar when their flags are on.
     // same audited crypto as pc-identity (no new crypto)
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     // embedded Tor for private calls: Guardian Project tor-android (C tor 0.4.8 LTS; 0.4.9.x AARs need compileSdk 37, on Maven Central, F-Droid friendly; pulls jtorctl)

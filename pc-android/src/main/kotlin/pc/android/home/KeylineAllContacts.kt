@@ -47,6 +47,9 @@ enum class ContactPlace(val label: String) {
     GOOGLE_MESSAGES("Google Messages"),
     SLACK("Slack"),
     MESHCORE("MeshCore"),
+    X("X"),
+    DISCORD("Discord"),
+    LINKEDIN("LinkedIn"),
 }
 
 /** One contact from outside KeyLine's own contacts. [ref] is the platform's own id (chat id, number or email). */
@@ -130,6 +133,9 @@ object AllContacts {
                     AddContactPlatform.GOOGLE_MESSAGES -> ContactPlace.GOOGLE_MESSAGES
                     AddContactPlatform.SLACK -> ContactPlace.SLACK
                     AddContactPlatform.MESHCORE -> ContactPlace.MESHCORE
+                    AddContactPlatform.X -> ContactPlace.X
+                    AddContactPlatform.DISCORD -> ContactPlace.DISCORD
+                    AddContactPlatform.LINKEDIN -> ContactPlace.LINKEDIN
                     else -> return@mapNotNull null
                 }
                 ExtraContact(place, chatId, title.ifBlank { address }.ifBlank { chatId }, address)
@@ -238,4 +244,7 @@ fun contactOpenTarget(ct: ContactUi): ContactOpen = when (ct.place) {
     ContactPlace.GOOGLE_MESSAGES -> ContactOpen.BridgeChat(AddContactPlatform.GOOGLE_MESSAGES, ct.ref)
     ContactPlace.SLACK -> ContactOpen.BridgeChat(AddContactPlatform.SLACK, ct.ref)
     ContactPlace.MESHCORE -> ContactOpen.BridgeChat(AddContactPlatform.MESHCORE, ct.ref)
+    ContactPlace.X -> ContactOpen.BridgeChat(AddContactPlatform.X, ct.ref)
+    ContactPlace.DISCORD -> ContactOpen.BridgeChat(AddContactPlatform.DISCORD, ct.ref)
+    ContactPlace.LINKEDIN -> ContactOpen.BridgeChat(AddContactPlatform.LINKEDIN, ct.ref)
 }

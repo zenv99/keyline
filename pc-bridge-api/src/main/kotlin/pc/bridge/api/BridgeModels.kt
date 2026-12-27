@@ -63,6 +63,24 @@ enum class BridgeKind(
         displayName = "MeshCore",
         badgeLabel = "MeshCore",
         privacyNote = "Local radio mesh. Not KeyLine private chats.",
+    ),
+    X(
+        id = "x",
+        displayName = "X",
+        badgeLabel = "X",
+        privacyNote = "Uses X servers. Not KeyLine private chats.",
+    ),
+    DISCORD(
+        id = "discord",
+        displayName = "Discord",
+        badgeLabel = "Discord",
+        privacyNote = "Uses Discord servers. Not KeyLine private chats.",
+    ),
+    LINKEDIN(
+        id = "linkedin",
+        displayName = "LinkedIn",
+        badgeLabel = "LinkedIn",
+        privacyNote = "Uses LinkedIn servers. Not KeyLine private chats.",
     );
 
     companion object {

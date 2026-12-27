@@ -46,6 +46,9 @@ enum class AddContactPlatform(val title: String, val note: String) {
     GOOGLE_MESSAGES("Google Messages", "SMS is not private. RCS goes through Google."),
     SLACK("Slack", "Workspace admins can read messages."),
     MESHCORE("MeshCore", "Local LoRa radio. Metadata is visible on the mesh."),
+    X("X", "X can read these messages."),
+    DISCORD("Discord", "Discord can read these messages."),
+    LINKEDIN("LinkedIn", "LinkedIn can read these messages."),
 }
 
 const val ADD_CONTACT_LABEL = "Add contact"
@@ -75,6 +78,9 @@ fun addContactPlatforms(
         AddContactPlatform.GOOGLE_MESSAGES,
         AddContactPlatform.SLACK,
         AddContactPlatform.MESHCORE,
+        AddContactPlatform.X,
+        AddContactPlatform.DISCORD,
+        AddContactPlatform.LINKEDIN,
     ).forEach { if (it in bridges) add(it) }
 }
 

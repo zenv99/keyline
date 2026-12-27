@@ -14,6 +14,9 @@ import pc.android.bridges.ui.BridgesCopy
 import pc.android.bridges.ui.BridgesFlowScreen
 import pc.android.bridges.gmessages.GoogleMessagesBridgeFactory
 import pc.android.bridges.meshcore.MeshCoreBridgeFactory
+import pc.android.bridges.x.XBridgeFactory
+import pc.android.bridges.discord.DiscordBridgeFactory
+import pc.android.bridges.linkedin.LinkedInBridgeFactory
 import pc.android.bridges.meta.MetaBridgeFactory
 import pc.android.bridges.slack.SlackBridgeFactory
 import pc.android.bridges.telegram.TelegramBridgeFactory
@@ -57,6 +60,9 @@ object BridgesEntry {
         if (GoogleMessagesBridgeFactory.AVAILABLE) add(AddContactPlatform.GOOGLE_MESSAGES)
         if (SlackBridgeFactory.AVAILABLE) add(AddContactPlatform.SLACK)
         if (MeshCoreBridgeFactory.AVAILABLE) add(AddContactPlatform.MESHCORE)
+        if (XBridgeFactory.AVAILABLE) add(AddContactPlatform.X)
+        if (DiscordBridgeFactory.AVAILABLE) add(AddContactPlatform.DISCORD)
+        if (LinkedInBridgeFactory.AVAILABLE) add(AddContactPlatform.LINKEDIN)
     }
 
     /** 2.2.41 Add contact: true if [p] has a saved link. Reads the encrypted store: call off the main thread. */
@@ -180,6 +186,9 @@ object BridgesEntry {
         AddContactPlatform.GOOGLE_MESSAGES -> BridgeKind.GOOGLE_MESSAGES
         AddContactPlatform.SLACK -> BridgeKind.SLACK
         AddContactPlatform.MESHCORE -> BridgeKind.MESHCORE
+        AddContactPlatform.X -> BridgeKind.X
+        AddContactPlatform.DISCORD -> BridgeKind.DISCORD
+        AddContactPlatform.LINKEDIN -> BridgeKind.LINKEDIN
         else -> null
     }
 
@@ -193,6 +202,9 @@ object BridgesEntry {
         BridgeKind.GOOGLE_MESSAGES -> AddContactPlatform.GOOGLE_MESSAGES
         BridgeKind.SLACK -> AddContactPlatform.SLACK
         BridgeKind.MESHCORE -> AddContactPlatform.MESHCORE
+        BridgeKind.X -> AddContactPlatform.X
+        BridgeKind.DISCORD -> AddContactPlatform.DISCORD
+        BridgeKind.LINKEDIN -> AddContactPlatform.LINKEDIN
     }
 
     fun onServiceStart(
@@ -261,7 +273,10 @@ object BridgesEntry {
                 AddContactPlatform.INSTAGRAM,
                 AddContactPlatform.GOOGLE_MESSAGES,
                 AddContactPlatform.SLACK,
-                AddContactPlatform.MESHCORE -> {
+                AddContactPlatform.MESHCORE,
+                AddContactPlatform.X,
+                AddContactPlatform.DISCORD,
+                AddContactPlatform.LINKEDIN -> {
                     val k = kindOf(startPlatform)
                     if (k != null) {
                         if (startChatId != null) controller.openExtraChatFromHome(k, startChatId)

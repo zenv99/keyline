@@ -55,6 +55,9 @@ enum class ChatFilter(val label: String) {
     GOOGLE_MESSAGES("Google Messages"),
     SLACK("Slack"),
     MESHCORE("MeshCore"),
+    X("X"),
+    DISCORD("Discord"),
+    LINKEDIN("LinkedIn"),
 }
 
 data class BridgeChatSummary(
@@ -93,6 +96,9 @@ fun platformLabel(p: AddContactPlatform): String = when (p) {
     AddContactPlatform.GOOGLE_MESSAGES -> "Google Messages"
     AddContactPlatform.SLACK -> "Slack"
     AddContactPlatform.MESHCORE -> "MeshCore"
+    AddContactPlatform.X -> "X"
+    AddContactPlatform.DISCORD -> "Discord"
+    AddContactPlatform.LINKEDIN -> "LinkedIn"
     else -> "KeyLine"
 }
 
@@ -106,6 +112,9 @@ fun filterFor(p: AddContactPlatform): ChatFilter = when (p) {
     AddContactPlatform.GOOGLE_MESSAGES -> ChatFilter.GOOGLE_MESSAGES
     AddContactPlatform.SLACK -> ChatFilter.SLACK
     AddContactPlatform.MESHCORE -> ChatFilter.MESHCORE
+    AddContactPlatform.X -> ChatFilter.X
+    AddContactPlatform.DISCORD -> ChatFilter.DISCORD
+    AddContactPlatform.LINKEDIN -> ChatFilter.LINKEDIN
     else -> ChatFilter.KEYLINE
 }
 
