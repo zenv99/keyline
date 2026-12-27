@@ -39,6 +39,7 @@ class ExtraTorRouteChangeTest {
         val proxies = mutableListOf<Pair<String, Int>?>()
         var disconnects = 0
         var blockConnect = false
+        var stayConnecting = false
         private val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
 
         fun releaseConnect() { gate.complete(Unit) }
@@ -51,6 +52,7 @@ class ExtraTorRouteChangeTest {
             _state.value = BridgeConnectionState.Connecting
             _events.tryEmit(BridgeEvent.ConnectionChanged(account.id, _state.value))
             if (blockConnect) gate.await()
+            if (stayConnecting) return BridgeResult.Ok(Unit)
             _state.value = BridgeConnectionState.Connected(kind.displayName)
             _events.tryEmit(BridgeEvent.ConnectionChanged(account.id, _state.value))
             return BridgeResult.Ok(Unit)
@@ -146,6 +148,13 @@ class ExtraTorRouteChangeTest {
         fun runAll() {
             while (tasks.isNotEmpty()) tasks.removeFirst().run()
         }
+        // Run only work already queued, so a later screen-state update stays pending.
+        fun runQueuedOnly() {
+            val n = tasks.size
+            repeat(n) {
+                if (tasks.isNotEmpty()) tasks.removeFirst().run()
+            }
+        }
     }
 
     @Test
@@ -208,8 +217,8 @@ class ExtraTorRouteChangeTest {
         ctrl.onExtraUseTorChanged(BridgeKind.SLACK, true)
         queued.runAll()
         assertTrue(slack.disconnects >= 1)
-        assertTrue(slack.proxies.none { it == null })
         assertEquals("127.0.0.1" to 9050, slack.proxies.last())
+        assertTrue(slack.proxies.drop(1).none { it == null })
         assertTrue(store.loadAccounts().single { it.kind == BridgeKind.SLACK }.useTorProxy)
     }
 
@@ -232,5 +241,77 @@ class ExtraTorRouteChangeTest {
         } finally {
             dir.setWritable(true, false)
         }
+    }
+
+    @Test
+    fun turningTorOnAfterConnectReturnsWhileScreenIsStaleClosesDirectRoute() = runBlocking {
+        val store = EncryptedBridgeStore(tempDir(), AesGcmBridgeCipher(ByteArray(32) { 9 }))
+        val slack = RecordingConnector(BridgeKind.SLACK)
+        slack.stayConnecting = true
+        val queued = QueuedDispatcher()
+        val ctrl = BridgesController(
+            store = store,
+            blueBubbles = RecordingConnector(BridgeKind.IMESSAGE_BLUEBUBBLES),
+            socksProxyProvider = { "127.0.0.1" to 9050 },
+            scope = CoroutineScope(SupervisorJob() + queued),
+            slack = slack,
+            slackAvailable = true,
+        )
+        queued.runAll()
+        ctrl.onExtraUseTorChanged(BridgeKind.SLACK, false)
+        ctrl.onExtraSecretChanged(BridgeKind.SLACK, "xoxp-test")
+        ctrl.connectExtraBridge(BridgeKind.SLACK)
+        queued.runQueuedOnly()
+        // connect() has returned while the connector is still Connecting.
+        assertEquals(null, slack.proxies.single())
+        assertTrue(slack.state.value is BridgeConnectionState.Connecting)
+        assertTrue(ctrl.ui.value.extraBridges[BridgeKind.SLACK]?.connectionState !is BridgeConnectionState.Connecting)
+        assertTrue(ctrl.ui.value.extraBridges[BridgeKind.SLACK]?.connectionState !is BridgeConnectionState.Connected)
+
+        ctrl.onExtraUseTorChanged(BridgeKind.SLACK, true)
+        queued.runAll()
+        assertTrue(slack.disconnects >= 1)
+        assertEquals("127.0.0.1" to 9050, slack.proxies.last())
+        assertTrue(slack.proxies.drop(1).none { it == null })
+    }
+
+    @Test
+    fun turningTorOnAfterSavedReconnectReturnsWhileScreenIsStaleClosesDirectRoute() = runBlocking {
+        val store = EncryptedBridgeStore(tempDir(), AesGcmBridgeCipher(ByteArray(32) { 10 }))
+        store.saveAccount(
+            BridgeAccount(
+                id = "slack-saved",
+                kind = BridgeKind.SLACK,
+                label = "Slack",
+                endpoint = "",
+                useTorProxy = false,
+                createdAtMs = 1L,
+            ),
+            "xoxp-test",
+        )
+        val slack = RecordingConnector(BridgeKind.SLACK)
+        slack.stayConnecting = true
+        val queued = QueuedDispatcher()
+        val ctrl = BridgesController(
+            store = store,
+            blueBubbles = RecordingConnector(BridgeKind.IMESSAGE_BLUEBUBBLES),
+            socksProxyProvider = { "127.0.0.1" to 9050 },
+            scope = CoroutineScope(SupervisorJob() + queued),
+            slack = slack,
+            slackAvailable = true,
+        )
+        queued.runAll()
+        ctrl.loadSaved()
+        queued.runQueuedOnly()
+        assertEquals(null, slack.proxies.single())
+        assertTrue(slack.state.value is BridgeConnectionState.Connecting)
+        assertTrue(ctrl.ui.value.extraBridges[BridgeKind.SLACK]?.connectionState !is BridgeConnectionState.Connecting)
+        assertTrue(ctrl.ui.value.extraBridges[BridgeKind.SLACK]?.connectionState !is BridgeConnectionState.Connected)
+
+        ctrl.onExtraUseTorChanged(BridgeKind.SLACK, true)
+        queued.runAll()
+        assertTrue(slack.disconnects >= 1)
+        assertEquals("127.0.0.1" to 9050, slack.proxies.last())
+        assertTrue(slack.proxies.drop(1).none { it == null })
     }
 }

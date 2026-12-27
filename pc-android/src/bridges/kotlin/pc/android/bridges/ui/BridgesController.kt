@@ -210,6 +210,21 @@ class BridgesController(
         extraRouteMutex.getOrPut(kind) { Mutex() }
     }
 
+    // Set when a connect or pairing starts. Cleared only when that bridge is unlinked.
+    // The screen copy can lag behind the connector, so Tor changes do not use the screen.
+    private val extraSessionStarted = mutableSetOf<BridgeKind>()
+
+    private fun markExtraSession(kind: BridgeKind) = synchronized(extraSessionStarted) {
+        extraSessionStarted.add(kind)
+    }
+
+    private fun clearExtraSession(kind: BridgeKind) = synchronized(extraSessionStarted) {
+        extraSessionStarted.remove(kind)
+    }
+
+    private fun extraSessionActive(kind: BridgeKind): Boolean =
+        synchronized(extraSessionStarted) { kind in extraSessionStarted }
+
     private fun extraWantsTor(kind: BridgeKind, stored: Boolean): Boolean =
         stored || _ui.value.extraBridges[kind]?.useTorProxy == true
 
@@ -655,6 +670,7 @@ class BridgesController(
                 }
                 val epoch = extraEpoch(kind)
                 beginExtraConnect(kind)
+                markExtraSession(kind)
                 scope.launch {
                     try {
                         extraMutex(kind).withLock {
@@ -909,17 +925,21 @@ class BridgesController(
         if (!enabled) return
         // Bump even before Connecting or a QR code is shown, so a start already under way cannot keep a direct route.
         val epoch = bumpExtraEpoch(kind)
-        val live = ex.connectionState is BridgeConnectionState.Connected ||
-            ex.connectionState is BridgeConnectionState.Connecting ||
-            ex.qrData != null ||
-            extraConnectInFlight(kind)
-        if (!live) return
         val conn = extraConnectors[kind] ?: return
+        // Use the connector and the session started with connect or pairing, not the screen.
+        val connectorState = conn.state.value
+        val hadSession = extraSessionActive(kind) ||
+            extraConnectInFlight(kind) ||
+            connectorState is BridgeConnectionState.Connected ||
+            connectorState is BridgeConnectionState.Connecting
         beginExtraConnect(kind)
         scope.launch {
             try {
                 extraMutex(kind).withLock {
+                    // Always close this bridge when Tor is turned on, even if the screen is stale
+                    // or saving the account failed.
                     conn.disconnect()
+                    if (!hadSession) return@withLock
                     if (extraEpoch(kind) != epoch) return@withLock
                     updateExtra(kind) { it.copy(connectionState = BridgeConnectionState.Disconnected, qrData = null) }
                     val proxy = socksProxyProvider()
@@ -983,6 +1003,7 @@ class BridgesController(
         _ui.update { it.copy(isBusy = true, statusMessage = "Connecting...", errorMessage = null) }
         val epoch = extraEpoch(kind)
         beginExtraConnect(kind)
+        markExtraSession(kind)
         scope.launch {
           try {
             extraMutex(kind).withLock {
@@ -1057,6 +1078,7 @@ class BridgesController(
         val acc = _ui.value.extraBridges[kind]?.account
         scope.launch {
             conn.unlink()
+            clearExtraSession(kind)
             if (acc != null) store.deleteAccount(acc.id)
             dropDrafts(kind)
             updateExtra(kind) {
