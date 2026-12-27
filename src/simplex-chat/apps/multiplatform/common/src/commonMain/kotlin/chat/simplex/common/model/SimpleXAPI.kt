@@ -761,6 +761,8 @@ object ChatController {
 
   suspend fun startChat(user: User) {
     Log.d(TAG, "user: $user")
+    // KeyLine 2.2.47: a backup restore has stopped chat to copy and replace data; only the restore's own restart may start it.
+    if (chat.simplex.common.PcBranding.KEYLINE && pc.android.home.KeylineRestoreHold.blocksStart()) { Log.d(TAG, "startChat: restore in progress"); return }
     // KeyLine 2.0: no relay, Tor or TURN contact before "Agree and continue" (every start path goes through here)
     if (keylineConsentBlocksStart()) { keylineChatWaitingForConsent.value = true; Log.d(TAG, "startChat: waiting for consent"); return }
     try {
@@ -825,6 +827,7 @@ object ChatController {
 
   suspend fun startChatWithoutUser() {
     Log.d(TAG, "user: null")
+    if (chat.simplex.common.PcBranding.KEYLINE && pc.android.home.KeylineRestoreHold.blocksStart()) { Log.d(TAG, "startChat: restore in progress"); return }
     try {
       if (chatModel.chatRunning.value == true) return
       chatModel.users.clear()
