@@ -49,6 +49,8 @@ interface JmpTransport {
     /** Connects and signs in (resuming if possible). Throws [JmpAuthException] for a wrong JID or password. */
     fun connect(account: JmpAccount, net: JmpNet)
     fun disconnect()
+    /** Close a dead stream, keeping it when the session can be resumed. */
+    fun dropDeadKeepingResume() { disconnect() }
     val connected: Boolean
     /** Sends a chat message with stanza id [id] (acks and errors come back with it). */
     fun send(toJid: String, body: String, id: String)
@@ -387,7 +389,68 @@ class JmpClient(
     fun signOut() { stop(); vault.clear(); _texts.value = emptyList(); _callLog.value = emptyList(); _readMarks.value = mapOf(JmpUnread.ALL to clock()); _status.value = Status.SIGNED_OUT }
 
     /** Phone network came back: try now instead of waiting out the backoff. */
-    fun onNetworkAvailable() { synchronized(lock) { if (wanted && !transport.connected) { loop?.cancel(); attempts = 0; connectLoop() } } }
+    fun onNetworkAvailable() { onNetworkAvailable(null) }
+
+    @Volatile private var lastNetworkHandle: Long? = null
+    @Volatile private var networkCheckRunning = false
+    /** Set when the current network was lost, so the same handle coming back is checked again. */
+    @Volatile private var networkWasLost = false
+    /** A network change arrived while a liveness check was running. Run one more check after it. */
+    @Volatile private var networkCheckAgain = false
+
+    /**
+     * A default network became available. The same network reported again does not restart an attempt already running.
+     * A different network checks a stream that still says connected, because that stream can be dead after the switch.
+     */
+    fun onNetworkAvailable(handle: Long?) {
+        val returned = networkWasLost
+        networkWasLost = false
+        val same = handle != null && handle == lastNetworkHandle && !returned
+        if (handle != null) lastNetworkHandle = handle
+        if (transport.connected) {
+            if (same) return
+            checkLiveAfterNetworkChange()
+            return
+        }
+        synchronized(lock) {
+            if (!wanted) return
+            if (same && loop?.isActive == true) return
+            loop?.cancel(); attempts = 0; connectLoop()
+        }
+    }
+
+    fun onNetworkLost(handle: Long?) {
+        if (handle != null && lastNetworkHandle != null && handle != lastNetworkHandle) return
+        networkWasLost = true
+        if (transport.connected) checkLiveAfterNetworkChange()
+    }
+
+    private fun checkLiveAfterNetworkChange() {
+        synchronized(lock) {
+            if (!wanted) return
+            if (networkCheckRunning) { networkCheckAgain = true; return }
+            networkCheckRunning = true
+        }
+        scope.launch(io) {
+            try {
+                do {
+                    networkCheckAgain = false
+                    if (!wanted || !transport.connected) break
+                    val alive = runCatching { transport.ping() }.getOrDefault(false)
+                    if (!alive && wanted) {
+                        JmpConnect.log("stream dead after network change")
+                        runCatching { transport.dropDeadKeepingResume() }
+                        onDisconnected(null)
+                        break
+                    }
+                } while (networkCheckAgain)
+            } finally {
+                val again = networkCheckAgain
+                networkCheckRunning = false
+                if (again && wanted) checkLiveAfterNetworkChange()
+            }
+        }
+    }
 
     /**
      * 2.2.33: make sure a reconnect is running, without interrupting one already in progress (unlike [onNetworkAvailable]).

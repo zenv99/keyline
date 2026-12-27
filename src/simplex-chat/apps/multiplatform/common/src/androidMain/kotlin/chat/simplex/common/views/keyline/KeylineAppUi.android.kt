@@ -526,9 +526,10 @@ fun rowOf(chat: Chat): ChatRowUi {
     is ChatInfo.Direct, is ChatInfo.Group, is ChatInfo.Local -> true
     else -> false
   }
+  val ts = chat.chatItems.lastOrNull()?.meta?.itemTs ?: info.chatTs
   return ChatRowUi(chat.id, info.chatViewName.ifEmpty { if (kind == ChatKind.PENDING) "Pending contact" else "…" }, previewOf(chat),
-    timeOf(chat.chatItems.lastOrNull()?.meta?.itemTs ?: info.chatTs), chat.chatStats.unreadCount, kind, avatar = avatar(info.image),
-    deletable = deletable, replyable = replyable)
+    timeOf(ts), chat.chatStats.unreadCount, kind, avatar = avatar(info.image),
+    deletable = deletable, replyable = replyable, sortMs = ts.toEpochMilliseconds())
 }
 
 private fun open(chat: Chat, scope: CoroutineScope) {
@@ -1136,7 +1137,9 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
               clipboard.shareText(compat)
             }
           }
-        }) {
+        },
+        // Extra invite for SimpleX users: the same shown invite, as the chat core made it. Creates nothing new.
+        simplexLinkOf = { link -> KeylineLinks.toCore(link) }) {
         QrScannerView(onResult = { code -> close()
           if (KeylineLink.isKeylineLink(code)) PcUiHooks.pendingLink.value = code
           else if (!handleScannedNonLink(code)) withBGApi { planAndConnect(chatModel.remoteHostId(), code, close = null) } })
@@ -1160,14 +1163,19 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
           (ch.chatItems.lastOrNull()?.content as? CIContent.RcvCall)?.status == CICallStatus.Missed },
         chats = { q ->
           // Reply uses the same open() path; Keyline already focuses the composer (keyboard up) when a chat opens.
-          ChatRowsList(rows, q, onOpen = { r -> byId[r.id]?.let { open(it, scope) } }, onSearchAction = ::searchAction,
+          CombinedHomeChats(
+            keylineRows = rows,
+            query = q,
+            onOpenKeyline = { r -> byId[r.id]?.let { open(it, scope) } },
+            onSearchAction = ::searchAction,
             onDelete = { r -> byId[r.id]?.let { requestDeleteChat(it) } },
             onReply = { r -> byId[r.id]?.let { open(it, scope) } },
             optionsMenu = { r, showMenu -> byId[r.id]?.let { KeylineChatListMenu(it, showMenu) } },
             onGetConnected = { openGetConnected() },
             deliveryFix = deliveryFix, onDeliveryFix = onDeliveryFix,
             keepRunning = if (showKeepRunning) ({ KeylineKeepRunning(delivery.batteryUnrestricted) { keepRunningDone = true } }) else null,
-            chatsPaused = chatModel.chatRunning.value == false, onTurnOnChats = { chat.simplex.common.platform.keylineTurnOnChats() })
+            chatsPaused = chatModel.chatRunning.value == false, onTurnOnChats = { chat.simplex.common.platform.keylineTurnOnChats() },
+          )
         },
         calls = { q ->
           val direct = chats.mapNotNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.let { c -> it to c } }
@@ -1194,8 +1202,43 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
           val people = chats.mapNotNull { (it.chatInfo as? ChatInfo.Direct)?.contact }
             .filter { it.ready && it.active }
             .map { ContactUi(it.contactId, it.chatViewName) }
-          ContactsTab(people, q,
-            onOpen = { ct -> chats.firstOrNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.contactId == ct.key }?.let { open(it, scope) } },
+          // More > Contacts: all contacts (KeyLine, phone address book, saved numbers, connected platforms), read on this phone only.
+          var extras by remember { mutableStateOf(emptyList<ContactUi>()) }
+          var phoneGranted by remember { mutableStateOf(AllContacts.phoneContactsGranted(ctx)) }
+          var reload by remember { mutableStateOf(0) }
+          var phoneExplainer by remember { mutableStateOf(false) }
+          var phoneActions by remember { mutableStateOf<ContactUi?>(null) }
+          var bridgeOpen by remember { mutableStateOf<Pair<AddContactPlatform, String>?>(null) }
+          val askPhone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> phoneGranted = ok; reload++ }
+          val lifecycleOwner = LocalLifecycleOwner.current
+          DisposableEffect(lifecycleOwner) {
+            val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) { phoneGranted = AllContacts.phoneContactsGranted(ctx); reload++ } }
+            lifecycleOwner.lifecycle.addObserver(obs)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+          }
+          LaunchedEffect(reload, phoneGranted) {
+            extras = withContext(Dispatchers.IO) {
+              val phone = if (phoneGranted) AllContacts.loadPhoneContacts(ctx) else emptyList()
+              val saved = runCatching { AllContacts.savedNumbers(phoneStore.load().entries) }.getOrDefault(emptyList())
+              val bridges = AllContacts.loadBridgeContacts(ctx)
+              AllContacts.merge(emptyList(), phone, saved, bridges)
+            }
+          }
+          val all = remember(people, extras) { people + extras }
+          Box(Modifier.fillMaxSize()) {
+          ContactsTab(all, q,
+            onOpen = { ct ->
+              // Each row opens only its own platform (contactOpenTarget), never another platform's chat.
+              when (val t = contactOpenTarget(ct)) {
+                is ContactOpen.KeylineChat -> chats.firstOrNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.contactId == t.contactKey }?.let { open(it, scope) }
+                is ContactOpen.PhoneActions -> phoneActions = t.contact
+                is ContactOpen.EmailContact -> scope.launch {
+                  val id = withContext(Dispatchers.IO) { pc.android.bridgesentry.BridgesEntry.chatForAddress(ctx, AddContactPlatform.IMESSAGE, t.contact.detail) }
+                  if (id != null) bridgeOpen = AddContactPlatform.IMESSAGE to id else phoneActions = t.contact
+                }
+                is ContactOpen.BridgeChat -> bridgeOpen = t.platform to t.chatId
+              }
+            },
             onCall = { id, video ->
               chats.firstOrNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.contactId == id }?.let {
                 startChatCall(it.remoteHostId, it.chatInfo, if (video) CallMediaType.Video else CallMediaType.Audio)
@@ -1206,7 +1249,26 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
             optionsMenu = { ct, showMenu ->
               chats.firstOrNull { (it.chatInfo as? ChatInfo.Direct)?.contact?.contactId == ct.key }?.let { KeylineChatListMenu(it, showMenu) }
             },
+            onShowPhoneContacts = if (phoneGranted) null else ({ phoneExplainer = true }),
           )
+          phoneActions?.let { ct ->
+            PhoneContactActionsSheet(
+              name = ct.name, number = ct.detail, place = ct.place,
+              onText = if (pc.android.phonelinkentry.PhoneLinkEntry.AVAILABLE && addContactPhone(ct.detail) != null)
+                ({ phoneActions = null; pc.android.phonelinkentry.PhoneLinkEntry.openThread(ctx, addContactPhone(ct.detail) ?: ct.detail) }) else null,
+              onCall = { phoneActions = null; if (ct.detail.isNotBlank() && !ct.detail.contains("@")) { if (!dialThroughKeylineNumber(ctx, ct.detail)) showToast("No phone app to place the call") } },
+              onClose = { phoneActions = null },
+            )
+            BackHandler { phoneActions = null }
+          }
+          if (phoneExplainer) ShowPhoneContactsExplainer(
+            onAllow = { phoneExplainer = false; runCatching { askPhone.launch(android.Manifest.permission.READ_CONTACTS) } },
+            onNotNow = { phoneExplainer = false },
+          )
+          bridgeOpen?.let { (p, id) ->
+            pc.android.bridgesentry.BridgesEntry.Host(onBack = { bridgeOpen = null; reload++ }, startPlatform = p, startChatId = id)
+          }
+          }
         },
         settings = { HomeSettings() })
     }

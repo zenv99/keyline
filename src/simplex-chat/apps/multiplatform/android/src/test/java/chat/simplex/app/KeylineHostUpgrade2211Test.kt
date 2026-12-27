@@ -23,10 +23,28 @@ class KeylineHostUpgrade2211Test {
   private fun user(f: File): User = json.decodeFromJsonElement(User.serializer(), obj(f)["user"]!!)
   private fun contacts(f: File): List<Contact> = obj(f)["contacts"]!!.jsonArray.map { json.decodeFromJsonElement(Contact.serializer(), it) }
 
+
+  /** Reset generated first-launch markers in this test fixture only, so a repeated run starts like the first launch. */
+  private fun resetUpgradeFixture(d: File) {
+    val before = File(d, "before/files")
+    val after = File(d, "after/files")
+    if (!before.isDirectory || !after.isDirectory) return
+    for (name in listOf("keyline_seen_hello.v1", "keyline_seen_ids.v1", "keyline_seen_peers.v1")) {
+      val src = File(before, name)
+      val dst = File(after, name)
+      if (src.isFile) src.copyTo(dst, overwrite = true)
+      else if (dst.isFile) dst.delete()
+    }
+    val trustedBefore = File(before, "keyline_trusted_contacts.v1")
+    val trustedAfter = File(after, "keyline_trusted_contacts.v1")
+    if (trustedBefore.isFile) trustedBefore.copyTo(trustedAfter, overwrite = true)
+  }
+
   /** First 2.2.11 launch: KeylineSeen.syncTrusted -> stripOwnMark + maybeHello for each Trusted contact. */
   @Test fun firstLaunchMigration() {
     assumeTrue(dir != null)
     val d = dir!!
+    resetUpgradeFixture(d)
     val trustedFile = File(d, "after/files/keyline_trusted_contacts.v1")
     val trustedBefore = trustedFile.readText()
     KeylineTrusted.resetForTest(trustedFile)

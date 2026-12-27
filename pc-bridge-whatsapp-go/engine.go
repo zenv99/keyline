@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -525,9 +526,16 @@ func (e *Engine) handleIncomingMessage(evt *events.Message) {
 	switch {
 	case msg.GetImageMessage() != nil:
 		img := msg.GetImageMessage()
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-		bytes, err := e.cli.Download(ctx, img)
-		cancel()
+		var bytes []byte
+		var err error
+		if !incomingMediaTooLarge(img.GetFileLength(), maxIncomingImageBytes) {
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			bytes, err = downloadIncomingLimited(ctx, e.cli, img, maxIncomingImageBytes)
+			cancel()
+			if err == nil && len(bytes) > maxIncomingImageBytes {
+				bytes = nil
+			}
+		}
 		payload["mediaKind"] = "IMAGE"
 		payload["mediaMimeType"] = img.GetMimetype()
 		payload["caption"] = img.GetCaption()
@@ -541,9 +549,16 @@ func (e *Engine) handleIncomingMessage(evt *events.Message) {
 		}
 	case msg.GetAudioMessage() != nil:
 		aud := msg.GetAudioMessage()
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-		bytes, err := e.cli.Download(ctx, aud)
-		cancel()
+		var bytes []byte
+		var err error
+		if !incomingMediaTooLarge(aud.GetFileLength(), maxIncomingVoiceBytes) {
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			bytes, err = downloadIncomingLimited(ctx, e.cli, aud, maxIncomingVoiceBytes)
+			cancel()
+			if err == nil && len(bytes) > maxIncomingVoiceBytes {
+				bytes = nil
+			}
+		}
 		payload["mediaKind"] = "VOICE"
 		payload["mediaMimeType"] = aud.GetMimetype()
 		payload["durationSec"] = int(aud.GetSeconds())
@@ -563,6 +578,75 @@ func (e *Engine) handleIncomingMessage(evt *events.Message) {
 	}
 
 	e.emit(payload)
+}
+
+// Incoming picture and voice downloads are capped so one large file cannot fill memory.
+const (
+	maxIncomingImageBytes = 16 << 20
+	maxIncomingVoiceBytes = 8 << 20
+)
+
+// downloadIncomingLimited streams the download into a capped file so a missing or false
+// declared size cannot load an oversized picture or voice note into memory.
+func downloadIncomingLimited(ctx context.Context, cli *whatsmeow.Client, msg whatsmeow.DownloadableMessage, limit int) ([]byte, error) {
+	f, err := os.CreateTemp("", "kl-wa-media-*")
+	if err != nil {
+		return nil, err
+	}
+	name := f.Name()
+	defer os.Remove(name)
+	capped := &cappedMediaFile{File: f, limit: int64(limit) + 64}
+	err = cli.DownloadToFile(ctx, msg, capped)
+	closeErr := f.Close()
+	if err != nil {
+		return nil, err
+	}
+	if closeErr != nil {
+		return nil, closeErr
+	}
+	if capped.exceeded {
+		return nil, errIncomingMediaTooLarge
+	}
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > limit {
+		return nil, errIncomingMediaTooLarge
+	}
+	return data, nil
+}
+
+var errIncomingMediaTooLarge = errors.New("incoming media too large")
+
+type cappedMediaFile struct {
+	*os.File
+	limit    int64
+	exceeded bool
+}
+
+func (c *cappedMediaFile) Write(p []byte) (int, error) {
+	off, err := c.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return 0, err
+	}
+	if off+int64(len(p)) > c.limit {
+		c.exceeded = true
+		return 0, errIncomingMediaTooLarge
+	}
+	return c.File.Write(p)
+}
+
+func (c *cappedMediaFile) WriteAt(p []byte, off int64) (int, error) {
+	if off+int64(len(p)) > c.limit {
+		c.exceeded = true
+		return 0, errIncomingMediaTooLarge
+	}
+	return c.File.WriteAt(p, off)
+}
+
+func incomingMediaTooLarge(declared uint64, limit int) bool {
+	return declared > uint64(limit)
 }
 
 func (e *Engine) emit(m map[string]any) {

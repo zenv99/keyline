@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,6 +49,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -157,6 +160,16 @@ fun BridgesFlowScreen(
     val landed = remember { mutableStateOf<BridgesRoute?>(null) }
     if (landed.value == null && state.route != BridgesRoute.Hub) landed.value = state.route
     val context = LocalContext.current
+    val openConversation = state.route as? pc.android.bridges.ui.BridgesRoute.Conversation
+    LaunchedEffect(openConversation?.chatId, state.activeKind) {
+        val chatId = openConversation?.chatId ?: return@LaunchedEffect
+        val accountId = when (state.activeKind) {
+            pc.bridge.api.BridgeKind.WHATSAPP -> state.whatsappAccount?.id
+            pc.bridge.api.BridgeKind.SIGNAL -> state.signalAccount?.id
+            else -> state.account?.id
+        } ?: return@LaunchedEffect
+        pc.android.bridgesentry.BridgesEntry.markChatRead(context, accountId, chatId)
+    }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -193,6 +206,8 @@ fun BridgesFlowScreen(
             color = KeylineColors.Obsidian,
             contentColor = KeylineColors.Text,
         ) {
+          // 2.2.45: keep every bridged screen below the status bar and display cutout (Add contact opens them over the full screen).
+          Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
             when (state.route) {
                 BridgesRoute.Hub -> BridgesHubScreen(
                     state = state,
@@ -259,6 +274,7 @@ fun BridgesFlowScreen(
                     onInvite = controller::inviteToKeyLine,
                 )
             }
+          }
         }
     }
 }

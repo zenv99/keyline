@@ -509,9 +509,9 @@ class WhatsAppConnector(
         val durationSec = obj.int("durationSec")
         var mediaId: String? = null
         val mediaB64 = obj.str("mediaB64")
-        if (!mediaB64.isNullOrEmpty() && mediaKind != BridgeMediaKind.NONE) {
+        if (!mediaB64.isNullOrEmpty() && mediaKind != BridgeMediaKind.NONE && !incomingMediaBase64TooLarge(mediaKind, mediaB64.length)) {
             val bytes = runCatching { Base64.getDecoder().decode(mediaB64) }.getOrNull()
-            if (bytes != null && bytes.isNotEmpty()) {
+            if (bytes != null && bytes.isNotEmpty() && !incomingMediaBytesTooLarge(mediaKind, bytes.size)) {
                 mediaId = "${mediaKind.name.lowercase()}-$id"
                 store.saveMediaBlob(accountId, mediaId, bytes)
             }
@@ -704,4 +704,20 @@ class WhatsAppConnector(
             return "[Voice message · %d:%02d]".format(m, s)
         }
     }
+}
+
+/** 2.2.46: drop incoming WhatsApp pictures over 16 MB and voice notes over 8 MB before saving them. */
+internal fun incomingMediaBytesTooLarge(kind: BridgeMediaKind, size: Int): Boolean {
+    val limit = when (kind) {
+        BridgeMediaKind.IMAGE -> 16 * 1024 * 1024
+        BridgeMediaKind.VOICE -> 8 * 1024 * 1024
+        BridgeMediaKind.NONE -> return false
+    }
+    return size > limit
+}
+
+internal fun incomingMediaBase64TooLarge(kind: BridgeMediaKind, base64Length: Int): Boolean {
+    val decoded = (base64Length.toLong() * 3L) / 4L
+    if (decoded > Int.MAX_VALUE) return true
+    return incomingMediaBytesTooLarge(kind, decoded.toInt())
 }

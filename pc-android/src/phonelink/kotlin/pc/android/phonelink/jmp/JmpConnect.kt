@@ -83,19 +83,30 @@ object JmpConnect {
             runCatching { first.instantShutdown() }
             log("$step srv-connect failed: " + tag(e))
             if (net.viaTor) throw e
-            var last: Exception = e
-            for (h in fallbackHosts(domain)) {
-                val addrs = try { systemResolve(h) } catch (d: Exception) { log("$step system-dns failed: " + tag(d)); continue }
-                for (a in addrs) {
-                    val c = make(base(domain, net).setHostAddress(InetAddress.getByAddress(h, a.address)).setPort(PORT))
-                    try { c.connect(); log("$step direct-connect ok"); return c } catch (x: Exception) {
-                        runCatching { c.instantShutdown() }
-                        log("$step direct-connect failed: " + tag(x))
-                        last = x
-                    }
+            return connectDirect(step, domain, net, e, configure)
+        }
+    }
+
+    /**
+     * System DNS, then host:5222. Does not repeat Smack's own lookup.
+     * Used after the first Smack connect already failed, so a second 120 s Smack attempt is not added.
+     */
+    fun connectDirect(step: String, domain: String, net: JmpNet, previous: Exception, configure: (XMPPTCPConnectionConfiguration.Builder) -> Unit = {}): XMPPTCPConnection {
+        fun make(b: XMPPTCPConnectionConfiguration.Builder): XMPPTCPConnection { configure(b); return XMPPTCPConnection(b.build()) }
+        if (net.viaTor) throw previous
+        var last: Exception = previous
+        for (h in fallbackHosts(domain)) {
+            val addrs = try { systemResolve(h) } catch (d: Exception) { log("$step system-dns failed: " + tag(d)); continue }
+            val ordered = addrs.sortedBy { if (it.address.size == 4) 0 else 1 }
+            for (a in ordered) {
+                val c = make(base(domain, net).setHostAddress(InetAddress.getByAddress(h, a.address)).setPort(PORT))
+                try { c.connect(); log("$step direct-connect ok"); return c } catch (x: Exception) {
+                    runCatching { c.instantShutdown() }
+                    log("$step direct-connect failed: " + tag(x))
+                    last = x
                 }
             }
-            throw last
         }
+        throw last
     }
 }

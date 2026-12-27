@@ -115,6 +115,58 @@ object BridgesEntry {
         return da == db || (da.length >= 10 && db.length >= 10 && da.takeLast(10) == db.takeLast(10))
     }
 
+    /**
+     * More > Contacts: every saved chat of every linked platform, as (platform, chat id, title, address).
+     * Reads the encrypted store on this phone only; nothing is sent or logged. Call off the main thread.
+     */
+    fun listContacts(ctx: Context): List<BridgeContactRef> = runCatching {
+        val store = BridgesRuntime.getOrCreate(ctx.applicationContext) { socksProxyProvider() }.store
+        val out = ArrayList<BridgeContactRef>()
+        store.loadAccounts().forEach { acc ->
+            val p = when (acc.kind) {
+                BridgeKind.WHATSAPP -> AddContactPlatform.WHATSAPP
+                BridgeKind.SIGNAL -> AddContactPlatform.SIGNAL
+                BridgeKind.IMESSAGE_BLUEBUBBLES -> AddContactPlatform.IMESSAGE
+                else -> null
+            } ?: return@forEach
+            if (p !in addContactPlatforms()) return@forEach
+            store.loadChats(acc.id).forEach { c -> out.add(BridgeContactRef(p, c.id, c.title, c.address)) }
+        }
+        out
+    }.getOrDefault(emptyList())
+
+
+    /** 2.2.47: bridged chats for the main Chats list. Reads the encrypted store on this phone only. */
+    fun listHomeChats(ctx: Context): List<pc.android.home.BridgeChatSummary> = runCatching {
+        val store = BridgesRuntime.getOrCreate(ctx.applicationContext) { socksProxyProvider() }.store
+        val out = ArrayList<pc.android.home.BridgeChatSummary>()
+        store.loadAccounts().forEach { acc ->
+            val p = when (acc.kind) {
+                BridgeKind.WHATSAPP -> AddContactPlatform.WHATSAPP
+                BridgeKind.SIGNAL -> AddContactPlatform.SIGNAL
+                BridgeKind.IMESSAGE_BLUEBUBBLES -> AddContactPlatform.IMESSAGE
+                else -> null
+            } ?: return@forEach
+            if (p !in addContactPlatforms()) return@forEach
+            store.loadChats(acc.id).forEach { c ->
+                val incoming = store.loadMessages(acc.id, c.id).filter { !it.isFromMe }.map { it.timestampMs }
+                val unread = pc.android.home.BridgeReadMarks.unread(ctx, acc.id, c.id, incoming)
+                out.add(pc.android.home.BridgeChatSummary(p, acc.id, c.id, c.title.ifBlank { c.address }, c.lastMessagePreview, c.lastMessageAtMs, unread))
+            }
+        }
+        out
+    }.getOrDefault(emptyList())
+
+    fun anyLinked(ctx: Context): Boolean = addContactPlatforms().any { isLinked(ctx, it) }
+
+    fun markChatRead(ctx: Context, accountId: String, chatId: String) {
+        runCatching {
+            val store = BridgesRuntime.getOrCreate(ctx.applicationContext) { socksProxyProvider() }.store
+            val latest = store.loadMessages(accountId, chatId).filter { !it.isFromMe }.maxOfOrNull { it.timestampMs } ?: 0L
+            pc.android.home.BridgeReadMarks.markRead(ctx, accountId, chatId, latest)
+        }
+    }
+
     private fun kindOf(p: AddContactPlatform): BridgeKind? = when (p) {
         AddContactPlatform.IMESSAGE -> BridgeKind.IMESSAGE_BLUEBUBBLES
         AddContactPlatform.WHATSAPP -> BridgeKind.WHATSAPP
@@ -184,3 +236,6 @@ object BridgesEntry {
         )
     }
 }
+
+/** One chat of a connected platform, for More > Contacts. */
+data class BridgeContactRef(val platform: AddContactPlatform, val chatId: String, val title: String, val address: String)
