@@ -49,6 +49,10 @@ android {
     val signalBridgeEnabled = bridgesEnabled && (sigBridgeFlag == "true" || (sigBridgeFlag != "false" && sigSoFile.exists()))
     val tgBridgeFlag = project.findProperty("keyline.telegramBridge")?.toString()
     val telegramBridgeEnabled = bridgesEnabled && (tgBridgeFlag == "true")
+    val metaBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.metaBridge")?.toString() == "true")
+    val gmessagesBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.gmessagesBridge")?.toString() == "true")
+    val slackBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.slackBridge")?.toString() == "true")
+    val meshcoreBridgeEnabled = bridgesEnabled && (project.findProperty("keyline.meshcoreBridge")?.toString() == "true")
     if (bridgesEnabled) {
         sourceSets["main"].java.srcDirs(
             "src/bridges/kotlin",
@@ -56,13 +60,17 @@ android {
             if (whatsappBridgeEnabled) "src/bridges/whatsapp-on/kotlin" else "src/bridges/whatsapp-off/kotlin",
             if (signalBridgeEnabled) "src/bridges/signal-on/kotlin" else "src/bridges/signal-off/kotlin",
             if (telegramBridgeEnabled) "src/bridges/telegram-on/kotlin" else "src/bridges/telegram-off/kotlin",
+            if (metaBridgeEnabled) "src/bridges/meta-on/kotlin" else "src/bridges/meta-off/kotlin",
+            if (gmessagesBridgeEnabled) "src/bridges/gmessages-on/kotlin" else "src/bridges/gmessages-off/kotlin",
+            if (slackBridgeEnabled) "src/bridges/slack-on/kotlin" else "src/bridges/slack-off/kotlin",
+            if (meshcoreBridgeEnabled) "src/bridges/meshcore-on/kotlin" else "src/bridges/meshcore-off/kotlin",
         )
         if (signalBridgeEnabled) {
             sourceSets["main"].jniLibs.srcDirs("src/bridges/signal-on/jniLibs")
         }
     } else {
         sourceSets["main"].java.srcDirs("src/bridges/entry-off/kotlin")
-        sourceSets["test"].java.srcDirs("src/bridges/kotlin", "src/bridges/whatsapp-off/kotlin", "src/bridges/signal-off/kotlin", "src/bridges/telegram-off/kotlin")
+        sourceSets["test"].java.srcDirs("src/bridges/kotlin", "src/bridges/whatsapp-off/kotlin", "src/bridges/signal-off/kotlin", "src/bridges/telegram-off/kotlin", "src/bridges/meta-off/kotlin", "src/bridges/gmessages-off/kotlin", "src/bridges/slack-off/kotlin", "src/bridges/meshcore-off/kotlin")
     }
     if (project.findProperty("keyline.plus") == "true") {
         sourceSets["main"].java.srcDirs("src/plus/kotlin")
@@ -90,6 +98,12 @@ dependencies {
         if (tgAar.exists()) implementation(files(tgAar))
         else implementation("io.github.tdlib-android:core:0.1.7")
     }
+    val metaAar = file("libs/klmeta.aar")
+    if (bridgesOn && project.findProperty("keyline.metaBridge")?.toString() == "true" && metaAar.exists()) implementation(files(metaAar))
+    val gmAar = file("libs/klgmessages.aar")
+    if (bridgesOn && project.findProperty("keyline.gmessagesBridge")?.toString() == "true" && gmAar.exists()) implementation(files(gmAar))
+    val slackAar = file("libs/klslack.aar")
+    if (bridgesOn && project.findProperty("keyline.slackBridge")?.toString() == "true" && slackAar.exists()) implementation(files(slackAar))
     // same audited crypto as pc-identity (no new crypto)
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     // embedded Tor for private calls: Guardian Project tor-android (C tor 0.4.8 LTS; 0.4.9.x AARs need compileSdk 37, on Maven Central, F-Droid friendly; pulls jtorctl)

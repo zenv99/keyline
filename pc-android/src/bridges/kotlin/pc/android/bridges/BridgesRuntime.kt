@@ -10,6 +10,10 @@ import pc.android.bridges.bluebubbles.BlueBubblesConnector
 import pc.android.bridges.store.EncryptedBridgeStore
 import pc.android.bridges.store.KeystoreBridgeCipher
 import pc.android.bridges.signal.SignalBridgeFactory
+import pc.android.bridges.gmessages.GoogleMessagesBridgeFactory
+import pc.android.bridges.meshcore.MeshCoreBridgeFactory
+import pc.android.bridges.meta.MetaBridgeFactory
+import pc.android.bridges.slack.SlackBridgeFactory
 import pc.android.bridges.telegram.TelegramBridgeFactory
 import pc.android.bridges.whatsapp.WhatsAppBridgeFactory
 import pc.android.bridgesentry.BridgeMessageNote
@@ -35,6 +39,11 @@ class BridgesRuntime(
     val whatsapp: LinkedDeviceConnector?,
     val signal: LinkedDeviceConnector? = null,
     val telegram: LinkedDeviceConnector? = null,
+    val messenger: BridgeConnector? = null,
+    val instagram: BridgeConnector? = null,
+    val googleMessages: LinkedDeviceConnector? = null,
+    val slack: BridgeConnector? = null,
+    val meshcore: BridgeConnector? = null,
     private val socksProxyProvider: () -> Pair<String, Int>?,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
@@ -60,9 +69,12 @@ class BridgesRuntime(
                 if (signal != null) {
                     jobs += scope.launch { signal.events.collect { onBridgeEvent(it) } }
                 }
-                if (telegram != null) {
-                    jobs += scope.launch { telegram.events.collect { onBridgeEvent(it) } }
-                }
+                if (telegram != null) jobs += scope.launch { telegram.events.collect { onBridgeEvent(it) } }
+                if (messenger != null) jobs += scope.launch { messenger.events.collect { onBridgeEvent(it) } }
+                if (instagram != null) jobs += scope.launch { instagram.events.collect { onBridgeEvent(it) } }
+                if (googleMessages != null) jobs += scope.launch { googleMessages.events.collect { onBridgeEvent(it) } }
+                if (slack != null) jobs += scope.launch { slack.events.collect { onBridgeEvent(it) } }
+                if (meshcore != null) jobs += scope.launch { meshcore.events.collect { onBridgeEvent(it) } }
                 eventJobs = jobs
             }
         }
@@ -81,6 +93,11 @@ class BridgesRuntime(
             runCatching { whatsapp?.disconnect() }
             runCatching { signal?.disconnect() }
             runCatching { telegram?.disconnect() }
+            runCatching { messenger?.disconnect() }
+            runCatching { instagram?.disconnect() }
+            runCatching { googleMessages?.disconnect() }
+            runCatching { slack?.disconnect() }
+            runCatching { meshcore?.disconnect() }
         }
     }
 
@@ -194,7 +211,12 @@ class BridgesRuntime(
                     val wa = WhatsAppBridgeFactory.create(appCtx, store)
                     val sig = SignalBridgeFactory.create(appCtx, store)
                     val tg = TelegramBridgeFactory.create(appCtx, store)
-                    BridgesRuntime(store, bb, wa, sig, tg, socksProxyProvider).also { instance = it }
+                    val msgr = MetaBridgeFactory.create(appCtx, store, BridgeKind.MESSENGER)
+                    val ig = MetaBridgeFactory.create(appCtx, store, BridgeKind.INSTAGRAM)
+                    val gm = GoogleMessagesBridgeFactory.create(appCtx, store)
+                    val sl = SlackBridgeFactory.create(appCtx, store)
+                    val mc = MeshCoreBridgeFactory.create(appCtx, store)
+                    BridgesRuntime(store, bb, wa, sig, tg, msgr, ig, gm, sl, mc, socksProxyProvider).also { instance = it }
                 }
             }
         }
