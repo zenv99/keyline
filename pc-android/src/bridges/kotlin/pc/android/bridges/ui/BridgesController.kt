@@ -915,13 +915,24 @@ class BridgesController(
         _ui.update { it.copy(errorMessage = null) }
         val ex = _ui.value.extraBridges[kind] ?: return
         val acc = ex.account
-        if (acc != null && acc.useTorProxy != enabled) {
-            val secret = store.loadSecret(acc.id).orEmpty()
-            val saved = acc.copy(useTorProxy = enabled)
-            // A failed save must not leave a direct connection up.
-            runCatching { store.saveAccount(saved, secret) }
-                .onSuccess { updateExtra(kind) { it.copy(account = saved) } }
+        try {
+            try {
+                if (acc != null && acc.useTorProxy != enabled) {
+                    val secret = store.loadSecret(acc.id).orEmpty()
+                    val saved = acc.copy(useTorProxy = enabled)
+                    store.saveAccount(saved, secret)
+                    updateExtra(kind) { it.copy(account = saved) }
+                }
+            } finally {
+                // Reading the secret or saving the account can throw. Still change the route.
+                applyExtraTorRoute(kind, enabled)
+            }
+        } catch (_: Exception) {
+            // The route change already ran. Do not let a storage error escape.
         }
+    }
+
+    private fun applyExtraTorRoute(kind: BridgeKind, enabled: Boolean) {
         if (!enabled) return
         // Bump even before Connecting or a QR code is shown, so a start already under way cannot keep a direct route.
         val epoch = bumpExtraEpoch(kind)

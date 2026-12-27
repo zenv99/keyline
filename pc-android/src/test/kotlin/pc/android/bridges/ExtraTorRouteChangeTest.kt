@@ -314,4 +314,27 @@ class ExtraTorRouteChangeTest {
         assertEquals("127.0.0.1" to 9050, slack.proxies.last())
         assertTrue(slack.proxies.drop(1).none { it == null })
     }
+
+    @Test
+    fun turningTorOnStillClosesDirectConnectionWhenReadingTheSecretFails() = runBlocking {
+        val dir = tempDir()
+        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 11 }))
+        val slack = RecordingConnector(BridgeKind.SLACK)
+        val ctrl = controller(store, slack, "127.0.0.1" to 9050)
+        ctrl.onExtraUseTorChanged(BridgeKind.SLACK, false)
+        ctrl.onExtraSecretChanged(BridgeKind.SLACK, "xoxp-test")
+        ctrl.connectExtraBridge(BridgeKind.SLACK)
+        assertEquals(null, slack.proxies.single())
+        val saved = store.loadAccounts().single { it.kind == BridgeKind.SLACK }
+        val creds = dir.resolve("creds.enc")
+        assertTrue(creds.exists())
+        creds.writeBytes(byteArrayOf(1, 2, 3, 4))
+        val readFailed = runCatching { store.loadSecret(saved.id) }.isFailure
+        assertTrue(readFailed)
+
+        runCatching { ctrl.onExtraUseTorChanged(BridgeKind.SLACK, true) }
+        delay(50)
+        assertTrue(slack.disconnects >= 1)
+        assertTrue(ctrl.ui.value.extraBridges[BridgeKind.SLACK]?.useTorProxy == true)
+    }
 }
