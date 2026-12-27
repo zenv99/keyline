@@ -75,7 +75,7 @@ DEX_ALLOW_SUBSTR = [
     "carried over from SimpleX Chat", "SimpleX Chat's own fundraising", "SimpleX Chat's support team", "endorsed by SimpleX Chat Ltd",
 ]
 # exact dex literals allowed: the Settings → Legal credits title (KeylineTabsKt.OPEN_SOURCE_CREDITS)
-DEX_ALLOW_EXACT = {"SimpleX Chat", "KeyLine is an app for using the SimpleX network."}  # 2.0 notice line, exact
+DEX_ALLOW_EXACT = {"SimpleX Chat", "KeyLine is an app for using the SimpleX network.", "For SimpleX", "QR code for SimpleX users", "SimpleX users can scan or open this."}  # 2.0 notice line, exact; My QR For SimpleX invite (Zen, 27 Dec 2026)
 CODE_IDENT = re.compile(r"^[A-Za-z0-9_$.:/\\-]*$")  # identifiers, keys, schemes, paths: no spaces
 
 def allowed(fname: str, lit: str) -> bool:
