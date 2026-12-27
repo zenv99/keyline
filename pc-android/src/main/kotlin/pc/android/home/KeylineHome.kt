@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -140,6 +141,8 @@ fun KeylineHomeScreen(
     val barUnderMyNumber = showMyNumber && myNumberOpen && myNumberTabsPage
     // 2.2.41 Add contact: the picker sits over home; it hides while My Number (setup) is open on top of it.
     var addContactOpen by rememberSaveable { mutableStateOf(false) }
+    val otherAppsCover = remember { OtherAppsCoverState() }
+    CompositionLocalProvider(LocalOtherAppsCover provides otherAppsCover) {
     Box(Modifier.fillMaxSize()) {
         KeylineHomeScaffold(me, tab, onTab, query, onQuery, onProfile, onNewAction, unreadChats, missedCalls, chats, calls, numbers, contacts, settings,
             fabExpandedInitially, settingsOpenInitially, onAddNumber, initialCommMode, carrierNumberActive, onCommModeChange, transport, showGetANumber,
@@ -156,6 +159,14 @@ fun KeylineHomeScreen(
             if (barUnderMyNumber) KeylineBottomBar(tab, { myNumberOpen = false; onTab(it) }, unreadChats, missedCalls, showNumbers = showGetANumber,
                 myNumber = myNumber, myNumberSelected = true)
         }
+        val coverScreen = otherAppsCover.screen
+        if (otherAppsCover.visible && coverScreen != null && tab == HomeTab.CHATS && !(showMyNumber && myNumberOpen) && !addContactOpen) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            Box(
+                Modifier.fillMaxSize().padding(bottom = with(density) { otherAppsCover.bottomBarPx.toDp() }),
+            ) { coverScreen() }
+        }
+    }
     }
 }
 
@@ -196,7 +207,12 @@ private fun KeylineHomeScaffold(
     Scaffold(
         containerColor = KeylineColors.Obsidian,
         topBar = { KeylineTopBar(me, tab, onProfile = onProfile, privacyChip = privacyChip, onScanQr = { fabOpen = false; onNewAction(NewAction.SCAN_QR) }, onMenu = onMenu) },
-        bottomBar = { KeylineBottomBar(tab, goTab, unreadChats, missedCalls, showNumbers = showGetANumber, myNumber = myNumber?.let { m -> MyNumberTab(m.unread) { fabOpen = false; m.onOpen() } }) },
+        bottomBar = {
+            val cover = LocalOtherAppsCover.current
+            Box(Modifier.onGloballyPositioned { if (cover != null) cover.bottomBarPx = it.size.height }) {
+                KeylineBottomBar(tab, goTab, unreadChats, missedCalls, showNumbers = showGetANumber, myNumber = myNumber?.let { m -> MyNumberTab(m.unread) { fabOpen = false; m.onOpen() } })
+            }
+        },
         floatingActionButton = {
             when (tab) {
                 HomeTab.CHATS -> NewActionFab(fabOpen, { fabOpen = it }, showGetANumber = showGetANumber, onAddContact = onAddContact) { fabOpen = false; onNewAction(it) }

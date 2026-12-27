@@ -21,6 +21,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+class OtherAppsCoverState {
+    var visible by androidx.compose.runtime.mutableStateOf(false)
+    var screen by androidx.compose.runtime.mutableStateOf<(@Composable () -> Unit)?>(null)
+    var bottomBarPx by androidx.compose.runtime.mutableStateOf(0)
+}
+
+val LocalOtherAppsCover = androidx.compose.runtime.staticCompositionLocalOf<OtherAppsCoverState?> { null }
+
 /** 2.2.47: chats from other apps shown on the main Chats screen. */
 const val CONNECT_OTHER_APPS = "Connect other apps"
 const val CONNECT_APP = "Connect"
@@ -189,14 +197,11 @@ fun OtherAppsScreen(
     onBack: () -> Unit,
     onOpen: (OtherAppLine) -> Unit,
 ) {
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onBack,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        KeylineTheme {
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    KeylineTheme {
             Column(
                 Modifier.fillMaxSize().background(KeylineColors.Obsidian)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
                     .testTag("kl-other-apps-screen"),
             ) {
                 SettingsBackTitle(OTHER_APPS, onBack = onBack, backTag = "kl-other-apps-back")
@@ -231,7 +236,6 @@ fun OtherAppsScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp).testTag("kl-other-apps-note"),
                 )
             }
-        }
     }
 }
 
@@ -250,6 +254,7 @@ fun CombinedHomeChats(
     keepRunning: (@Composable () -> Unit)? = null,
     chatsPaused: Boolean = false,
     onTurnOnChats: () -> Unit = {},
+    sampleOtherApps: List<OtherAppLine>? = null,
 ) {
     val bridgesOn = pc.android.bridgesentry.BridgesEntry.AVAILABLE
     val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -309,7 +314,33 @@ fun CombinedHomeChats(
             ),
         )
     }
-    val otherUnread = lines.sumOf { it.unread }
+    val shownLines = sampleOtherApps ?: lines
+    val otherUnread = shownLines.sumOf { it.unread }
+    val cover = LocalOtherAppsCover.current
+    val showOther = otherOpen && host.isEmpty() && meshHost.isEmpty()
+    androidx.compose.runtime.SideEffect {
+        if (cover != null) {
+            cover.visible = showOther
+            cover.screen = if (!showOther) null else {
+                {
+                    OtherAppsScreen(
+                        lines = shownLines,
+                        onBack = { otherOpen = false },
+                        onOpen = { line ->
+                            if (line.key == "meshtastic") meshHost = "manage"
+                            else host = "connect:" + line.key.uppercase()
+                        },
+                    )
+                }
+            }
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(cover) {
+        onDispose {
+            cover?.visible = false
+            cover?.screen = null
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (query.isBlank()) OtherAppsHomeRow(otherUnread) { otherOpen = true }
@@ -327,9 +358,9 @@ fun CombinedHomeChats(
                 )
             }
         }
-        if (otherOpen && host.isEmpty() && meshHost.isEmpty()) {
+        if (cover == null && showOther) {
             OtherAppsScreen(
-                lines = lines,
+                lines = shownLines,
                 onBack = { otherOpen = false },
                 onOpen = { line ->
                     if (line.key == "meshtastic") meshHost = "manage"

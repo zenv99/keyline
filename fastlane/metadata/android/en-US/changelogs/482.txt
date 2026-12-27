@@ -1,3 +1,5 @@
 KeyLine 2.2.47:
 - Other apps is on the Chats screen.
 - WhatsApp Signal iMessage and Meshtastic open from Other apps.
+- Swipe left to delete a My Number text or call.
+- Swipe right to reply.

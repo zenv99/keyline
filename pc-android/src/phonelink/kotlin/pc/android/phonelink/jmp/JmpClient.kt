@@ -111,6 +111,10 @@ class JmpVault(
             listOf("T2", b64(t.id), b64(t.thread), if (t.out) "o" else "i", b64(t.body), t.atMs.toString(), t.state.name, b64(mStr), b64(gStr)).joinToString("|")
         }
     }.toByteArray(Charsets.US_ASCII))
+    /** 2.2.47: local delete marks. Ids and times only. Does not touch the number, contacts or keys. */
+    fun saveHidden(marks: List<String>) = writeAsync("jmp-hidden.v1", marks.joinToString("\n").toByteArray(Charsets.US_ASCII))
+    fun hidden(): List<String> = read("jmp-hidden.v1")?.toString(Charsets.US_ASCII)?.lineSequence()?.filter { it.isNotBlank() }?.toList() ?: emptyList()
+
     fun texts(): List<JmpText> = read(TEXTS)?.toString(Charsets.US_ASCII)?.lineSequence()?.mapNotNull { l ->
         val p = l.split('|')
         when {
@@ -234,7 +238,8 @@ class JmpClient(
 
     private val _status = MutableStateFlow(Status.SIGNED_OUT)
     val status: StateFlow<Status> = _status
-    private val _texts = MutableStateFlow(vault.texts())
+    private var hiddenMarks: List<String> = vault.hidden()
+    private val _texts = MutableStateFlow(vault.texts().filterNot { hiddenText(it) })
     val texts: StateFlow<List<JmpText>> = _texts
     @Volatile var notifier: JmpNotifier? = null
     /** 2.2.41: HTTPS media uploader/downloader (uses Tor SOCKS5 when net.viaTor is true). Overridable in tests. */
@@ -273,7 +278,7 @@ class JmpClient(
         runCatching { onThreadRead?.invoke(thread) }
     }
     /** 2.2.38: call history (newest last) and the missed calls not yet seen on the Calls tab. */
-    private val _callLog = MutableStateFlow(vault.calls())
+    private val _callLog = MutableStateFlow(vault.calls().filterNot { hiddenCall(it.id) })
     val callLog: StateFlow<List<JmpCallEntry>> = _callLog
     val missedUnread: Int get() = JmpCallLog.missedUnread(_callLog.value, _readMarks.value)
     /** The Calls tab was viewed: missed calls up to now are seen. Kept across restarts. */
@@ -286,6 +291,7 @@ class JmpClient(
     private fun recordCall(call: JmpCall?, prev: JmpCall?) {
         val e = call?.let { JmpCallLog.entryFor(it, prev, clock()) } ?: return
         synchronized(lock) {
+            if (hiddenCall(e.id)) return
             val l = JmpCallLog.add(_callLog.value, e)
             if (l !== _callLog.value) { _callLog.value = l; runCatching { vault.saveCalls(l) } }
         }
@@ -1169,8 +1175,55 @@ class JmpClient(
     fun threads(list: List<JmpText> = _texts.value): List<Pair<String, JmpText>> =
         list.groupBy { it.thread }.map { (k, v) -> k to v.maxBy { it.atMs } }.sortedByDescending { it.second.atMs }
 
+
+    private fun hiddenText(t: JmpText): Boolean {
+        if (hiddenMarks.any { it == "T|" + t.id }) return true
+        val cut = hiddenMarks.mapNotNull { m ->
+            if (!m.startsWith("H|")) return@mapNotNull null
+            val last = m.lastIndexOf('|')
+            if (last <= 2) return@mapNotNull null
+            val thread = m.substring(2, last)
+            if (thread == t.thread) m.substring(last + 1).toLongOrNull() else null
+        }.maxOrNull() ?: return false
+        return t.atMs <= cut
+    }
+
+    private fun hiddenCall(id: String): Boolean = hiddenMarks.any { it == "C|" + id }
+
+    private fun rememberHidden(mark: String) {
+        if (mark in hiddenMarks) return
+        hiddenMarks = hiddenMarks + mark
+        runCatching { vault.saveHidden(hiddenMarks) }
+    }
+
+    /** Delete one text conversation from this phone only. Later texts in it still arrive. */
+    fun deleteThread(thread: String) = synchronized(lock) {
+        val mine = _texts.value.filter { it.thread == thread }
+        val cut = mine.maxOfOrNull { it.atMs } ?: System.currentTimeMillis()
+        rememberHidden("H|" + thread + "|" + cut)
+        // Keep each deleted id too, so a sync copy that arrives with a new time still stays deleted.
+        mine.forEach { rememberHidden("T|" + it.id) }
+        val next = _texts.value.filterNot { it.thread == thread }
+        if (next != _texts.value) { _texts.value = next; vault.saveTexts(next) }
+    }
+
+    /** Delete one text from this phone only. */
+    fun deleteText(id: String) = synchronized(lock) {
+        rememberHidden("T|" + id)
+        val next = _texts.value.filterNot { it.id == id }
+        if (next != _texts.value) { _texts.value = next; vault.saveTexts(next) }
+    }
+
+    /** Delete one call history row from this phone only. */
+    fun deleteCall(id: String) = synchronized(lock) {
+        rememberHidden("C|" + id)
+        val next = _callLog.value.filterNot { it.id == id }
+        if (next != _callLog.value) { _callLog.value = next; vault.saveCalls(next) }
+    }
+
     /** Adds a text; false if it is already there (same id, or with [dupWindowMs] the same body in the same thread just now). */
     private fun add(t: JmpText, dupWindowMs: Long = 0L): Boolean = synchronized(lock) {
+        if (hiddenText(t)) return@synchronized false
         if (_texts.value.any { it.id == t.id && it.thread == t.thread && it.out == t.out }) return@synchronized false
         if (dupWindowMs > 0 && _texts.value.any { it.thread == t.thread && it.out == t.out && it.body == t.body && kotlin.math.abs(it.atMs - t.atMs) <= dupWindowMs }) return@synchronized false
         val l = (_texts.value + t).takeLast(MAX_TEXTS); _texts.value = l; vault.saveTexts(l)

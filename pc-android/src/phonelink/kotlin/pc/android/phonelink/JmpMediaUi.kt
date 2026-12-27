@@ -217,6 +217,7 @@ internal fun JmpChatInput(
     onSendAction: () -> Unit,
     modifier: Modifier = Modifier,
     sendEnabled: Boolean = true,
+    focusTick: Int = 0,
 ) {
     val onChangeNow = rememberUpdatedState(onValueChange)
     val onSendNow = rememberUpdatedState(onSendAction)
@@ -274,6 +275,11 @@ internal fun JmpChatInput(
                 if (edit.text.toString() != value) {
                     edit.setText(value)
                     edit.setSelection(value.length)
+                }
+                if (focusTick > 0) {
+                    edit.requestFocus()
+                    val imm = edit.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                    imm?.showSoftInput(edit, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
                 }
             },
         )
@@ -568,6 +574,7 @@ internal fun JmpComposeBar(
     onPickPhoto: (() -> Unit)?,
     onSendVoice: ((File, Long) -> Unit)?,
     mediaDir: File,
+    focusTick: Int = 0,
 ) {
     val ctx = LocalContext.current
     val dens = LocalDensity.current
@@ -704,6 +711,7 @@ internal fun JmpComposeBar(
                             placeholder = PhoneLinkCopy.MSG_HINT,
                             onSendAction = onSendText,
                             modifier = Modifier.weight(1f),
+                            focusTick = focusTick,
                         )
                     }
                     if (msg.isNotBlank() || onSendVoice == null) {

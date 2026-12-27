@@ -294,7 +294,9 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     downloadingMedia: Set<String> = emptySet(),
     ownDomain: String? = null,
     uploadHost: String? = null,
-    mediaDir: java.io.File? = null) {
+    mediaDir: java.io.File? = null,
+    onDeleteText: ((String) -> Unit)? = null,
+    swipePreview: androidx.compose.material3.SwipeToDismissBoxValue? = null) {
     val ctx = LocalContext.current
     val isGroup = pc.android.phonelink.jmp.JmpGroupThread.isGroup(thread)
     val list = remember(texts, thread) { texts.filter { it.thread == thread }.sortedBy { it.atMs } }
@@ -302,6 +304,8 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     val hiddenCaptions = remember(list) { hiddenCaptionIds(list) }
     val shown = remember(list, hiddenCaptions) { if (hiddenCaptions.isEmpty()) list else list.filter { it.id !in hiddenCaptions } }
     var msg by rememberSaveable { mutableStateOf("") }
+    var pendingText by remember { mutableStateOf<String?>(null) }
+    var replyTick by remember { mutableStateOf(0) }
     val state = rememberLazyListState()
     val openLink: (String) -> Unit = onOpenLink ?: { url -> JmpMediaActions.openHttpsLink(ctx, url) }
     val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -355,7 +359,13 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(shown, key = { (if (it.out) "o" else "i") + it.id }) { t ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (t.out) Arrangement.End else Arrangement.Start) {
+                pc.android.phonelink.PhoneHistorySwipe(
+                    enabled = onDeleteText != null,
+                    onDelete = { pendingText = t.id },
+                    onReply = { replyTick++ },
+                    initialReveal = swipePreview ?: androidx.compose.material3.SwipeToDismissBoxValue.Settled,
+                ) {
+                Row(Modifier.fillMaxWidth().background(KeylineColors.Obsidian), horizontalArrangement = if (t.out) Arrangement.End else Arrangement.Start) {
                     val copyable = t.body.ifBlank { t.media?.transcript.orEmpty() }
                     // A caption that failed to send shows its failure on the picture, and a tap there tries the caption again.
                     val failedCaption = if (t.out && t.media != null && t.id + JMP_CAPTION_SUFFIX in hiddenCaptions)
@@ -400,7 +410,11 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                     }
                     }
                 }
+                }
             }
+        }
+        pendingText?.let { id ->
+            pc.android.phonelink.PhoneDeleteConfirm("Delete this text?", onConfirm = { onDeleteText?.invoke(id); pendingText = null }, onCancel = { pendingText = null })
         }
         // 2.2.33 HOSS P0-5.5: the invite moved out of the thread into the header overflow (see below).
         if (isGroup) {
@@ -413,6 +427,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                 onPickPhoto = onSendImage?.let { { photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
                 onSendVoice = onSendVoice,
                 mediaDir = mediaDir ?: java.io.File(ctx.noBackupFilesDir, "jmp-media"),
+                focusTick = replyTick,
             )
         }
     }
