@@ -600,3 +600,119 @@ class Keyline2246ResumeDnsIsolationTest {
         }
     }
 }
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
+class Keyline2246ResumeHangDnsTest {
+    private object HangingDns : org.jivesoftware.smack.util.dns.DNSResolver(false) {
+        override fun lookupSrvRecords0(name: org.minidns.dnsname.DnsName, failures: MutableList<org.jivesoftware.smack.util.rce.RemoteConnectionEndpointLookupFailure>, mode: org.jivesoftware.smack.ConnectionConfiguration.DnssecMode): MutableCollection<org.minidns.record.SRV> {
+            Thread.sleep(120_000)
+            return mutableListOf()
+        }
+        override fun lookupHostAddress0(name: org.minidns.dnsname.DnsName, failures: MutableList<org.jivesoftware.smack.util.rce.RemoteConnectionEndpointLookupFailure>, mode: org.jivesoftware.smack.ConnectionConfiguration.DnssecMode): MutableList<InetAddress> {
+            Thread.sleep(120_000)
+            return mutableListOf()
+        }
+    }
+
+    @org.junit.Test fun hanging_smack_dns_during_resume_recovers_on_the_same_stream() {
+        val up = runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", 5222), 500); true } }.getOrDefault(false)
+        org.junit.Assume.assumeTrue("no local XMPP server", up)
+        System.setProperty("javax.net.ssl.trustStore", "/workspace/keyline-share-test/certs/localtest-trust.p12")
+        System.setProperty("javax.net.ssl.trustStoreType", "PKCS12")
+        System.setProperty("javax.net.ssl.trustStorePassword", "changeit")
+        val prevResolve = JmpConnect.systemResolve
+        val savedDns = org.jivesoftware.smack.util.DNSUtil.getDNSResolver()
+        try {
+            JmpConnect.systemResolve = { listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) }
+            SmackJmpTransport.setup(null)
+            val user = "rhang" + System.nanoTime().toString().takeLast(8)
+            val pw = "rhang-Pw1-" + user
+            SmackJmpRegistrar(null).register("localhost", user, pw, JmpNet())
+            val t = SmackJmpTransport(null) { "rhang1" }
+            val account = JmpAccount("$user@localhost", pw)
+            val resumed = java.util.concurrent.atomic.AtomicBoolean(false)
+            t.listener = object : JmpTransport.Listener {
+                override fun onConnected(resumedFlag: Boolean) { if (resumedFlag) resumed.set(true) }
+                override fun onDisconnected(error: Throwable?) {}
+                override fun onMessage(fromJid: String, body: String, stanzaId: String?) {}
+                override fun onAcked(stanzaId: String) {}
+                override fun onSendError(stanzaId: String, condition: String?) {}
+            }
+            t.connect(account, JmpNet())
+            val field = SmackJmpTransport::class.java.getDeclaredField("conn").apply { isAccessible = true }
+            val conn = field.get(t) as org.jivesoftware.smack.tcp.XMPPTCPConnection
+            conn.instantShutdown()
+            val gone = System.currentTimeMillis() + 3_000
+            while (t.connected && System.currentTimeMillis() < gone) Thread.sleep(20)
+            assertTrue(conn.isDisconnectedButSmResumptionPossible)
+            t.resumeDnsTimeoutMs = 1_000L
+            t.resumeFallbackLimitMs = 12_000L
+            org.jivesoftware.smack.util.DNSUtil.setDNSResolver(HangingDns)
+            val started = System.nanoTime()
+            t.connect(account, JmpNet())
+            val ms = (System.nanoTime() - started) / 1_000_000
+            assertTrue("hanging Smack DNS should recover within the limit, took ${ms}ms", ms < 20_000)
+            assertTrue(t.connected)
+            assertTrue("resume must keep the same connection", field.get(t) === conn)
+            assertTrue("stream should resume", resumed.get())
+            t.disconnect()
+        } finally {
+            if (savedDns != null) org.jivesoftware.smack.util.DNSUtil.setDNSResolver(savedDns)
+            JmpConnect.systemResolve = prevResolve
+        }
+    }
+
+    @org.junit.Test fun fallback_addresses_are_deduplicated_and_capped() {
+        val t = SmackJmpTransport(null) { "cap1" }
+        val m = SmackJmpTransport::class.java.getDeclaredMethod("dedupeCap", List::class.java).apply { isAccessible = true }
+        val dup = InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
+        val many = mutableListOf<InetAddress>()
+        repeat(3) { many += dup }
+        for (i in 2..8) many += InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, i.toByte()))
+        @Suppress("UNCHECKED_CAST")
+        val out = m.invoke(t, many) as List<InetAddress>
+        assertEquals(4, out.size)
+        assertEquals(out.size, out.map { it.address.toList() }.toSet().size)
+    }
+
+    @org.junit.Test fun hanging_system_dns_keeps_the_resumable_stream_within_the_limit() {
+        val up = runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", 5222), 500); true } }.getOrDefault(false)
+        org.junit.Assume.assumeTrue("no local XMPP server", up)
+        System.setProperty("javax.net.ssl.trustStore", "/workspace/keyline-share-test/certs/localtest-trust.p12")
+        System.setProperty("javax.net.ssl.trustStoreType", "PKCS12")
+        System.setProperty("javax.net.ssl.trustStorePassword", "changeit")
+        val prevResolve = JmpConnect.systemResolve
+        val savedDns = org.jivesoftware.smack.util.DNSUtil.getDNSResolver()
+        try {
+            SmackJmpTransport.setup(null)
+            val user = "rlim" + System.nanoTime().toString().takeLast(8)
+            val pw = "rlim-Pw1-" + user
+            SmackJmpRegistrar(null).register("localhost", user, pw, JmpNet())
+            val t = SmackJmpTransport(null) { "rlim1" }
+            val account = JmpAccount("$user@localhost", pw)
+            t.connect(account, JmpNet())
+            val field = SmackJmpTransport::class.java.getDeclaredField("conn").apply { isAccessible = true }
+            val conn = field.get(t) as org.jivesoftware.smack.tcp.XMPPTCPConnection
+            conn.instantShutdown()
+            val gone = System.currentTimeMillis() + 3_000
+            while (t.connected && System.currentTimeMillis() < gone) Thread.sleep(20)
+            assertTrue(conn.isDisconnectedButSmResumptionPossible)
+            t.resumeDnsTimeoutMs = 800L
+            t.resumeFallbackLimitMs = 3_000L
+            org.jivesoftware.smack.util.DNSUtil.setDNSResolver(HangingDns)
+            JmpConnect.systemResolve = { Thread.sleep(120_000); emptyList() }
+            val started = System.nanoTime()
+            val failed = runCatching { t.connect(account, JmpNet()) }.isFailure
+            val ms = (System.nanoTime() - started) / 1_000_000
+            assertTrue("fallback should stop at the limit", failed)
+            assertTrue("fallback exceeded limit: ${ms}ms", ms < 12_000)
+            assertTrue("limit must keep the same stream", field.get(t) === conn)
+            assertTrue("stream should stay resumable", conn.isDisconnectedButSmResumptionPossible)
+            runCatching { t.disconnect() }
+        } finally {
+            if (savedDns != null) org.jivesoftware.smack.util.DNSUtil.setDNSResolver(savedDns)
+            JmpConnect.systemResolve = prevResolve
+        }
+    }
+}
