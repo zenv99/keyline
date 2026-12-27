@@ -2,9 +2,12 @@ package pc.android
 
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.*
@@ -23,31 +26,79 @@ import java.io.File
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi", shadows = [ShadowKeystoreSeedWrapper::class])
 class Keyline2247BridgesHomeTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val out = File("/tmp/keyline-2247-shots").apply { mkdirs() }
 
-    private fun row(id: String, title: String, label: String, unread: Int, sort: Long) =
-        ChatRowUi(id, title, "hi", "1:00", unread, platformLabel = label, sortMs = sort)
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        val view = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(bmp))
+        File(out, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(File(out, name).length() > 0)
+    }
 
-    @Test fun combinedListKeepsPlatformsSeparateAndFilters() {
-        val keyline = listOf(row("k1", "Alex", "", 1, 30))
-        val bridges = listOf(
-            row(bridgeRowId(AddContactPlatform.WHATSAPP, "a", "1"), "Sam", "WhatsApp", 2, 40),
-            row(bridgeRowId(AddContactPlatform.SIGNAL, "b", "1"), "Jordan", "Signal", 2, 20),
-            row(meshRowId("mesh-ch-0"), "LongFast", "Meshtastic", 1, 10),
-        )
-        val combined = combineChatRows(keyline, bridges, labelKeyline = true)
-        assertEquals(listOf("Sam", "Alex", "Jordan", "LongFast"), combined.map { it.title })
-        assertEquals("KeyLine", combined.first { it.id == "k1" }.platformLabel)
-        assertEquals(4, combined.size)
-        assertEquals(listOf("Alex"), filterCombined(combined, ChatFilter.KEYLINE).map { it.title })
-        assertEquals(listOf("Sam"), filterCombined(combined, ChatFilter.WHATSAPP).map { it.title })
-        assertEquals(listOf("Jordan"), filterCombined(combined, ChatFilter.SIGNAL).map { it.title })
-        assertEquals(6, unreadTotal(combined))
-        assertEquals(listOf("LongFast"), filterCombined(combined, ChatFilter.MESHTASTIC).map { it.title })
-        assertEquals("mesh-ch-0", parseMeshRowId(meshRowId("mesh-ch-0")))
-        val parsed = parseBridgeRowId(bridges[0].id)!!
-        assertEquals(AddContactPlatform.WHATSAPP, parsed.first)
-        assertEquals("a", parsed.second)
-        assertEquals("1", parsed.third)
+    private fun home() = rule.setContent {
+        KeylineTheme {
+            Surface(Modifier.fillMaxSize(), color = KeylineColors.Obsidian) {
+                var tab by remember { mutableStateOf(HomeTab.CHATS) }
+                var q by remember { mutableStateOf("") }
+                KeylineHomeScreen(
+                    KeylineSamples.me, tab, { tab = it }, q, { q = it }, onProfile = {}, onNewAction = {},
+                    chats = { query ->
+                        CombinedHomeChats(
+                            keylineRows = listOf(
+                                ChatRowUi("k1", "Alex", "See you tonight", "6:10", 1),
+                                ChatRowUi("k2", "Casey", "Sounds good", "5:42"),
+                            ),
+                            query = query,
+                            onOpenKeyline = {},
+                        )
+                    },
+                    calls = { CallsTab(KeylineSamples.calls, KeylineSamples.contacts, it) { _, _ -> } },
+                    numbers = { NumbersTab() },
+                    contacts = { ContactsTab(KeylineSamples.contacts, it) },
+                    settings = {},
+                )
+            }
+        }
+    }
+
+    @Test fun mainChatsShowsOtherAppsRowAndKeylineChatsOnly() {
+        home()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("kl-other-apps-row").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("kl-other-apps-row").assertIsDisplayed()
+        rule.onNodeWithText("Other apps").assertIsDisplayed()
+        rule.onNodeWithText("Alex").assertIsDisplayed()
+        rule.onNodeWithText("Casey").assertIsDisplayed()
+        rule.onNodeWithTag("kl-connect-other-apps").assertDoesNotExist()
+        rule.onNodeWithTag("kl-bridges-manage").assertDoesNotExist()
+        rule.onNodeWithTag("kl-meshtastic-home").assertDoesNotExist()
+        rule.onNodeWithTag("kl-chat-filters").assertDoesNotExist()
+        shot("2247-main-chats-other-apps.png")
+    }
+
+    @Test fun otherAppsScreenListsPlatformsAndMeshtastic() {
+        home()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("kl-other-apps-row").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("kl-other-apps-row").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("kl-other-apps-screen").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("kl-other-apps-back").assertIsDisplayed()
+        rule.onNodeWithText("WhatsApp").assertIsDisplayed()
+        rule.onNodeWithText("Signal").assertIsDisplayed()
+        rule.onNodeWithText("iMessage").assertIsDisplayed()
+        rule.onNodeWithText("Meshtastic").assertIsDisplayed()
+        rule.onNodeWithText("Other apps are not as secure as KeyLine.").assertIsDisplayed()
+        rule.waitForIdle()
+        val views = android.view.inspector.WindowInspector.getGlobalWindowViews()
+        val view = views.lastOrNull { it.width > 0 && it.height > 0 } ?: rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(bmp))
+        File(out, "2247-other-apps-screen.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(File(out, "2247-other-apps-screen.png").length() > 0)
+        File(out, "2247-window-count.txt").writeText(views.size.toString() + " " + view.width + "x" + view.height)
+        rule.onNodeWithTag("kl-other-apps-back").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("kl-other-apps-row").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("kl-other-apps-screen").assertDoesNotExist()
     }
 
     @Test fun unreadClearsOnlyWhenThatChatIsOpened() {
@@ -60,44 +111,9 @@ class Keyline2247BridgesHomeTest {
         assertEquals(1, BridgeReadMarks.unread(ctx, "acc", "chat-b", listOf(5L, 9_000_000_000_000L)))
     }
 
-    @Test fun chatsScreenShowsConnectOtherAppsBeforeAnyBridge() {
-        rule.setContent {
-            KeylineTheme {
-                Surface(Modifier.fillMaxSize(), color = KeylineColors.Obsidian) {
-                    CombinedHomeChats(
-                        keylineRows = listOf(ChatRowUi("k1", "Alex", "See you tonight", "6:10", 1)),
-                        query = "",
-                        onOpenKeyline = {},
-                    )
-                }
-            }
-        }
-        rule.waitUntil(10_000) { rule.onAllNodesWithTag("kl-connect-other-apps").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("kl-connect-other-apps").assertIsDisplayed()
-        rule.onNodeWithText("Connect other apps").assertIsDisplayed()
-        rule.onNodeWithText("WhatsApp").assertIsDisplayed()
-        rule.onNodeWithText("Signal").assertIsDisplayed()
-        rule.onNodeWithText("iMessage").assertIsDisplayed()
-        rule.onNodeWithTag("kl-connect-btn-whatsapp").assertIsDisplayed()
-        rule.onNodeWithText("Meshtastic").assertIsDisplayed()
-        rule.onNodeWithTag("kl-connect-btn-meshtastic").assertIsDisplayed()
-        rule.onNodeWithText("Alex").assertIsDisplayed()
-        rule.onNodeWithTag("kl-bridges-manage").assertDoesNotExist()
-    }
-
-    @Test fun connectCardScreenshotShowsMeshtastic() {
-        chatsScreenShowsConnectOtherAppsBeforeAnyBridge()
-        val out = File("/tmp/keyline-2247-shots").apply { mkdirs() }
-        val view = rule.activity.window.decorView
-        val shot = Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-        view.draw(android.graphics.Canvas(shot))
-        File(out, "2247-chats-connect-meshtastic.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        assertTrue(File(out, "2247-chats-connect-meshtastic.png").length() > 0)
-    }
-
     @Test fun settingsNoLongerListsBridges() {
-        val src = java.io.File("src/main/kotlin/pc/android/home/KeylineTabs.kt").takeIf { it.exists() }
-            ?: java.io.File("pc-android/src/main/kotlin/pc/android/home/KeylineTabs.kt")
+        val src = File("src/main/kotlin/pc/android/home/KeylineTabs.kt").takeIf { it.exists() }
+            ?: File("pc-android/src/main/kotlin/pc/android/home/KeylineTabs.kt")
         assertFalse(src.readText().contains("kl-set-bridges"))
     }
 }
