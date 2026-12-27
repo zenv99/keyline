@@ -66,37 +66,49 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
             myEpoch = ++connectEpoch
             val cur = conn
             // 2.2.33 HOSS B1: rotate even when the conflict happened at login/connect and left conn == null.
-            val drop = when {
-                rotateResource -> {
+            // A new attempt always gets its own connection. Reusing a stream that may still be inside
+            // Smack's synchronized connect() makes the new attempt wait on that lock, and instantShutdown
+            // waits on the same lock, so a network change could not start a fresh connection until the
+            // old attempt timed out (about 120 s on Zen's log).
+            if (cur != null) {
+                if (rotateResource) {
                     rotateResource = false
                     JmpDeviceResource.rotate(androidContext)
                     JmpConnect.log("stream resource rotated after conflict")
-                    true
                 }
-                cur != null && (key != account to net || !cur.isDisconnectedButSmResumptionPossible) -> true
-                else -> false
-            }
-            if (drop) {
                 conn = null; key = null
                 oldToClose = cur
                 c = build(account, net).also { conn = it; key = account to net }
             } else {
+                if (rotateResource) {
+                    rotateResource = false
+                    JmpDeviceResource.rotate(androidContext)
+                    JmpConnect.log("stream resource rotated after conflict")
+                }
                 oldToClose = null
-                c = cur ?: build(account, net).also { conn = it; key = account to net }
+                c = build(account, net).also { conn = it; key = account to net }
             }
         }
-        runCatching { if (oldToClose?.isConnected == true) oldToClose.instantShutdown() }
+        // Close the old stream off this thread. instantShutdown is synchronized and would block here
+        // until an in-flight connect() returns.
+        oldToClose?.let { old ->
+            Thread({
+                runCatching { old.instantShutdown() }
+            }, "jmp-close-old").apply { isDaemon = true; start() }
+        }
         fun superseded(): Boolean = synchronized(this) { connectEpoch != myEpoch }
         try {
             if (!c.isConnected) {
                 try { c.connect() } catch (e: Exception) {
                     if (superseded()) { runCatching { c.instantShutdown() }; throw java.util.concurrent.CancellationException("superseded") }
                     // 2.2.21: Smack's own DNS lookup failed or the SRV host did not answer: retry straight to host:5222 via system DNS.
-                    if (net.viaTor || c.isDisconnectedButSmResumptionPossible) throw e
+                    // Do not skip this when stream resumption looks possible: a failed connect did not resume, and skipping
+                    // left the retry on the same slow Smack path with no log line.
+                    if (net.viaTor) throw e
                     JmpConnect.log("stream connect failed: " + JmpConnect.tagWithStream(e))   // 2.2.33: + stream condition
                     noteStreamError(e, "stream connect")
                     runCatching { c.instantShutdown() }
-                    val fallback = JmpConnect.connect("stream", account.domain, net) { configure(it, account) }
+                    val fallback = JmpConnect.connectDirect("stream", account.domain, net, e) { configure(it, account) }
                     // 2.2.40: a superseded attempt closes its own fallback connection and never replaces a newer one.
                     val stale = synchronized(this) {
                         if (connectEpoch != myEpoch) true
