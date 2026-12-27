@@ -1,0 +1,5 @@
+KeyLine 2.2.46:
+- More > Contacts shows KeyLine contacts and phone contacts in one list.
+- Meshtastic chat with extra encryption and QR scanning.
+- My QR has a For SimpleX invite that SimpleX users can open.
+- Incoming WhatsApp pictures and voice notes have a size limit.

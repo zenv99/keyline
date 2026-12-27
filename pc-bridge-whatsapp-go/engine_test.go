@@ -124,3 +124,21 @@ func TestEngineInitProxyAndEncryptedAtRestCrashRecovery(t *testing.T) {
 		t.Fatalf("expected newest state %q after crash recovery, got %q", marker, got)
 	}
 }
+
+func TestIncomingMediaTooLarge(t *testing.T) {
+	if incomingMediaTooLarge(16<<20, maxIncomingImageBytes) {
+		t.Fatal("16 MB picture should be kept")
+	}
+	if !incomingMediaTooLarge(16<<20+1, maxIncomingImageBytes) {
+		t.Fatal("picture over 16 MB should be skipped")
+	}
+	if incomingMediaTooLarge(8<<20, maxIncomingVoiceBytes) {
+		t.Fatal("8 MB voice note should be kept")
+	}
+	if !incomingMediaTooLarge(8<<20+1, maxIncomingVoiceBytes) {
+		t.Fatal("voice note over 8 MB should be skipped")
+	}
+	if incomingMediaTooLarge(0, maxIncomingImageBytes) {
+		t.Fatal("unknown length should still download")
+	}
+}

@@ -525,9 +525,16 @@ func (e *Engine) handleIncomingMessage(evt *events.Message) {
 	switch {
 	case msg.GetImageMessage() != nil:
 		img := msg.GetImageMessage()
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-		bytes, err := e.cli.Download(ctx, img)
-		cancel()
+		var bytes []byte
+		var err error
+		if !incomingMediaTooLarge(img.GetFileLength(), maxIncomingImageBytes) {
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			bytes, err = e.cli.Download(ctx, img)
+			cancel()
+			if err == nil && len(bytes) > maxIncomingImageBytes {
+				bytes = nil
+			}
+		}
 		payload["mediaKind"] = "IMAGE"
 		payload["mediaMimeType"] = img.GetMimetype()
 		payload["caption"] = img.GetCaption()
@@ -541,9 +548,16 @@ func (e *Engine) handleIncomingMessage(evt *events.Message) {
 		}
 	case msg.GetAudioMessage() != nil:
 		aud := msg.GetAudioMessage()
-		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-		bytes, err := e.cli.Download(ctx, aud)
-		cancel()
+		var bytes []byte
+		var err error
+		if !incomingMediaTooLarge(aud.GetFileLength(), maxIncomingVoiceBytes) {
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			bytes, err = e.cli.Download(ctx, aud)
+			cancel()
+			if err == nil && len(bytes) > maxIncomingVoiceBytes {
+				bytes = nil
+			}
+		}
 		payload["mediaKind"] = "VOICE"
 		payload["mediaMimeType"] = aud.GetMimetype()
 		payload["durationSec"] = int(aud.GetSeconds())
@@ -563,6 +577,16 @@ func (e *Engine) handleIncomingMessage(evt *events.Message) {
 	}
 
 	e.emit(payload)
+}
+
+// Incoming picture and voice downloads are capped so one large file cannot fill memory.
+const (
+	maxIncomingImageBytes = 16 << 20
+	maxIncomingVoiceBytes = 8 << 20
+)
+
+func incomingMediaTooLarge(declared uint64, limit int) bool {
+	return declared > uint64(limit)
 }
 
 func (e *Engine) emit(m map[string]any) {
