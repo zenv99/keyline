@@ -33,6 +33,8 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w360dp-h780dp-night-xxhdpi")
 class Keyline241SoundsUiTest {
+  // Read this checkout, not another worktree that may not exist on this machine.
+  private val mp = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() && File(it, "common").isDirectory }
   private val composeRule = createAndroidComposeRule<ComponentActivity>()
   private val registerActivityRule = object : org.junit.rules.ExternalResource() {
     override fun before() {
@@ -146,7 +148,7 @@ class Keyline241SoundsUiTest {
   }
 
   @Test fun message_sound_row_is_below_the_relay_note() {
-    val s = File("/workspace/keyline-2241-sounds/src/simplex-chat/apps/multiplatform/common/src/commonMain/kotlin/chat/simplex/common/views/usersettings/CallSettings.kt").readText()
+    val s = File(mp, "common/src/commonMain/kotlin/chat/simplex/common/views/usersettings/CallSettings.kt").readText()
     assertTrue(s.indexOf("keyline_relay_help") < s.indexOf("Text(\"Message sound\""))
     assertTrue(s.indexOf("Text(\"Default ringtone\")") < s.indexOf("keyline_relay_help"))
   }
@@ -196,7 +198,7 @@ class Keyline241SoundsUiTest {
   }
 
   @Test fun notifications_count_sound_channels_too() {
-    val n = File("/workspace/keyline-2241-sounds/src/simplex-chat/apps/multiplatform/android/src/main/java/chat/simplex/app/model/NtfManager.android.kt").readText()
+    val n = File(mp, "android/src/main/java/chat/simplex/app/model/NtfManager.android.kt").readText()
     assertFalse(n.contains("channelId == MessageChannel"))
     assertTrue(n.contains("NotificationCompat.Builder(context, msgChannel)"))
     assertTrue(n.contains("callChannelNow(invitation.contact.contactId)"))
