@@ -73,19 +73,21 @@ func (e *Engine) SetProxy(proxyUrl string) error {
 	return nil
 }
 
-func (e *Engine) newClient(auth *libgm.AuthData) *libgm.Client {
+func (e *Engine) newClient(auth *libgm.AuthData) (*libgm.Client, error) {
 	e.mu.Lock()
 	proxy := e.proxyURL
 	e.mu.Unlock()
 	settings := exhttp.SensibleClientSettings
 	if proxy != "" {
-		if s, err := settings.WithProxy(proxy); err == nil {
-			settings = s
+		s, err := settings.WithProxy(proxy)
+		if err != nil {
+			return nil, errors.New("proxy is not usable")
 		}
+		settings = s
 	}
 	cli := libgm.NewClient(auth, nil, zerolog.Nop(), settings)
 	cli.SetEventHandler(func(evt any) { e.handleEvent(cli, evt) })
-	return cli
+	return cli, nil
 }
 
 func (e *Engine) swapClient(cli *libgm.Client, auth *libgm.AuthData, pairing bool) {
@@ -106,7 +108,10 @@ func (e *Engine) swapClient(cli *libgm.Client, auth *libgm.AuthData, pairing boo
 // and {"type":"paired"} follows once the phone accepts.
 func (e *Engine) StartQrPairing() error {
 	auth := libgm.NewAuthData()
-	cli := e.newClient(auth)
+	cli, err := e.newClient(auth)
+	if err != nil {
+		return err
+	}
 	e.swapClient(cli, auth, true)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -128,7 +133,10 @@ func (e *Engine) Connect(sessionJson string) error {
 	if err := json.Unmarshal([]byte(raw), auth); err != nil {
 		return errors.New("saved Google Messages session is not valid")
 	}
-	cli := e.newClient(auth)
+	cli, err := e.newClient(auth)
+	if err != nil {
+		return err
+	}
 	e.swapClient(cli, auth, false)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

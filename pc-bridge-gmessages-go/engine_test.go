@@ -101,7 +101,10 @@ func TestConversationAndMessageJSONContract(t *testing.T) {
 func TestLiveMessagesEmitOnceAndOldMessagesDoNot(t *testing.T) {
 	l := &testListener{}
 	e := NewEngine(l)
-	cli := e.newClient(libgm.NewAuthData())
+	cli, err := e.newClient(libgm.NewAuthData())
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.client = cli
 
 	msg := &gmproto.Message{MessageID: "m1", ConversationID: "c1", Timestamp: 1_700_000_000_000_000,
@@ -124,7 +127,10 @@ func TestLiveMessagesEmitOnceAndOldMessagesDoNot(t *testing.T) {
 	}
 
 	// Events from a replaced client are ignored.
-	other := e.newClient(libgm.NewAuthData())
+	other, err := e.newClient(libgm.NewAuthData())
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.handleEvent(other, &events.GaiaLoggedOut{})
 	if got := l.snapshot(); len(got) != 3 {
 		t.Fatalf("stale client event leaked: %v", got)
@@ -162,4 +168,23 @@ func TestNotConnectedErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.Close()
+}
+
+func TestNewClientStopsWhenProxyCannotBeApplied(t *testing.T) {
+	e := NewEngine(nil)
+	// Bypass SetProxy validation to simulate a proxy that WithProxy rejects.
+	e.proxyURL = "ftp://127.0.0.1:21"
+	cli, err := e.newClient(nil)
+	if err == nil {
+		t.Fatal("proxy failure must stop client creation")
+	}
+	if cli != nil {
+		t.Fatal("failed proxy must not return a direct client")
+	}
+	if err := e.StartQrPairing(); err == nil {
+		t.Fatal("pairing must stop when the proxy cannot be applied")
+	}
+	if e.client != nil {
+		t.Fatal("pairing must not keep a client after proxy failure")
+	}
 }
