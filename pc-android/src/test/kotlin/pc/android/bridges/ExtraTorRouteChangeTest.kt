@@ -40,6 +40,7 @@ class ExtraTorRouteChangeTest {
         var disconnects = 0
         var blockConnect = false
         var stayConnecting = false
+        var failDisconnect = false
         private val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
 
         fun releaseConnect() { gate.complete(Unit) }
@@ -60,6 +61,7 @@ class ExtraTorRouteChangeTest {
 
         override suspend fun disconnect() {
             disconnects++
+            if (failDisconnect) error("disconnect failed")
             _state.value = BridgeConnectionState.Disconnected
             _events.tryEmit(BridgeEvent.ConnectionChanged(kind.id, _state.value))
         }
@@ -238,6 +240,7 @@ class ExtraTorRouteChangeTest {
             delay(50)
             assertTrue(slack.disconnects >= 1)
             assertEquals("127.0.0.1" to 9050, slack.proxies.last())
+            assertEquals("Couldn't save the Tor setting.", ctrl.ui.value.errorMessage)
         } finally {
             dir.setWritable(true, false)
         }
@@ -332,9 +335,29 @@ class ExtraTorRouteChangeTest {
         val readFailed = runCatching { store.loadSecret(saved.id) }.isFailure
         assertTrue(readFailed)
 
+        val credsBefore = creds.readBytes()
         runCatching { ctrl.onExtraUseTorChanged(BridgeKind.SLACK, true) }
         delay(50)
         assertTrue(slack.disconnects >= 1)
         assertTrue(ctrl.ui.value.extraBridges[BridgeKind.SLACK]?.useTorProxy == true)
+        assertTrue(store.loadAccounts().single { it.kind == BridgeKind.SLACK }.useTorProxy)
+        assertTrue(creds.readBytes().contentEquals(credsBefore))
+    }
+
+    @Test
+    fun turningTorOnShowsAnErrorWhenTheRouteChangeFails() = runBlocking {
+        val store = EncryptedBridgeStore(tempDir(), AesGcmBridgeCipher(ByteArray(32) { 12 }))
+        val slack = RecordingConnector(BridgeKind.SLACK)
+        val ctrl = controller(store, slack, "127.0.0.1" to 9050)
+        ctrl.onExtraUseTorChanged(BridgeKind.SLACK, false)
+        ctrl.onExtraSecretChanged(BridgeKind.SLACK, "xoxp-test")
+        ctrl.connectExtraBridge(BridgeKind.SLACK)
+        assertEquals(null, slack.proxies.single())
+        slack.failDisconnect = true
+        ctrl.onExtraUseTorChanged(BridgeKind.SLACK, true)
+        delay(50)
+        assertTrue(slack.disconnects >= 1)
+        assertEquals("Couldn't change the connection.", ctrl.ui.value.errorMessage)
+        assertTrue(store.loadAccounts().single { it.kind == BridgeKind.SLACK }.useTorProxy)
     }
 }

@@ -915,20 +915,25 @@ class BridgesController(
         _ui.update { it.copy(errorMessage = null) }
         val ex = _ui.value.extraBridges[kind] ?: return
         val acc = ex.account
+        var storageFailed = false
         try {
-            try {
-                if (acc != null && acc.useTorProxy != enabled) {
-                    val secret = store.loadSecret(acc.id).orEmpty()
-                    val saved = acc.copy(useTorProxy = enabled)
-                    store.saveAccount(saved, secret)
-                    updateExtra(kind) { it.copy(account = saved) }
-                }
-            } finally {
-                // Reading the secret or saving the account can throw. Still change the route.
-                applyExtraTorRoute(kind, enabled)
+            if (acc != null && acc.useTorProxy != enabled) {
+                // Tor is stored with the account, not with the secret.
+                store.updateAccountTorProxy(acc.id, enabled)
+                updateExtra(kind) { it.copy(account = acc.copy(useTorProxy = enabled)) }
             }
         } catch (_: Exception) {
-            // The route change already ran. Do not let a storage error escape.
+            storageFailed = true
+        } finally {
+            // A storage error must not skip closing the direct connection.
+            try {
+                applyExtraTorRoute(kind, enabled)
+            } catch (_: Exception) {
+                _ui.update { it.copy(errorMessage = "Couldn't change the connection.") }
+            }
+        }
+        if (storageFailed) {
+            _ui.update { it.copy(errorMessage = "Couldn't save the Tor setting.") }
         }
     }
 
@@ -946,6 +951,7 @@ class BridgesController(
         beginExtraConnect(kind)
         scope.launch {
             try {
+              try {
                 extraMutex(kind).withLock {
                     // Always close this bridge when Tor is turned on, even if the screen is stale
                     // or saving the account failed.
@@ -981,6 +987,11 @@ class BridgesController(
                         _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = res.error.userMessage) }
                     }
                 }
+              } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+              } catch (_: Exception) {
+                _ui.update { it.copy(errorMessage = "Couldn't change the connection.") }
+              }
             } finally {
                 endExtraConnect(kind)
             }
