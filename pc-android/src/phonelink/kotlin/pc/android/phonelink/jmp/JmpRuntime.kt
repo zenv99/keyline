@@ -463,7 +463,8 @@ object JmpRuntime {
         if (netCallback == null) runCatching {
             val cm = app.getSystemService(ConnectivityManager::class.java)
             val cb = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) { clients.values.forEach { it.onNetworkAvailable() } }
+                override fun onAvailable(network: Network) { clients.values.forEach { it.onNetworkAvailable(network.networkHandle) } }
+                override fun onLost(network: Network) { clients.values.forEach { it.onNetworkLost(network.networkHandle) } }
             }
             cm.registerDefaultNetworkCallback(cb); netCallback = cb
         }
