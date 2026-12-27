@@ -523,3 +523,80 @@ class Keyline2246ResumeDnsTest {
         }
     }
 }
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
+class Keyline2246ResumeDnsIsolationTest {
+    private class RecordingDns : org.jivesoftware.smack.util.dns.DNSResolver(false) {
+        val names = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val marker = InetAddress.getByAddress("other.example", byteArrayOf(203.toByte(), 0, 113, 9))
+        override fun lookupSrvRecords0(name: org.minidns.dnsname.DnsName, failures: MutableList<org.jivesoftware.smack.util.rce.RemoteConnectionEndpointLookupFailure>, mode: org.jivesoftware.smack.ConnectionConfiguration.DnssecMode): MutableCollection<org.minidns.record.SRV> = mutableListOf()
+        override fun lookupHostAddress0(name: org.minidns.dnsname.DnsName, failures: MutableList<org.jivesoftware.smack.util.rce.RemoteConnectionEndpointLookupFailure>, mode: org.jivesoftware.smack.ConnectionConfiguration.DnssecMode): MutableList<InetAddress> {
+            names += name.toString()
+            if (name.toString() == "localhost") throw java.net.UnknownHostException("smack dns failed")
+            return mutableListOf(marker)
+        }
+    }
+
+    @org.junit.Test fun resume_system_dns_does_not_change_unrelated_or_tor_lookups() {
+        val up = runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", 5222), 500); true } }.getOrDefault(false)
+        org.junit.Assume.assumeTrue("no local XMPP server", up)
+        System.setProperty("javax.net.ssl.trustStore", "/workspace/keyline-share-test/certs/localtest-trust.p12")
+        System.setProperty("javax.net.ssl.trustStoreType", "PKCS12")
+        System.setProperty("javax.net.ssl.trustStorePassword", "changeit")
+        val prevResolve = JmpConnect.systemResolve
+        val savedDns = org.jivesoftware.smack.util.DNSUtil.getDNSResolver()
+        val dns = RecordingDns()
+        try {
+            JmpConnect.systemResolve = { h ->
+                if (h != "localhost" && h != "jabberfr.org") throw AssertionError("system DNS used for $h")
+                listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
+            }
+            SmackJmpTransport.setup(null)
+            val user = "riso" + System.nanoTime().toString().takeLast(8)
+            val pw = "riso-Pw1-" + user
+            SmackJmpRegistrar(null).register("localhost", user, pw, JmpNet())
+            val t = SmackJmpTransport(null) { "riso1" }
+            val account = JmpAccount("$user@localhost", pw)
+            t.connect(account, JmpNet())
+            val field = SmackJmpTransport::class.java.getDeclaredField("conn").apply { isAccessible = true }
+            val conn = field.get(t) as org.jivesoftware.smack.tcp.XMPPTCPConnection
+            conn.instantShutdown()
+            val gone = System.currentTimeMillis() + 3_000
+            while (t.connected && System.currentTimeMillis() < gone) Thread.sleep(20)
+            assertTrue(conn.isDisconnectedButSmResumptionPossible)
+            org.jivesoftware.smack.util.DNSUtil.setDNSResolver(dns)
+            val other = Thread {
+                val end = System.currentTimeMillis() + 4_000
+                while (System.currentTimeMillis() < end) {
+                    val resolver = org.jivesoftware.smack.util.DNSUtil.getDNSResolver()
+                    assertSame("resolver must stay the installed one", dns, resolver)
+                    val got = resolver.lookupHostAddress(org.minidns.dnsname.DnsName.from("other.example"), mutableListOf(), org.jivesoftware.smack.ConnectionConfiguration.DnssecMode.disabled)
+                    assertEquals("unrelated lookup must keep its own address", dns.marker, got.single())
+                    Thread.sleep(20)
+                }
+            }.apply { isDaemon = true; start() }
+            t.connect(account, JmpNet())
+            other.join(6_000)
+            assertTrue(t.connected)
+            assertTrue("resume must keep the same connection", field.get(t) === conn)
+            assertSame(dns, org.jivesoftware.smack.util.DNSUtil.getDNSResolver())
+
+            val tor = SmackJmpTransport(null) { "riso-tor" }
+            val closed = java.net.ServerSocket(0).use { it.localPort }
+            runCatching { tor.connect(JmpAccount("probe@localhost", "x"), JmpNet("127.0.0.1", closed)) }
+            assertSame("Tor connect must not replace the DNS resolver", dns, org.jivesoftware.smack.util.DNSUtil.getDNSResolver())
+            val torCfgField = org.jivesoftware.smack.tcp.XMPPTCPConnection::class.java.getDeclaredField("config").apply { isAccessible = true }
+            val torConn = field.get(tor) as? org.jivesoftware.smack.tcp.XMPPTCPConnection
+            if (torConn != null) {
+                val cfg = torCfgField.get(torConn) as org.jivesoftware.smack.ConnectionConfiguration
+                assertTrue("Tor must keep its SOCKS socket factory", cfg.getSocketFactory() is SmackJmpTransport.SocksByNameFactory)
+            }
+            runCatching { tor.disconnect() }
+            t.disconnect()
+        } finally {
+            if (savedDns != null) org.jivesoftware.smack.util.DNSUtil.setDNSResolver(savedDns)
+            JmpConnect.systemResolve = prevResolve
+        }
+    }
+}

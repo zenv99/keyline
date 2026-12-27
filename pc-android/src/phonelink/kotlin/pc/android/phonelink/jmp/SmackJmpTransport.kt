@@ -196,95 +196,82 @@ class SmackJmpTransport(private val androidContext: android.content.Context?, pr
     /** Resume thread still inside Smack connect(), if a stall close did not finish it. */
     @Volatile private var resumeConnectThread: Thread? = null
     @Volatile private var lastResumeError: Exception? = null
-    private val dnsSwapLock = Any()
 
     /**
-     * Resume the same stream. Smack's own DNS is tried first. If that fails or stalls, the same connection
-     * is connected again with system DNS, so XEP-0198 state stays and a fresh login does not resend texts.
+     * Resume the same stream. Smack's own DNS is tried first. If that fails or stalls, this connection's
+     * host address is set to a system-DNS result and the same connection connects again, so XEP-0198 state stays.
+     * The resolver itself is not changed, so other connections and Tor are unaffected.
      * Tor never uses system DNS.
      */
     private fun connectResumeKeepingStream(c: XMPPTCPConnection, account: JmpAccount, net: JmpNet) {
         lastResumeError = null
         waitForPreviousResumeConnect()
         try {
-            connectResumeWithStallLimit(c, account.domain, net, systemOnly = false)
+            connectResumeWithStallLimit(c)
             return
         } catch (e: Exception) {
             if (net.viaTor) throw e
             if (c.isConnected) return
+            if (resumeConnectThread?.isAlive == true) throw e
             JmpConnect.log("stream resume trying system DNS on the same stream")
         }
-        waitForPreviousResumeConnect()
-        connectResumeWithStallLimit(c, account.domain, net, systemOnly = true)
-        if (c.isConnected) JmpConnect.log("stream resume direct-connect ok")
+        var last: Exception? = null
+        for (addr in systemDnsAddresses(account.domain)) {
+            waitForPreviousResumeConnect()
+            if (!setHostAddress(c, addr)) break
+            try {
+                connectResumeWithStallLimit(c)
+                if (c.isConnected) {
+                    JmpConnect.log("stream resume direct-connect ok")
+                    return
+                }
+            } catch (e: Exception) {
+                last = e
+                if (resumeConnectThread?.isAlive == true) throw e
+            } finally {
+                if (resumeConnectThread?.isAlive != true) setHostAddress(c, null)
+            }
+        }
+        throw last ?: java.io.IOException("resume system DNS failed")
     }
 
     private fun waitForPreviousResumeConnect() {
         val prev = resumeConnectThread ?: return
-        if (prev.isAlive) prev.join(stallBeforeDirectMs + 5_000L)
+        if (!prev.isAlive) return
+        prev.join(stallBeforeDirectMs + 5_000L)
+        if (prev.isAlive) throw java.io.IOException("previous resume still running")
     }
 
-    private fun <T> withResumeDns(domain: String, systemOnly: Boolean, block: () -> T): T {
-        synchronized(dnsSwapLock) {
-            val saved = org.jivesoftware.smack.util.DNSUtil.getDNSResolver()
-            val wrapper = ResumeDns(saved, domain, systemOnly)
-            org.jivesoftware.smack.util.DNSUtil.setDNSResolver(wrapper)
-            try {
-                return block()
-            } finally {
-                if (org.jivesoftware.smack.util.DNSUtil.getDNSResolver() === wrapper && saved != null) {
-                    org.jivesoftware.smack.util.DNSUtil.setDNSResolver(saved)
-                }
+    private fun systemDnsAddresses(domain: String): List<InetAddress> {
+        val out = mutableListOf<InetAddress>()
+        for (h in JmpConnect.fallbackHosts(domain)) {
+            val addrs = try { JmpConnect.systemResolve(h) } catch (_: Exception) { emptyList() }
+            for (a in addrs.sortedBy { if (it.address.size == 4) 0 else 1 }) {
+                out += InetAddress.getByAddress(h, a.address)
             }
         }
+        return out
     }
 
-    private class ResumeDns(
-        private val delegate: org.jivesoftware.smack.util.dns.DNSResolver?,
-        private val domain: String,
-        private val systemOnly: Boolean,
-    ) : org.jivesoftware.smack.util.dns.DNSResolver(false) {
-        override fun lookupSrvRecords0(
-            name: org.minidns.dnsname.DnsName,
-            failures: MutableList<org.jivesoftware.smack.util.rce.RemoteConnectionEndpointLookupFailure>,
-            mode: org.jivesoftware.smack.ConnectionConfiguration.DnssecMode,
-        ): MutableCollection<org.minidns.record.SRV> {
-            if (systemOnly || delegate == null) return mutableListOf()
-            return try { delegate.lookupSrvRecords(name, failures, mode).toMutableList() } catch (_: Exception) { mutableListOf() }
-        }
-
-        override fun lookupHostAddress0(
-            name: org.minidns.dnsname.DnsName,
-            failures: MutableList<org.jivesoftware.smack.util.rce.RemoteConnectionEndpointLookupFailure>,
-            mode: org.jivesoftware.smack.ConnectionConfiguration.DnssecMode,
-        ): MutableList<InetAddress> {
-            if (!systemOnly && delegate != null) {
-                val got = try { delegate.lookupHostAddress(name, failures, mode) } catch (_: Exception) { null }
-                if (!got.isNullOrEmpty()) return got.toMutableList()
-            }
-            val out = mutableListOf<InetAddress>()
-            for (h in JmpConnect.fallbackHosts(domain)) {
-                runCatching { out += JmpConnect.systemResolve(h) }
-            }
-            if (out.isEmpty()) runCatching { out += JmpConnect.systemResolve(name.toString()) }
-            return out.sortedBy { if (it.address.size == 4) 0 else 1 }.toMutableList()
-        }
-    }
+    /** Sets the host address on this connection only. Smack skips DNS when it is set. */
+    private fun setHostAddress(c: XMPPTCPConnection, addr: InetAddress?): Boolean = runCatching {
+        val cfgField = XMPPTCPConnection::class.java.getDeclaredField("config").apply { isAccessible = true }
+        val cfg = cfgField.get(c)
+        val hostField = org.jivesoftware.smack.ConnectionConfiguration::class.java.getDeclaredField("hostAddress").apply { isAccessible = true }
+        hostField.set(cfg, addr)
+        hostField.get(cfg) === addr
+    }.getOrDefault(false)
 
     /**
      * Resume the same stream. If the resume stalls, close only its socket so connect() fails soon.
      * The connection object and its XEP-0198 state stay, so the next try can resume again instead of a fresh login.
      */
-    private fun connectResumeWithStallLimit(c: XMPPTCPConnection, domain: String, net: JmpNet, systemOnly: Boolean) {
+    private fun connectResumeWithStallLimit(c: XMPPTCPConnection) {
         val done = java.util.concurrent.CountDownLatch(1)
         var err: Exception? = null
         var ok = false
         val worker = Thread({
-            try {
-                if (net.viaTor) c.connect()
-                else withResumeDns(domain, systemOnly) { c.connect() }
-                ok = true
-            } catch (e: Exception) { err = e } finally { done.countDown() }
+            try { c.connect(); ok = true } catch (e: Exception) { err = e } finally { done.countDown() }
         }, "jmp-resume-connect").apply { isDaemon = true; start() }
         resumeConnectThread = worker
         if (!done.await(stallBeforeDirectMs, java.util.concurrent.TimeUnit.MILLISECONDS)) {
