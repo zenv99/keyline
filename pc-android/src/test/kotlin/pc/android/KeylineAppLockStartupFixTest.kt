@@ -196,4 +196,15 @@ class KeylineAppLockStartupFixTest {
         val turnOn = block.substringAfter("onTurnOn = {").substringBefore("onSkip")
         assertTrue(turnOn.indexOf("answered()") < turnOn.indexOf("setPerformLA(true)"))
     }
+
+    @Test fun setup_turn_on_uses_once_a_day_and_says_when_there_is_no_screen_lock() {
+        val ui = repoFile(home)
+        val block = ui.substringAfter("One-time App lock question").substringBefore("if (hideIpPrompt) KeylineTheme")
+        val turnOn = block.substringAfter("onTurnOn = {").substringBefore("onSkip")
+        assertTrue("Dec 1: Once a day is the default when turning App lock on", turnOn.contains("laLockDelay.set(BioUnlockCopy.ONCE_A_DAY_SEC)"))
+        assertFalse(turnOn.contains("EVERY_OPEN_SEC"))
+        assertTrue("no screen lock shows the existing plain message", turnOn.contains("appLockSetupNoCredential = true"))
+        assertTrue(block.contains("if (appLockSetupNoCredential) KeylineTheme {") && block.contains("BioUnlockNoCredentialDialog(onOk = { appLockSetupNoCredential = false })"))
+        assertEquals("Set a screen lock first", BioUnlockCopy.NO_CREDENTIAL_TITLE)
+    }
 }

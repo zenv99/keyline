@@ -44,6 +44,9 @@ private fun shutdownApp() {
   Runtime.getRuntime().exit(0)
 }
 
+/** KeyLine: same Shutdown confirm dialog, opened from Settings → Help & about. */
+internal fun keylineShutdownAppAlert() = shutdownAppAlert()
+
 private fun shutdownAppAlert() {
   AlertManager.shared.showAlertDialogButtonsColumn(
     title = generalGetString(MR.strings.shutdown_alert_question),

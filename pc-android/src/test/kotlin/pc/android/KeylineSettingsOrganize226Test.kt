@@ -90,7 +90,7 @@ class KeylineSettingsOrganize226Test {
             "kl-set-biometric-unlock", "kl-set-privacy", "kl-set-extra-tor", "kl-set-hide-ip-relay", "kl-set-previews", "kl-set-notifications",
             "kl-set-disappearing", "kl-set-backup", "kl-set-transfer", "kl-set-restore",
             "kl-set-chat-data", "kl-set-get-connected", "kl-set-network", "kl-set-satellite",
-            "kl-set-appearance", "kl-set-all", "kl-set-about", "kl-set-legal",
+            "kl-set-appearance", "kl-set-calls", "kl-set-migrate-from", "kl-set-about", "kl-set-legal", "kl-set-developer", "kl-set-shutdown",
         )) {
             rule.onNodeWithTag(tag).performScrollTo().assertExists()
         }

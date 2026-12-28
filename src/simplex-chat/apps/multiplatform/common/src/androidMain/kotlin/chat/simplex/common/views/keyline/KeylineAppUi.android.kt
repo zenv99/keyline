@@ -43,6 +43,7 @@ import chat.simplex.common.views.database.showArchiveImportedWithErrorsAlert
 import chat.simplex.common.views.database.stopChatRunBlockStartChat
 import chat.simplex.common.views.helpers.DatabaseUtils
 import chat.simplex.common.views.helpers.defaultMigrationConfirmation
+import chat.simplex.common.views.migration.MigrateFromDeviceView
 import chat.simplex.common.views.migration.MigrateToDeviceView
 import chat.simplex.common.views.newchat.*
 import chat.simplex.common.views.onboarding.*
@@ -997,7 +998,11 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
         },
         onAppearance = { settingsModal { AppearanceView(it) } },
         onChatData = { settingsModal { chat.simplex.common.views.database.DatabaseView() } }, // 2.1: top-level Settings row
-        onAllSettings = { ModalManager.start.showModalCloseable { close -> SettingsView(chatModel, AppLock::setPerformLA, close) } },
+        // The All settings screen is gone; its options that had no other home are wired below, each opening the same screen as before.
+        onCallSettings = { settingsModal { CallSettingsView(it, showSettingsModal) } },
+        onMigrateFrom = { doWithAuth(generalGetString(MR.strings.auth_open_migration_to_another_device), generalGetString(MR.strings.auth_log_in_using_credential)) { ModalManager.fullscreen.showCustomModal { close -> MigrateFromDeviceView(close) } } },
+        onDeveloperTools = { settingsModal { DeveloperView(::doWithAuth) } },
+        onShutdown = { keylineShutdownAppAlert() },
         onAbout = { ModalManager.fullscreen.showCustomModal { close ->
           val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
           val plusStore = remember { pc.android.PlusLicenseStore(java.io.File(appCtx.noBackupFilesDir, "pc-plus"), pc.android.PrivateNumberActivity.plusWrapperFactory(appCtx)) }
@@ -1306,21 +1311,31 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
     }
     // One-time App lock question at the end of setup (fresh installs only). Never shown again once answered.
     val appLockAsk = remember { appPrefs.keylineAppLockSetupAsk.state }.value
+    var appLockSetupNoCredential by rememberSaveable { mutableStateOf(false) }
     val setupDone = remember { appPrefs.onboardingStage.state }.value == OnboardingStage.OnboardingComplete
     if (!hideIpPrompt && pc.android.home.AppLockSetupAsk.shouldShow(appLockAsk, setupDone)) KeylineTheme {
       fun answered() { appPrefs.keylineAppLockSetupAsk.set(pc.android.home.AppLockSetupAsk.DONE) }
       pc.android.home.AppLockSetupAskScreen(
         onTurnOn = {
           answered()
-          if (!appPrefs.performLA.get() && canUseSystemUnlock()) {
-            appPrefs.laNoticeShown.set(true)
-            appPrefs.laMode.set(LAMode.SYSTEM)
-            appPrefs.laLockDelay.set(BioUnlockCopy.EVERY_OPEN_SEC)
-            AppLock.setPerformLA(true)
+          if (!appPrefs.performLA.get()) {
+            if (canUseSystemUnlock()) {
+              appPrefs.laNoticeShown.set(true)
+              appPrefs.laMode.set(LAMode.SYSTEM)
+              // Dec 1, 2026: Once a day is the default delay when App lock is turned on.
+              appPrefs.laLockDelay.set(BioUnlockCopy.ONCE_A_DAY_SEC)
+              AppLock.setPerformLA(true)
+            } else {
+              // No screen lock on this phone: say so instead of silently leaving App lock off.
+              appLockSetupNoCredential = true
+            }
           }
         },
         onSkip = { answered() },
       )
+    }
+    if (appLockSetupNoCredential) KeylineTheme {
+      pc.android.home.BioUnlockNoCredentialDialog(onOk = { appLockSetupNoCredential = false })
     }
     if (hideIpPrompt) KeylineTheme {
       HideIpVpnPrompt(

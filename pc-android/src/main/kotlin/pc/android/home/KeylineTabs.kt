@@ -308,7 +308,7 @@ const val RESTORE_ROW_SUB = "Already have KeyLine? Open a backup file or transfe
 
 class SettingsActions(
     val onProfile: () -> Unit = {}, val onPlus: () -> Unit = {}, val onNotifications: () -> Unit = {},
-    val onNetwork: () -> Unit = {}, val onSatellite: () -> Unit = {}, val onPrivacy: () -> Unit = {}, val onAppearance: () -> Unit = {}, val onAllSettings: () -> Unit = {},
+    val onNetwork: () -> Unit = {}, val onSatellite: () -> Unit = {}, val onPrivacy: () -> Unit = {}, val onAppearance: () -> Unit = {},
     val onAbout: () -> Unit = {}, val onLegal: () -> Unit = {}, val onDonate: () -> Unit = {},
     val onTransfer: () -> Unit = {}, val onBackup: () -> Unit = {}, val onRestore: () -> Unit = {}, val onShowPreviews: (Boolean) -> Unit = {},
     val onAplusSocial: (() -> Unit)? = null,
@@ -335,6 +335,11 @@ class SettingsActions(
     val onBioUnlock: (BioUnlockChoice) -> Unit = {},
     /** 2.2.12: "Send feedback", the last row in Settings. Null hides the row. */
     val onSendFeedback: (() -> Unit)? = null,
+    /** Options moved out of the removed "All settings" screen (SimpleX SettingsView). Same screens and behavior as before. */
+    val onCallSettings: () -> Unit = {},
+    val onMigrateFrom: () -> Unit = {},
+    val onDeveloperTools: () -> Unit = {},
+    val onShutdown: () -> Unit = {},
 )
 
 /** 2.2.12: WhatsApp-style Settings: a short menu, each topic on its own page. */
@@ -342,7 +347,7 @@ enum class SettingsPage(val title: String, val sub: String, val tag: String) {
     PRIVACY("Privacy & security", "App lock, contact link", "kl-set-page-privacy"),
     NOTIFICATIONS("Notifications", "Previews, Instant mode", "kl-set-page-notifications"),
     NETWORK("Network", "Tor, relays, satellite", "kl-set-page-network"),
-    CHATS("Chats", "Disappearing messages, all settings", "kl-set-page-chats"),
+    CHATS("Chats", "Disappearing messages", "kl-set-page-chats"),
     APPEARANCE("Appearance", "Theme", "kl-set-page-appearance"),
     BACKUP("Backup & transfer", "Back up, restore, move phones", "kl-set-page-backup"),
     HELP("Help & about", "About, legal, feedback", "kl-set-page-help"),
@@ -448,6 +453,8 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions, paged: Boolean = fals
                 trailing = { Switch(ui.showPreviews, { a.onShowPreviews(it) },
                     colors = SwitchDefaults.colors(checkedThumbColor = KeylineColors.AccentInk, checkedTrackColor = KeylineColors.Accent), modifier = Modifier.testTag("kl-previews-switch")) })
             SettingRow(KeylineIcons.Battery, "Notifications (Advanced)", ui.notif.title, "kl-set-notifications", onClick = a.onNotifications)
+            // Was in All settings: call options, default ringtone and message sound.
+            SettingRow(Icons.Default.Phone, "Calls", "Ringtone, message sound and call options", "kl-set-calls", onClick = a.onCallSettings)
         }
         }
         if (show(SettingsPage.NETWORK)) {
@@ -478,7 +485,6 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions, paged: Boolean = fals
         if (flat) SectionHeader("Chats & media")
         Group {
             SettingRow(Icons.Default.DateRange, "Disappearing messages", "Allow disappearing messages only if your contact allows them.", "kl-set-disappearing", onClick = a.onDisappearingMessages, subMaxLines = 3)
-            SettingRow(Icons.Default.Build, "All settings", "Every option, including profiles and chat preferences", "kl-set-all", onClick = a.onAllSettings)
         }
         }
         if (show(SettingsPage.APPEARANCE)) {
@@ -494,6 +500,8 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions, paged: Boolean = fals
         Group {
             SettingRow(Icons.Default.Lock, "Back up my account", "Save an encrypted copy of your account", "kl-set-backup", onClick = a.onBackup)
             SettingRow(Icons.Default.Phone, "Transfer from old phone", "Move your KeyLine account from another device", "kl-set-transfer", onClick = a.onTransfer)
+            // Was in All settings: this phone sends the account to a new phone (asks to unlock first when App lock is on).
+            SettingRow(Icons.Default.Share, "Move to a new phone", "Send your account from this phone to a new one", "kl-set-migrate-from", onClick = a.onMigrateFrom, subMaxLines = 3)
             SettingRow(Icons.Default.Lock, RESTORE_ROW_TITLE, RESTORE_ROW_SUB, "kl-set-restore", onClick = a.onRestore)
             SettingRow(KeylineIcons.Chat, "Chat data", "Turn chats on or off, export, import or delete your chats", "kl-set-chat-data", onClick = a.onChatData, subMaxLines = 3)
         }
@@ -507,6 +515,10 @@ fun KeylineSettingsTab(ui: SettingsUi, a: SettingsActions, paged: Boolean = fals
             }
             SettingRow(Icons.Default.Info, "About KeyLine", null, "kl-set-about", onClick = a.onAbout)
             SettingRow(Icons.Default.List, "Legal & open-source credits", "Licenses and attributions", "kl-set-legal", onClick = a.onLegal)
+            // Was in All settings (under the version screen).
+            SettingRow(Icons.Default.Build, "Developer tools", null, "kl-set-developer", onClick = a.onDeveloperTools)
+            // Was in All settings. Asks to confirm first, same as before.
+            SettingRow(Icons.Default.Close, "Shut down KeyLine", "Stops notifications until you open KeyLine again", "kl-set-shutdown", onClick = a.onShutdown, subMaxLines = 3)
         }
         // 2.2.12: Send feedback is the very last item in Settings
         a.onSendFeedback?.let { open ->

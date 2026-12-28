@@ -34,4 +34,18 @@ class KeylineBackupProgressTest {
         val auth = db.substring(db.indexOf("fun authStopChat"), db.indexOf("private fun stopChat("))
         assertEquals("cancelled unlock clears the backup progress", 2, Regex("KeylineBackupRun\\.finish\\(\\)").findAll(auth).count())
     }
+
+    @Test fun repeated_taps_log_only_one_backup_start() {
+        // 2.2.49 log: two "backup start ok" lines per attempt. The guard must run before the start is logged.
+        KeylineBackupRun.finish()
+        var starts = 0
+        repeat(5) { if (KeylineBackupRun.tryStart()) starts++ }
+        assertEquals("five taps start one backup", 1, starts)
+        KeylineBackupRun.finish()
+        val root = generateSequence(File(".").absoluteFile) { it.parentFile }.first { File(it, "pc-android").isDirectory }
+        val ui = File(root, "src/simplex-chat/apps/multiplatform/common/src/androidMain/kotlin/chat/simplex/common/views/keyline/KeylineAppUi.android.kt").readText()
+        val export = ui.substring(ui.indexOf("private fun exportKeylineBackup("), ui.indexOf("private fun importKeylineBackupAndStart("))
+        assertTrue(export.indexOf("KeylineBackupRun.tryStart()") < export.indexOf("KeylineBackupLog.step(\"backup\", \"start\", true)"))
+        assertEquals("only one backup entry point", 1, Regex("""exportKeylineBackup\(""").findAll(ui).count() - 1)
+    }
 }
