@@ -472,10 +472,12 @@ fun authStopChat(m: ChatModel, progressIndicator: MutableState<Boolean>? = null,
           }
           is LAResult.Error -> {
             m.chatRunning.value = true
+            pc.android.home.KeylineBackupRun.finish()
             laFailedAlert()
           }
           is LAResult.Failed -> {
             m.chatRunning.value = true
+            pc.android.home.KeylineBackupRun.finish()
           }
         }
       }
@@ -499,6 +501,7 @@ private fun stopChat(m: ChatModel, progressIndicator: MutableState<Boolean>? = n
       onStop?.invoke()
     } catch (e: Error) {
       m.chatRunning.value = true
+      pc.android.home.KeylineBackupRun.finish()
       AlertManager.shared.showAlertMsg(generalGetString(MR.strings.error_stopping_chat), e.toString())
     } finally {
       progressIndicator?.value = false

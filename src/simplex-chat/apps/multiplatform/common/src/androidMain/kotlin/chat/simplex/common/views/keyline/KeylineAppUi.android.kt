@@ -916,6 +916,9 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
     val archive = chatArchiveFile.value
     if (archive != null && to != null) copyFileToFile(File(archive), to) {}
     if (archive != null) { File(archive).delete(); chatArchiveFile.value = null }
+    // Saved or cancelled: the backup is over.
+    backupProgress.value = false
+    pc.android.home.KeylineBackupRun.finish()
   }
   // Plus unlock UI is kept in src/plus and is not compiled into the customer APK.
   val plusStatus = remember { mutableStateOf<String?>(null) }.value
@@ -1324,8 +1327,18 @@ private fun exportKeylineBackup(
     onError("Use at least 8 characters and type it twice.")
     return
   }
+  // Next release: show "Saving…" right away and ignore more taps until this backup ends.
+  if (!pc.android.home.KeylineBackupRun.tryStart()) return
+  progress.value = true
+  pc.android.home.KeylineBackupRun.watch(progress)
+  val report: (String) -> Unit = { msg ->
+    progress.value = false
+    pc.android.home.KeylineBackupRun.finish()
+    onError(msg)
+  }
   val stopped = chatModel.chatRunning.value == false
-  stopChatRunBlockStartChat(stopped, chatLastStart, progress) {
+  // A separate indicator: stopping and starting chat clears the one it is given, which hid "Saving…".
+  stopChatRunBlockStartChat(stopped, chatLastStart, mutableStateOf(false)) {
     try {
       pc.android.home.KeylineBackupLog.bind(androidAppContext)
       pc.android.home.KeylineBackupLog.step("backup", "start", true)
@@ -1334,7 +1347,7 @@ private fun exportKeylineBackup(
       if (initialRandom || current != passphrase) {
         if (current.isEmpty() && !initialRandom) {
           pc.android.home.KeylineBackupLog.step("backup", "password", false, "chats")
-          onError("KeyLine couldn't find your current account password on this phone, so it can't lock a new backup password. Try again after unlocking KeyLine.")
+          report("KeyLine couldn't find your current account password on this phone, so it can't lock a new backup password. Try again after unlocking KeyLine.")
           return@stopChatRunBlockStartChat true
         }
         // Save the current settings into the database before the password change closes it. After the change the
@@ -1345,7 +1358,7 @@ private fun exportKeylineBackup(
         if (!settingsSaved) {
           Log.e(TAG, "keyline backup: settings not saved")
           pc.android.home.KeylineBackupLog.step("backup", "settings", false, "chats")
-          onError("Couldn't save the backup. Try again.")
+          report("Couldn't save the backup. Try again.")
           return@stopChatRunBlockStartChat true
         }
         val err = try {
@@ -1357,7 +1370,7 @@ private fun exportKeylineBackup(
         }
         if (err != null) {
           pc.android.home.KeylineBackupLog.step("backup", "password", false, "chats")
-          onError("Couldn't set the backup password. ${err.string}")
+          report("Couldn't set the backup password. ${err.string}")
           if (stopped) reopenChatDatabaseIfChanged()
           return@stopChatRunBlockStartChat true
         }
@@ -1381,7 +1394,7 @@ private fun exportKeylineBackup(
       if (problem != null) {
         Log.e(TAG, "keyline backup incomplete")
         pc.android.home.KeylineBackupLog.note("backup", "write", pc.android.home.KeylineFullBackup.zipSummary(File(archiveFile)))
-        onError(problem)
+        report(problem)
         return@stopChatRunBlockStartChat true
       }
       // 2.2.49 (HOSS): the finished file must pass the same password check restore uses, or it is not offered.
@@ -1389,7 +1402,7 @@ private fun exportKeylineBackup(
       if (finished != pc.android.home.KeylineBackupPasswordCheck.Result.OK) {
         pc.android.home.KeylineBackupLog.step("backup", "check", false, "chats")
         pc.android.home.KeylineBackupLog.note("backup", "check", finished.name.lowercase().replace('_', '-') + " " + pc.android.home.KeylineFullBackup.zipSummary(File(archiveFile)))
-        onError(pc.android.home.KeylineBackupCheck.EXPORT_FAILED)
+        report(pc.android.home.KeylineBackupCheck.EXPORT_FAILED)
         return@stopChatRunBlockStartChat true
       }
       pc.android.home.KeylineBackupLog.step("backup", "check", true, "chats")
@@ -1403,7 +1416,7 @@ private fun exportKeylineBackup(
       withLongRunningApi { saveLauncher.launch(archiveFile.substringAfterLast(File.separator)) }
     } catch (e: Throwable) {
       pc.android.home.KeylineBackupLog.fail("backup", "archive", e, "chats")
-      onError(e.message ?: "Couldn't export the backup.")
+      report(e.message ?: "Couldn't export the backup.")
     } finally {
       // If chat was already stopped, nothing starts it again here, so reopen the database now.
       if (stopped) reopenChatDatabaseIfChanged()

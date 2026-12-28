@@ -236,3 +236,28 @@ private fun PassField(label: String, value: String, onValue: (String) -> Unit, t
         )
     }
 }
+
+/**
+ * Next release: one backup at a time. The first tap starts it; later taps are ignored until the save screen
+ * returns (saved or cancelled) or the backup fails.
+ */
+object KeylineBackupRun {
+    private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** True when this tap may start a backup. */
+    fun tryStart(): Boolean = running.compareAndSet(false, true)
+
+    fun finish() {
+        running.set(false)
+        val p = progress
+        progress = null
+        if (p != null) android.os.Handler(android.os.Looper.getMainLooper()).post { p.value = false }
+    }
+
+    fun isRunning(): Boolean = running.get()
+
+    @Volatile private var progress: androidx.compose.runtime.MutableState<Boolean>? = null
+
+    /** The backup screen's progress flag, so a cancelled unlock prompt can clear it. */
+    fun watch(p: androidx.compose.runtime.MutableState<Boolean>) { progress = p }
+}
