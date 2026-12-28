@@ -633,8 +633,17 @@ fun GnJmpSignupScreen(
     loadInviteCode: (suspend () -> String?)? = null,
     /** 2.2.38: opens the share sheet with the invite text. The order stays saved. */
     onInvite: (String) -> Unit = {},
+    /**
+     * 2.2.52: second line. Asks the existing line's JMP account for its extra-line code. Returns the code, or null when the
+     * line is offline or JMP gives no code. Null lambda = not a second line.
+     */
+    loadExtraLineCode: (suspend () -> String?)? = null,
 ) {
     val phoneOnline = rememberPhoneOnline()
+    // 2.2.52: extra-line code fetched from the existing line (second line only).
+    var extraLineCode by remember(tel.e164) { mutableStateOf<String?>(null) }
+    var extraLineTried by remember(tel.e164) { mutableStateOf(loadExtraLineCode == null) }
+    val extraLineNow by rememberUpdatedState(extraLineCode)
     val phoneOnlineNow by rememberUpdatedState(phoneOnline)
     var step by remember(tel.e164) { mutableStateOf(previewStep) }
     // 2.2.39: a friend's code saved from an invite link (if any) replaces KeyLine's own code until sign-up.
@@ -643,6 +652,13 @@ fun GnJmpSignupScreen(
     val friendCode = remember(tel.e164) { inviteStore.code() }
     var codeRemoved by remember(tel.e164) { mutableStateOf(false) }
     val values = remember(tel.e164) { mutableStateMapOf<String, List<String>>().apply { previewStep?.form?.initialValues()?.let { putAll(it) }; JmpGuide.applyOwnerCode(previewStep?.form, this, false, friendCode) } }
+    LaunchedEffect(tel.e164, loadExtraLineCode != null) {
+        val load = loadExtraLineCode ?: return@LaunchedEffect
+        val c = runCatching { load() }.getOrNull()?.trim()?.takeIf { JmpGuide.isExtraLineCode(it) }
+        extraLineCode = c
+        extraLineTried = true
+        if (c != null) JmpGuide.applyExtraLineCode(step?.form, values, c, codeRemoved)
+    }
     var busy by remember(tel.e164) { mutableStateOf(false) }
     var waiting by remember(tel.e164) { mutableStateOf(!ready && previewStep == null && savedPayUrl.isBlank()) }
     var connectTries by remember(tel.e164) { mutableStateOf(0) }
@@ -665,7 +681,7 @@ fun GnJmpSignupScreen(
         JmpGuide.depositIn(step)?.let { d -> if (d != liveDeposit) { liveDeposit = d; onDepositNow(d) } }
     }
     val scope = rememberCoroutineScope()
-    fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values); JmpGuide.applyOwnerCode(s.form, values, codeRemoved, inviteStore.code()) }
+    fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values); JmpGuide.applyOwnerCode(s.form, values, codeRemoved, inviteStore.code()); JmpGuide.applyExtraLineCode(s.form, values, extraLineNow, codeRemoved) }
     fun go(action: CmdAction?) {
         if (inflight) return
         val prev = step
@@ -828,6 +844,11 @@ fun GnJmpSignupScreen(
                     GetNumberCosts.depositLines(deposit, tel.extra).forEach { Small(it) }
                 }
                 if (f.name == "activation_method") JmpDealCard("kl-gn-jmp-deal", unlocked = true)
+                // 2.2.52: second line. Say whether the extra-line code was filled in, or that it couldn't be.
+                if (loadExtraLineCode != null && extraLineTried) {
+                    if (extraLineCode != null) Small(PhoneLinkCopy.EXTRA_LINE_CODE_FILLED, "kl-gn-extra-line-filled")
+                    else Small(PhoneLinkCopy.EXTRA_LINE_CODE_NONE, "kl-gn-extra-line-none")
+                }
                 Question(f, values, onCodeRemoved = { codeRemoved = true; inviteStore.markRemoved() }) {
                     if (qi < questions.lastIndex) qi++ else s.primary?.let { a -> if (s.form?.missing(values)?.isEmpty() != false) go(a) }
                 }

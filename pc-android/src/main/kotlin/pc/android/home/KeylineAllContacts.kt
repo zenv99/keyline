@@ -196,7 +196,7 @@ fun ShowPhoneContactsExplainer(onAllow: () -> Unit, onNotNow: () -> Unit) {
         onDismissRequest = onNotNow,
         containerColor = KeylineColors.Surface,
         title = { Text("Show phone contacts?", color = KeylineColors.Text) },
-        text = { Text("KeyLine reads them on this phone only. They are never uploaded.", color = KeylineColors.Muted) },
+        text = { Text("Private on your device only. We never collect or upload your contacts.", color = KeylineColors.Muted) },
         confirmButton = { TextButton(onAllow, Modifier.testTag("kl-contact-phone-allow")) { Text("Allow", color = KeylineColors.Accent) } },
         dismissButton = { TextButton(onNotNow, Modifier.testTag("kl-contact-phone-not-now")) { Text("Not now", color = KeylineColors.Muted) } },
         modifier = Modifier.testTag("kl-contact-phone-explainer"),

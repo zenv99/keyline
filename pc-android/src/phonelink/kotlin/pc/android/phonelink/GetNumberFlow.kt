@@ -178,6 +178,23 @@ object JmpGuide {
         else -> f.title
     }
 
+    /** 2.2.52: JMP's extra-line code shape ("p" + a reusable-code shape), from the existing line's "subaccount" answer. */
+    private val EXTRA_LINE_SHAPE = Regex("^pB[A-Z2-7]{7}$")
+    fun isExtraLineCode(s: String?): Boolean = s != null && EXTRA_LINE_SHAPE.matches(s)
+
+    /**
+     * 2.2.52: puts the extra-line code from the user's existing line in JMP's "code" field (optional or the required
+     * pay-with-a-code step), unless the user removed it or typed a different code. It replaces KeyLine's own code or a
+     * friend's code, because it links the new line to the existing JMP balance. Visible and editable.
+     */
+    fun applyExtraLineCode(form: DataForm?, values: MutableMap<String, List<String>>, code: String?, removed: Boolean) {
+        if (!isExtraLineCode(code) || removed) return
+        val f = form?.fields?.firstOrNull { it.name == "code" && it.type == FieldType.TEXT_SINGLE } ?: return
+        val cur = values["code"].orEmpty().firstOrNull { it.isNotBlank() }
+        if (cur != null && cur != OWNER_CODE && !isReusableCode(cur) && cur != code) return
+        values["code"] = listOf(code!!)
+    }
+
     /** JMP's payment page for this step (its card page), if any. */
     fun payLink(step: CommandStep?): String? {
         if (step == null || step.done) return null

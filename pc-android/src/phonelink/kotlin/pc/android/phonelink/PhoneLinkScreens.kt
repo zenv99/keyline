@@ -293,6 +293,8 @@ fun PhoneLinkCheckoutScreen(
         }
         payButton(plan)
         codeBox()
+        // 2.2.52: the same short benefits list as Step 2.
+        PlCard("kl-pl-checkout-benefits") { PhoneLinkCopy.CONNECT_BENEFITS.forEachIndexed { i, b -> Bullet(b, "kl-pl-benefit-$i") } }
         Small(PhoneLinkCopy.PAY_NOTE, "kl-pl-pay-note")
         jmpOnce()
         // 2.2.33 HOSS P0-3: Featured promo slot hidden on Phone Link (its links left KeyLine).
@@ -495,13 +497,16 @@ fun JmpActivateScreen(
         } else {
             Body(PhoneLinkCopy.SETUP_INTRO, "kl-pl-setup-intro")
             // 2.2.33 HOSS P1-2: pitch only on the unlock screen.
-            StepCard(1, PhoneLinkCopy.STEP1_TITLE, PhoneLinkCopy.STEP1_SUB, "kl-pl-step1", done = active != null) {
-                if (active != null) Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
-                else Primary(PhoneLinkCopy.GET_PHONE_LINK, "kl-pl-get", onClick = onGetPhoneLink)
-            }
-            StepCard(2, PhoneLinkCopy.STEP2_TITLE, PhoneLinkCopy.STEP2_SUB, "kl-pl-step2") {
+            // 2.2.52: Step 1 = Get a number (opens directly, no KeyLine payment first). Step 2 = Connect Phone Link.
+            StepCard(1, PhoneLinkCopy.STEP1_TITLE, PhoneLinkCopy.STEP1_SUB, "kl-pl-step1") {
                 Secondary(PhoneLinkCopy.GET_NUMBER, "kl-pl-go-jmp", onClick = onGetNumber)
                 Secondary(PhoneLinkCopy.NEW_MOVE_BUTTON, "kl-pl-move", onMoveNumber)
+            }
+            StepCard(2, PhoneLinkCopy.STEP2_TITLE, PhoneLinkCopy.STEP2_SUB, "kl-pl-step2", done = active != null) {
+                // 2.2.52: why Phone Link is worth paying for.
+                PhoneLinkCopy.CONNECT_BENEFITS.forEachIndexed { i, b -> Bullet(b, "kl-pl-benefit-$i") }
+                if (active != null) Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
+                else Primary(PhoneLinkCopy.GET_PHONE_LINK, "kl-pl-get", onClick = onGetPhoneLink)
             }
         }
         // 2.2.31: Join a teammate's shared Phone Link line (business / team line).

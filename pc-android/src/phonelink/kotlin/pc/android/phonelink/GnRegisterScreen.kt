@@ -25,10 +25,16 @@ import pc.android.phonelink.jmp.JmpTel
  */
 
 const val REG_PRICE_CAPTION = "$2.00/mo KeyLine + $4.99/mo JMP"
+/** 2.2.52: shown instead of [REG_PRICE_CAPTION] when KeyLine is already unlocked. */
+const val REG_PRICE_CAPTION_UNLOCKED = "KeyLine unlocked · $4.99/mo JMP"
+/** 2.2.52: shown when KeyLine is unlocked and this phone already has a JMP line. */
+const val REG_PRICE_CAPTION_EXTRA_LINE = "KeyLine unlocked · $2.45/mo extra line on JMP"
 const val REG_MODE_NEW = "Get a new number"
 const val REG_MODE_MOVE = "Move my number"
 const val REG_PIN_HELP = "Transfer PIN: in your carrier's app, or ask support."
 const val REG_SUBMIT = "Continue"
+/** 2.2.52: the Continue button when adding an extra line with KeyLine unlocked. */
+const val REG_SUBMIT_EXTRA_LINE = "Get another for $2.45/mo"
 const val REG_AFTER_PAY = "Paste the code from the payment page."
 const val REG_PICK_FIRST = "Pick a number first."
 const val REG_EMAIL_BAD = "Enter your email."
@@ -129,6 +135,8 @@ fun GnRegForm(
     onName: ((String) -> Unit)? = null,
     /** 2.2.31 HOSS note: forgets the saved name and email (PhoneLinkProfileStore.clear). Shown only when something is saved. */
     onClearSaved: (() -> Unit)? = null,
+    /** 2.2.52: this phone already has a JMP line, so this is an extra line ($2.45/mo on JMP). */
+    extraLine: Boolean = false,
 ) = Column(Modifier.fillMaxWidth().testTag("kl-reg-form"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     var localError by remember { mutableStateOf<String?>(null) }
     if (move) {
@@ -156,12 +164,17 @@ fun GnRegForm(
             Text(PhoneLinkCopy.REG_CLEAR_SAVED, color = KeylineColors.Muted, fontWeight = FontWeight.SemiBold)
         }
     }
-    Small(REG_PRICE_CAPTION, "kl-reg-price")
+    // 2.2.52: someone who already unlocked KeyLine only pays JMP.
+    Small(when {
+        extraLine && !move && unlocked -> REG_PRICE_CAPTION_EXTRA_LINE
+        unlocked -> REG_PRICE_CAPTION_UNLOCKED
+        else -> REG_PRICE_CAPTION
+    }, "kl-reg-price")
     if (working) Text(PhoneLinkCopy.ONB_WORKING, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-reg-working"))
     (localError ?: error)?.let { Text(it, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-reg-error")) }
     if (error != null && errorCode != null && debugBuild()) Text("Code: " + errorCode, color = KeylineColors.Muted, fontSize = 12.sp, modifier = Modifier.testTag("kl-reg-code"))
     if (error != null && onShareLog != null && debugBuild()) TextButton(onShareLog, Modifier.testTag("kl-reg-share-log")) { Text(PhoneLinkCopy.ONB_SHARE_LOG, color = KeylineColors.Accent) }
-    Primary(REG_SUBMIT, "kl-reg-submit", enabled = !working) {
+    Primary(if (extraLine && !move && unlocked) REG_SUBMIT_EXTRA_LINE else REG_SUBMIT, "kl-reg-submit", enabled = !working) {
         localError = when {
             move && (GnRegMemory.moveTel.count { it.isDigit() } < 10 || GnRegMemory.pin.isBlank()) -> REG_MOVE_BAD
             picked == null -> REG_PICK_FIRST

@@ -836,3 +836,18 @@ object JmpMediaActions {
         }.getOrDefault(false)
     }
 }
+
+/**
+ * 2.2.52: the newest outgoing text in a thread ([list] sorted oldest first), counting a hidden caption record as part of
+ * its picture. Null when nothing was sent in the thread.
+ */
+internal fun newestOutgoing(list: List<pc.android.phonelink.jmp.JmpText>, hiddenCaptions: Set<String>): pc.android.phonelink.jmp.JmpText? =
+    list.lastOrNull { it.out && it.id !in hiddenCaptions }
+
+/** 2.2.52: true only when the newest outgoing text (or its hidden caption) failed. A newer sent text clears the top banner. */
+internal fun newestOutFailed(list: List<pc.android.phonelink.jmp.JmpText>, hiddenCaptions: Set<String>): Boolean {
+    val last = newestOutgoing(list, hiddenCaptions) ?: return false
+    if (last.state == pc.android.phonelink.jmp.JmpText.State.FAILED) return true
+    val cap = captionRecordOf(list, last.id) ?: return false
+    return cap.id in hiddenCaptions && cap.state == pc.android.phonelink.jmp.JmpText.State.FAILED
+}

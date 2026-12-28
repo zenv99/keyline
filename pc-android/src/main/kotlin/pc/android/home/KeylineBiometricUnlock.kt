@@ -55,7 +55,7 @@ object BioUnlockCopy {
 
     const val OFF_TITLE = "Turn off biometric unlock?"
     // 14.1 Legal (30 Nov 2026): final off-toggle body.
-    const val OFF_BODY = "Recommended. Encryption can't protect your chats if someone has your phone unlocked."
+    const val OFF_BODY = "Turning off App lock also removes your app passcode and self-destruct passcode, if set."
     const val OFF_CONFIRM = "Turn off"
     const val OFF_DISMISS = "Keep on"
 

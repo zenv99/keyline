@@ -131,7 +131,7 @@ class KeylineBiometricUnlock226Test {
         assertFalse(BioUnlockCopy.SUB_ONCE_A_DAY.contains("stricter in lock settings"))
         assertEquals("You can make it stricter in lock settings.", BioUnlockCopy.SUB_ONCE_A_DAY_DROPPED)
         assertEquals("Turn off biometric unlock?", BioUnlockCopy.OFF_TITLE)
-        assertEquals("Recommended. Encryption can't protect your chats if someone has your phone unlocked.", BioUnlockCopy.OFF_BODY)
+        assertEquals("Turning off App lock also removes your app passcode and self-destruct passcode, if set.", BioUnlockCopy.OFF_BODY)
         assertEquals("Turn off", BioUnlockCopy.OFF_CONFIRM)
         assertEquals("Keep on", BioUnlockCopy.OFF_DISMISS)
         assertFalse(BioUnlockCopy.OFF_BODY.contains("SimpleX") || BioUnlockCopy.OFF_BODY.contains("simplex"))

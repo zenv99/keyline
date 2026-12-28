@@ -376,9 +376,12 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
             }
         }
         if (noNumber) NeedNumberBanner(onPickNumber)
-        else if (list.any { it.out && it.state == JmpText.State.FAILED }) {
-            // 2.2.38: the newest refused text's reason replaces the generic banner.
-            val why = list.lastOrNull { it.out && it.state == JmpText.State.FAILED && failReasons[it.id] != null }?.let { failReasons[it.id] }
+        // 2.2.52: the top banner follows the newest outgoing text only. Once a newer text goes through, the banner clears;
+        // an older failed bubble keeps its own note and tap-to-retry.
+        else if (newestOutFailed(list, hiddenCaptions)) {
+            val lastOut = newestOutgoing(list, hiddenCaptions)!!
+            // 2.2.38: the refused text's reason replaces the generic banner.
+            val why = failReasons[lastOut.id] ?: captionRecordOf(list, lastOut.id)?.takeIf { it.id in hiddenCaptions && it.state == JmpText.State.FAILED }?.let { failReasons[it.id] }
             Text(why?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED_BANNER, color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-send-failed"))
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {

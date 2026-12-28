@@ -122,7 +122,7 @@ class Keyline233CarrierCallsAndReferralsTest {
         val src = src("src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkEntry.kt")
         val block = src.substringAfter("onInviteKeyline = {").substringBefore("})\n")
         assertTrue(block.contains("Intent.ACTION_SEND"))
-        assertTrue(block.contains("Intent.createChooser"))
+        assertTrue(block.contains("Intent.createChooser") || block.contains("inviteChooser"))   // 2.2.52: inviteChooser wraps createChooser
         assertFalse(block.contains("ACTION_SENDTO"))
         assertFalse(block.contains("jmp.send"))
         assertFalse(block.contains("smsto"))

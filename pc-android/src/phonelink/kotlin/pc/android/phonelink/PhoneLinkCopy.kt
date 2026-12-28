@@ -6,6 +6,9 @@ package pc.android.phonelink
  * anything implying 911 works or that the line works for bank or verification codes.
  */
 object PhoneLinkCopy {
+    // 2.2.52: second line (an extra line on the existing JMP balance).
+    const val EXTRA_LINE_CODE_FILLED = "Your extra line code is filled in."
+    const val EXTRA_LINE_CODE_NONE = "Couldn't get your extra line code. You can continue as usual."
     // ---- Prices and links (test mode until Owner's go) ----
     const val PRICE = "$17.99"   // yearly; Owner 6:40 PM (was $9.99)
     /** Stripe sandbox Payment Link (TEST mode, no real money): plink_1UhmxVDWcPAzsZef5I2p0myB, price_1UhmxQDWcPAzsZefSP276Krs. */
@@ -69,10 +72,20 @@ object PhoneLinkCopy {
     const val SIGN_OUT_PENDING_ASK = "Remove this sign-in from this phone?"
     const val CANCEL = "Cancel"
     const val SETUP_INTRO = "Call and text regular phones."
-    const val STEP1_TITLE = "Unlock Phone Link"
-    const val STEP1_SUB = "From $2.00/mo."   // changed for 14.1 (Owner 6:35/6:40/6:45 PM prices)
-    const val STEP2_TITLE = "Add a number"
-    const val STEP2_SUB = "New or moved. $4.99/mo, paid to JMP."
+    // 2.2.52: setup order flipped. Step 1 is now Get a number, Step 2 is Connect Phone Link.
+    const val STEP1_TITLE = "Get a number"
+    const val STEP1_SUB = "New or moved. $4.99/mo, paid to JMP."
+    const val STEP2_TITLE = "Connect Phone Link"
+    const val STEP2_SUB = "Brings the phone number into KeyLine's easy-to-use app. From $2.00/mo."
+    /** 2.2.52: short benefits list on Step 2 (Connect Phone Link) and the Phone Link upgrade page. */
+    val CONNECT_BENEFITS: List<String> = listOf(
+        "All-in-one app: calls, texts, voicemails, and private chats in one clean inbox",
+        "Number Lock: protects the phone number from SIM-swap and unauthorized transfers",
+        "Multiple lines, one unlock: add extra numbers ($2.45/mo each) with no extra KeyLine fee",
+        "Move or pick a number: bring an existing US/Canada number or get a new one",
+        "Unlimited international texts + voicemail transcripts",
+        "Private on-device backups: contacts and lines stay on your device",
+    )
     const val ALREADY_HAVE_JMP = "Already have a JMP account? Sign in"
     const val ACTIVE_NUMBERS = "Phone numbers"
     const val ADD_ANOTHER_NUMBER = "Add a number"
@@ -254,9 +267,9 @@ object PhoneLinkCopy {
     // Contacts (owner OK, Dec 17, 2026 9:14 AM). On the phone only.
     const val CONTACTS_CHOOSE = "Choose contact"
     const val CONTACTS_SHOW_NAMES = "Show names"
-    const val CONTACTS_STAY = "Contacts stay on your phone."
+    const val CONTACTS_STAY = "Private on your device only."
     const val CONTACTS_ASK_TITLE = "Show contact names?"
-    const val CONTACTS_ASK_BODY = "See names on your texts and calls. Contacts stay on your phone."
+    const val CONTACTS_ASK_BODY = "Private on your device only. We never collect or upload your contacts."
     const val CONTACTS_ALLOW = "Allow"
     const val CONTACTS_NOT_NOW = "Not now"
     const val SIGNIN_JID = "Account ID"
@@ -739,3 +752,13 @@ object UsOnePricePath {
     const val PRICE_PLACEHOLDER = "PRICE_PENDING_QUOTE"
     const val TITLE = "US: one price, number included"
 }
+
+/**
+ * 2.2.52: the share sheet for "Invite to KeyLine". Start it from the screen's own context (the Activity).
+ * When [fromActivity] is false the context is not an Activity (for example the app context), and Android refuses to
+ * open a screen from it unless the intent carries FLAG_ACTIVITY_NEW_TASK.
+ */
+fun inviteChooser(send: android.content.Intent, fromActivity: Boolean): android.content.Intent =
+    android.content.Intent.createChooser(send, PhoneLinkCopy.INVITE_KEYLINE).also {
+        if (!fromActivity) it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }

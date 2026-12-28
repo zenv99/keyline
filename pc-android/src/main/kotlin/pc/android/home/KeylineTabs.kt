@@ -786,9 +786,7 @@ fun ProfileQrSheet(me: MeUi, initialTab: ProfileSheetTab = ProfileSheetTab.MY_QR
                 if (onEditProfile != null) TextButton(onEditProfile, modifier = Modifier.testTag("kl-edit-profile")) {
                     Text(if (me.avatar == null) "Add photo / edit name" else "Change photo / edit name", color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CopyChip("ID " + me.keylineId, "kl-copy-id") { onCopy("KeyLine ID", me.keylineId) }
-                }
+                // 2.2.52: no copyable "ID +0 ..." chip. A KeyLine ID can't be typed in to connect, so only the invite link / QR is shared.
                 // 2.2: One-time / Forever switch above the QR code
                 if (onTurnOnForever != null) Row(Modifier.clip(CircleShape).background(KeylineColors.SurfaceHigh).padding(4.dp).testTag("kl-link-kind")) {
                     listOf(false to "One-time", true to "Forever").forEach { (isForever, label) ->

@@ -89,7 +89,10 @@ class KeylineHomeTest {
         rule.onNodeWithTag("kl-copy-handle").assertDoesNotExist()
         rule.onNodeWithTag("kl-visibility").assertDoesNotExist()
         rule.onAllNodesWithText("username", substring = true, ignoreCase = true).assertCountEquals(0)
-        rule.onNodeWithTag("kl-copy-id").performScrollTo().performClick(); assertEquals(listOf("KeyLine ID"), copied)
+        // 2.2.52: the copyable "ID +0 ..." chip is gone; only the invite link / QR is shared.
+        rule.onNodeWithTag("kl-copy-id").assertDoesNotExist()
+        rule.onAllNodesWithText("ID +0", substring = true).assertCountEquals(0)
+        assertTrue(copied.isEmpty())
         rule.onNodeWithTag("kl-sheet-tab-scan").performClick()
         rule.onNodeWithText("camera-slot").assertExists()
     }

@@ -445,7 +445,9 @@ object PhoneLinkEntry {
                             type = "text/plain"
                             putExtra(android.content.Intent.EXTRA_TEXT, pc.android.phonelink.PhoneLinkCopy.INVITE_KEYLINE_TEXT)
                         }
-                        runCatching { ctx.startActivity(android.content.Intent.createChooser(send, pc.android.phonelink.PhoneLinkCopy.INVITE_KEYLINE)) }
+                        // 2.2.52: open the share sheet from the screen's own context. The app context needs FLAG_ACTIVITY_NEW_TASK,
+                        // and without it Android refused to open the sheet (silently, because the error was caught).
+                        runCatching { actCtx.startActivity(pc.android.phonelink.inviteChooser(send, actCtx is android.app.Activity)) }
                     })
             }
             5 -> {
@@ -645,6 +647,8 @@ object PhoneLinkEntry {
                                     license = runCatching { store.current() }.getOrNull(); linkError = false; jmp.start(); regContinue() } } },
                                 onShareLog = shareLogHook,
                                 onChangeNumber = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "", jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = "")) },
+                                // 2.2.52: a phone that already has a JMP line is adding an extra line ($2.45/mo on JMP).
+                                extraLine = savedLines.isNotEmpty(),
                             )
                             }
                         })
@@ -672,6 +676,8 @@ object PhoneLinkEntry {
                             val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, pc.android.phonelink.PhoneLinkCopy.referShareText(code)) }
                             runCatching { ctx.startActivity(android.content.Intent.createChooser(send, pc.android.phonelink.PhoneLinkCopy.REFER_TITLE)) }
                         },
+                        // 2.2.52: second line. Ask the existing line for its extra-line code and fill it into JMP's code step.
+                        loadExtraLineCode = if (savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move) ({ extraLineCodeFrom(ctx, savedLines, activeLineId) }) else null,
                         savedPayUrl = gn.jmpPayUrl, payOpened = gn.jmpPayOpened,
                         onPayUrl = { u -> if (u != gn.jmpPayUrl) saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayUrl = u)) },
                         savedDeposit = gn.jmpDeposit,
@@ -856,4 +862,19 @@ object PhoneLinkEntry {
         if (line != null) pendingOpen.value = OpenTarget(line.id, thread, false)
         openRequest.value = true
     }
+}
+
+/**
+ * 2.2.52: second line. Asks an existing line that is connected for its extra-line code (JMP "subaccount"), trying the active
+ * line first. Returns the code, or null when no existing line is connected or JMP gives no code. The code is never logged.
+ */
+internal suspend fun extraLineCodeFrom(ctx: android.content.Context, lines: List<pc.android.phonelink.jmp.JmpLine>, activeId: String): String? {
+    val order = lines.sortedByDescending { it.id == activeId }
+    for (l in order) {
+        val c = runCatching { JmpRuntime.clientFor(ctx, l.id) }.getOrNull() ?: continue
+        if (c.status.value != JmpClient.Status.ONLINE) continue
+        val code = runCatching { pc.android.phonelink.JmpCodeExtract.lineCode(c.command(JmpNodes.SUBACCOUNT)) }.getOrNull()
+        if (code != null) return code
+    }
+    return null
 }
