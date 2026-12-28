@@ -66,7 +66,29 @@ object KeylineContactMedia {
   }
 
   /** Reads one content type for this chat from the database. Quiet: no alert on failure (the in-memory list stays). */
-  suspend fun fetchFromDb(chat: Chat, tag: MsgContentTag?): List<ChatItem> = fetchPage(chat, tag, ChatPagination.Last(PAGE))
+  suspend fun fetchFromDb(chat: Chat, tag: MsgContentTag?): List<ChatItem> =
+    fetchAllPages(PAGE) { pg -> fetchPage(chat, tag, pg) }
+
+  /**
+   * 2.2.50: reads every item of one content type, not only the [page] most recent. Starts with the newest page and
+   * keeps reading older pages until a short page comes back, so the media count and total size include all media.
+   */
+  suspend fun fetchAllPages(page: Int, fetch: suspend (ChatPagination) -> List<ChatItem>): List<ChatItem> {
+    val all = LinkedHashMap<Long, ChatItem>()
+    var current = fetch(ChatPagination.Last(page))
+    current.forEach { all[it.id] = it }
+    var rounds = 0
+    while (current.size >= page && rounds < 2000) {
+      val oldest = current.minByOrNull { it.id } ?: break
+      val older = fetch(ChatPagination.Before(oldest.id, page))
+      val before = all.size
+      older.forEach { all[it.id] = it }
+      if (older.size < page || all.size == before) break
+      current = older
+      rounds++
+    }
+    return all.values.toList()
+  }
 
   /** One page of this chat's items from the database (any pagination). Quiet: no alert on failure. */
   suspend fun fetchPage(chat: Chat, tag: MsgContentTag?, pagination: ChatPagination): List<ChatItem> {

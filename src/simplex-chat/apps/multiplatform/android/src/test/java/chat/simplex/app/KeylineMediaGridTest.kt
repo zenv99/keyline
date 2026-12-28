@@ -57,6 +57,30 @@ class KeylineMediaGridTest {
     CIDirection.DirectRcv(), CIMeta.getSample(id, kotlinx.datetime.Instant.fromEpochSeconds(1_764_000_000 + id), "", CIStatus.RcvRead(), itemTimed = timed),
     CIContent.RcvMsgContent(mc), reactions = listOf(), file = file)
 
+  // ---- 2.2.50: all media, not only the 500 most recent of each type ----
+
+  @Test fun total_includes_media_older_than_the_first_page() = kotlinx.coroutines.runBlocking {
+    val mb = 1024L * 1024L
+    val all = (1L..1234L).map { id ->
+      media(id, CIFile.getSample(fileId = id, fileName = "p$id.jpg", fileSize = mb, filePath = null, fileStatus = CIFileStatus.RcvComplete), MsgContent.MCImage("", ""))
+    }
+    val newestFirst = all.sortedByDescending { it.id }
+    var calls = 0
+    val read = KeylineContactMedia.fetchAllPages(500) { pg ->
+      calls++
+      when (pg) {
+        is ChatPagination.Last -> newestFirst.take(pg.count)
+        is ChatPagination.Before -> newestFirst.filter { it.id < pg.chatItemId }.take(pg.count)
+        else -> emptyList()
+      }
+    }
+    assertEquals(1234, read.distinctBy { it.id }.size)
+    assertEquals(3, calls)
+    assertEquals("1.2 GB", keylineMediaSizeText(keylineMediaTotalBytes(read)))
+    // The old single read stopped at 500.
+    assertEquals(500, newestFirst.take(500).size)
+  }
+
   // ---- size ----
 
   @Test fun size_text_uses_plain_units() {
