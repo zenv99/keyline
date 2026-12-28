@@ -168,6 +168,11 @@ class AppPreferences {
   val keylineLaLastUnlockElapsed = mkLongPreference("KeylineLaLastUnlockElapsed", 0L)
   /** Wall-clock ms at the last successful unlock (0 = never). */
   val keylineLaLastUnlockWall = mkLongPreference("KeylineLaLastUnlockWall", 0L)
+  /**
+   * One-time App lock question at the end of setup: null = not decided yet, "pending" = ask once on Home after setup,
+   * "done" = asked, or an existing install that is not asked. Written once in runMigrations.
+   */
+  val keylineAppLockSetupAsk = mkStrPreference("KeylineAppLockSetupAsk", null)
   val webrtcIceServers = mkStrPreference(SHARED_PREFS_WEBRTC_ICE_SERVERS, null)
   val privacyProtectScreen = mkBoolPreference(SHARED_PREFS_PRIVACY_PROTECT_SCREEN, true)
   val privacyAcceptImages = mkBoolPreference(SHARED_PREFS_PRIVACY_ACCEPT_IMAGES, true)

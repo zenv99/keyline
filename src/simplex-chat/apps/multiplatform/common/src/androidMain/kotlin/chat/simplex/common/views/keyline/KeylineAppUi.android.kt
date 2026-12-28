@@ -1304,6 +1304,24 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
     if (PcUiHooks.usedInvite.value) KeylineTheme {
       UsedInviteDialog(onDismiss = { PcUiHooks.usedInvite.value = false })
     }
+    // One-time App lock question at the end of setup (fresh installs only). Never shown again once answered.
+    val appLockAsk = remember { appPrefs.keylineAppLockSetupAsk.state }.value
+    val setupDone = remember { appPrefs.onboardingStage.state }.value == OnboardingStage.OnboardingComplete
+    if (!hideIpPrompt && pc.android.home.AppLockSetupAsk.shouldShow(appLockAsk, setupDone)) KeylineTheme {
+      fun answered() { appPrefs.keylineAppLockSetupAsk.set(pc.android.home.AppLockSetupAsk.DONE) }
+      pc.android.home.AppLockSetupAskScreen(
+        onTurnOn = {
+          answered()
+          if (!appPrefs.performLA.get() && canUseSystemUnlock()) {
+            appPrefs.laNoticeShown.set(true)
+            appPrefs.laMode.set(LAMode.SYSTEM)
+            appPrefs.laLockDelay.set(BioUnlockCopy.EVERY_OPEN_SEC)
+            AppLock.setPerformLA(true)
+          }
+        },
+        onSkip = { answered() },
+      )
+    }
     if (hideIpPrompt) KeylineTheme {
       HideIpVpnPrompt(
         version = chat.simplex.common.PcBranding.DISPLAY_NAME,

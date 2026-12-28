@@ -235,6 +235,18 @@ object AppLock {
 
   private fun disableLA() {
     val m = ChatModel
+    // KeyLine: the user is already inside the unlocked app and confirmed "Turn off" in Settings. Turning the lock off
+    // must always work, so it does not ask for biometrics again (a cancelled or failed prompt used to leave it on).
+    if (chat.simplex.common.PcBranding.KEYLINE) {
+      m.showAuthScreen.value = false
+      m.controller.appPrefs.performLA.set(false)
+      DatabaseUtils.ksAppPassword.remove()
+      m.controller.appPrefs.selfDestruct.set(false)
+      DatabaseUtils.ksSelfDestructPassword.remove()
+      laFailed.value = false
+      userAuthorized.value = true
+      return
+    }
     authenticate(
       if (m.controller.appPrefs.laMode.get() == LAMode.SYSTEM)
         generalGetString(MR.strings.auth_disable_simplex_lock)
@@ -318,6 +330,12 @@ object AppLock {
   }
 
   fun recheckAuthState() {
+    // KeyLine: with App lock off there is never a lock screen, whatever delay is stored.
+    if (chat.simplex.common.PcBranding.KEYLINE && !ChatController.appPrefs.performLA.get()) {
+      userAuthorized.value = true
+      laFailed.value = false
+      return
+    }
     if (ChatModel.showCallView.value) {
       // BiometricPrompt drops a prompt requested while MainActivity is stopped (call on lock screen), so request it again
       if (userAuthorized.value == false) runAuthenticate()

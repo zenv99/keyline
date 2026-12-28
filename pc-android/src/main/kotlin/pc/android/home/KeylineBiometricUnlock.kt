@@ -6,8 +6,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -234,6 +240,61 @@ fun BioUnlockChoiceDialog(current: BioUnlockChoice, onPick: (BioUnlockChoice) ->
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(c) }
                         .padding(vertical = 12.dp, horizontal = 4.dp).testTag(BioUnlockCopy.optionTag(c)),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * One-time App lock question at the end of KeyLine setup (approved Dec 28, 2026).
+ * Asked once, only on a fresh install (after setup, or after a restore on that fresh install).
+ * App lock stays off unless the user taps Turn on. Both choices look and work the same.
+ */
+object AppLockSetupAsk {
+    const val PENDING = "pending"
+    const val DONE = "done"
+
+    const val TITLE = "Lock KeyLine?"
+    const val BODY = "Ask for your fingerprint, face or screen lock when KeyLine opens. You can change this in Settings."
+    const val TURN_ON = "Turn on"
+    const val SKIP = "Skip"
+
+    const val TAG = "kl-app-lock-setup"
+    const val TITLE_TAG = "kl-app-lock-setup-title"
+    const val TURN_ON_TAG = "kl-app-lock-setup-turn-on"
+    const val SKIP_TAG = "kl-app-lock-setup-skip"
+
+    /** Show only while the one-time question is pending and setup is finished. */
+    fun shouldShow(state: String?, setupComplete: Boolean): Boolean = state == PENDING && setupComplete
+
+    /** First decision, made once before the install is marked as having run. */
+    fun initialState(appRanBefore: Boolean): String = if (appRanBefore) DONE else PENDING
+}
+
+@Composable
+fun AppLockSetupAskScreen(onTurnOn: () -> Unit, onSkip: () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().testTag(AppLockSetupAsk.TAG),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(24.dp).clip(RoundedCornerShape(22.dp)).background(KeylineColors.Surface).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(AppLockSetupAsk.TITLE, color = KeylineColors.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.testTag(AppLockSetupAsk.TITLE_TAG))
+            Text(AppLockSetupAsk.BODY, color = KeylineColors.Text, fontSize = 15.sp)
+            Spacer(Modifier.height(4.dp))
+            for ((label, tag, action) in listOf(
+                Triple(AppLockSetupAsk.TURN_ON, AppLockSetupAsk.TURN_ON_TAG, onTurnOn),
+                Triple(AppLockSetupAsk.SKIP, AppLockSetupAsk.SKIP_TAG, onSkip),
+            )) {
+                Button(
+                    onClick = action,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).testTag(tag),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk),
+                ) { Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
             }
         }
     }

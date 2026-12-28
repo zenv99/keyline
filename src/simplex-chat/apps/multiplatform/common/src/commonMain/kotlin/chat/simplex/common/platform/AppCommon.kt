@@ -122,11 +122,22 @@ fun keylineMigrateBioUnlockShortDelays(prefs: AppPreferences = ChatController.ap
   prefs.keylineBioUnlockDelayMigrate226.set(true)
 }
 
+/**
+ * One-time App lock question. Decided once, before the version-code bump below marks this install as "ran before":
+ * a fresh install (never ran) gets "pending" and is asked once on Home after setup, or after a restore on that fresh
+ * install. An install that already ran is an existing user: "done", never asked, and its App lock setting is not changed.
+ */
+fun keylineNoteAppLockSetupAsk(prefs: AppPreferences = ChatController.appPrefs) {
+  if (prefs.keylineAppLockSetupAsk.get() != null) return
+  prefs.keylineAppLockSetupAsk.set(if (prefs.lastMigratedVersionCode.get() > 0) "done" else "pending")
+}
+
 fun runMigrations() {
   runCatching { keylineMigrateKeepAlive() }
   runCatching { keylineMigrateRelayDefault() }
   runCatching { keylineNoteBioUnlockInstallKind() }
   runCatching { keylineMigrateBioUnlockShortDelays() }
+  runCatching { keylineNoteAppLockSetupAsk() }
   val lastMigration = ChatController.appPrefs.lastMigratedVersionCode
   if (lastMigration.get() < BuildConfigCommon.ANDROID_VERSION_CODE) {
     while (true) {

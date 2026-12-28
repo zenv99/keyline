@@ -136,7 +136,8 @@ fun MainScreen() {
   }
 
   Box {
-    val unauthorized = remember { derivedStateOf { AppLock.userAuthorized.value != true } }
+    // KeyLine: with App lock off, never cover the app with a lock screen.
+    val unauthorized = remember { derivedStateOf { AppLock.userAuthorized.value != true && (!chat.simplex.common.PcBranding.KEYLINE || chatModel.controller.appPrefs.performLA.state.value) } }
     val onboarding by remember { chatModel.controller.appPrefs.onboardingStage.state }
     val localUserCreated = chatModel.localUserCreated.value
     var showInitializationView by remember { mutableStateOf(false) }
@@ -216,7 +217,8 @@ fun MainScreen() {
           AppLock.runAuthenticate()
         }
       }
-      if (chatModel.controller.appPrefs.performLA.get() && AppLock.laFailed.value) {
+      // KeyLine: while locked, always show the Unlock button, so there is always a way to unlock if the prompt did not show.
+      if (chatModel.controller.appPrefs.performLA.get() && (AppLock.laFailed.value || chat.simplex.common.PcBranding.KEYLINE)) {
         AuthView()
       } else {
         SplashView(true)
