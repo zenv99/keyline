@@ -43,7 +43,14 @@ class KeylineCompleteBackup(
         val entries = ArrayList<Entry>()
         val skipped = ArrayList<String>()
         fun wrapped(f: File, kind: Int, rel: String, w: () -> SeedWrapper) {
-            val plain = try { w().unwrap(f.readBytes()) } catch (e: Throwable) { skipped.add(rel); return }
+            val bytes = try { f.readBytes() } catch (e: Throwable) { skipped.add(rel); return }
+            // 2.2.48: a file that is not in the Keystore-wrapped format (0x01 || IV || ciphertext) was stored plain.
+            // Keep it as plain so it is backed up and restored unchanged, instead of failing the whole backup.
+            if (!looksWrapped(bytes)) { entries.add(Entry(rel, PLAIN, bytes)); return }
+            val plain = try { w().unwrap(bytes) } catch (first: Throwable) {
+                // One retry, in case the Keystore failed for a moment.
+                try { w().unwrap(bytes) } catch (e: Throwable) { skipped.add(rel); return }
+            }
             entries.add(Entry(rel, kind, plain))
         }
         fun raw(f: File, rel: String) { entries.add(Entry(rel, PLAIN, f.readBytes())) }
@@ -199,6 +206,9 @@ class KeylineCompleteBackup(
         const val DEK_MESH = 5
         const val DEK_BRIDGE = 6
 
+        /** Same format check as KeystoreSeedWrapper.unwrap: longer than 13 bytes and first byte 1. */
+        internal fun looksWrapped(b: ByteArray): Boolean = b.size > 13 && b[0] == 1.toByte()
+
         internal fun safePath(p: String): Boolean {
             if (p == "pc-phonebook.bin") return true
             if (p.isEmpty() || p.startsWith("/") || p.contains('\\') || p.split('/').any { it.isEmpty() || it == "." || it == ".." }) return false
@@ -244,16 +254,24 @@ object KeylineBackupCheck {
         readBack: (String) -> ByteArray?,
     ): String? {
         val extra = LinkedHashMap<String, ByteArray>()
-        val id = try { identity() } catch (e: Throwable) { return EXPORT_FAILED }
-        if (identityExpected && id == null) return EXPORT_FAILED
+        val id = try { identity() } catch (e: Throwable) { KeylineBackupLog.fail("backup", "identity", e, "identity"); return EXPORT_FAILED }
+        if (identityExpected && id == null) { KeylineBackupLog.step("backup", "identity", false, "identity"); return EXPORT_FAILED }
+        KeylineBackupLog.step("backup", "identity", true, "identity")
         if (id != null) extra[KeylineFullBackup.IDENTITY_ENTRY] = id
-        val d = try { data() } catch (e: Throwable) { return EXPORT_FAILED }
+        val d = try { data() } catch (e: Throwable) { KeylineBackupLog.fail("backup", "data", e); return EXPORT_FAILED }
+        KeylineBackupLog.step("backup", "data", true, "My Number")
         if (d != null) extra[KeylineCompleteBackup.DATA_ENTRY] = d
-        try { write(extra) } catch (e: Throwable) { return EXPORT_FAILED }
+        try { write(extra) } catch (e: Throwable) { KeylineBackupLog.fail("backup", "write", e, "chats"); return EXPORT_FAILED }
+        KeylineBackupLog.step("backup", "write", true, "chats")
         for ((name, bytes) in extra) {
-            val back = try { readBack(name) } catch (e: Throwable) { null }
-            if (back == null || !back.contentEquals(bytes)) return EXPORT_FAILED
+            val back = try { readBack(name) } catch (e: Throwable) { KeylineBackupLog.fail("backup", "read-back", e, if (name == KeylineFullBackup.IDENTITY_ENTRY) "identity" else "My Number"); return EXPORT_FAILED }
+            if (back == null || !back.contentEquals(bytes)) {
+                KeylineBackupLog.step("backup", "read-back", false, if (name == KeylineFullBackup.IDENTITY_ENTRY) "identity" else "My Number")
+                return EXPORT_FAILED
+            }
         }
+        KeylineBackupLog.step("backup", "read-back", true)
+        KeylineBackupLog.step("backup", "done", true)
         return null
     }
 

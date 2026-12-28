@@ -58,18 +58,19 @@ object KeylineFullBackup {
         if (entries.isEmpty()) return
         val tmp = File(archive.parentFile, archive.name + ".kl-tmp")
         try {
-            ZipInputStream(archive.inputStream().buffered()).use { zin ->
+            // 2.2.48: read through the central directory (ZipFile). ZipInputStream refuses stored entries that carry a
+            // data descriptor ("only DEFLATED entries can have EXT descriptor"), which made adding My Number fail.
+            ZipFile(archive).use { zin ->
                 ZipOutputStream(tmp.outputStream().buffered()).use { zout ->
-                    var e = zin.nextEntry
+                    val all = zin.entries()
                     val buf = ByteArray(64 * 1024)
-                    while (e != null) {
-                        val cur: ZipEntry = e
+                    while (all.hasMoreElements()) {
+                        val cur: ZipEntry = all.nextElement()
                         if (cur.name !in entries) {
                             zout.putNextEntry(ZipEntry(cur.name).also { n -> n.time = cur.time })
-                            if (!cur.isDirectory) { while (true) { val r = zin.read(buf); if (r < 0) break; zout.write(buf, 0, r) } }
+                            if (!cur.isDirectory) zin.getInputStream(cur).use { ins -> while (true) { val r = ins.read(buf); if (r < 0) break; zout.write(buf, 0, r) } }
                             zout.closeEntry()
                         }
-                        e = zin.nextEntry
                     }
                     for ((name, bytes) in entries) { zout.putNextEntry(ZipEntry(name)); zout.write(bytes); zout.closeEntry() }
                 }

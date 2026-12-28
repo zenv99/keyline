@@ -1021,10 +1021,13 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
           var confirm by rememberSaveable { mutableStateOf("") }
           var err by remember { mutableStateOf<String?>(null) }
           val busy = backupProgress.value
+          // 2.2.48: local backup log, shown here so it can be viewed and copied, also after a restart.
+          pc.android.home.KeylineBackupLog.bind(androidAppContext)
+          val logText = remember(err, busy) { pc.android.home.KeylineBackupLog.read() }
           KeylineTheme {
             KeylineBackupScreen(pass, confirm, { pass = it; err = null }, { confirm = it; err = null },
               onSave = { exportKeylineBackup(pass, backupProgress, chatArchiveFile, chatLastStart, saveBackupLauncher) { err = it } },
-              onBack = close, busy = busy, error = err)
+              onBack = close, busy = busy, error = err, logText = logText)
           }
         } },
         onShowPreviews = { on -> appPrefs.notificationPreviewMode.set(if (on) NotificationPreviewMode.MESSAGE.name else NotificationPreviewMode.HIDDEN.name) },
@@ -1324,10 +1327,13 @@ private fun exportKeylineBackup(
   val stopped = chatModel.chatRunning.value == false
   stopChatRunBlockStartChat(stopped, chatLastStart, progress) {
     try {
+      pc.android.home.KeylineBackupLog.bind(androidAppContext)
+      pc.android.home.KeylineBackupLog.step("backup", "start", true)
       val current = DatabaseUtils.ksDatabasePassword.get() ?: ""
       val initialRandom = appPrefs.initialRandomDBPassphrase.get()
       if (initialRandom || current != passphrase) {
         if (current.isEmpty() && !initialRandom) {
+          pc.android.home.KeylineBackupLog.step("backup", "password", false, "chats")
           onError("KeyLine couldn't find your current account password on this phone, so it can't lock a new backup password. Try again after unlocking KeyLine.")
           return@stopChatRunBlockStartChat true
         }
@@ -1338,6 +1344,7 @@ private fun exportKeylineBackup(
         }
         if (!settingsSaved) {
           Log.e(TAG, "keyline backup: settings not saved")
+          pc.android.home.KeylineBackupLog.step("backup", "settings", false, "chats")
           onError("Couldn't save the backup. Try again.")
           return@stopChatRunBlockStartChat true
         }
@@ -1349,6 +1356,7 @@ private fun exportKeylineBackup(
           chatModel.chatDbChanged.value = true
         }
         if (err != null) {
+          pc.android.home.KeylineBackupLog.step("backup", "password", false, "chats")
           onError("Couldn't set the backup password. ${err.string}")
           if (stopped) reopenChatDatabaseIfChanged()
           return@stopChatRunBlockStartChat true
@@ -1384,6 +1392,7 @@ private fun exportKeylineBackup(
       }
       withLongRunningApi { saveLauncher.launch(archiveFile.substringAfterLast(File.separator)) }
     } catch (e: Throwable) {
+      pc.android.home.KeylineBackupLog.fail("backup", "archive", e, "chats")
       onError(e.message ?: "Couldn't export the backup.")
     } finally {
       // If chat was already stopped, nothing starts it again here, so reopen the database now.
@@ -1418,8 +1427,11 @@ private fun importKeylineBackupAndStart(
     // 2.2.47: remembers once, before the stop, whether chat was running; later checks must not change it.
     val chatWas = pc.android.home.KeylineRestoreWasRunning()
     try {
+      pc.android.home.KeylineBackupLog.bind(androidAppContext)
+      pc.android.home.KeylineBackupLog.step("restore", "start", true)
       archivePath = saveArchiveFromURI(uri)
       if (archivePath == null) {
+        pc.android.home.KeylineBackupLog.step("restore", "copy-file", false)
         onError("The file couldn't be copied. Try picking it again.")
         return@withLongRunningApi
       }
@@ -1427,15 +1439,18 @@ private fun importKeylineBackupAndStart(
       val archive = File(archivePath)
       val pre = pc.android.home.KeylineRestoreGuard.checkBackup(archive, passphrase.toCharArray(), KeylineIdentity.repo(androidAppContext))
       if (pre != null) {
+        pc.android.home.KeylineBackupLog.step("restore", "check", false, "chats")
         onError(pre)
         return@withLongRunningApi
       }
       val stagedData = try {
         pc.android.home.keylineCompleteBackupFor(androidAppContext).stage(archive, passphrase.toCharArray())
       } catch (e: Exception) {
+        pc.android.home.KeylineBackupLog.fail("restore", "stage", e, "My Number")
         onError("Check the password and try again.")
         return@withLongRunningApi
       }
+      pc.android.home.KeylineBackupLog.step("restore", "stage", true, "My Number")
       oldKey = DatabaseUtils.ksDatabasePassword.get()
       journal = pc.android.home.keylineRestoreJournalFor(androidAppContext, File(dataDir, "kl-restore-journal"))
       // 2.2.47: stop chat completely and wait before the rollback copy, so the copy cannot catch a write in progress.
@@ -1535,9 +1550,10 @@ private fun importKeylineBackupAndStart(
       when (result) {
         pc.android.home.KeylineRestoreOrder.Result.RESTORED -> {}
         pc.android.home.KeylineRestoreOrder.Result.STOP_FAILED,
-        pc.android.home.KeylineRestoreOrder.Result.COPY_FAILED -> onError("Couldn't start the restore. Nothing was changed.")
-        pc.android.home.KeylineRestoreOrder.Result.ROLLED_BACK -> onError("Restore failed. Your data was not changed.")
-        else -> onError("Check the password and try again.")
+        pc.android.home.KeylineRestoreOrder.Result.COPY_FAILED -> { pc.android.home.KeylineBackupLog.step("restore", "rollback-copy", false, "chats"); onError("Couldn't start the restore. Nothing was changed.") }
+        pc.android.home.KeylineRestoreOrder.Result.ROLLED_BACK -> { pc.android.home.KeylineBackupLog.step("restore", "replace", false, "chats"); onError("Restore failed. Your data was not changed.") }
+        pc.android.home.KeylineRestoreOrder.Result.RESTORED -> pc.android.home.KeylineBackupLog.step("restore", "done", true)
+        else -> { pc.android.home.KeylineBackupLog.step("restore", "replace", false); onError("Check the password and try again.") }
       }
     } catch (e: kotlinx.coroutines.CancellationException) {
       throw e
@@ -1565,6 +1581,7 @@ private fun importKeylineBackupAndStart(
           true
         } else false
       }.getOrDefault(false)
+      pc.android.home.KeylineBackupLog.fail("restore", "replace", e, "chats")
       onError(if (rolledBack) "Restore failed. Your data was not changed." else "Check the password and try again.")
     } finally {
       archivePath?.let { File(it).delete() }

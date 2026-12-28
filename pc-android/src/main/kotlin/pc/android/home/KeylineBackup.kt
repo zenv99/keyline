@@ -21,13 +21,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -132,6 +136,7 @@ fun KeylineBackupScreen(
     onBack: () -> Unit,
     busy: Boolean = false,
     error: String? = null,
+    logText: String = "",
 ) {
     val strong = BackupPassphrase.isStrongEnough(passphrase)
     val match = passphrase.isNotEmpty() && passphrase == confirm
@@ -172,6 +177,16 @@ fun KeylineBackupScreen(
             colors = ButtonDefaults.buttonColors(KeylineColors.Accent, KeylineColors.AccentInk, disabledContainerColor = KeylineColors.SurfaceHigh, disabledContentColor = KeylineColors.Dim)) {
             Icon(Icons.Default.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text(if (busy) "Saving…" else "Save encrypted backup", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (logText.isNotEmpty()) {
+            val clipboard = LocalClipboardManager.current
+            var copied by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            Text("Log", color = KeylineColors.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-backup-log-title"))
+            Text(logText.trim(), color = KeylineColors.Muted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.testTag("kl-backup-log"))
+            Button({ clipboard.setText(AnnotatedString(logText)); copied = true }, Modifier.fillMaxWidth().height(48.dp).testTag("kl-backup-copy-log"), shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(KeylineColors.SurfaceHigh, KeylineColors.Text)) {
+                Text(if (copied) "Copied" else "Copy log", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
