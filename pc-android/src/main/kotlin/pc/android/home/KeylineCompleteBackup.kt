@@ -43,13 +43,11 @@ class KeylineCompleteBackup(
         val entries = ArrayList<Entry>()
         val skipped = ArrayList<String>()
         fun wrapped(f: File, kind: Int, rel: String, w: () -> SeedWrapper) {
-            val bytes = try { f.readBytes() } catch (e: Throwable) { skipped.add(rel); return }
-            // 2.2.48: a file that is not in the Keystore-wrapped format (0x01 || IV || ciphertext) was stored plain.
-            // Keep it as plain so it is backed up and restored unchanged, instead of failing the whole backup.
-            if (!looksWrapped(bytes)) { entries.add(Entry(rel, PLAIN, bytes)); return }
-            val plain = try { w().unwrap(bytes) } catch (first: Throwable) {
+            // 2.2.48: plain storage is decided by path only (media, resource-id, invite-code), never by content.
+            // A file on a wrapped path that is empty, truncated, damaged or cannot be opened fails the backup.
+            val plain = try { w().unwrap(f.readBytes()) } catch (first: Throwable) {
                 // One retry, in case the Keystore failed for a moment.
-                try { w().unwrap(bytes) } catch (e: Throwable) { skipped.add(rel); return }
+                try { w().unwrap(f.readBytes()) } catch (e: Throwable) { skipped.add(rel); return }
             }
             entries.add(Entry(rel, kind, plain))
         }
@@ -205,9 +203,6 @@ class KeylineCompleteBackup(
         const val WRAP_PHONEBOOK = 4
         const val DEK_MESH = 5
         const val DEK_BRIDGE = 6
-
-        /** Same format check as KeystoreSeedWrapper.unwrap: longer than 13 bytes and first byte 1. */
-        internal fun looksWrapped(b: ByteArray): Boolean = b.size > 13 && b[0] == 1.toByte()
 
         internal fun safePath(p: String): Boolean {
             if (p == "pc-phonebook.bin") return true

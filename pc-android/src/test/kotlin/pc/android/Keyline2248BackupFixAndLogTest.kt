@@ -19,9 +19,19 @@ import java.util.zip.ZipOutputStream
 class Keyline2248BackupFixAndLogTest {
     private val pass = "synthetic-backup-pass"
 
+    /** Same checks as KeystoreSeedWrapper.unwrap: longer than 13 bytes and first byte 1, then AES-GCM. */
+    private class FormatWrapper(private val inner: SoftWrapper = SoftWrapper()) : pc.identity.SeedWrapper {
+        override val hardwareBacked = false; override val strongBox = false
+        override fun wrap(plain: ByteArray) = inner.wrap(plain)
+        override fun unwrap(w: ByteArray): ByteArray {
+            require(w.size > 13 && w[0] == 1.toByte()) { "bad wrapped key" }
+            return inner.unwrap(w)
+        }
+    }
+
     private class Phone(val root: File) {
         val nb = File(root, "no_backup").also { it.mkdirs() }
-        val jmp = SoftWrapper(); val pl = SoftWrapper(); val plus = SoftWrapper(); val book = SoftWrapper(); val mesh = SoftWrapper(); val bridge = SoftWrapper()
+        val jmp = FormatWrapper(); val pl = FormatWrapper(); val plus = SoftWrapper(); val book = SoftWrapper(); val mesh = SoftWrapper(); val bridge = SoftWrapper()
         fun backup() = KeylineCompleteBackup(nb, { jmp }, { pl }, { plus }, { book }, { mesh }, { bridge })
     }
 
@@ -70,14 +80,17 @@ class Keyline2248BackupFixAndLogTest {
         return f
     }
 
-    @Test fun plain_file_in_my_number_folder_is_kept_and_backup_completes() {
+    @Test fun known_plain_files_are_kept_and_backup_completes() {
         val p = phone("plain")
         val jmpDir = File(p.nb, "jmp").also { it.mkdirs() }
         File(jmpDir, "jmp-account.v1").writeBytes(p.jmp.wrap("ACCT".toByteArray()))
-        // A plain file that is not resource-id. 2.2.47 tried to unwrap it and failed the whole backup.
-        File(jmpDir, "legacy-note").writeText("plain legacy content")
+        // Known plain files the app writes: resource id, media, referral code.
+        File(jmpDir, "resource-id").writeText("keyline-0a1b2c3d")
+        File(jmpDir, "jmp-media").mkdirs(); File(jmpDir, "jmp-media/dl_t1.img").writeBytes(byteArrayOf(9, 8, 7))
+        File(jmpDir, "line-two/jmp-media").mkdirs(); File(jmpDir, "line-two/jmp-media/dl_t2.img").writeBytes(byteArrayOf(1, 2))
+        File(p.nb, "jmp-media").mkdirs(); File(p.nb, "jmp-media/img_1.jpg").writeBytes(byteArrayOf(3))
         File(p.nb, "phonelink").mkdirs()
-        File(p.nb, "phonelink/plain-old").writeBytes(byteArrayOf(5, 6))
+        File(p.nb, "phonelink/invite-code").writeText("abc123\n")
         val archive = chatArchive(p.root)
         val problem = pc.android.home.KeylineBackupCheck.exportProblem(
             identityExpected = false, identity = { null },
@@ -88,9 +101,12 @@ class Keyline2248BackupFixAndLogTest {
         assertNull(problem)
         val blob = KeylineFullBackup.readEntry(archive, KeylineCompleteBackup.DATA_ENTRY)!!
         val entries = p.backup().readEntries(blob, pass.toCharArray()).associateBy { it.path }
-        assertEquals("plain legacy content", String(entries["jmp/legacy-note"]!!.data))
-        assertEquals(KeylineCompleteBackup.PLAIN, entries["jmp/legacy-note"]!!.kind)
-        assertArrayEquals(byteArrayOf(5, 6), entries["phonelink/plain-old"]!!.data)
+        assertEquals("keyline-0a1b2c3d", String(entries["jmp/resource-id"]!!.data))
+        assertEquals(KeylineCompleteBackup.PLAIN, entries["jmp/resource-id"]!!.kind)
+        assertArrayEquals(byteArrayOf(9, 8, 7), entries["jmp/jmp-media/dl_t1.img"]!!.data)
+        assertArrayEquals(byteArrayOf(1, 2), entries["jmp/line-two/jmp-media/dl_t2.img"]!!.data)
+        assertArrayEquals(byteArrayOf(3), entries["jmp-media/img_1.jpg"]!!.data)
+        assertEquals("abc123\n", String(entries["phonelink/invite-code"]!!.data))
         assertEquals(KeylineCompleteBackup.WRAP_JMP, entries["jmp/jmp-account.v1"]!!.kind)
         assertEquals("ACCT", String(entries["jmp/jmp-account.v1"]!!.data))
     }
@@ -164,5 +180,36 @@ class Keyline2248BackupFixAndLogTest {
         val f = File(p.nb, KeylineBackupLog.FILE)
         assertTrue(f.length() <= KeylineBackupLog.MAX_BYTES)
         assertTrue(KeylineBackupLog.read().contains("backup start ok"))
+    }
+
+    @Test fun empty_truncated_or_header_damaged_wrapped_files_fail_the_backup() {
+        fun failsWith(name: String, path: String, bytes: ByteArray) {
+            val p = phone(name)
+            File(p.nb, "jmp").mkdirs(); File(p.nb, "phonelink").mkdirs()
+            File(p.nb, "jmp/jmp-account.v1").writeBytes(p.jmp.wrap("ACCT".toByteArray()))
+            File(p.nb, path).writeBytes(bytes)
+            val archive = chatArchive(p.root)
+            KeylineBackupLog.bind(p.nb)
+            File(p.nb, KeylineBackupLog.FILE).delete()
+            val problem = pc.android.home.KeylineBackupCheck.exportProblem(
+                identityExpected = false, identity = { null },
+                data = { p.backup().exportBlob(pass.toCharArray()).blob },
+                write = { KeylineFullBackup.addEntriesInPlace(archive, it) },
+                readBack = { KeylineFullBackup.readEntry(archive, it) },
+            )
+            assertEquals(path, pc.android.home.KeylineBackupCheck.EXPORT_FAILED, problem)
+            assertFalse(path, KeylineFullBackup.entries(archive).contains(KeylineCompleteBackup.DATA_ENTRY))
+            val cat = if (path.startsWith("phonelink/")) "Phone Link" else "My Number"
+            assertTrue(path + " " + KeylineBackupLog.read(), KeylineBackupLog.read().contains("backup data failed IncompleteBackupException " + cat))
+        }
+        val good = FormatWrapper()
+        // Empty file on a wrapped path.
+        failsWith("empty", "jmp/jmp-texts.v1", ByteArray(0))
+        // Wrapped file truncated to 13 bytes or fewer.
+        val wrappedTexts = good.wrap("texts".toByteArray())
+        failsWith("trunc", "phonelink/phonelink.v1", wrappedTexts.copyOf(10))
+        // Wrapped file whose first byte is no longer 0x01.
+        val damaged = good.wrap("calls".toByteArray()).also { it[0] = 2 }
+        failsWith("damaged", "jmp/jmp-calls.v1", damaged)
     }
 }
