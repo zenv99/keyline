@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
 import androidx.compose.runtime.*
@@ -356,9 +359,18 @@ fun openKeylineMediaFullSize(ci: ChatItem, chat: Chat, media: List<ChatItem>): B
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun KeylineMediaThumb(ci: ChatItem, chat: Chat, media: List<ChatItem>) {
+private fun KeylineMediaThumb(ci: ChatItem, chat: Chat, media: List<ChatItem>, grid: Boolean = false) {
+  // Grid cells are squares that fill their column; the profile row keeps its 64 dp thumbnails.
+  val cell = if (grid) Modifier.fillMaxWidth().aspectRatio(1f) else Modifier.size(64.dp)
+  val corner = if (grid) RoundedCornerShape(0.dp) else RoundedCornerShape(8.dp)
   if (ci.isViewOnceLocked()) {
-    ViewOnceMediaPlaceholder(smallView = true, opened = ci.isViewOnceOpenedState(), label = ci.viewOnceLabel()) {}
+    if (grid) {
+      Box(cell.background(Color(0xFF1A1F2B)).testTag("kl-media-thumb-${ci.id}"), contentAlignment = Alignment.Center) {
+        ViewOnceMediaPlaceholder(smallView = true, opened = ci.isViewOnceOpenedState(), label = ci.viewOnceLabel()) {}
+      }
+    } else {
+      ViewOnceMediaPlaceholder(smallView = true, opened = ci.isViewOnceOpenedState(), label = ci.viewOnceLabel()) {}
+    }
     return
   }
   var bmp by remember(ci.id, ci.file?.fileStatus, ci.keylineMediaPreview()) {
@@ -372,7 +384,7 @@ private fun KeylineMediaThumb(ci: ChatItem, chat: Chat, media: List<ChatItem>) {
   val canOpen = decodeKeylinePreviewBitmap(preview) != null
   val showMenu = remember { mutableStateOf(false) } // 2.2.12: long-press = Copy / Save / Share / Forward
   Box(
-    Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1A1F2B)).combinedClickable(
+    cell.clip(corner).background(Color(0xFF1A1F2B)).combinedClickable(
       onClick = {
         // Full-size file when it is on the phone; the message preview only while the file has not arrived yet.
         if (!openKeylineMediaFullSize(ci, chat, media) && canOpen && preview != null) openProfilePhoto(preview)
@@ -407,7 +419,9 @@ private fun KeylineMediaThumb(ci: ChatItem, chat: Chat, media: List<ChatItem>) {
 @Composable
 fun KeylineMediaTabs(chat: Chat, media: List<ChatItem>, links: List<ChatItem>, docs: List<ChatItem>) {
   var tab by remember { mutableStateOf(KeylineMediaTab.MEDIA) }
-  Column(Modifier.fillMaxWidth()) {
+  Column(Modifier.fillMaxSize()) {
+    // Keep the title and tabs below the status bar and the back arrow, as ScrollableColumn does on other screens.
+    Spacer(Modifier.statusBarsPadding().padding(top = AppBarHeight * fontSizeSqrtMultiplier))
     AppBarTitle("Media, links and docs")
     TabRow(selectedTabIndex = tab.ordinal) {
       Tab(selected = tab == KeylineMediaTab.MEDIA, onClick = { tab = KeylineMediaTab.MEDIA }, text = { Text("Media (${media.size})") })
@@ -422,8 +436,20 @@ fun KeylineMediaTabs(chat: Chat, media: List<ChatItem>, links: List<ChatItem>, d
     if (list.isEmpty()) {
       Text("Nothing here yet.", Modifier.padding(DEFAULT_PADDING), color = MaterialTheme.colors.secondary)
     } else if (tab == KeylineMediaTab.MEDIA) {
-      LazyRow(Modifier.padding(DEFAULT_PADDING), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(list, key = { it.id }) { KeylineMediaThumb(it, chat, media) }
+      // Media gallery: square thumbnails in 3 columns across the phone, scrolling down.
+      val sizeText = remember(media) { keylineMediaSizeText(keylineMediaTotalBytes(media)) }
+      Text(
+        sizeText,
+        Modifier.padding(horizontal = DEFAULT_PADDING, vertical = 8.dp).testTag("kl-media-total-size"),
+        color = MaterialTheme.colors.secondary,
+      )
+      LazyVerticalGrid(
+        columns = GridCells.Fixed(KEYLINE_MEDIA_GRID_COLUMNS),
+        modifier = Modifier.fillMaxWidth().weight(1f).testTag("kl-media-grid"),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        items(list, key = { it.id }) { KeylineMediaThumb(it, chat, media, grid = true) }
       }
     } else {
       list.forEach { ci ->
@@ -529,5 +555,39 @@ fun KeylineTrustedRow(chat: Chat) {
         modifier = Modifier.testTag("kl-trusted-switch"),
       )
     }
+  }
+}
+
+const val KEYLINE_MEDIA_GRID_COLUMNS = 3
+
+/**
+ * Bytes of one media item. The message's file size is the real size of the photo or video; the file on the phone can be
+ * larger when it is stored encrypted, so it is only used when the message has no size.
+ */
+fun keylineMediaBytes(ci: ChatItem, onDisk: (String) -> Long = { p -> File(p).length() }): Long {
+  val declared = ci.file?.fileSize ?: 0L
+  if (declared > 0L) return declared
+  val path = getLoadedFilePath(ci.file) ?: return 0L
+  return try { onDisk(path).coerceAtLeast(0L) } catch (_: Throwable) { 0L }
+}
+
+/** Total bytes of a contact's photos and videos. Only sizes are read; view once media is never opened for this. */
+fun keylineMediaTotalBytes(media: List<ChatItem>, onDisk: (String) -> Long = { p -> File(p).length() }): Long =
+  media.filter { it.isKeylineMedia() }.distinctBy { it.id }.sumOf { keylineMediaBytes(it, onDisk) }
+
+/** Plain size text: "812 KB", "12.4 MB", "1.2 GB". */
+fun keylineMediaSizeText(bytes: Long): String {
+  val b = bytes.coerceAtLeast(0L)
+  fun one(v: Double, unit: String): String {
+    val r = kotlin.math.round(v * 10.0) / 10.0
+    val t = if (r >= 100.0 || r == r.toLong().toDouble()) r.toLong().toString() else String.format(java.util.Locale.US, "%.1f", r)
+    return "$t $unit"
+  }
+  val kb = 1024.0
+  return when {
+    b < 1024L -> "$b B"
+    b < 1024L * 1024L -> one(b / kb, "KB")
+    b < 1024L * 1024L * 1024L -> one(b / (kb * kb), "MB")
+    else -> one(b / (kb * kb * kb), "GB")
   }
 }
