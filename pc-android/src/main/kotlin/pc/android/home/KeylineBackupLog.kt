@@ -76,6 +76,27 @@ object KeylineBackupLog {
         }
     }
 
+    private val NOTE_WORDS = setOf(
+        "entries", "size", "under-1MB", "under-100MB", "under-1GB", "under-4GB", "4GB-or-more", "no-chat-db",
+        "deflate", "stored", "method-other", "descriptor", "zip64-local", "bad-local", "read-failed", "read-ok",
+        "unreadable-zip", "not-a-backup", "wrong-password", "ok",
+    )
+
+    /** Writes a structure note. Only known words and small numbers are kept; anything else is dropped. */
+    @Synchronized
+    fun note(op: String, stage: String, text: String) {
+        val d = dir ?: return
+        try {
+            val words = text.split(" ").filter { it in NOTE_WORDS || (it.length <= 6 && it.isNotEmpty() && it.all { c -> c.isDigit() }) }
+            if (words.isEmpty()) return
+            val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+            val kind = if (op == "restore") "restore" else "backup"
+            File(d, FILE).appendText("$time $kind ${safeStage(stage)} note ${words.joinToString(" ")}\n")
+            trim(File(d, FILE))
+        } catch (_: Throwable) {
+        }
+    }
+
     fun fail(op: String, stage: String, error: Throwable?, category: String = categoryOf(error)) = step(op, stage, false, category, error)
 
     private fun trim(f: File) {

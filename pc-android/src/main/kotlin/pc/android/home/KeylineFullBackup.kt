@@ -51,13 +51,13 @@ object KeylineFullBackup {
 
     fun readIdentity(archive: File): ByteArray? = readEntry(archive, IDENTITY_ENTRY)
 
-    fun readEntry(archive: File, name: String): ByteArray? = ZipFile(archive).use { z -> z.getEntry(name)?.let { e -> z.getInputStream(e).use(InputStream::readBytes) } }
+    fun readEntry(archive: File, name: String): ByteArray? = rawRead(archive, name)
 
     /**
      * 2.2.49: adds entries by appending them to the zip and rewriting only the central directory.
      * The original local headers and compressed bytes are copied unchanged, so nothing is decompressed
-     * or recompressed. The core archive writer (Haskell zip) puts a Zip64 extra field in every local header,
-     * and reading those entries through ZipFile failed on the phone with EOFException at the write step.
+     * or recompressed. The core archive writer (Haskell zip) puts a Zip64 extra field in every local header.
+     * Why the phone failed with EOFException at the write step is not confirmed; this avoids ZipFile entirely.
      */
     fun addEntriesInPlace(archive: File, entries: Map<String, ByteArray>) {
         if (entries.isEmpty()) return
@@ -158,11 +158,15 @@ object KeylineFullBackup {
                     p32(lh, 14, crc); p32(lh, 18, bytes.size.toLong()); p32(lh, 22, bytes.size.toLong()); p16(lh, 26, nb.size)
                     System.arraycopy(nb, 0, lh, 30, nb.size)
                     os.write(lh); os.write(bytes)
-                    val c = ByteArray(46 + nb.size)
-                    p32(c, 0, 0x02014b50L); p16(c, 4, 20); p16(c, 6, 20); p16(c, 8, 0x800); p16(c, 10, 0)
+                    // Offset of 4 GiB or more: store 0xffffffff and put the real offset in a Zip64 extra field.
+                    val big = pos >= 0xffffffffL
+                    val c = ByteArray(46 + nb.size + if (big) 12 else 0)
+                    p32(c, 0, 0x02014b50L); p16(c, 4, 45); p16(c, 6, if (big) 45 else 20); p16(c, 8, 0x800); p16(c, 10, 0)
                     p32(c, 16, crc); p32(c, 20, bytes.size.toLong()); p32(c, 24, bytes.size.toLong()); p16(c, 28, nb.size)
-                    p32(c, 42, pos)
+                    p16(c, 30, if (big) 12 else 0)
+                    p32(c, 42, if (big) 0xffffffffL else pos)
                     System.arraycopy(nb, 0, c, 46, nb.size)
+                    if (big) { val x = 46 + nb.size; p16(c, x, 1); p16(c, x + 2, 8); p64(c, x + 4, pos) }
                     added.add(c)
                     pos += lh.size + bytes.size
                 }
@@ -191,6 +195,148 @@ object KeylineFullBackup {
         }
     }
 
+    /**
+     * 2.2.49 (HOSS): reads zip entries from the central directory and local headers directly, without java.util.zip.ZipFile.
+     * Supports stored and deflate entries, Zip64 sizes and offsets, and data descriptors. Used by restore and by the
+     * save read-back, so neither depends on ZipFile reading the core archive.
+     */
+    internal class RawEntry(val name: String, val flags: Int, val method: Int, val crc: Long, var csize: Long, var usize: Long, var offset: Long)
+
+    private fun le16(b: ByteArray, o: Int) = (b[o].toInt() and 0xff) or ((b[o + 1].toInt() and 0xff) shl 8)
+    private fun le32(b: ByteArray, o: Int): Long = le16(b, o).toLong() or (le16(b, o + 2).toLong() shl 16)
+    private fun le64(b: ByteArray, o: Int): Long = java.nio.ByteBuffer.wrap(b, o, 8).order(java.nio.ByteOrder.LITTLE_ENDIAN).long
+
+    private fun readAt(raf: java.io.RandomAccessFile, pos: Long, n: Int): ByteArray {
+        if (pos < 0 || n < 0 || pos + n > raf.length()) throw java.io.IOException("zip truncated")
+        val b = ByteArray(n); raf.seek(pos); raf.readFully(b); return b
+    }
+
+    internal fun rawEntries(archive: File): List<RawEntry> = java.io.RandomAccessFile(archive, "r").use { raf ->
+        val len = raf.length()
+        if (len < 22) throw java.io.IOException("not a zip")
+        val tailLen = minOf(len, 22L + 65535L).toInt()
+        val tail = readAt(raf, len - tailLen, tailLen)
+        var e = -1
+        for (i in tailLen - 22 downTo 0) {
+            if (le32(tail, i) == 0x06054b50L && (len - tailLen + i) + 22 + le16(tail, i + 20) == len) { e = i; break }
+        }
+        if (e < 0) throw java.io.IOException("zip end not found")
+        val eocdPos = len - tailLen + e
+        var count = le16(tail, e + 10).toLong()
+        var cdSize = le32(tail, e + 12)
+        var cdOff = le32(tail, e + 16)
+        if (eocdPos >= 20) {
+            val loc = readAt(raf, eocdPos - 20, 20)
+            if (le32(loc, 0) == 0x07064b50L) {
+                val off = le64(loc, 8)
+                if (off >= 0 && off + 56 <= len) {
+                    val z = readAt(raf, off, 56)
+                    if (le32(z, 0) == 0x06064b50L) { count = le64(z, 32); cdSize = le64(z, 40); cdOff = le64(z, 48) }
+                }
+            }
+        }
+        if (cdOff < 0 || cdSize < 0 || cdOff + cdSize > eocdPos || cdSize > 64L * 1024 * 1024) throw java.io.IOException("bad zip directory")
+        val cd = readAt(raf, cdOff, cdSize.toInt())
+        val out = ArrayList<RawEntry>()
+        var p = 0
+        while (p + 46 <= cd.size && out.size < count + 1) {
+            if (le32(cd, p) != 0x02014b50L) throw java.io.IOException("bad zip directory entry")
+            val nl = le16(cd, p + 28); val xl = le16(cd, p + 30); val cl = le16(cd, p + 32)
+            val end = p + 46 + nl + xl + cl
+            if (end > cd.size) throw java.io.IOException("bad zip directory entry")
+            val en = RawEntry(String(cd, p + 46, nl, Charsets.UTF_8), le16(cd, p + 8), le16(cd, p + 10), le32(cd, p + 16), le32(cd, p + 20), le32(cd, p + 24), le32(cd, p + 42))
+            if (en.usize == 0xffffffffL || en.csize == 0xffffffffL || en.offset == 0xffffffffL) {
+                var q = p + 46 + nl; val qe = q + xl
+                while (q + 4 <= qe) {
+                    val id = le16(cd, q); val sz = le16(cd, q + 2)
+                    if (id == 1) {
+                        var r = q + 4; val re = minOf(qe, q + 4 + sz)
+                        if (en.usize == 0xffffffffL && r + 8 <= re) { en.usize = le64(cd, r); r += 8 }
+                        if (en.csize == 0xffffffffL && r + 8 <= re) { en.csize = le64(cd, r); r += 8 }
+                        if (en.offset == 0xffffffffL && r + 8 <= re) { en.offset = le64(cd, r) }
+                        break
+                    }
+                    q += 4 + sz
+                }
+            }
+            out.add(en)
+            p = end
+        }
+        out
+    }
+
+    /** Start of the entry data, from its local header (name then extra field). */
+    private fun dataStart(raf: java.io.RandomAccessFile, en: RawEntry): Long {
+        val lh = readAt(raf, en.offset, 30)
+        if (le32(lh, 0) != 0x04034b50L) throw java.io.IOException("bad zip local header")
+        return en.offset + 30 + le16(lh, 26) + le16(lh, 28)
+    }
+
+    /** Reads up to [limit] uncompressed bytes of [name] (all when limit < 0), or null when the entry is absent. */
+    internal fun rawRead(archive: File, name: String, limit: Int = -1): ByteArray? {
+        val en = rawEntries(archive).lastOrNull { it.name == name } ?: return null
+        if (en.flags and 1 != 0) throw java.io.IOException("encrypted zip entry")
+        val out = java.io.ByteArrayOutputStream()
+        java.io.RandomAccessFile(archive, "r").use { raf ->
+            var pos = dataStart(raf, en)
+            var left = en.csize
+            val buf = ByteArray(64 * 1024)
+            when (en.method) {
+                0 -> while (left > 0 && (limit < 0 || out.size() < limit)) {
+                    val n = minOf(buf.size.toLong(), left).toInt()
+                    val b = readAt(raf, pos, n); out.write(b, 0, n); pos += n; left -= n
+                }
+                8 -> {
+                    val inf = java.util.zip.Inflater(true)
+                    try {
+                        val ob = ByteArray(64 * 1024)
+                        while (!inf.finished() && (limit < 0 || out.size() < limit)) {
+                            if (inf.needsInput()) {
+                                if (left <= 0) throw java.io.EOFException("zip entry truncated")
+                                val n = minOf(buf.size.toLong(), left).toInt()
+                                val b = readAt(raf, pos, n); inf.setInput(b, 0, n); pos += n; left -= n
+                            }
+                            val n = inf.inflate(ob)
+                            if (n > 0) out.write(ob, 0, n)
+                            else if (!inf.finished() && !inf.needsInput() && n == 0) throw java.io.IOException("zip entry stalled")
+                        }
+                    } finally { inf.end() }
+                }
+                else -> throw java.io.IOException("unsupported zip method")
+            }
+        }
+        val all = out.toByteArray()
+        return if (limit in 0 until all.size) all.copyOf(limit) else all
+    }
+
+    /** Non-sensitive structure summary of the chat database entry, for the local backup log. */
+    fun zipSummary(archive: File): String = try {
+        val list = rawEntries(archive)
+        val en = list.firstOrNull { it.name == "simplex_v1_chat.db" } ?: list.firstOrNull { it.name == "simplex_v1_agent.db" }
+        val size = archive.length()
+        val sb = StringBuilder("entries ").append(list.size).append(" size ")
+        sb.append(when { size < 1L shl 20 -> "under-1MB"; size < 100L shl 20 -> "under-100MB"; size < 1L shl 30 -> "under-1GB"; size < 4L shl 30 -> "under-4GB"; else -> "4GB-or-more" })
+        if (en == null) sb.append(" no-chat-db") else {
+            sb.append(if (en.method == 8) " deflate" else if (en.method == 0) " stored" else " method-other")
+            if (en.flags and 8 != 0) sb.append(" descriptor")
+            java.io.RandomAccessFile(archive, "r").use { raf ->
+                val lh = readAt(raf, en.offset, 30)
+                val xl = le16(lh, 28)
+                var zip64 = false
+                if (xl > 0) {
+                    val ex = readAt(raf, en.offset + 30 + le16(lh, 26), xl)
+                    var q = 0
+                    while (q + 4 <= ex.size) { val sz = le16(ex, q + 2); if (le16(ex, q) == 1) zip64 = true; q += 4 + sz }
+                }
+                if (zip64) sb.append(" zip64-local")
+                if (le32(lh, 0) != 0x04034b50L) sb.append(" bad-local")
+            }
+            val readable = try { rawRead(archive, en.name, 4096)?.size ?: 0 } catch (x: Throwable) { -1 }
+            sb.append(if (readable < 0) " read-failed" else " read-ok")
+        }
+        sb.toString()
+    } catch (x: Throwable) { "unreadable-zip" }
+
     /** Restores the identity from the backup. Throws on a wrong password. */
     fun restoreIdentity(repo: IdentityRepository, archive: File, passphrase: CharArray): RestoreResult {
         val blob = readIdentity(archive) ?: return RestoreResult(identity = false)
@@ -201,5 +347,5 @@ object KeylineFullBackup {
     data class RestoreResult(val identity: Boolean)
 
     /** Names of every entry, for the restore round-trip test. */
-    fun entries(archive: File): List<String> = ZipFile(archive).use { z -> z.entries().toList().map { it.name } }
+    fun entries(archive: File): List<String> = rawEntries(archive).map { it.name }
 }

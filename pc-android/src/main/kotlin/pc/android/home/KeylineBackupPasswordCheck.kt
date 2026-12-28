@@ -1,7 +1,6 @@
 package pc.android.home
 
 import java.io.File
-import java.util.zip.ZipFile
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -25,11 +24,12 @@ object KeylineBackupPasswordCheck {
     private const val FAST_ITER = 2
 
     fun check(archive: File, passphrase: CharArray): Result {
+        // 2.2.49 (HOSS): read the first page straight from the local entry (stored or deflate, Zip64 supported),
+        // without java.util.zip.ZipFile, so restore does not depend on ZipFile reading the core archive.
         val db = try {
-            ZipFile(archive).use { z ->
-                val e = z.getEntry("simplex_v1_chat.db") ?: z.getEntry("simplex_v1_agent.db") ?: return Result.NOT_A_BACKUP
-                z.getInputStream(e).use { it.readNBytes(PAGE) }
-            }
+            val names = KeylineFullBackup.rawEntries(archive).map { it.name }
+            val name = if ("simplex_v1_chat.db" in names) "simplex_v1_chat.db" else if ("simplex_v1_agent.db" in names) "simplex_v1_agent.db" else return Result.NOT_A_BACKUP
+            KeylineFullBackup.rawRead(archive, name, PAGE) ?: return Result.NOT_A_BACKUP
         } catch (e: Exception) { return Result.NOT_A_BACKUP }
         if (db.size < PAGE) return Result.NOT_A_BACKUP
         // A plain SQLite file has no password to check.

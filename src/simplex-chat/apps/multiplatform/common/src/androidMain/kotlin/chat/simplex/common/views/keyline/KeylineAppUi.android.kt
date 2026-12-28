@@ -1380,14 +1380,24 @@ private fun exportKeylineBackup(
       )
       if (problem != null) {
         Log.e(TAG, "keyline backup incomplete")
+        pc.android.home.KeylineBackupLog.note("backup", "write", pc.android.home.KeylineFullBackup.zipSummary(File(archiveFile)))
         onError(problem)
         return@stopChatRunBlockStartChat true
       }
+      // 2.2.49 (HOSS): the finished file must pass the same password check restore uses, or it is not offered.
+      val finished = pc.android.home.KeylineBackupPasswordCheck.check(File(archiveFile), passphrase.toCharArray())
+      if (finished != pc.android.home.KeylineBackupPasswordCheck.Result.OK) {
+        pc.android.home.KeylineBackupLog.step("backup", "check", false, "chats")
+        pc.android.home.KeylineBackupLog.note("backup", "check", finished.name.lowercase().replace('_', '-') + " " + pc.android.home.KeylineFullBackup.zipSummary(File(archiveFile)))
+        onError(pc.android.home.KeylineBackupCheck.EXPORT_FAILED)
+        return@stopChatRunBlockStartChat true
+      }
+      pc.android.home.KeylineBackupLog.step("backup", "check", true, "chats")
       chatArchiveFile.value = archiveFile
       if (archiveErrors.isNotEmpty()) {
         AlertManager.shared.showAlertMsg(
           "Backup is ready, with warnings",
-          "Some attachments could not be included. You can still save the file. Your account stays encrypted."
+          "Some attachments are missing. Do not uninstall KeyLine."
         )
       }
       withLongRunningApi { saveLauncher.launch(archiveFile.substringAfterLast(File.separator)) }
