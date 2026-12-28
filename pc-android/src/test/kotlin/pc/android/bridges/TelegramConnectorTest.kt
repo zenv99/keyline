@@ -50,6 +50,7 @@ class TelegramConnectorTest {
         var loggedOut = false
         var closed = false
         var historyJson = "[]"
+        val calls = mutableListOf<String>()
 
         override fun setTdlibParameters(
             databaseDirectory: String,
@@ -60,6 +61,7 @@ class TelegramConnectorTest {
             deviceModel: String,
             applicationVersion: String,
         ) {
+            calls += "parameters"
             lastApiId = apiId
             parametersCalls++
             lastDbKeySize = databaseEncryptionKey.size
@@ -69,11 +71,11 @@ class TelegramConnectorTest {
         var heldOffline = false
         var releasedNetwork = false
         var qrAfterProxyCheck = true
-        override fun setSocks5Proxy(host: String, port: Int) { lastProxy = host to port }
-        override fun disableProxy() { proxyDisabled = true; lastProxy = null }
-        override fun holdNetworkOffline() { heldOffline = true }
-        override fun awaitSocks5Proxy(): Boolean = proxyConfirm
-        override fun releaseNetwork() { releasedNetwork = true }
+        override fun setSocks5Proxy(host: String, port: Int) { calls += "proxy"; lastProxy = host to port }
+        override fun disableProxy() { calls += "disableProxy"; proxyDisabled = true; lastProxy = null }
+        override fun holdNetworkOffline() { calls += "hold"; heldOffline = true }
+        override fun awaitSocks5Proxy(): Boolean { calls += "awaitProxy"; return proxyConfirm }
+        override fun releaseNetwork() { calls += "release"; releasedNetwork = true }
         override fun requestQrCodeAuthentication() { qrRequested = true }
         override fun setAuthenticationPhoneNumber(phoneNumber: String) { submittedPhone = phoneNumber }
         override fun checkAuthenticationCode(code: String) { submittedCode = code }
@@ -327,5 +329,31 @@ class TelegramConnectorTest {
         assertFalse("network must stay offline after an async proxy error", fake.releasedNetwork)
         assertFalse("QR login must not start after an async proxy error", fake.qrRequested)
         assertEquals(1, fake.parametersCalls)
+    }
+
+    @Test
+    fun startupStaysOfflineUntilParametersAreSetWithOrWithoutProxy() = runBlocking {
+        for (proxy in listOf<Pair<String, Int>?>("127.0.0.1" to 9050, null)) {
+            val store = EncryptedBridgeStore(tempDir(), AesGcmBridgeCipher(fixedKey(9)))
+            lateinit var fake: FakeTelegramEngine
+            val conn = TelegramConnector(
+                store = store,
+                workDir = tempDir(),
+                credentialsConfig = TelegramCredentialsConfig(777, "valid-hash"),
+                engineFactory = { FakeTelegramEngine(it).also { f -> fake = f } },
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+            val start = conn.startQrPairing(testAccount(useTor = proxy != null), socksProxy = proxy)
+            assertTrue(start is BridgeResult.Ok)
+            val hold = fake.calls.indexOf("hold")
+            val params = fake.calls.indexOf("parameters")
+            val release = fake.calls.indexOf("release")
+            assertTrue("hold must come before parameters: ${fake.calls}", hold in 0 until params)
+            assertTrue("release must come after parameters: ${fake.calls}", release > params)
+            if (proxy != null) {
+                val await = fake.calls.indexOf("awaitProxy")
+                assertTrue("proxy must be confirmed before release: ${fake.calls}", await in (params + 1) until release)
+            }
+        }
     }
 }

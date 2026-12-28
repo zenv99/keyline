@@ -360,4 +360,26 @@ class ExtraTorRouteChangeTest {
         assertEquals("Couldn't change the connection.", ctrl.ui.value.errorMessage)
         assertTrue(store.loadAccounts().single { it.kind == BridgeKind.SLACK }.useTorProxy)
     }
+
+    @Test
+    fun turningTorOnShowsTheRouteChangeErrorEvenWhenSavingAlsoFails() = runBlocking {
+        val dir = tempDir()
+        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(ByteArray(32) { 13 }))
+        val slack = RecordingConnector(BridgeKind.SLACK)
+        val ctrl = controller(store, slack, "127.0.0.1" to 9050)
+        ctrl.onExtraUseTorChanged(BridgeKind.SLACK, false)
+        ctrl.onExtraSecretChanged(BridgeKind.SLACK, "xoxp-test")
+        ctrl.connectExtraBridge(BridgeKind.SLACK)
+        assertEquals(null, slack.proxies.single())
+        slack.failDisconnect = true
+        assertTrue(dir.setWritable(false, false))
+        try {
+            ctrl.onExtraUseTorChanged(BridgeKind.SLACK, true)
+            delay(100)
+            assertTrue(slack.disconnects >= 1)
+            assertEquals("Couldn't change the connection.", ctrl.ui.value.errorMessage)
+        } finally {
+            dir.setWritable(true, false)
+        }
+    }
 }

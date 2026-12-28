@@ -932,7 +932,8 @@ class BridgesController(
                 _ui.update { it.copy(errorMessage = "Couldn't change the connection.") }
             }
         }
-        if (storageFailed) {
+        // A route-change error matters more than a save error. Keep it if the route change already failed.
+        if (storageFailed && _ui.value.errorMessage == null) {
             _ui.update { it.copy(errorMessage = "Couldn't save the Tor setting.") }
         }
     }

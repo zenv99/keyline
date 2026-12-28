@@ -206,9 +206,11 @@ class TelegramConnector(
                 closeEngine()
             }
             val eng = ensureEngine(account)
+            // Keep TDLib offline through startup, with or without a proxy. The patched TDLib
+            // (third-party/tdlib) also stays offline while its network type is still unknown.
+            eng.holdNetworkOffline()
             if (socksProxy != null) {
                 // Keep TDLib offline until the asynchronous addProxy result is known.
-                eng.holdNetworkOffline()
                 eng.setSocks5Proxy(socksProxy.first, socksProxy.second)
             } else {
                 eng.disableProxy()
@@ -234,6 +236,9 @@ class TelegramConnector(
                     setState(account.id, BridgeConnectionState.Error(err))
                     return BridgeResult.Err(err)
                 }
+                eng.releaseNetwork()
+            } else {
+                // Startup is done and no proxy is required. Go online on the direct route.
                 eng.releaseNetwork()
             }
             if (requestQr) {

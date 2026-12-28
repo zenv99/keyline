@@ -1,0 +1,29 @@
+diff --git a/td/telegram/StateManager.cpp b/td/telegram/StateManager.cpp
+index 2ac6acf..ceff804 100644
+--- a/td/telegram/StateManager.cpp
++++ b/td/telegram/StateManager.cpp
+@@ -123,10 +123,7 @@ void StateManager::notify_flag(Flag flag) {
+ }
+ 
+ void StateManager::on_network_soft() {
+-  if (network_type_ == NetType::Unknown) {
+-    LOG(INFO) << "Auto set net_type = Other";
+-    do_on_network(NetType::Other, false /*inc_generation*/);
+-  }
++  // Stay offline while the network type is still unknown. The app must set it.
+ }
+ 
+ void StateManager::start_up() {
+diff --git a/td/telegram/net/ConnectionCreator.cpp b/td/telegram/net/ConnectionCreator.cpp
+index 47c339e..cd3fd99 100644
+--- a/td/telegram/net/ConnectionCreator.cpp
++++ b/td/telegram/net/ConnectionCreator.cpp
+@@ -1113,7 +1113,7 @@ void ConnectionCreator::start_up() {
+         : connection_creator_(std::move(connection_creator)) {
+     }
+     bool on_network(NetType network_type, uint32 generation) final {
+-      send_closure(connection_creator_, &ConnectionCreator::on_network, network_type != NetType::None, generation);
++      send_closure(connection_creator_, &ConnectionCreator::on_network, network_type != NetType::None && network_type != NetType::Unknown, generation);
+       return connection_creator_.is_alive();
+     }
+     bool on_online(bool online_flag) final {
