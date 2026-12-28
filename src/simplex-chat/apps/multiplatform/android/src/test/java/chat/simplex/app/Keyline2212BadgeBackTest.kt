@@ -29,7 +29,9 @@ class Keyline2212BadgeBackTest {
     assertEquals(2, Regex("\\.setNumber\\(count\\)").findAll(s).count())
     // 2.2.15: built-in JMP texts (displayJmpText) update the same summary: message, showMessage, JMP text
     // 2.2.38: all three go through postSummary, which counts what is on screen and sets the stack's tap target
+    // Bridge texts (WhatsApp, Signal, iMessage and the later bridges) update the same summary.
     assertEquals(4, Regex("postSummary\\(pc\\.android\\.phonelinkentry\\.PhoneLineTaps\\.Live\\(").findAll(s).count())
+    assertTrue(s.contains("keylinePost(\"bridge text\")"))
     assertEquals(1, Regex("manager\\.notify\\(0, messageSummary\\(live\\.size\\.coerceAtLeast\\(1\\), ").findAll(s).count())
     // the channel is restored if it is missing when a message arrives
     assertTrue(s.contains("ensureMessageChannel()"))

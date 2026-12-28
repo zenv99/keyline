@@ -143,6 +143,17 @@ class EncryptedBridgeStore(
         writeEncryptedJson(credsFile, buildJsonObject { creds.forEach { (k, v) -> put(k, v) } }.toString())
     }
 
+    /** Updates only accounts.enc. Does not read, overwrite, or delete creds.enc. */
+    fun updateAccountTorProxy(accountId: String, enabled: Boolean) = synchronized(lock) {
+        val current = loadAccounts()
+        if (current.none { it.id == accountId }) {
+            // The caller shows a save error. Do not report success when nothing was saved.
+            throw IllegalStateException("account not found")
+        }
+        val updated = current.map { if (it.id == accountId) it.copy(useTorProxy = enabled) else it }
+        writeEncryptedJson(accountsFile, buildJsonArray { updated.forEach { add(it.toJson()) } }.toString())
+    }
+
     fun loadAccounts(): List<BridgeAccount> = synchronized(lock) {
         val raw = readEncryptedJson(accountsFile) ?: return emptyList()
         val arr = json.parseToJsonElement(raw).jsonArray

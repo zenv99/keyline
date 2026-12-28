@@ -699,11 +699,25 @@ class JmpClient(
      * password, then the old one, (4) once one works it is saved; a password that may still be live is kept as a fallback for 24 hours.
      * A second call while a change is unsettled only repeats the sign-in. One change at a time.
      */
+    /** True from the moment a password change starts until that call finishes, including the sign-in that settles it. */
+    private val passwordChangeBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+
     suspend fun changePassword(newPassword: String, waitMs: Long = 45_000L): PasswordChangeResult = withContext(io) {
         if (!licensed()) return@withContext PasswordChangeResult.OFFLINE
         val acc = vault.account() ?: return@withContext PasswordChangeResult.OFFLINE
         if (newPassword.isEmpty() || newPassword == acc.password || newPassword.length > 256) return@withContext PasswordChangeResult.UNCHANGED
+        // A call that arrives while another change is still running must not send a second IQ,
+        // even if the first change settles before this call gets the lock.
+        val joined = !passwordChangeBusy.compareAndSet(false, true)
+        try {
         val early: PasswordChangeResult? = changeLock.withLock {
+            if (joined) {
+                val cur = vault.passwordChange()
+                if (cur == null || !cur.unsettled) {
+                    return@withLock _pwResult.value ?: PasswordChangeResult.DONE
+                }
+                null
+            } else {
             val cur = vault.passwordChange()
             if (cur == null || !cur.unsettled) {
                 if (_status.value != Status.ONLINE || !transport.connected) return@withLock PasswordChangeResult.OFFLINE
@@ -719,6 +733,7 @@ class JmpClient(
                     Sent.UNKNOWN -> {}
                 }
             } else _pwResult.value = null
+            }
             null
         }
         if (early != null) return@withContext early
@@ -728,6 +743,9 @@ class JmpClient(
         synchronized(lock) { wanted = true; attempts = 0; connectLoop() }
         withTimeoutOrNull(waitMs) { _pwResult.first { it != null } }
         _pwResult.value ?: PasswordChangeResult.PENDING
+        } finally {
+            if (!joined) passwordChangeBusy.set(false)
+        }
     }
 
     override fun onConnected(resumed: Boolean) {

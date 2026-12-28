@@ -235,7 +235,16 @@ class Keyline2245BridgeInsetShotsTest {
             capture("2245-addcontact-" + p + "-phone-number", 0)
             rule.onNodeWithTag("kl-add-contact-address").performTextInput("+1 555 999 8888")
             rule.onNodeWithTag("kl-add-contact-open").performClick()
-            rule.waitUntil(10_000) { has("kl-bridges-conv-back") }
+            try {
+                rule.waitUntil(10_000) { has("kl-bridges-conv-back") }
+            } catch (e: Throwable) {
+                simulateInsets(0)
+                capture("2245-addcontact-" + p + "-conversation-FAILED", 0)
+                val err = if (has("kl-add-contact-error")) {
+                    rule.onNodeWithTag("kl-add-contact-error").fetchSemanticsNode().config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.joinToString()
+                } else "no error text"
+                throw AssertionError("conversation did not open for " + p + "; " + err, e)
+            }
             rule.onNodeWithTag("kl-bridges-composer").performClick()
             rule.onNodeWithTag("kl-bridges-composer").performTextInput("Hello")
             simulateInsets(0)

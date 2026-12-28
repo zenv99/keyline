@@ -97,6 +97,15 @@ class Keyline241AddContactTest {
             if (pc.android.bridges.whatsapp.WhatsAppBridgeFactory.AVAILABLE) add(AddContactPlatform.WHATSAPP)
             if (pc.android.bridges.signal.SignalBridgeFactory.AVAILABLE) add(AddContactPlatform.SIGNAL)
             add(AddContactPlatform.IMESSAGE)
+            // Additional bridges appear only in builds that enable them (all off by default).
+            if (pc.android.bridges.telegram.TelegramBridgeFactory.AVAILABLE) add(AddContactPlatform.TELEGRAM)
+            if (pc.android.bridges.meta.MetaBridgeFactory.AVAILABLE) {
+                add(AddContactPlatform.MESSENGER)
+                add(AddContactPlatform.INSTAGRAM)
+            }
+            if (pc.android.bridges.gmessages.GoogleMessagesBridgeFactory.AVAILABLE) add(AddContactPlatform.GOOGLE_MESSAGES)
+            if (pc.android.bridges.slack.SlackBridgeFactory.AVAILABLE) add(AddContactPlatform.SLACK)
+            if (pc.android.bridges.meshcore.MeshCoreBridgeFactory.AVAILABLE) add(AddContactPlatform.MESHCORE)
         }
         assertEquals(expectedBridges, pc.android.bridgesentry.BridgesEntry.addContactPlatforms())
         home(addContactPlatforms(myNumber = true, bridges = listOf(AddContactPlatform.IMESSAGE)))

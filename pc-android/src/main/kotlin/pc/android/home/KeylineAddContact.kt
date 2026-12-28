@@ -40,6 +40,15 @@ enum class AddContactPlatform(val title: String, val note: String) {
     WHATSAPP("WhatsApp", "Encrypted, but Meta sees who you talk to."),
     SIGNAL("Signal", "Encrypted by Signal."),
     IMESSAGE("iMessage", "Goes through your Mac. Green texts aren't private."),
+    TELEGRAM("Telegram", "Not end-to-end encrypted by default."),
+    MESSENGER("Messenger", "Meta sees who you talk to and when."),
+    INSTAGRAM("Instagram", "Meta sees who you talk to and when."),
+    GOOGLE_MESSAGES("Google Messages", "SMS is not private. RCS goes through Google."),
+    SLACK("Slack", "Workspace admins can read messages."),
+    MESHCORE("MeshCore", "Local LoRa radio. Metadata is visible on the mesh."),
+    X("X", "X can read these messages."),
+    DISCORD("Discord", "Discord can read these messages."),
+    LINKEDIN("LinkedIn", "LinkedIn can read these messages."),
 }
 
 const val ADD_CONTACT_LABEL = "Add contact"
@@ -59,7 +68,20 @@ fun addContactPlatforms(
 ): List<AddContactPlatform> = buildList {
     add(AddContactPlatform.KEYLINE)
     if (myNumber) add(AddContactPlatform.MY_NUMBER)
-    listOf(AddContactPlatform.WHATSAPP, AddContactPlatform.SIGNAL, AddContactPlatform.IMESSAGE).forEach { if (it in bridges) add(it) }
+    listOf(
+        AddContactPlatform.WHATSAPP,
+        AddContactPlatform.SIGNAL,
+        AddContactPlatform.IMESSAGE,
+        AddContactPlatform.TELEGRAM,
+        AddContactPlatform.MESSENGER,
+        AddContactPlatform.INSTAGRAM,
+        AddContactPlatform.GOOGLE_MESSAGES,
+        AddContactPlatform.SLACK,
+        AddContactPlatform.MESHCORE,
+        AddContactPlatform.X,
+        AddContactPlatform.DISCORD,
+        AddContactPlatform.LINKEDIN,
+    ).forEach { if (it in bridges) add(it) }
 }
 
 /** What the entry step hands on: a normalized phone number (or email for iMessage) and an optional name. */

@@ -13,9 +13,28 @@ class BridgeModelsTest {
         assertEquals(BridgeKind.IMESSAGE_BLUEBUBBLES, BridgeKind.fromId("imessage_bluebubbles"))
         assertEquals(BridgeKind.WHATSAPP, BridgeKind.fromId("whatsapp"))
         assertEquals(BridgeKind.SIGNAL, BridgeKind.fromId("signal"))
+        assertEquals(BridgeKind.TELEGRAM, BridgeKind.fromId("telegram"))
+        assertEquals(BridgeKind.MESSENGER, BridgeKind.fromId("messenger"))
+        assertEquals(BridgeKind.INSTAGRAM, BridgeKind.fromId("instagram"))
+        assertEquals(BridgeKind.GOOGLE_MESSAGES, BridgeKind.fromId("google_messages"))
+        assertEquals(BridgeKind.SLACK, BridgeKind.fromId("slack"))
+        assertEquals(BridgeKind.MESHCORE, BridgeKind.fromId("meshcore"))
         assertNull(BridgeKind.fromId("unknown"))
         assertEquals("iMessage", BridgeKind.IMESSAGE_BLUEBUBBLES.badgeLabel)
         assertEquals("Uses a Mac that stays on. Not KeyLine private chats.", BridgeKind.IMESSAGE_BLUEBUBBLES.privacyNote)
+    }
+
+    @Test
+    fun everyBridgeKindLabelsChatsAsNotPrivate() {
+        for (kind in BridgeKind.entries) {
+            val note = kind.privacyNote.lowercase()
+            assertTrue(
+                "BridgeKind.${kind.name} privacyNote must state chats are not private: '${kind.privacyNote}'",
+                note.contains("not private") || note.contains("not keyline private"),
+            )
+            assertTrue(kind.displayName.isNotBlank())
+            assertTrue(kind.badgeLabel.isNotBlank())
+        }
     }
 
     @Test

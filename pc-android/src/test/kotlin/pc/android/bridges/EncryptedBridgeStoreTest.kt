@@ -177,4 +177,22 @@ class EncryptedBridgeStoreTest {
         assertNull(store.loadSessionBlob("wa-1"))
         assertNull(store.loadMediaBlob("wa-1", "img-1"))
     }
+
+    @Test
+    fun updateAccountTorProxyThrowsWhenTheAccountIsMissing() {
+        val dir = tempDir()
+        val store = EncryptedBridgeStore(dir, AesGcmBridgeCipher(fixedKey(5)))
+        store.saveAccount(
+            BridgeAccount(id = "slack-1", kind = BridgeKind.SLACK, label = "Slack", endpoint = "linked", useTorProxy = false),
+            "xoxp-test",
+        )
+        val before = dir.resolve("accounts.enc").readBytes()
+        val thrown = runCatching { store.updateAccountTorProxy("missing", true) }.exceptionOrNull()
+        assertTrue("missing account must not report success", thrown is IllegalStateException)
+        assertTrue(dir.resolve("accounts.enc").readBytes().contentEquals(before))
+        assertFalse(store.loadAccounts().single().useTorProxy)
+
+        store.updateAccountTorProxy("slack-1", true)
+        assertTrue(store.loadAccounts().single().useTorProxy)
+    }
 }

@@ -151,7 +151,7 @@ class Keyline241SoundsTest {
   }
 
   @Test fun my_number_call_screen_reads_global_ring() {
-    val f = File("/workspace/keyline-2241-sounds/pc-android/src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkCallActivity.kt").readText()
+    val f = File(generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "pc-android").isDirectory && File(it, "src/simplex-chat").isDirectory }, "pc-android/src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkCallActivity.kt").readText()
     assertTrue(f.contains("KeylineSoundChoices.globalRing(this)"))
     assertTrue(f.contains("stopChosenRing()"))
     assertTrue(f.contains("RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)"))
