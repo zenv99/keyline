@@ -355,6 +355,8 @@ class VaultFileStore(
         private val restoreEpoch = AtomicLong(0L)
         /** 2.2.47: backup restore replaced vault files on disk. Every cached read is dropped on its next use. */
         fun invalidateAllAfterRestore() { restoreEpoch.incrementAndGet() }
+        /** Restore counter. It changes while a restore replaces vault files, so in-memory copies can tell they are stale. */
+        fun restoreEpochNow(): Long = restoreEpoch.get()
         /**
          * 2.2.47: runs a restore's replacement of vault files (commit or rollback) and then drops every cached read.
          * Disk writes wait for it, so an older write never lands on top of the restored files. Reads wait for it too.

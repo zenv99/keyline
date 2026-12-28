@@ -1543,6 +1543,8 @@ private fun importKeylineBackupAndStart(
             if (!identityOk) throw Exception("identity restore failed")
             // 2.2.47: My Number, Phone Link unlock, Meshtastic and bridge links, re-locked with this phone's keys. Older backups have none.
             pc.android.home.keylineCompleteBackupFor(androidAppContext).commitStagedAndInvalidate(stagedData)
+            // Next release: My Number lines already loaded in memory re-read the restored texts and calls.
+            runCatching { pc.android.phonelink.jmp.JmpRuntime.reloadAfterRestore() }
             val restoreNote = pc.android.home.KeylineBackupCheck.restoreNote(true, stagedData.present, 0)
             journal!!.markDone()
             journal!!.discard()
@@ -1566,6 +1568,7 @@ private fun importKeylineBackupAndStart(
           } else if (journal?.pending() == true) {
             if (chatModel.chatRunning.value == true) { chat.simplex.common.views.database.stopChatAsync(chatModel); platform.androidChatStopped() }
             journal?.rollback()
+            runCatching { pc.android.phonelink.jmp.JmpRuntime.reloadAfterRestore() }
             pc.android.home.keylineCompleteBackupFor(androidAppContext).dropStaged()
             KeylineIdentity.forget()
             runCatching { chatModel.controller.getChatCtrl()?.let { if (it != -1L) chat.simplex.common.platform.chatCloseStore(it) } }
@@ -1609,6 +1612,7 @@ private fun importKeylineBackupAndStart(
         } else if (journal?.pending() == true) {
           if (chatModel.chatRunning.value == true) { chat.simplex.common.views.database.stopChatAsync(chatModel); platform.androidChatStopped() }
           journal?.rollback()
+          runCatching { pc.android.phonelink.jmp.JmpRuntime.reloadAfterRestore() }
           pc.android.home.keylineCompleteBackupFor(androidAppContext).dropStaged()
           KeylineIdentity.forget()
           runCatching { chatModel.controller.getChatCtrl()?.let { if (it != -1L) chat.simplex.common.platform.chatCloseStore(it) } }

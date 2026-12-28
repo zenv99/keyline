@@ -244,6 +244,8 @@ class JmpClient(
 
     private val _status = MutableStateFlow(Status.SIGNED_OUT)
     val status: StateFlow<Status> = _status
+    /** Restore counter seen when texts, calls and deletion marks were last read from the vault. */
+    @Volatile private var loadedEpoch: Long = VaultFileStore.restoreEpochNow()
     private var hiddenMarks: List<String> = vault.hidden()
     private val _texts = MutableStateFlow(vault.texts().filterNot { hiddenText(it) })
     val texts: StateFlow<List<JmpText>> = _texts
@@ -278,11 +280,31 @@ class JmpClient(
     fun markRead(thread: String) {
         // 2.2.38: one lock for every read-mark change, so a thread read and a Calls view can never overwrite each other's saved marks.
         synchronized(lock) {
+            reloadIfRestoredLocked()
             val m = _readMarks.value + (thread to clock()); _readMarks.value = m
             runCatching { vault.saveReadMarks(m) }
         }
         runCatching { onThreadRead?.invoke(thread) }
     }
+    /**
+     * Next release: a backup restore replaced the vault files while this client kept the texts and calls it read before.
+     * Re-read them, so My Number shows the restored history and a later save never writes the old list over it.
+     * Call under [lock].
+     */
+    private fun reloadIfRestoredLocked() {
+        val e = VaultFileStore.restoreEpochNow()
+        if (e == loadedEpoch) return
+        hiddenMarks = vault.hidden()
+        _texts.value = vault.texts().filterNot { hiddenText(it) }
+        _callLog.value = vault.calls().filterNot { hiddenCall(it.id) }
+        vault.readMarks()?.let { _readMarks.value = it }
+        _failReasons.value = vault.failReasons()
+        loadedEpoch = e
+    }
+
+    /** Next release: called after a backup restore (or its rollback) replaced the vault files. */
+    fun reloadAfterRestore() = synchronized(lock) { reloadIfRestoredLocked() }
+
     /** 2.2.38: call history (newest last) and the missed calls not yet seen on the Calls tab. */
     private val _callLog = MutableStateFlow(vault.calls().filterNot { hiddenCall(it.id) })
     val callLog: StateFlow<List<JmpCallEntry>> = _callLog
@@ -290,6 +312,7 @@ class JmpClient(
     /** The Calls tab was viewed: missed calls up to now are seen. Kept across restarts. */
     fun markCallsViewed() {
         synchronized(lock) {
+            reloadIfRestoredLocked()
             val m = _readMarks.value + (JmpCallLog.CALLS_MARK to clock()); _readMarks.value = m
             runCatching { vault.saveReadMarks(m) }
         }
@@ -297,6 +320,7 @@ class JmpClient(
     private fun recordCall(call: JmpCall?, prev: JmpCall?) {
         val e = call?.let { JmpCallLog.entryFor(it, prev, clock()) } ?: return
         synchronized(lock) {
+            reloadIfRestoredLocked()
             if (hiddenCall(e.id)) return
             val l = JmpCallLog.add(_callLog.value, e)
             if (l !== _callLog.value) { _callLog.value = l; runCatching { vault.saveCalls(l) } }
@@ -781,6 +805,7 @@ class JmpClient(
 
     private fun attachVoicemailTranscript(thread: String, transcript: String, id: String?, atMs: Long, groupSender: String?) {
         val attached = synchronized(lock) {
+            reloadIfRestoredLocked()
             val cur = _texts.value
             val idx = cur.indexOfLast {
                 it.thread == thread && !it.out && it.media?.kind == JmpMedia.Kind.VOICEMAIL &&
@@ -900,6 +925,7 @@ class JmpClient(
     /** Why each failed text was refused (text id to reason). Kept across restarts. */
     val failReasons: StateFlow<Map<String, JmpSendFail.Reason>> = _failReasons
     private fun setReason(id: String, r: JmpSendFail.Reason?) = synchronized(lock) {
+        reloadIfRestoredLocked()
         val live = _texts.value.map { it.id }.toSet()
         val m = (_failReasons.value.filterKeys { it in live && it != id } + (if (r != null) mapOf(id to r) else emptyMap()))
         if (m != _failReasons.value) { _failReasons.value = m; runCatching { vault.saveFailReasons(m) } }
@@ -1223,6 +1249,7 @@ class JmpClient(
 
     /** Delete the conversation snapshot from this phone only. Texts that arrived after the snapshot stay. */
     fun deleteThread(snapshot: ThreadDeleteSnapshot) = synchronized(lock) {
+        reloadIfRestoredLocked()
         val snap = snapshot.keys.map { Triple(it.id, it.thread, it.out) }.toSet()
         rememberHidden("H|" + snapshot.thread + "|" + snapshot.cutoffMs)
         snapshot.keys.forEach { rememberHidden(textMark("D", it.id, it.thread, it.out)) }
@@ -1234,6 +1261,7 @@ class JmpClient(
 
     /** Delete one text from this phone only, matched by id, thread and direction. */
     fun deleteText(id: String, thread: String, out: Boolean) = synchronized(lock) {
+        reloadIfRestoredLocked()
         rememberHidden(textMark("D", id, thread, out))
         val next = _texts.value.filterNot { sameText(it, id, thread, out) }
         if (next != _texts.value) { _texts.value = next; vault.saveTexts(next) }
@@ -1241,6 +1269,7 @@ class JmpClient(
 
     /** Delete one call history row from this phone only. */
     fun deleteCall(id: String) = synchronized(lock) {
+        reloadIfRestoredLocked()
         rememberHidden("C|" + id)
         val next = _callLog.value.filterNot { it.id == id }
         if (next != _callLog.value) { _callLog.value = next; vault.saveCalls(next) }
@@ -1248,6 +1277,7 @@ class JmpClient(
 
     /** Adds a text; false if it is already there (same id, or with [dupWindowMs] the same body in the same thread just now). */
     private fun add(t: JmpText, dupWindowMs: Long = 0L): Boolean = synchronized(lock) {
+        reloadIfRestoredLocked()
         if (hiddenText(t)) return@synchronized false
         if (_texts.value.any { it.id == t.id && it.thread == t.thread && it.out == t.out }) return@synchronized false
         if (dupWindowMs > 0 && _texts.value.any { it.thread == t.thread && it.out == t.out && it.body == t.body && kotlin.math.abs(it.atMs - t.atMs) <= dupWindowMs }) return@synchronized false
@@ -1255,9 +1285,11 @@ class JmpClient(
         true
     }
     private fun update(id: String, f: (JmpText) -> JmpText) = synchronized(lock) {
+        reloadIfRestoredLocked()
         val l = _texts.value.map { if (it.id == id && it.out) f(it) else it }; if (l != _texts.value) { _texts.value = l; vault.saveTexts(l) }
     }
     private fun updateAny(id: String, f: (JmpText) -> JmpText) = synchronized(lock) {
+        reloadIfRestoredLocked()
         val l = _texts.value.map { if (it.id == id) f(it) else it }; if (l != _texts.value) { _texts.value = l; vault.saveTexts(l) }
     }
 

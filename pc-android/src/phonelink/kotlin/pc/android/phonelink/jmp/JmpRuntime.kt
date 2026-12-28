@@ -86,6 +86,16 @@ object JmpRuntime {
         readyFlow.value = true
     }
 
+    /**
+     * Next release: a backup restore replaced the My Number files. Every loaded line re-reads its texts, calls and
+     * deletion marks, and screens recount. Lines restored without a loaded client read the files when first opened.
+     */
+    fun reloadAfterRestore() {
+        clients.values.forEach { c -> runCatching { c.reloadAfterRestore() } }
+        linesVersion.value = linesVersion.value + 1
+        phoneStateVersion.value = phoneStateVersion.value + 1
+    }
+
     /** Waits for all queued async vault and store writes to finish on disk. */
     fun flushPendingWrites(ctx: Context? = appCtx, timeoutMs: Long = 10_000L) {
         multiVault?.flush(timeoutMs)
