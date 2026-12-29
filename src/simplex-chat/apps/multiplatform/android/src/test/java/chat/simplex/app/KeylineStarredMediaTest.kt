@@ -2,7 +2,15 @@ package chat.simplex.app
 
 import android.graphics.Bitmap
 import android.os.Looper
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -12,7 +20,7 @@ import chat.simplex.common.model.*
 import chat.simplex.common.platform.androidAppContext
 import chat.simplex.common.platform.appFilesDir
 import chat.simplex.common.platform.chatModel
-import chat.simplex.common.ui.theme.SimpleXTheme
+import chat.simplex.common.ui.theme.*
 import chat.simplex.common.views.chat.*
 import chat.simplex.common.views.helpers.LocalAppBarHandler
 import chat.simplex.common.views.helpers.ModalData
@@ -44,9 +52,15 @@ class KeylineStarredMediaTest {
   private val db = mutableListOf<ChatItem>()
   private val jumps = java.util.Collections.synchronizedList(mutableListOf<Pair<String, Long>>())
   private val ts = Instant.fromEpochSeconds(1_764_000_000)
+  private var savedTheme: ThemeManager.ActiveTheme? = null
+  private var savedThemePreference: String? = null
+  private var activeBackground = Color.Unspecified
 
   @Before fun setUp() {
     androidAppContext = ApplicationProvider.getApplicationContext()
+    savedTheme = CurrentColors.value
+    savedThemePreference = ChatController.appPrefs.currentTheme.get()
+    setTheme(DefaultTheme.DARK)
     store = File.createTempFile("kl-starred-media-", ".v1"); store.writeText("")
     KeylineStarred.resetForTest(store)
     ChatController.appPrefs.privacyMediaBlurRadius.set(0)
@@ -67,12 +81,19 @@ class KeylineStarredMediaTest {
     appFilesDir.mkdirs()
   }
 
+  private fun setTheme(theme: DefaultTheme) {
+    // SimpleXTheme uses the app's saved theme and ignores its darkTheme argument.
+    ThemeManager.applyTheme(theme.themeName)
+  }
+
   @After fun tearDown() {
     KeylineStarredItems.dbFetchForTest = null
     KeylineStarredNavigation.openForTest = null
     ModalManager.closeAllModalsEverywhere()
     ChatController.appPrefs.privacyMediaBlurRadius.set(0)
     chatModel.openAroundItemId.value = null
+    ChatController.appPrefs.currentTheme.set(savedThemePreference)
+    savedTheme?.let { CurrentColors.value = it }
   }
 
   private fun fixture(name: String): ByteArray =
@@ -125,10 +146,14 @@ class KeylineStarredMediaTest {
     list.reversed().forEach { KeylineStarred.toggle(chat.id, it.id, KeylineStarred.previewOf(it)) }
     runBlocking { KeylineStarredItems.load(chat, KeylineStarred.entries(chat.id)) }
     rule.setContent {
-      SimpleXTheme(darkTheme = true) {
+      SimpleXTheme {
         val md = ModalData()
         CompositionLocalProvider(LocalAppBarHandler provides md.appBarHandler) {
-          KeylineStarredMessagesView(chat)
+          // The app's modal draws this background behind Starred messages.
+          activeBackground = MaterialTheme.colors.background
+          Box(Modifier.fillMaxSize().background(MaterialTheme.colors.background)) {
+            KeylineStarredMessagesView(chat)
+          }
           if (ModalManager.fullscreen.modalCount.value > 0) ModalManager.fullscreen.showInView()
         }
       }
@@ -196,7 +221,71 @@ class KeylineStarredMediaTest {
     // The existing scrolling container keeps the title below the app bar and status bar.
     val title = rule.onNodeWithText("Starred messages").getUnclippedBoundsInRoot()
     assertTrue("title top was " + title.top, title.top >= 40.dp)
-    screenshot("starred-media-fixed")
+    screenshot("starred-media-dark")
+  }
+
+  private fun contrast(a: Color, b: Color): Float {
+    val x = a.luminance()
+    val y = b.luminance()
+    return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f)
+  }
+
+  private fun assertReadable(id: Long, text: String, expected: Color, bmp: Bitmap) {
+    val node = rule.onNode(hasAnyAncestor(hasTestTag("kl-starred-" + id)) and hasText(text), useUnmergedTree = true)
+    node.assertExists()
+    val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+    node.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+    assertEquals("color of " + text, expected.toArgb(), layouts.single().layoutInput.style.color.toArgb())
+
+    val bounds = node.fetchSemanticsNode().boundsInWindow
+    val left = bounds.left.toInt().coerceIn(0, bmp.width - 1)
+    val top = bounds.top.toInt().coerceIn(0, bmp.height - 1)
+    val right = kotlin.math.ceil(bounds.right).toInt().coerceIn(left + 1, bmp.width)
+    val bottom = kotlin.math.ceil(bounds.bottom).toInt().coerceIn(top + 1, bmp.height)
+    val bg = Color(bmp.getPixel(bmp.width - 2, top))
+    assertEquals("background behind " + text, activeBackground.toArgb(), bg.toArgb())
+    var pixels = 0
+    var strongest = 1f
+    for (y in top until bottom) for (x in left until right) {
+      val c = Color(bmp.getPixel(x, y))
+      if (c.toArgb() == expected.toArgb()) pixels++
+      strongest = maxOf(strongest, contrast(c, bg))
+    }
+    val ratio = contrast(expected, bg)
+    println("STARRED_CONTRAST theme=" + CurrentColors.value.base + " text=" + text +
+      " color=" + Integer.toHexString(expected.toArgb()) +
+      " background=" + Integer.toHexString(bg.toArgb()) + " ratio=" + ratio)
+    assertTrue("rendered pixels missing for " + text, pixels > 0)
+    assertTrue("contrast " + ratio + " for " + text, ratio >= 4.5f && strongest >= 4.5f)
+  }
+
+  @Test fun starred_rows_are_readable_in_dark_and_light_themes() {
+    val p = photo(101).copy(chatDir = CIDirection.DirectSnd())
+    val t = item(105, MsgContent.MCText("Meet at six"))
+    val gone = item(106, MsgContent.MCImage("", ""), attachment("starred-theme-gone.jpg", null))
+    setTheme(DefaultTheme.DARK)
+    show(p, t, gone)
+
+    for (theme in listOf(DefaultTheme.DARK, DefaultTheme.LIGHT)) {
+      rule.runOnUiThread { setTheme(theme) }
+      settle()
+      assertEquals(theme, CurrentColors.value.base)
+      val dark = theme == DefaultTheme.DARK
+      val main = if (dark) Color(0xFFECF2FF) else Color.Black
+      val secondary = if (dark) Color(0xFF9AA6C2) else MessagePreviewLight
+      val v = rule.activity.window.decorView
+      val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+      v.draw(android.graphics.Canvas(bmp))
+      screenshot(if (dark) "starred-media-dark" else "starred-media-light")
+      assertEquals(if (dark) 0xFF0B0E14.toInt() else 0xFFFFFFFF.toInt(), bmp.getPixel(bmp.width - 2, 0))
+      assertReadable(101, "You · Ava", main, bmp)
+      assertReadable(101, "Photo", main, bmp)
+      assertReadable(105, "Ava", main, bmp)
+      assertReadable(105, "Meet at six", main, bmp)
+      for (ci in listOf(p, t, gone)) assertReadable(ci.id, localDate(ci.meta.itemTs), secondary, bmp)
+      assertReadable(106, "Photo no longer on this phone.", secondary, bmp)
+      bmp.recycle()
+    }
   }
 
   @Test fun tapping_a_starred_photo_opens_the_existing_full_screen_viewer() {

@@ -24,6 +24,7 @@ import chat.simplex.common.model.API as StarredAPI
 import chat.simplex.common.model.CR as StarredCR
 import chat.simplex.common.platform.*
 import chat.simplex.common.ui.theme.DEFAULT_PADDING
+import chat.simplex.common.ui.theme.MessagePreviewLight
 import chat.simplex.common.views.chat.item.ImageFullScreenView
 import chat.simplex.common.views.chatlist.openChat
 import chat.simplex.common.views.helpers.AppBarTitle
@@ -476,18 +477,20 @@ fun KeylineStarredMessagesView(chat: Chat) {
               ) {
                 KeylineStarredThumb(e.itemId, ci)
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                  val rowTextColor = MaterialTheme.colors.onSurface
+                  val rowSecondaryColor = if (MaterialTheme.colors.isLight) MessagePreviewLight else MaterialTheme.colors.secondary
                   if (row.sender.isNotBlank()) {
                     Text(row.sender, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                      style = MaterialTheme.typography.subtitle2)
+                      color = rowTextColor, style = MaterialTheme.typography.subtitle2)
                   }
-                  Text(row.preview, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                  Text(row.preview, maxLines = 2, overflow = TextOverflow.Ellipsis, color = rowTextColor)
                   row.date?.let {
-                    Text(it, color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.caption,
+                    Text(it, color = rowSecondaryColor, style = MaterialTheme.typography.caption,
                       maxLines = 1, overflow = TextOverflow.Ellipsis)
                   }
                   val message = if (notice?.first == e.itemId) notice?.second else row.notice
                   if (message != null) {
-                    Text(message, color = MaterialTheme.colors.secondary, style = MaterialTheme.typography.body2)
+                    Text(message, color = rowSecondaryColor, style = MaterialTheme.typography.body2)
                   }
                 }
               }
