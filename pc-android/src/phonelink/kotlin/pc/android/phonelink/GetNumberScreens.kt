@@ -213,7 +213,9 @@ fun GnPickScreen(
     payOpener: LinkOpener = rememberPayTab(),
     /** 2.2.30: optional hook to re-check saved numbers for availability when Saved view opens. */
     onCheckSaved: (() -> Unit)? = null,
+    extraLine: Boolean = LocalExtraLinePrice.current,
 ) {
+    val extraPrice = extraLine
     val localBrowse = remember { GnBrowseState(initialQuery) }
     val browse = browse ?: localBrowse
     val c: JmpCountry = JmpRegions.country(country) ?: JmpRegions.COUNTRIES.first()
@@ -300,7 +302,7 @@ fun GnPickScreen(
             // 2.2.22: on the state screen (area codes, no number list yet) show Saved too, so starred numbers are never hidden.
             if (r != null && ac == null && favorites.isNotEmpty() && !(showList && list != null && list.isNotEmpty() && !failed)) {
                 item("saved-state") { SavedChip(favorites.size, browse.savedOnlyState.value) { val next = !browse.savedOnlyState.value; browse.savedOnlyState.value = next; if (next) onCheckSaved?.invoke() } }
-                if (browse.savedOnlyState.value) savedItems(favorites, toggleSaved, onPick)
+                if (browse.savedOnlyState.value) savedItems(favorites, toggleSaved, onPick, extraPrice)
             }
             if (r == null) {
                 if (favorites.isNotEmpty() && q == null) {
@@ -313,7 +315,7 @@ fun GnPickScreen(
                             t.pretty,
                             t.place,
                             "kl-gn-saved-" + t.e164,
-                            subColor = KeylineColors.Muted, price = JmpPrefill.priceLabel(t.extra),
+                            subColor = KeylineColors.Muted, price = JmpPrefill.priceLabel(t.extra, extraPrice),
                             big = true, starred = true, starTag = "kl-gn-saved-star-" + t.e164,
                             onToggleStar = { toggleSaved?.invoke(t) },
                         ) { onPick(t) }
@@ -384,13 +386,13 @@ fun GnPickScreen(
                             // 2.2.21 / 2.2.22 / 2.2.30: Saved, Standard-only, All, and middle 3-digit prefixes (NXX).
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("kl-gn-prefixes"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (favorites.isNotEmpty()) SavedChip(favorites.size, savedOnly) { val next = !savedOnly; browse.savedOnlyState.value = next; if (next) onCheckSaved?.invoke() }
-                                if (hasPremium) Chip(PhoneLinkCopy.GN_STANDARD_ONLY, standardOnly && !savedOnly, "kl-gn-standard-only") { standardOnly = !standardOnly; shownCount = PAGE; browse.savedOnlyState.value = false }
+                                if (hasPremium) Chip(PhoneLinkCopy.gnStandardOnly(extraPrice), standardOnly && !savedOnly, "kl-gn-standard-only") { standardOnly = !standardOnly; shownCount = PAGE; browse.savedOnlyState.value = false }
                                 if (prefixes.size > 1 || favorites.isNotEmpty() || hasPremium) Chip(PhoneLinkCopy.GN_PREFIX_ALL, prefix.isEmpty() && !standardOnly && !savedOnly, "kl-gn-prefix-all") { prefix = ""; standardOnly = false; shownCount = PAGE; browse.savedOnlyState.value = false }
                                 if (prefixes.size > 1) prefixes.forEach { (p, n) -> Chip("$p ($n)", prefix == p && !savedOnly, "kl-gn-prefix-" + p) { prefix = if (prefix == p) "" else p; shownCount = PAGE; browse.savedOnlyState.value = false } }
                             }
                         }
                         if (savedOnly) {
-                            savedItems(favorites, toggleSaved, onPick)
+                            savedItems(favorites, toggleSaved, onPick, extraPrice)
                         } else {
                         item("count") { Small(JmpNumberFilter.showingLabel(minOf(shownCount, filtered.size), filtered.size), "kl-gn-count") }
                         if (filtered.isEmpty()) item("refine-none") { Small(PhoneLinkCopy.GN_NONE_HERE, "kl-gn-refine-none") }
@@ -400,7 +402,7 @@ fun GnPickScreen(
                                 t.pretty,
                                 t.place,
                                 "kl-gn-tel-" + t.e164,
-                                subColor = KeylineColors.Muted, price = JmpPrefill.priceLabel(t.extra),
+                                subColor = KeylineColors.Muted, price = JmpPrefill.priceLabel(t.extra, extraPrice),
                                 big = true,
                                 starred = isFav,
                                 starTag = "kl-gn-star-" + t.e164,
@@ -499,7 +501,7 @@ private fun RefineField(value: String, onChange: (String) -> Unit) = OutlinedTex
 /** 2.2.29: what JMP's $4.99/mo includes, short lines, plus the separate KeyLine price. */
 @Composable
 private fun JmpDealCard(tag: String, unlocked: Boolean) = PlCard(tag, KeylineColors.Accent.copy(alpha = 0.6f)) {
-    Text(PhoneLinkCopy.GN_DEAL_TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("$tag-title"))
+    Text(PhoneLinkCopy.gnDealTitle(LocalExtraLinePrice.current), color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("$tag-title"))
     PhoneLinkCopy.GN_DEAL_LINES.forEachIndexed { i, line -> Small(line, "$tag-$i") }
     if (!unlocked) Small(PhoneLinkCopy.GN_DEAL_KEYLINE, "$tag-keyline")
 }
@@ -518,12 +520,12 @@ fun GnCostsScreen(tel: JmpTel, unlocked: Boolean, onContinue: () -> Unit, onChan
         PlCard("kl-gn-costs-card", KeylineColors.Accent.copy(alpha = 0.6f)) {
             CostLine(PhoneLinkCopy.GN_COST_KEYLINE, if (unlocked) PhoneLinkCopy.GN_UNLOCKED else GetNumberCosts.KEYLINE_MONTHLY + " or " + GetNumberCosts.KEYLINE_YEARLY, "kl-gn-cost-keyline")
             if (!unlocked) Small(PhoneLinkCopy.GN_COST_KEYLINE_NOTE, "kl-gn-cost-keyline-note")
-            CostLine(PhoneLinkCopy.GN_COST_JMP, GetNumberCosts.JMP_MONTHLY, "kl-gn-cost-jmp")
-            Small(PhoneLinkCopy.GN_COST_JMP_NOTE, "kl-gn-cost-jmp-note")
+            CostLine(PhoneLinkCopy.GN_COST_JMP, GetNumberCosts.jmpMonthly(LocalExtraLinePrice.current), "kl-gn-cost-jmp")
+            Small(PhoneLinkCopy.gnCostJmpNote(LocalExtraLinePrice.current), "kl-gn-cost-jmp-note")
             // 2.2.29: exact JMP deposit ($20.00, or JMP's live figure), and what it is for.
             val jmpAmount = GetNumberCosts.shown(liveDeposit, tel.extra)
             CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, jmpAmount, "kl-gn-cost-deposit")
-            GetNumberCosts.depositLines(jmpAmount, tel.extra).forEachIndexed { i, line -> Small(line, "kl-gn-cost-deposit-note" + if (i == 0) "" else "-$i") }
+            GetNumberCosts.depositLines(jmpAmount, tel.extra, LocalExtraLinePrice.current).forEachIndexed { i, line -> Small(line, "kl-gn-cost-deposit-note" + if (i == 0) "" else "-$i") }
         }
         JmpDealCard("kl-gn-costs-deal", unlocked)
         No911Notice()
@@ -565,7 +567,7 @@ fun GnPayKeylineScreen(
     if (opened) Text(PhoneLinkCopy.GN_PAY_KEYLINE_WAIT, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-pay-keyline-wait"))
     val cta = when {
         opened -> PhoneLinkCopy.GN_PAY_KEYLINE_AGAIN
-        tel.pretty.isNotBlank() -> PhoneLinkCopy.unlockClaimCta(tel.pretty)
+        tel.pretty.isNotBlank() -> PhoneLinkCopy.unlockClaimCta(tel.pretty, LocalExtraLinePrice.current)
         plan == PhoneLinkLicense.Plan.MONTHLY -> PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA
         else -> PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA_1Y
     }
@@ -638,6 +640,9 @@ fun GnJmpSignupScreen(
      * line is offline or JMP gives no code. Null lambda = not a second line.
      */
     loadExtraLineCode: (suspend () -> String?)? = null,
+    onAddFromHeld: (() -> Unit)? = null,
+    onReplaceFromHeld: (() -> Unit)? = null,
+    currentNumber: String? = null,
 ) {
     val phoneOnline = rememberPhoneOnline()
     // 2.2.52: extra-line code fetched from the existing line (second line only).
@@ -783,6 +788,12 @@ fun GnJmpSignupScreen(
             prepareError != null -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 GnError(prepareError, "kl-gn-prepare-error", onRetryPrepare, errorCode = prepareErrorCode.takeIf { debugBuild() }, onShareLog = onShareLog.takeIf { debugBuild() })
             }
+            held != null && onAddFromHeld != null && onReplaceFromHeld != null -> NumberChoiceDialog(
+                    current = currentNumber,
+                    onAdd = onAddFromHeld,
+                    onReplace = onReplaceFromHeld,
+                    onDismiss = onAddFromHeld,
+                )
             held != null -> held!!.let { h ->
                 val heldPretty = pc.android.phonelink.jmp.JmpChosenRegister.pretty10(h.held)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -841,7 +852,7 @@ fun GnJmpSignupScreen(
                 val deposit = JmpGuide.depositIn(s) ?: GetNumberCosts.shown(liveDeposit, tel.extra)
                 if (f.name == "activation_method") PlCard("kl-gn-jmp-deposit", KeylineColors.Accent.copy(alpha = 0.6f)) {
                     CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, deposit, "kl-gn-jmp-deposit-line")
-                    GetNumberCosts.depositLines(deposit, tel.extra).forEach { Small(it) }
+                    GetNumberCosts.depositLines(deposit, tel.extra, LocalExtraLinePrice.current).forEach { Small(it) }
                 }
                 if (f.name == "activation_method") JmpDealCard("kl-gn-jmp-deal", unlocked = true)
                 // 2.2.52: second line. Say whether the extra-line code was filled in, or that it couldn't be.
@@ -909,7 +920,7 @@ private fun ColumnScope.PayJmp(s: CommandStep?, url: String, fallbackDeposit: St
     val deposit = JmpGuide.depositIn(s) ?: fallbackDeposit
     PlCard("kl-gn-payjmp-amount", KeylineColors.Accent.copy(alpha = 0.6f)) {
         CostLine(PhoneLinkCopy.GN_COST_DEPOSIT, deposit, "kl-gn-payjmp-amount-line")
-        GetNumberCosts.depositLines(deposit, extra).forEach { Small(it) }
+        GetNumberCosts.depositLines(deposit, extra, LocalExtraLinePrice.current).forEach { Small(it) }
     }
     JmpDealCard("kl-gn-payjmp-deal", unlocked = true)
     Small(JmpGuide.hostOf(url), "kl-gn-payjmp-host")
@@ -1062,7 +1073,7 @@ private fun SavedChip(n: Int, on: Boolean, onClick: () -> Unit) =
 
 /** 2.2.22: every saved number, from any search, with its star (to unstar) and tap to pick. */
 private fun androidx.compose.foundation.lazy.LazyListScope.savedItems(
-    favorites: List<JmpFavorite>, onToggleFavorite: ((JmpTel) -> Unit)?, onPick: (JmpTel) -> Unit,
+    favorites: List<JmpFavorite>, onToggleFavorite: ((JmpTel) -> Unit)?, onPick: (JmpTel) -> Unit, extraPrice: Boolean = false,
 ) {
     val toggleSaved = onToggleFavorite
     items(favorites, key = { "savedlist-" + it.tel.e164 }) { f ->
@@ -1071,7 +1082,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.savedItems(
             t.pretty,
             t.place,
             "kl-gn-savedlist-" + t.e164,
-            subColor = KeylineColors.Muted, price = JmpPrefill.priceLabel(t.extra),
+            subColor = KeylineColors.Muted, price = JmpPrefill.priceLabel(t.extra, extraPrice),
             big = true, starred = true, starTag = "kl-gn-savedlist-star-" + t.e164,
             onToggleStar = { toggleSaved?.invoke(t) },
         ) { onPick(t) }

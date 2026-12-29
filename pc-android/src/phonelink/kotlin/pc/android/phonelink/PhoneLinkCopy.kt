@@ -74,7 +74,7 @@ object PhoneLinkCopy {
     const val SETUP_INTRO = "Call and text regular phones."
     // 2.2.52: setup order flipped. Step 1 is now Get a number, Step 2 is Connect Phone Link.
     const val STEP1_TITLE = "Get a number"
-    const val STEP1_SUB = "New or moved. $4.99/mo, paid to JMP."
+    const val STEP1_SUB = "New or moved. " + GetNumberCosts.JMP_MONTHLY + ", paid to JMP."
     const val STEP2_TITLE = "Connect Phone Link"
     const val STEP2_SUB = "Brings the phone number into KeyLine's easy-to-use app. From $2.00/mo."
     /** 2.2.52: short benefits list on Step 2 (Connect Phone Link) and the Phone Link upgrade page. */
@@ -173,7 +173,7 @@ object PhoneLinkCopy {
     const val COSTS_TITLE = "What it costs"   // new for 14.1
     val COST_ROWS: List<Pair<String, String>> get() = listOf(   // new for 14.1
         "Phone Link" to "$2.00/mo (or $17.99/yr, save $SAVE_YEARLY_PERCENT%)",
-        "JMP number" to "$4.99/mo, paid to JMP",
+        "JMP number" to GetNumberCosts.jmpMonthly() + ", paid to JMP",
         "Total with JMP" to "${money(MONTH_CENTS + JMP_MONTH_CENTS)}/mo",
         "Minutes included" to "120/mo US/Canada",
         "Extra minutes" to "$0.0087/min",
@@ -194,7 +194,7 @@ object PhoneLinkCopy {
     //  JMP's billing increment (per minute vs per second) is not stated: the 114 / 574 whole-minute figures are UNCONFIRMED.
     //  No 911: https://jmp.chat/ "it does not provide 911, 112, 999 or other emergency services".
     //  Rollover: not stated on jmp.chat (UNCONFIRMED), so ROLLOVER stays hidden.
-    const val ROW_JMP_PRICE = "$4.99/mo"
+    const val ROW_JMP_PRICE = GetNumberCosts.JMP_MONTHLY
     // https://jmp.chat/pricing: "includes unlimited in/out SMS and MMS, including international messages" (Dec 1, 2026)
     const val JMP_TEXTS = "Unlimited texts and picture messages, including international"
     const val JMP_MINUTES = "120 minutes US/Canada per month"
@@ -231,7 +231,7 @@ object PhoneLinkCopy {
 
     /** Prices in cents for the checks. JMP's fee is shown, never collected: it is paid on JMP's page. (First-year total removed, Owner 6:27 PM.) */
     const val PHONE_LINK_CENTS = 1799
-    const val JMP_MONTH_CENTS = 499
+    const val JMP_MONTH_CENTS = GetNumberCosts.JMP_MONTHLY_CENTS
     /** JMP US/Canada rate in hundredths of a cent ($0.0087/min) and monthly credit ($1.0440), for the minute checks. */
     const val JMP_RATE_CENTI_CENTS = 87
     const val JMP_CREDIT_CENTI_CENTS = 10440
@@ -354,7 +354,8 @@ object PhoneLinkCopy {
     const val GN_SEARCH_HINT = "Area code or city"
     /** 2.2.21 / 2.2.30: live refine over the loaded number list. */
     const val GN_REFINE_HINT = "Filter"
-    const val GN_STANDARD_ONLY = "Standard ($4.99/mo)"
+    const val GN_STANDARD_ONLY = "Standard (" + GetNumberCosts.JMP_MONTHLY + ")"
+    fun gnStandardOnly(extraLine: Boolean): String = "Standard (" + GetNumberCosts.jmpMonthly(extraLine) + ")"
     const val GN_PREFIX_ALL = "All"
     const val GN_SHOW_MORE = "Show more"
     const val GN_LOAD_MORE = "Load more numbers"
@@ -366,14 +367,16 @@ object PhoneLinkCopy {
     const val GN_COST_KEYLINE = "KeyLine Phone Link"
     const val GN_COST_KEYLINE_NOTE = "Paid to KeyLine."
     const val GN_COST_JMP = "JMP phone line"
-    const val GN_COST_JMP_NOTE = "$4.99/mo, paid to JMP from the JMP balance."
+    const val GN_COST_JMP_NOTE = GetNumberCosts.JMP_MONTHLY + ", paid to JMP from the JMP balance."
+    fun gnCostJmpNote(extraLine: Boolean): String = GetNumberCosts.jmpMonthly(extraLine) + ", paid to JMP from the JMP balance."
     const val GN_COST_DEPOSIT = "JMP deposit"
     const val GN_COST_DEPOSIT_NOTE = "Prepaid balance paid to JMP. No activation fee."
-    const val GN_COST_COVERS = "Covers 4 months at $4.99/mo. $0.04 left on balance."
+    const val GN_COST_COVERS = "Covers 4 months at " + GetNumberCosts.JMP_MONTHLY + ". $0.04 left on balance."
     const val GN_COST_PREMIUM_MID = " deposit + "
     const val GN_COST_PREMIUM_END = " premium number."
     /** 2.2.29: the whole JMP deal, short lines (facts from jmp.chat/faq and jmp.chat/pricing). */
-    const val GN_DEAL_TITLE = "What JMP includes for $4.99/mo"
+    const val GN_DEAL_TITLE = "What JMP includes for " + GetNumberCosts.JMP_MONTHLY
+    fun gnDealTitle(extraLine: Boolean): String = "What JMP includes for " + GetNumberCosts.jmpMonthly(extraLine)
     const val GN_DEAL_TEXTS = "• Unlimited SMS & MMS (texts + pictures)"
     const val GN_DEAL_MINUTES = "• ~120 voice minutes/mo, US & Canada"
     const val GN_DEAL_EXTRA = "• Extra minutes: ~$1 per ~115 min, off by default"
@@ -395,7 +398,8 @@ object PhoneLinkCopy {
     const val UNLOCK_PREVIEW_CALLS_SUB = "No extra app needed"
     const val UNLOCK_PREVIEW_LOCK_TITLE = "Number Lock"
     const val UNLOCK_PREVIEW_LOCK_SUB = "One-tap port-out PIN"
-    fun unlockClaimCta(prettyNumber: String): String = "Unlock to claim ${prettyNumber.trim()}"
+    fun unlockClaimCta(prettyNumber: String, extraLine: Boolean = false): String =
+        ("Unlock to claim " + prettyNumber.trim()) + (if (extraLine) " · " + GetNumberCosts.jmpMonthly(true) else "")
     /** 2.2.31: JMP Refer a friend (XEP-0050 "referral codes"). */
     const val REFER_TITLE = "Refer a friend"
     const val REFER_SUB = "KeyLine is free. Get a phone number with my code and we both get a free month of phone service once you pay."

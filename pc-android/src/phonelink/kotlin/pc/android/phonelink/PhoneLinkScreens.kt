@@ -101,7 +101,10 @@ internal fun PlCard(tag: String, borderColor: androidx.compose.ui.graphics.Color
 @Composable
 fun JmpDisclosure(thanks: Boolean = false) = PlCard("kl-pl-disclosure", KeylineColors.Amber.copy(alpha = 0.7f)) {
     if (thanks) Text(PhoneLinkCopy.THANKS, color = KeylineColors.Amber, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-thanks"))
-    listOf(PhoneLinkCopy.DISCLOSE_JMP, PhoneLinkCopy.NO_PHONE_SERVICE, PhoneLinkCopy.NOT_AFFILIATED, PhoneLinkCopy.PERSONAL_USE)
+    val disclosure = if (LocalExtraLinePrice.current)
+        PhoneLinkCopy.DISCLOSE_JMP.replace(GetNumberCosts.JMP_MONTHLY.removeSuffix("/mo") + "/month", GetNumberCosts.jmpMonthly(true))
+        else PhoneLinkCopy.DISCLOSE_JMP
+    listOf(disclosure, PhoneLinkCopy.NO_PHONE_SERVICE, PhoneLinkCopy.NOT_AFFILIATED, PhoneLinkCopy.PERSONAL_USE)
         .forEach { Text(it, color = KeylineColors.Text, fontSize = 13.sp) }
 }
 
@@ -138,7 +141,8 @@ internal fun PhoneLinkPitchCard(compact: Boolean = false) = PlCard("kl-pl-pitch"
             }
         }
     }
-    Text(PhoneLinkCopy.PITCH_TOTAL, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-pitch-total"))
+    Text(if (LocalExtraLinePrice.current) "Total with JMP: " + PhoneLinkCopy.money(PhoneLinkCopy.MONTH_CENTS + GetNumberCosts.jmpMonthlyCents(true)) + "/mo."
+            else PhoneLinkCopy.PITCH_TOTAL, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-pitch-total"))
 }
 
 /**
@@ -160,7 +164,8 @@ internal fun PhoneLinkPreviewStrip() = Row(
         }
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(KeylineColors.SurfaceHigh).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("(305) 555-0142", color = KeylineColors.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
-            Text("$4.99", color = KeylineColors.Muted, fontSize = 10.sp)
+            Text(if (LocalExtraLinePrice.current) GetNumberCosts.jmpMonthly(true) else GetNumberCosts.jmpMonthly(false).removeSuffix("/mo"),
+                color = KeylineColors.Muted, fontSize = 10.sp)
         }
     }
     PreviewCard(PhoneLinkCopy.UNLOCK_PREVIEW_CALLS_TITLE, PhoneLinkCopy.UNLOCK_PREVIEW_CALLS_SUB, "kl-pl-preview-calls") {
@@ -232,7 +237,7 @@ fun PhoneLinkCheckoutScreen(
         // Never a Stripe TEST link, whatever is passed in.
         val url = payUrlFor(p)?.takeIf { !PhoneLinkPayment.isTestLink(it) }
         val cta = when {
-            !claimNumber.isNullOrBlank() -> PhoneLinkCopy.unlockClaimCta(claimNumber)
+            !claimNumber.isNullOrBlank() -> PhoneLinkCopy.unlockClaimCta(claimNumber, LocalExtraLinePrice.current)
             p == PhoneLinkLicense.Plan.MONTHLY -> PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA
             else -> PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA_1Y
         }
@@ -498,7 +503,7 @@ fun JmpActivateScreen(
             Body(PhoneLinkCopy.SETUP_INTRO, "kl-pl-setup-intro")
             // 2.2.33 HOSS P1-2: pitch only on the unlock screen.
             // 2.2.52: Step 1 = Get a number (opens directly, no KeyLine payment first). Step 2 = Connect Phone Link.
-            StepCard(1, PhoneLinkCopy.STEP1_TITLE, PhoneLinkCopy.STEP1_SUB, "kl-pl-step1") {
+            StepCard(1, PhoneLinkCopy.STEP1_TITLE, if (LocalExtraLinePrice.current) "New or moved. " + GetNumberCosts.jmpMonthly(true) + ", paid to JMP." else PhoneLinkCopy.STEP1_SUB, "kl-pl-step1") {
                 Secondary(PhoneLinkCopy.GET_NUMBER, "kl-pl-go-jmp", onClick = onGetNumber)
                 Secondary(PhoneLinkCopy.NEW_MOVE_BUTTON, "kl-pl-move", onMoveNumber)
             }
@@ -847,7 +852,7 @@ internal fun PlanOption(p: PhoneLinkLicense.Plan, selected: PhoneLinkLicense.Pla
 @Composable
 internal fun CostTable() = PlCard("kl-pl-costs", KeylineColors.Accent.copy(alpha = 0.6f)) {
     Text(PhoneLinkCopy.COSTS_TITLE, color = KeylineColors.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("kl-pl-costs-title"))
-    PhoneLinkCopy.COST_ROWS.forEachIndexed { i, (label, value) ->
+    costRowsFor(LocalExtraLinePrice.current).forEachIndexed { i, (label, value) ->
         if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(KeylineColors.Outline))
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("kl-pl-cost-$i"), verticalAlignment = Alignment.Top) {
             Text(label, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.weight(0.42f))
@@ -857,6 +862,14 @@ internal fun CostTable() = PlCard("kl-pl-costs", KeylineColors.Accent.copy(alpha
     }
 }
 
+
+private fun costRowsFor(extraLine: Boolean): List<Pair<String, String>> = PhoneLinkCopy.COST_ROWS.map { (label, value) ->
+    if (!extraLine) label to value else when (label) {
+        "JMP number" -> label to GetNumberCosts.jmpMonthly(true) + ", paid to JMP"
+        "Total with JMP" -> label to PhoneLinkCopy.money(PhoneLinkCopy.MONTH_CENTS + GetNumberCosts.jmpMonthlyCents(true)) + "/mo"
+        else -> label to value
+    }
+}
 
 /** Step 3 wiring for the built-in JMP connection. */
 class JmpStepUi(

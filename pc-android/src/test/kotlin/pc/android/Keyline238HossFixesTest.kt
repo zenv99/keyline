@@ -352,7 +352,7 @@ class Keyline238HossFixesTest {
         val e = src("src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkEntry.kt")
         assertTrue(e.contains("PhoneLinkLanding.startScreen(valid, runCatching { JmpRuntime.anyPhoneNumber(ctx) }.getOrDefault(false), PhoneLinkLanding.hasPendingOrder(gn))"))
         assertFalse(e.contains("if (gn.hasNumber && gn.step != GetNumberStep.PICK) 10 else 0"))
-        assertTrue(e.contains("onAddNumber = { if (!PhoneLinkLanding.hasPendingOrder(gn)) clearGn(); screen = 10 }"))
+        assertTrue(e.contains("onAddNumber = { openAddNumber { if (!PhoneLinkLanding.hasPendingOrder(gn)) clearGn(); screen = 10 } }"))
         assertTrue(e.contains("pendingOrder = if (PhoneLinkLanding.hasPendingOrder(gn)) pc.android.phonelink.PendingOrderUi(gn.pretty, gn.step == GetNumberStep.DONE) { screen = 10 } else null"))
         // the only places that clear it are the finish screen's three buttons and the unguarded add-number path is gone
         val clears = Regex("clearGn\\(\\)").findAll(e).count()

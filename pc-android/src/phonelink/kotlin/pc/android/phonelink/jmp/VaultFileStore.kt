@@ -415,6 +415,8 @@ object PhoneLinkStores {
     }
     @Volatile internal var licensePublicKey: ByteArray = PhoneLinkLicense.PUBLIC_KEY
 
+    internal fun orderWrapper(ctx: Context): pc.identity.SeedWrapper = wrapperFactory(ctx.applicationContext)
+
     fun of(ctx: Context): Holder {
         val app = ctx.applicationContext
         val dir = File(app.noBackupFilesDir, "phonelink")
