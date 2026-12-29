@@ -274,6 +274,43 @@ class KeylineIncomingCallStuckRegressionTest {
     assertTrue("shown as missed; active: ${describe()}", missedKeyline())
   }
 
+  private fun hasDeclineAction(id: Int): Boolean {
+    val n = nm.activeNotifications.firstOrNull { it.id == id }?.notification ?: return false
+    val acts = n.actions ?: return false
+    return acts.isNotEmpty() || androidx.core.app.NotificationCompat.getActionCount(n) > 0
+  }
+
+  @Test fun foregroundRingKeepsDeclineUntilTheCallScreenIsShowing() {
+    val c = phone("stuck-a")
+    chat.simplex.common.platform.isAppOnForeground = true
+    try {
+      propose(c, "fg1")
+      assertEquals(pc.android.phonelink.jmp.call.JmpCall.State.INCOMING, c.calls.call.value?.state)
+      // The app is open, so the call screen is opened directly, but it is not showing yet: Decline must stay reachable.
+      assertTrue("foreground ring keeps its notification; active: ${describe()}", has(JMP))
+      assertTrue("notification has Decline", hasDeclineAction(JMP))
+      // The call screen is showing now: the notification can go (the screen has Decline).
+      JmpRuntime.noteCallScreen(ctx, "stuck-a", true)
+      assertFalse("hidden while the call screen shows; active: ${describe()}", has(JMP))
+      // The call screen is left while the call still rings: the notification with Decline comes back.
+      JmpRuntime.noteCallScreen(ctx, "stuck-a", false)
+      assertTrue("back after leaving the call screen; active: ${describe()}", has(JMP))
+      assertTrue("notification has Decline", hasDeclineAction(JMP))
+      // The call ends: the notification goes and does not come back.
+      c.calls.decline()
+      JmpRuntime.noteCallScreen(ctx, "stuck-a", false)
+      assertFalse("ended call; active: ${describe()}", has(JMP))
+    } finally {
+      chat.simplex.common.platform.isAppOnForeground = false
+    }
+  }
+
+  @Test fun callScreenReportsWhenItIsShowing() {
+    val src = source("pc-android/src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkCallActivity.kt")
+    assertTrue(src.contains("override fun onResume()") && src.contains("noteCallScreen(this, lineIdNow(), true)"))
+    assertTrue(src.contains("override fun onPause()") && src.contains("noteCallScreen(this, lineIdNow(), false)"))
+  }
+
   @Test fun ringingCallsAreKeptOnResume() {
     val c = phone("stuck-a")
     propose(c, "t8")
@@ -391,8 +428,26 @@ class KeylineIncomingCallStuckRegressionTest {
 
   /** Same cleanup as PhoneLinkCallActivity.declineStale(). */
   private fun staleJmpDecline() {
+    val src = source("pc-android/src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkCallActivity.kt")
+    val body = src.substring(src.indexOf("private fun declineStale()"), src.indexOf("override fun onNewIntent"))
     nm.cancel(JMP)
+    // declineStale() also drops the saved ring marker.
+    if (body.contains("\"jmp_pending\", false"))
+      ctx.getSharedPreferences("keyline_incoming_call_guard", Context.MODE_PRIVATE).edit().putBoolean("jmp_pending", false).commit()
     JmpRuntime.endRingingCalls()
+  }
+
+  @Test fun decliningAStaleJmpCallDoesNotBringBackAMissedCallOrBadgeLater() {
+    NtfManager.notifyJmpCall(one, "stuck-a")   // notification left over, no call behind it
+    val c = phone("stuck-a")
+    jmpDeclineFromNotification(c)
+    assertFalse(has(JMP))
+    // Later the app starts or is opened again: the declined call must not reappear as a missed call.
+    KeylineIncomingCallGuard.clearStale()
+    NtfManager.onAppViewed()
+    assertFalse("declined stale call came back; active: ${describe()}", missedJmp("stuck-a"))
+    assertFalse(has(JMP))
+    assertFalse("badge left behind; active: ${describe()}", nm.activeNotifications.any { it.id == 0 })
   }
 
   @Test fun decliningAStaleJmpCallFromTheNotificationRemovesIt() {

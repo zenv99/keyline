@@ -633,7 +633,9 @@ object NtfManager {
    * KeyLine 2.2.15 Phone Link: incoming JMP call. Same call channel, CallStyle (Answer / Decline) and full-screen intent as
    * KeyLine calls; opens the JMP call screen. [number] null clears it. In the foreground the call screen opens directly.
    */
-  fun notifyJmpCall(number: String?, lineId: String) {
+  fun notifyJmpCall(number: String?, lineId: String) = notifyJmpCall(number, lineId, openScreen = true)
+
+  private fun notifyJmpCall(number: String?, lineId: String, openScreen: Boolean) {
     if (number == null) { manager.cancel(JmpCallNotificationId); chat.simplex.app.KeylineIncomingCallGuard.jmpRingCleared(); return }
     ensureCallChannel()
     val callChannel = callChannelNow(null)
@@ -643,12 +645,11 @@ object NtfManager {
     fun pending(action: String, req: Int) = PendingIntent.getActivity(context, req, screen(action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val keyguardLocked = getKeyguardManager(context).isKeyguardLocked
     val screenOff = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).displays.all { it.state != Display.STATE_ON }
-    if (pc.android.phonelink.PhoneLinkRingPolicy.shouldUseForegroundShortcut(isAppOnForeground, keyguardLocked, screenOff)) {
-      if (runCatching { context.startActivity(screen("pc.android.phonelink.jmp.SHOW")) }.isSuccess) {
-        manager.cancel(JmpCallNotificationId)
-        chat.simplex.app.KeylineIncomingCallGuard.jmpRingCleared()
-        return
-      }
+    watchJmpCallScreen()
+    if (openScreen && pc.android.phonelink.PhoneLinkRingPolicy.shouldUseForegroundShortcut(isAppOnForeground, keyguardLocked, screenOff)) {
+      // Open the call screen, but keep the notification (with Decline) until that screen is actually showing:
+      // startActivity can succeed without the screen ever appearing, and the screen can be left again while it rings.
+      runCatching { context.startActivity(screen("pc.android.phonelink.jmp.SHOW")) }
     }
     val full = pending("pc.android.phonelink.jmp.SHOW", 0x4A4D01)
     val answer = pending("pc.android.phonelink.jmp.ANSWER", 0x4A4D02)
@@ -682,6 +683,24 @@ object NtfManager {
         chat.simplex.app.KeylineIncomingCallGuard.jmpRingPosted(number, lineId)
       }
     } else keylineNoPermission("jmp call")
+  }
+
+  /**
+   * The My Number call screen reports when it is showing. While it shows a ringing call, the incoming-call notification
+   * is hidden (the screen has Decline). When the screen stops showing while the call still rings, the notification comes
+   * back, so Decline is always reachable.
+   */
+  private fun watchJmpCallScreen() {
+    if (pc.android.phonelink.jmp.JmpRuntime.callScreenHook != null) return
+    pc.android.phonelink.jmp.JmpRuntime.callScreenHook = { shown, ringing, number, lineId ->
+      runCatching {
+        if (shown) {
+          if (ringing) manager.cancel(JmpCallNotificationId)
+        } else if (ringing && number != null && !hasActive(JmpCallNotificationId)) {
+          notifyJmpCall(number, lineId, openScreen = false)
+        }
+      }
+    }
   }
 
   fun cancelCallNotification() {

@@ -135,6 +135,9 @@ class PhoneLinkCallActivity : ComponentActivity() {
     /** Decline with no live incoming call behind it: remove the incoming-call notification and stop any ring. */
     private fun declineStale() {
         runCatching { getSystemService(android.app.NotificationManager::class.java).cancel(0x4A4D43) }
+        // Drop the saved ring marker (KeylineIncomingCallGuard), so a later start or resume does not turn this
+        // declined call into a missed-call notification and bring the badge back.
+        runCatching { applicationContext.getSharedPreferences("keyline_incoming_call_guard", android.content.Context.MODE_PRIVATE).edit().putBoolean("jmp_pending", false).commit() }
         runCatching { ringtone?.stop() }; ringtone = null
         runCatching { JmpRuntime.endRingingCalls() }
         jlog("decline: no incoming call behind it, notification cleared")
@@ -298,6 +301,16 @@ class PhoneLinkCallActivity : ComponentActivity() {
 
     @Suppress("DEPRECATION")
     private fun legacySpeaker(on: Boolean) { audio.isSpeakerphoneOn = on }
+
+    override fun onResume() {
+        super.onResume()
+        runCatching { JmpRuntime.noteCallScreen(this, lineIdNow(), true) }
+    }
+
+    override fun onPause() {
+        runCatching { JmpRuntime.noteCallScreen(this, lineIdNow(), false) }
+        super.onPause()
+    }
 
     override fun onDestroy() {
         runCatching { ringtone?.stop() }; ringtone = null
