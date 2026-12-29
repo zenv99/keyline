@@ -271,8 +271,9 @@ fun GnPickScreen(
             contentPadding = PaddingValues(vertical = 16.dp),
         ) {
             item("top") {
-                GnTop(PhoneLinkCopy.GN_TITLE, "kl-gn-pick", onBack = { when { ac != null -> onPlace(c.iso, r!!.code, ""); r != null -> onPlace(c.iso, "", ""); else -> onBack() } },
+                GnTop(if (extraPrice) NUMBER_CHOICE_ADD else PhoneLinkCopy.GN_TITLE, "kl-gn-pick", onBack = { when { ac != null -> onPlace(c.iso, r!!.code, ""); r != null -> onPlace(c.iso, "", ""); else -> onBack() } },
                     by = PhoneLinkCopy.GN_NUMBERS_BY)
+                if (extraPrice) Small(PhoneLinkCopy.EXTRA_LINE_NOTE, "kl-gn-extra-line-note")
             }
             if (extraTop != null) item("extra-top") { extraTop() }
             removedSaved?.let { gone ->
@@ -500,10 +501,98 @@ private fun RefineField(value: String, onChange: (String) -> Unit) = OutlinedTex
 
 /** 2.2.29: what JMP's $4.99/mo includes, short lines, plus the separate KeyLine price. */
 @Composable
-private fun JmpDealCard(tag: String, unlocked: Boolean) = PlCard(tag, KeylineColors.Accent.copy(alpha = 0.6f)) {
+private fun JmpDealCard(tag: String, unlocked: Boolean) {
+    // JMP does not publish included minutes or texts for additional lines.
+    if (LocalExtraLinePrice.current) return
+    JmpFirstLineDealCard(tag, unlocked)
+}
+
+@Composable
+private fun JmpFirstLineDealCard(tag: String, unlocked: Boolean) = PlCard(tag, KeylineColors.Accent.copy(alpha = 0.6f)) {
     Text(PhoneLinkCopy.gnDealTitle(LocalExtraLinePrice.current), color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("$tag-title"))
     PhoneLinkCopy.GN_DEAL_LINES.forEachIndexed { i, line -> Small(line, "$tag-$i") }
     if (!unlocked) Small(PhoneLinkCopy.GN_DEAL_KEYLINE, "$tag-keyline")
+}
+
+/** A saved pick by an existing user: continue choosing Add or Replace without the first-time form. */
+@Composable
+fun GnSavedExtraChoice(number: String, onContinue: () -> Unit, onChange: () -> Unit, error: String? = null, showNote: Boolean = false) =
+    Column(Modifier.fillMaxWidth().testTag("kl-extra-saved-choice"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Selected: " + number, color = KeylineColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        if (showNote) Small(PhoneLinkCopy.EXTRA_LINE_NOTE, "kl-extra-saved-note")
+        if (error != null) Text(error, color = KeylineColors.Red, fontSize = 13.sp)
+        Primary(PhoneLinkCopy.GN_CONTINUE, "kl-extra-saved-continue", onClick = onContinue)
+        TextButton(onChange, Modifier.testTag("kl-extra-saved-change")) { Text(PhoneLinkCopy.CONFIRM_CHANGE, color = KeylineColors.Accent) }
+    }
+
+@Composable
+fun GnSavedExtraChoiceScreen(number: String, onContinue: () -> Unit, onBack: () -> Unit) =
+    GnScreen("kl-extra-saved-screen") {
+        GnTop(NUMBER_CHOICE_ADD, "kl-extra-saved-screen", onBack)
+        GnSavedExtraChoice(number, onContinue, onBack, showNote = true)
+        LaunchedEffect(number) { onContinue() }
+    }
+
+/** Confirmation for an additional line. The user already picked [tel]; nothing is created until Continue. */
+@Composable
+fun GnExtraLineConfirmScreen(
+    tel: JmpTel,
+    unlocked: Boolean,
+    loadCode: suspend () -> String?,
+    working: Boolean,
+    error: String?,
+    onContinue: () -> Unit,
+    onChange: () -> Unit,
+    onBack: () -> Unit,
+    onUnlockNeeded: () -> Unit = {},
+    opener: LinkOpener = rememberJmpBrowser(),
+) = GnScreen("kl-extra-line-confirm") {
+    var attempt by remember { mutableStateOf(0) }
+    var code by remember(tel.e164) { mutableStateOf<String?>(null) }
+    var tried by remember(tel.e164) { mutableStateOf(false) }
+    LaunchedEffect(tel.e164, attempt) {
+        tried = false
+        code = null
+        code = try { loadCode().takeIf { JmpGuide.isExtraLineCode(it) } }
+               catch (e: kotlinx.coroutines.CancellationException) { throw e }
+               catch (_: Exception) { null }
+        tried = true
+    }
+    GnTop(NUMBER_CHOICE_ADD, "kl-extra-line-confirm", { if (!working) onBack() })
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(tel.pretty, color = KeylineColors.Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("kl-extra-line-number"))
+        if (tel.place.isNotBlank()) Text(tel.place, color = KeylineColors.Muted, fontSize = 15.sp)
+    }
+    PlCard("kl-extra-line-card", KeylineColors.Accent.copy(alpha = 0.6f)) {
+        CostLine(PhoneLinkCopy.GN_COST_JMP, GetNumberCosts.jmpMonthly(true), "kl-extra-line-price")
+        Small(PhoneLinkCopy.EXTRA_LINE_NOTE, "kl-extra-line-note")
+        if (tel.extra.isNotBlank()) CostLine("Premium number", tel.extra, "kl-extra-line-premium")
+        val c = code
+        if (c != null) {
+            OutlinedTextField(value = c, onValueChange = {}, readOnly = true, singleLine = true,
+                label = { Text("JMP code") }, modifier = Modifier.fillMaxWidth().testTag("kl-extra-line-code"),
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = KeylineColors.Text, unfocusedTextColor = KeylineColors.Text,
+                    focusedBorderColor = KeylineColors.Outline, unfocusedBorderColor = KeylineColors.Outline,
+                    focusedLabelColor = KeylineColors.Muted, unfocusedLabelColor = KeylineColors.Muted))
+            Small(PhoneLinkCopy.EXTRA_LINE_CODE_FILLED, "kl-gn-extra-line-filled")
+        } else if (!tried) {
+            Small(PhoneLinkCopy.CONNECTING_JMP, "kl-extra-line-code-loading")
+        } else {
+            Small("Couldn't get your JMP code. Try again.", "kl-extra-line-code-error")
+            Secondary(PhoneLinkCopy.GN_TRY_AGAIN, "kl-extra-line-code-retry") { attempt++ }
+        }
+    }
+    if (!unlocked) Small("Your KeyLine unlock has ended.", "kl-extra-line-locked")
+    if (error != null) Text(error, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-extra-line-error"))
+    if (working) Small(PhoneLinkCopy.SETTING_UP, "kl-extra-line-working")
+    No911Notice()
+    ConsentLine(opener)
+    if (unlocked) Primary(PhoneLinkCopy.GN_CONTINUE + " · " + GetNumberCosts.jmpMonthly(true), "kl-extra-line-confirm-go",
+        enabled = !working && code != null, onClick = onContinue)
+    else Secondary(PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA, "kl-extra-line-unlock", onClick = onUnlockNeeded)
+    TextButton({ if (!working) onChange() }, Modifier.align(Alignment.CenterHorizontally).testTag("kl-extra-line-change")) {
+        Text(PhoneLinkCopy.CONFIRM_CHANGE, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 /** Step 2: the number and every cost together, the no-911 notice, then Continue. */
@@ -782,6 +871,7 @@ fun GnJmpSignupScreen(
     GnScreen("kl-gn-jmp") {
         GnTop(if (payUrl != null) PhoneLinkCopy.GN_PAY_JMP_TITLE else (questions.getOrNull(qi)?.let { JmpGuide.question(it) } ?: PhoneLinkCopy.GN_TITLE), "kl-gn-jmp", { cancel() })
         Small(tel.pretty, "kl-gn-jmp-number")
+        if (loadExtraLineCode != null) Small(PhoneLinkCopy.EXTRA_LINE_NOTE, "kl-gn-jmp-extra-line-note")
         if (mayHaveSent) Small(PhoneLinkCopy.SEND_MAYBE_SENT, "kl-gn-may-have-sent")
         val err = error
         when {
@@ -792,7 +882,7 @@ fun GnJmpSignupScreen(
                     current = currentNumber,
                     onAdd = onAddFromHeld,
                     onReplace = onReplaceFromHeld,
-                    onDismiss = onAddFromHeld,
+                    onDismiss = onBackToNumbers ?: onPickAnother,
                 )
             held != null -> held!!.let { h ->
                 val heldPretty = pc.android.phonelink.jmp.JmpChosenRegister.pretty10(h.held)

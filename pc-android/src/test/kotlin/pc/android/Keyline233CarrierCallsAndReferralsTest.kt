@@ -242,6 +242,8 @@ class Keyline233CarrierCallsAndReferralsTest {
         assertTrue(g.contains("while (waited < waitTimeoutMs && !currentReady)"))
         assertTrue(g.contains("(onReconnect ?: onConnect)?.invoke()"))
         val e = src("src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkEntry.kt")
-        assertEquals(2, Regex("onReconnect = . jmp[.]ensureConnecting[(][)] .").findAll(e).count())
+        assertEquals(1, Regex("onReconnect = . jmp[.]ensureConnecting[(][)] .").findAll(e).count())
+        assertTrue(e.contains("val orderLine = if (gn.extraLine && gn.extraLineId.isNotEmpty()) remember(gn.extraLineId) { JmpRuntime.clientFor(ctx, gn.extraLineId) } else jmp"))
+        assertTrue(e.contains("onReconnect = { orderLine.ensureConnecting() }"))
     }
 }

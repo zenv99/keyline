@@ -312,8 +312,18 @@ object PhoneLinkEntry {
         if (valid) DisposableEffect(Unit) { jmp.start(); onDispose { } }
         // HOSS B1: leaving Phone Link drops any pending shared-line invite link so it never re-fills the join box later.
         DisposableEffect(Unit) { onDispose { pendingShareLine.value = null } }
+        var extraBusy by remember { mutableStateOf(false) }
+        var extraError by remember { mutableStateOf<String?>(null) }
+        var chosenAddBeforePick by rememberSaveable { mutableStateOf(false) }
+        var pickedChoiceOpen by rememberSaveable { mutableStateOf(false) }
+        var replacementPicked by rememberSaveable { mutableStateOf(false) }
         BackHandler { when {
             screen == 0 || screen == 1 && !valid -> onBack()
+            screen == 10 && gn.extraLine && extraBusy -> Unit
+            screen == 10 && gn.extraLine && gn.step in setOf(GetNumberStep.COSTS, GetNumberStep.JMP_SETUP) ->
+                if (gn.step == GetNumberStep.JMP_SETUP) saveGn(gn.copy(step = GetNumberStep.COSTS, jmpPayUrl = "", jmpPayOpened = false))
+                else saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "",
+                    extraLine = false, extraParentId = "", extraLineId = ""))
             screen == 10 -> when (GetNumberResume.step(gn, valid)) {
                 GetNumberStep.PICK, GetNumberStep.DONE -> if (valid) screen = 0 else onBack()
                 GetNumberStep.COSTS -> saveGn(gn.copy(step = GetNumberStep.PICK))
@@ -375,7 +385,7 @@ object PhoneLinkEntry {
                 license = runCatching { store.current() }.getOrNull(); linkError = false; jmp.start()
                 // 2.2.22 vc458: the one-screen registration stays on PICK until paid.
                 if (pc.android.phonelink.GnRegMemory.move && regSubmitted) { screen = 10; regContinue() }
-                else if (gn.hasNumber && gn.step in setOf(GetNumberStep.PICK, GetNumberStep.COSTS, GetNumberStep.PAY_KEYLINE)) { saveGn(gn.copy(step = GetNumberStep.JMP_SETUP)); screen = 10 }
+                else if (gn.hasNumber && gn.step in setOf(GetNumberStep.PICK, GetNumberStep.COSTS, GetNumberStep.PAY_KEYLINE)) { saveGn(gn.copy(step = if (gn.extraLine) GetNumberStep.COSTS else GetNumberStep.JMP_SETUP)); screen = 10 }
                 else if (!gn.hasNumber) screen = 0
             } else { linkError = true; if (gn.hasNumber) saveGn(gn.copy(step = GetNumberStep.PAY_KEYLINE)); screen = if (gn.hasNumber) 10 else 1 }
         }
@@ -388,7 +398,7 @@ object PhoneLinkEntry {
             signup.reset()
             scope.launch { val a = withContext(Dispatchers.IO) { signup.run() }; if (a != null) account = a.bareJid }
         }
-        LaunchedEffect(screen, gnStep, valid) { if (screen == 10 && valid && (gnStep == GetNumberStep.JMP_SETUP || gnStep == GetNumberStep.PAY_JMP)) gnPrepare() }
+        LaunchedEffect(screen, gnStep, valid) { if (screen == 10 && valid && !gn.extraLine && (gnStep == GetNumberStep.JMP_SETUP || gnStep == GetNumberStep.PAY_JMP)) gnPrepare() }
         LaunchedEffect(status, screen) { if (screen == 10 && status == JmpClient.Status.ONLINE) runCatching { jmp.addGatewayContact() } }
 
         // 2.2.18 contacts: names only with READ_CONTACTS, read on the phone, never sent anywhere.
@@ -398,8 +408,32 @@ object PhoneLinkEntry {
         val previousOrdersDir = remember { java.io.File(stores.dir, "previous-number-order") }
         fun previousOrderStore(dir: java.io.File) =
             GetNumberProgressStore(dir, pc.android.phonelink.jmp.PhoneLinkStores.orderWrapper(ctx))
+        val hasExistingNumber = savedLines.any { JmpRuntime.hasPhoneNumber(ctx, it.id) }
+        fun extraParent(): String =
+            activeLine?.takeIf { JmpRuntime.hasPhoneNumber(ctx, it.id) }?.id
+                ?: savedLines.firstOrNull { JmpRuntime.hasPhoneNumber(ctx, it.id) }?.id
+                ?: activeLineId
+
+        fun addPickedNumber() {
+            if (!gn.hasNumber) return
+            numberChoiceOpen = false
+            pickedChoiceOpen = false
+            replacementPicked = false
+            pc.android.phonelink.GnRegMemory.clear()
+            bringAfter = false
+            regError = null
+            extraError = null
+            license = runCatching { store.current() }.getOrNull() ?: license
+            val parent = gn.extraParentId.takeIf { id -> savedLines.any { it.id == id } } ?: extraParent()
+            saveGn(GetNumberResume.addPicked(gn, parent))
+            screen = 10
+        }
+
         fun addNewNumber() {
             numberChoiceOpen = false
+            if (pickedChoiceOpen || (screen == 10 && gn.hasNumber)) { addPickedNumber(); return }
+            chosenAddBeforePick = true
+            replacementPicked = false
             pc.android.phonelink.GnRegMemory.clear()
             bringAfter = false
             regError = null
@@ -416,6 +450,11 @@ object PhoneLinkEntry {
         }
         fun replaceCurrentNumber() {
             numberChoiceOpen = false
+            pickedChoiceOpen = false
+            replacementPicked = screen == 10 && gn.hasNumber
+            if (replacementPicked) {
+                pickedE164 = gn.e164; pickedPretty = gn.pretty; pickedPlace = gn.place
+            }
             // Existing replacement path: JMP's port-in, which replaces the number on this account. Nothing is sent by this tap.
             screen = 2
         }
@@ -445,6 +484,15 @@ object PhoneLinkEntry {
                 onReplace = { replaceCurrentNumber() },
                 onDismiss = { numberChoiceOpen = false },
             )
+            if (pickedChoiceOpen && gn.hasNumber) pc.android.phonelink.NumberChoiceDialog(
+                current = activeLine?.number?.takeIf { it.isNotBlank() }?.let { pc.android.phonelink.jmp.JmpAddress.pretty(it) },
+                onAdd = { addPickedNumber() },
+                onReplace = { replaceCurrentNumber() },
+                onDismiss = {
+                    pickedChoiceOpen = false
+                    saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "", jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = ""))
+                },
+            )
         when (screen) {
             1 -> {
                 val claim = gn.pretty.takeIf { it.isNotBlank() }
@@ -454,7 +502,7 @@ object PhoneLinkEntry {
                     onBack = { if (valid) screen = 0 else onBack() },
                     claimNumber = claim)
             }
-            2 -> MoveNumberScreen(onBack = { screen = 0 }, onStartMove = {
+            2 -> MoveNumberScreen(onBack = { screen = 0 }, pickedNumber = gn.pretty.takeIf { replacementPicked && gn.hasNumber }, onStartMove = {
                         // 2.2.33 HOSS P1-5: one move path. With a JMP number, JMP's move form; otherwise the one-screen move form.
                         if (savedLines.any { JmpRuntime.hasPhoneNumber(ctx, it.id) }) runCmd(JmpNodes.PORT_IN, pc.android.phonelink.PhoneLinkCopy.PORT_IN, 2)
                         else startFlow(2)
@@ -641,7 +689,22 @@ object PhoneLinkEntry {
                         country = gn.country, region = gn.region, areaCode = gn.areaCode,
                         onPlace = { c, r, a -> saveGn(gn.copy(country = c, region = r, areaCode = a)) },
                         // 2.2.22 vc458: one-screen registration. Picking a number stays on this screen.
-                        onPick = { t -> regError = null; saveGn(gn.copy(step = GetNumberStep.PICK, e164 = t.e164, pretty = t.pretty, place = t.place, extra = t.extra, jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = "")) },
+                        onPick = { t ->
+                            regError = null
+                            replacementPicked = false
+                            val picked = gn.copy(step = GetNumberStep.PICK, e164 = t.e164, pretty = t.pretty, place = t.place, extra = t.extra,
+                                jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = "", extraLine = false, extraParentId = "", extraLineId = "")
+                            if (hasExistingNumber && !pc.android.phonelink.GnRegMemory.move) {
+                                if (chosenAddBeforePick) {
+                                    extraError = null
+                                    license = runCatching { store.current() }.getOrNull() ?: license
+                                    saveGn(GetNumberResume.addPicked(picked, extraParent()))
+                                } else {
+                                    saveGn(picked)
+                                    pickedChoiceOpen = true
+                                }
+                            } else saveGn(picked)
+                        },
                         onBring = { pickedE164 = ""; when {
                             !valid -> screen = 1
                             account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN -> screen = 2
@@ -672,7 +735,14 @@ object PhoneLinkEntry {
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             // 2.2.33 HOSS P1-3: results first; the name / email form shows once a number is picked (or when moving).
-                            if (gn.hasNumber || pc.android.phonelink.GnRegMemory.move) pc.android.phonelink.GnRegForm(
+                            if (gn.hasNumber && !pc.android.phonelink.GnRegMemory.move && hasExistingNumber) {
+                                pc.android.phonelink.GnSavedExtraChoice(
+                                    number = gn.pretty,
+                                    onContinue = { pickedChoiceOpen = true },
+                                    onChange = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "")) },
+                                    error = regError,
+                                )
+                            } else if (gn.hasNumber || pc.android.phonelink.GnRegMemory.move) pc.android.phonelink.GnRegForm(
                                 move = pc.android.phonelink.GnRegMemory.move,
                                 picked = if (gn.hasNumber) tel else null,
                                 unlocked = valid,
@@ -730,31 +800,137 @@ object PhoneLinkEntry {
                             }
                         })
                     }
-                    GetNumberStep.COSTS -> GnCostsScreen(tel, valid, liveDeposit = gn.jmpDeposit,
+                    GetNumberStep.COSTS -> if (gn.extraLine || (hasExistingNumber && !pc.android.phonelink.GnRegMemory.move)) {
+                        val parent = gn.extraParentId.ifBlank { extraParent() }
+                        val clearExtra = {
+                            chosenAddBeforePick = false
+                            extraError = null
+                            saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "",
+                                extraLine = false, extraParentId = "", extraLineId = ""))
+                        }
+                        pc.android.phonelink.GnExtraLineConfirmScreen(
+                            tel = tel,
+                            unlocked = valid,
+                            loadCode = {
+                                val parentLine = JmpRuntime.lines(ctx).filter { it.id == parent } +
+                                    JmpRuntime.lines(ctx).filter { it.id != parent && it.id != gn.extraLineId && JmpRuntime.hasPhoneNumber(ctx, it.id) }
+                                parentLine.firstOrNull()?.let { JmpRuntime.clientFor(ctx, it.id).start() }
+                                var found = extraLineCodeFrom(ctx, parentLine, parent)
+                                // The existing line may still be connecting when the screen opens.
+                                var waits = 0
+                                while (found == null && waits++ < 10 && parentLine.none { JmpRuntime.clientFor(ctx, it.id).status.value == JmpClient.Status.ONLINE }) {
+                                    kotlinx.coroutines.delay(1_000)
+                                    found = extraLineCodeFrom(ctx, parentLine, parent)
+                                }
+                                found
+                            },
+                            working = extraBusy,
+                            error = extraError,
+                            onContinue = {
+                                if (!extraBusy) {
+                                    val currentLicense = runCatching { store.current() }.getOrNull()
+                                    if (currentLicense != null) license = currentLicense
+                                    if (currentLicense !is PhoneLinkLicense.Result.Valid) {
+                                        extraError = null
+                                        saveGn(gn.copy(step = GetNumberStep.COSTS))
+                                    } else {
+                                        extraBusy = true
+                                        extraError = null
+                                        val order = if (gn.extraLine) gn else GetNumberResume.addPicked(gn, parent)
+                                        scope.launch {
+                                            try {
+                                                val parentLines = listOfNotNull(JmpRuntime.lineFor(ctx, parent))
+                                                val code = extraLineCodeFrom(ctx, parentLines, parent)
+                                                    ?: extraLineCodeFrom(ctx, JmpRuntime.lines(ctx).filter { JmpRuntime.hasPhoneNumber(ctx, it.id) }, parent)
+                                                if (code == null) {
+                                                    extraError = "Couldn't get your JMP code. Try again."
+                                                } else {
+                                                    val line = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { JmpRuntime.prepareExtraLine(ctx, parent) }
+                                                    if (line == null) extraError = "Couldn't add the number. Try again."
+                                                    else {
+                                                        linesVersion++
+                                                        if (gn.e164 == order.e164) saveGn(order.copy(step = GetNumberStep.JMP_SETUP, extraLineId = line.id))
+                                                    }
+                                                }
+                                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                                extraError = "Couldn't add the number. Try again."
+                                            } finally {
+                                                extraBusy = false
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            onChange = clearExtra,
+                            onBack = clearExtra,
+                            onUnlockNeeded = {
+                                val currentLicense = runCatching { store.current() }.getOrNull()
+                                if (currentLicense is PhoneLinkLicense.Result.Valid) license = currentLicense
+                                else saveGn((if (gn.extraLine) gn else GetNumberResume.addPicked(gn, parent)).copy(step = GetNumberStep.PAY_KEYLINE))
+                            },
+                        )
+                    } else GnCostsScreen(tel, valid, liveDeposit = gn.jmpDeposit,
                         onContinue = { saveGn(gn.copy(step = GetNumberResume.afterCosts(valid))) },
                         onChange = { saveGn(gn.copy(step = GetNumberStep.PICK)) },
                         onBack = { saveGn(gn.copy(step = GetNumberStep.PICK)) })
                     GetNumberStep.PAY_KEYLINE -> GnPayKeylineScreen(tel, runCatching { PhoneLinkLicense.Plan.valueOf(gn.plan) }.getOrDefault(PhoneLinkLicense.Plan.MONTHLY),
                         onPlan = { p -> saveGn(gn.copy(plan = p.name)) },
-                        onPay = { p -> PhoneLinkPayment.payUrlFor(p).takeIf { !PhoneLinkPayment.isTestLink(it) }?.let { PayTab.open(actCtx, it) } },
+                        onPay = { p ->
+                             val currentLicense = if (gn.extraLine || (hasExistingNumber && !pc.android.phonelink.GnRegMemory.move))
+                                 runCatching { store.current() }.getOrNull() else null
+                             if (currentLicense is PhoneLinkLicense.Result.Valid) {
+                                 license = currentLicense
+                                 saveGn(gn.copy(step = if (gn.extraLine && gn.extraLineId.isEmpty()) GetNumberStep.COSTS
+                                     else if (gn.extraLine) GetNumberStep.JMP_SETUP else GetNumberStep.COSTS))
+                             } else PhoneLinkPayment.payUrlFor(p).takeIf { !PhoneLinkPayment.isTestLink(it) }?.let { PayTab.open(actCtx, it) }
+                         },
                         onCode = { code -> store.unlock(code).also { r -> if (r is PhoneLinkLicense.Result.Valid) {
-                            license = runCatching { store.current() }.getOrNull(); linkError = false; jmp.start(); saveGn(gn.copy(step = GetNumberStep.JMP_SETUP)) } } },
+                            license = runCatching { store.current() }.getOrNull(); linkError = false; jmp.start(); saveGn(gn.copy(step = if (gn.extraLine && gn.extraLineId.isEmpty()) GetNumberStep.COSTS else GetNumberStep.JMP_SETUP)) } } },
                         onBack = { saveGn(gn.copy(step = GetNumberStep.COSTS)) }, linkError = linkError)
-                    GetNumberStep.JMP_SETUP, GetNumberStep.PAY_JMP -> GnJmpSignupScreen(tel,
-                        ready = status == JmpClient.Status.ONLINE,
+                    GetNumberStep.JMP_SETUP, GetNumberStep.PAY_JMP -> if (!gn.extraLine && hasExistingNumber && !pc.android.phonelink.GnRegMemory.move &&
+                        gn.e164 != activeLine?.number) {
+                        // Orders saved by 2.2.54: ask before touching JMP, and keep the picked number.
+                        pc.android.phonelink.GnSavedExtraChoiceScreen(gn.pretty,
+                            onContinue = { pickedChoiceOpen = true },
+                            onBack = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", pretty = "", place = "", extra = "")) })
+                    } else key(gn.extraLineId) {
+                        val orderLine = if (gn.extraLine && gn.extraLineId.isNotEmpty()) remember(gn.extraLineId) { JmpRuntime.clientFor(ctx, gn.extraLineId) } else jmp
+                        val orderStatus by orderLine.status.collectAsState()
+                        LaunchedEffect(orderLine) {
+                            if (gn.extraLine) {
+                                runCatching { orderLine.start() }
+                            }
+                        }
+                        LaunchedEffect(orderLine, orderStatus) {
+                            if (gn.extraLine && orderStatus == JmpClient.Status.ONLINE) runCatching { orderLine.addGatewayContact() }
+                        }
+                        GnJmpSignupScreen(tel,
+                        ready = orderStatus == JmpClient.Status.ONLINE,
                         preparing = onb.phase == JmpSignupState.Phase.WORKING,
-                        prepareError = onb.reason?.takeIf { onb.phase == JmpSignupState.Phase.FAILED }?.let { pc.android.phonelink.PhoneLinkCopy.onboardError(it) }
+                        prepareError = if (gn.extraLine) pc.android.phonelink.PhoneLinkCopy.GN_ERR_SETUP.takeIf { orderStatus == JmpClient.Status.BAD_LOGIN }
+                            else onb.reason?.takeIf { onb.phase == JmpSignupState.Phase.FAILED }?.let { pc.android.phonelink.PhoneLinkCopy.onboardError(it) }
                             ?: pc.android.phonelink.PhoneLinkCopy.GN_ERR_SETUP.takeIf { status == JmpClient.Status.BAD_LOGIN },
-                        onRetryPrepare = { signup.reset(); gnPrepare() },
-                        run = { prev, action, values -> jmp.command(JmpNodes.REGISTER, prev, action, values) },
+                        onRetryPrepare = { if (gn.extraLine) orderLine.start() else { signup.reset(); gnPrepare() } },
+                        run = { prev, action, values ->
+                            if (gn.extraLine && (gn.extraLineId.isEmpty() || gn.extraLineId == gn.extraParentId))
+                                throw IllegalStateException("Extra line not ready")
+                            val sent = if (gn.extraLine && prev != null && action != pc.android.phonelink.jmp.CmdAction.CANCEL &&
+                                prev.form?.fields?.any { it.name == "code" } == true &&
+                                !pc.android.phonelink.JmpGuide.isExtraLineCode(values["code"]?.firstOrNull()?.trim()))
+                                throw IllegalStateException("Extra line code required")
+                            else values
+                            orderLine.command(JmpNodes.REGISTER, prev, action, sent)
+                        },
                         // 2.2.38: "Invite friends first" only if JMP returns a reusable code for this account; sharing leaves the saved order untouched.
-                        loadInviteCode = { pc.android.phonelink.JmpCodeExtract.reusableCode(jmp.command(JmpNodes.REFERRAL_CODES)) },
+                        loadInviteCode = { pc.android.phonelink.JmpCodeExtract.reusableCode(orderLine.command(JmpNodes.REFERRAL_CODES)) },
                         onInvite = { code ->
                             val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, pc.android.phonelink.PhoneLinkCopy.referShareText(code)) }
                             runCatching { ctx.startActivity(android.content.Intent.createChooser(send, pc.android.phonelink.PhoneLinkCopy.REFER_TITLE)) }
                         },
                         // 2.2.52: second line. Ask the existing line for its extra-line code and fill it into JMP's code step.
-                        loadExtraLineCode = if (savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move) ({ extraLineCodeFrom(ctx, savedLines, activeLineId) }) else null,
+                        loadExtraLineCode = if (savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move) ({ if (gn.extraLine) extraLineCodeFrom(ctx, JmpRuntime.lines(ctx).filter { it.id != gn.extraLineId && JmpRuntime.hasPhoneNumber(ctx, it.id) }, gn.extraParentId) else extraLineCodeFrom(ctx, savedLines, activeLineId) }) else null,
                         savedPayUrl = gn.jmpPayUrl, payOpened = gn.jmpPayOpened,
                         onPayUrl = { u -> if (u != gn.jmpPayUrl) saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayUrl = u)) },
                         savedDeposit = gn.jmpDeposit,
@@ -763,10 +939,14 @@ object PhoneLinkEntry {
                         onPayOpened = { saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayOpened = true)) },
                         onDone = {
                             val e164 = gn.e164
-                            val targetLineId = activeLineId
-                            if (e164.isNotBlank()) {
+                            val extra = gn.extraLine
+                            val targetLineId = if (extra) gn.extraLineId else activeLineId
+                            if (e164.isNotBlank() && (!extra || (targetLineId.isNotEmpty() && targetLineId != gn.extraParentId))) {
                                 scope.launch {
-                                    withContext(Dispatchers.IO) { JmpRuntime.updateLineNumber(ctx, targetLineId, e164) }
+                                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                                        JmpRuntime.updateLineNumber(ctx, targetLineId, e164)
+                                        if (extra) JmpRuntime.finishExtraLine(ctx, targetLineId)
+                                    }
                                     linesVersion++
                                 }
                             }
@@ -782,7 +962,7 @@ object PhoneLinkEntry {
                                 step = GetNumberStep.JMP_SETUP, jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = ""))
                         },
                         onPickAnother = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = "")) },
-                        onAddFromHeld = if (savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move) ({ addNewNumber() }) else null,
+                        onAddFromHeld = if (savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move) ({ addPickedNumber() }) else null,
                         onReplaceFromHeld = if (savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move) ({ replaceCurrentNumber() }) else null,
                         currentNumber = activeLine?.number?.takeIf { it.isNotBlank() }?.let { pc.android.phonelink.jmp.JmpAddress.pretty(it) },
                         onBack = { saveGn(gn.copy(step = GetNumberStep.COSTS)) },
@@ -793,10 +973,17 @@ object PhoneLinkEntry {
                         } else null,
                         prepareErrorCode = onb.takeIf { it.phase == JmpSignupState.Phase.FAILED }?.errorCode,
                         onShareLog = shareLogHook,
-                        onConnect = { jmp.start(); jmp.onNetworkAvailable() }, onReconnect = { jmp.ensureConnecting() })
+                        onConnect = { orderLine.start(); orderLine.onNetworkAvailable() }, onReconnect = { orderLine.ensureConnecting() })
+                    }
                     GetNumberStep.DONE -> GnDoneScreen(gn.pretty,
-                        onText = { clearGn(); goTexts() },
-                        onCall = { val n = gn.e164; clearGn(); goTexts(); ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n, activeLine?.id)) },
+                        onText = {
+                            if (gn.extraLine && gn.extraLineId.isNotEmpty()) JmpRuntime.lineFor(ctx, gn.extraLineId)?.let { l ->
+                                activeLineId = l.id; JmpRuntime.selectLine(ctx, l.id); account = l.account.bareJid
+                            }
+                            clearGn(); goTexts()
+                        },
+                        onCall = { val n = gn.e164; val callLine = if (gn.extraLine && gn.extraLineId.isNotEmpty()) gn.extraLineId else activeLine?.id
+                            clearGn(); goTexts(); ctx.startActivity(PhoneLinkCallActivity.dialIntent(ctx, n, callLine)) },
                         onClose = { clearGn(); goTexts() })
                 }
             }

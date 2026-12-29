@@ -37,11 +37,17 @@ data class GetNumberProgress(
     val jmpPayOpened: Boolean = false,
     /** 2.2.29: JMP's own live deposit amount ("$20.00") once JMP's activate step said it. Empty = not seen yet. */
     val jmpDeposit: String = "",
+    /** Adding a number linked to the existing JMP balance. Separate from the original line. */
+    val extraLine: Boolean = false,
+    val extraParentId: String = "",
+    val extraLineId: String = "",
 ) {
     val hasNumber: Boolean get() = e164.length >= 11 && e164.startsWith("+")
 
     fun encode(): String = listOf("GN1", step.name, b64(e164), b64(pretty), b64(place), b64(extra), plan, country, region, areaCode,
-        b64(jmpPayUrl), if (jmpPayOpened) "1" else "0", b64(jmpDeposit)).joinToString("|")
+        b64(jmpPayUrl), if (jmpPayOpened) "1" else "0", b64(jmpDeposit)).let { base ->
+        (if (extraLine) base + listOf("1", b64(extraParentId), b64(extraLineId)) else base).joinToString("|")
+    }
 
     companion object {
         private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray(Charsets.UTF_8))
@@ -51,11 +57,14 @@ data class GetNumberProgress(
         fun decode(s: String?): GetNumberProgress? {
             val p = s?.split('|') ?: return null
             // 12 parts = saved by 2.2.28 or older (no live deposit); 13 parts = 2.2.29.
-            if ((p.size != 12 && p.size != 13) || p[0] != "GN1") return null
+            if ((p.size != 12 && p.size != 13 && p.size != 16) || p[0] != "GN1") return null
             return runCatching {
                 GetNumberProgress(GetNumberStep.valueOf(p[1]), un64(p[2]), un64(p[3]), un64(p[4]), un64(p[5]),
                     PhoneLinkLicense.Plan.valueOf(p[6]).name, p[7], p[8], p[9], un64(p[10]), p[11] == "1",
-                    if (p.size == 13) un64(p[12]) else "")
+                    if (p.size >= 13) un64(p[12]) else "",
+                    extraLine = p.size == 16 && p[13] == "1",
+                    extraParentId = if (p.size == 16) un64(p[14]) else "",
+                    extraLineId = if (p.size == 16) un64(p[15]) else "")
             }.getOrNull()
         }
     }
@@ -69,13 +78,20 @@ object GetNumberResume {
         return when (p.step) {
             GetNumberStep.PICK -> GetNumberStep.PICK
             GetNumberStep.COSTS -> GetNumberStep.COSTS
-            GetNumberStep.PAY_KEYLINE -> if (unlocked) GetNumberStep.JMP_SETUP else GetNumberStep.PAY_KEYLINE
+            GetNumberStep.PAY_KEYLINE -> if (!unlocked) GetNumberStep.PAY_KEYLINE
+                else if (p.extraLine && p.extraLineId.isEmpty()) GetNumberStep.COSTS
+                else GetNumberStep.JMP_SETUP
             // JMP's steps need the unlock. A code that ran out sends the user back to Pay KeyLine, never past it.
             GetNumberStep.JMP_SETUP -> if (unlocked) GetNumberStep.JMP_SETUP else GetNumberStep.PAY_KEYLINE
             GetNumberStep.PAY_JMP -> if (!unlocked) GetNumberStep.PAY_KEYLINE else if (p.jmpPayUrl.isNotBlank()) GetNumberStep.PAY_JMP else GetNumberStep.JMP_SETUP
             GetNumberStep.DONE -> GetNumberStep.DONE
         }
     }
+
+    /** Keep the number the user picked and confirm it as an additional line. */
+    fun addPicked(p: GetNumberProgress, parentId: String): GetNumberProgress =
+        p.copy(step = GetNumberStep.COSTS, jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = "",
+            extraLine = true, extraParentId = parentId)
 
     /** After Costs: skip Pay KeyLine when already unlocked. */
     fun afterCosts(unlocked: Boolean) = if (unlocked) GetNumberStep.JMP_SETUP else GetNumberStep.PAY_KEYLINE

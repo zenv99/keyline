@@ -43,8 +43,8 @@ fun NumberChoiceDialog(
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val bg = if (light) MaterialTheme.colorScheme.surface else KeylineColors.Surface
     val text = if (light) MaterialTheme.colorScheme.onSurface else KeylineColors.Text
-    val accent = if (light) MaterialTheme.colorScheme.primary else KeylineColors.Accent
-    val onAccent = if (light) MaterialTheme.colorScheme.onPrimary else KeylineColors.AccentInk
+    val accent = KeylineColors.Accent
+    val onAccent = KeylineColors.AccentInk
     val red = if (light) Color(0xFFB3261E) else KeylineColors.Red
 
     val dismiss by rememberUpdatedState(onDismiss)

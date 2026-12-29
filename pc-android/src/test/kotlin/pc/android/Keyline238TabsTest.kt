@@ -63,7 +63,9 @@ class Keyline238TabsTest {
         assertFalse("the old separate texts screen is gone", host.contains("screen = 3") || host.contains("3 -> JmpTextsScreen"))
         assertTrue(host.contains("fun goTexts() { phoneTabIx = PhoneTab.TEXTS.ordinal; screen = 0 }"))
         assertTrue("thread back returns to the tabs", host.contains("onBack = { screen = 0 },\n                    onCall"))
-        assertTrue("every dial names its line", Regex("dialIntent\\(ctx, [^)]*activeLine\\?\\.id\\)").findAll(host).count() >= 3)
+        assertTrue("every dial names its line", Regex("dialIntent\\(ctx, [^)]*activeLine\\?\\.id\\)").findAll(host).count() >= 2)
+        assertTrue("completed extra line calls use the new line", host.contains("val callLine = if (gn.extraLine && gn.extraLineId.isNotEmpty()) gn.extraLineId else activeLine?.id"))
+        assertTrue(host.contains("PhoneLinkCallActivity.dialIntent(ctx, n, callLine)"))
         assertTrue(host.contains("embedded = true"))
     }
 
