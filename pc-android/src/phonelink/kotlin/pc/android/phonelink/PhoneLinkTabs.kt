@@ -263,10 +263,10 @@ private fun rememberLookup(query: String, browseAll: Boolean, recentThreads: Lis
             q.isEmpty() || ContactLookup.fold(JmpContacts.title(t, names)).contains(f) || (d.isNotEmpty() && t.filter { it.isDigit() }.contains(d))
         }.filter { seen.add(it) }.map { RecentPerson(it, JmpContacts.title(it, names)) }
     }
-    // 2.2.39: with the search box empty, the page lists every contact A to Z under the recents (like browse all).
-    val listAll = browseAll || query.isBlank()
+    // Contacts are under More. Here they appear only in the new-text / new-call picker or in search results.
+    val listAll = browseAll
     val contacts = remember(st.contacts, query, recent, browseAll) {
-        run {
+        if (!browseAll && query.isBlank()) emptyList() else run {
             val recentKeys = if (browseAll) emptySet() else recent.filter { it.thread != JmpAddress.SERVICE_THREAD }.map { PhoneNumbers.key(it.thread) }.toSet()
             ContactLookup.withoutRecent(ContactLookup.search(st.contacts, if (listAll) "" else query), recentKeys)
         }
@@ -318,19 +318,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.lookupItems(
     // Android's own picker stays as the fallback when contacts can't be listed in the app.
     if (!l.state.granted || (l.state.loaded && l.state.contacts.isEmpty())) {
         chooseContact?.let { cc -> item(key = "picker") { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { cc(onPicked) } } }
-    }
-}
-
-/** 2.2.39: under the recents on Calls and Texts (search box empty, contacts allowed): CONTACTS, then every contact A to Z. */
-private fun androidx.compose.foundation.lazy.LazyListScope.homeContacts(
-    l: Lookup, textsTab: Boolean, noNumber: Boolean, onText: (String) -> Unit, onCall: (String) -> Unit,
-) {
-    if (l.state.loaded && l.contacts.isEmpty()) return
-    if (l.contacts.isEmpty()) return
-    item(key = "contacts-h") { LookupContactsHeader() }
-    l.az.forEach { (letter, list) ->
-        item(key = "letter-$letter") { SectionHeader(letter.toString()) }
-        itemsIndexed(list, key = { i, c -> "c-" + i + "-" + c.contactId + "-" + c.key + "-" + c.raw }) { _, c -> ContactResultRow(c, textsTab, noNumber, onText, onCall) }
     }
 }
 
@@ -402,11 +389,6 @@ private fun CallsPane(calls: List<JmpCallEntry>, lineLabel: String?, noNumber: B
                             item(key = "nomatch") { LookupNote(if (l.state.contacts.isEmpty()) PhoneLinkCopy.NO_CONTACTS_SHOWN else PhoneLinkCopy.NO_MATCHES, "kl-lookup-nomatch") }
                         }
                         if (!l.state.granted || (l.state.loaded && l.state.contacts.isEmpty())) chooseContact?.let { cc -> item(key = "picker") { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { cc { picked -> query = picked } } } }
-                    } else if (!l.state.granted) {
-                        item(key = "show") { ShowContactsRow(l.state.ask) }
-                        chooseContact?.let { cc -> item(key = "picker") { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { cc { picked -> query = picked } } } }
-                    } else {
-                        homeContacts(l, false, noNumber, onText, onCall)
                     }
                 } else {
                     lookupItems(l, false, noNumber, onText, onCall, chooseContact) { picked -> query = picked; browseAll = false }
@@ -472,11 +454,6 @@ private fun TextsPane(texts: List<JmpText>, marks: Map<String, Long>, lineLabel:
                             item(key = "nomatch") { LookupNote(if (l.state.contacts.isEmpty()) PhoneLinkCopy.NO_CONTACTS_SHOWN else PhoneLinkCopy.NO_MATCHES, "kl-lookup-nomatch") }
                         }
                         if (!l.state.granted || (l.state.loaded && l.state.contacts.isEmpty())) chooseContact?.let { cc -> item(key = "picker") { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { cc { picked -> query = picked } } } }
-                    } else if (!l.state.granted) {
-                        item(key = "show") { ShowContactsRow(l.state.ask) }
-                        chooseContact?.let { cc -> item(key = "picker") { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { cc { picked -> query = picked } } } }
-                    } else {
-                        homeContacts(l, true, noNumber, onOpen, onCall)
                     }
                 } else {
                     lookupItems(l, true, noNumber, onOpen, onCall, chooseContact) { picked -> query = picked; browseAll = false }

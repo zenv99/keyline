@@ -650,6 +650,7 @@ fun ContactsTab(contacts: List<ContactUi>, query: String, onOpen: (ContactUi) ->
                 /** More > Contacts shows every platform: "Show phone contacts" chip while the phone's contacts aren't allowed yet. */
                 onShowPhoneContacts: (() -> Unit)? = null) {
     val mode = LocalCommMode.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val q = query.trim().removePrefix("@").lowercase()
     val c = contacts.filter { contactMatchesQuery(it, query) }
     val groups = remember(c) { groupContactsByLetter(c) }
@@ -684,8 +685,11 @@ fun ContactsTab(contacts: List<ContactUi>, query: String, onOpen: (ContactUi) ->
                     }
                     items(group.contacts, key = { it.rowId() }) { ct ->
                         val showMenu = remember { mutableStateOf(false) }
+                        val copyNumber = remember(ct) { ContactNumberCopy.number(ct) }
                         Box {
-                            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(ct) }, onLongClick = { if (optionsMenu != null) showMenu.value = true }).padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-contact-row"), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(ct) },
+                                onLongClickLabel = if (copyNumber != null) "Copy number" else null,
+                                onLongClick = { if (copyNumber != null) ContactNumberCopy.copy(ctx, copyNumber) else if (optionsMenu != null) showMenu.value = true }).padding(horizontal = 16.dp, vertical = 8.dp).testTag("kl-contact-row"), verticalAlignment = Alignment.CenterVertically) {
                                 Avatar(ct.name, null, 48.dp); Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(ct.name, color = KeylineColors.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

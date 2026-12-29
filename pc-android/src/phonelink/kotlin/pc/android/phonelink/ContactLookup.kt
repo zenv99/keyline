@@ -46,8 +46,19 @@ object PhoneNumbers {
      * (8-15 digits). Short codes, extensions and emergency numbers are refused, never cut down into another number.
      * A leading 00 (outside North America) or 011 (from North America) is read as +.
      */
+    /** Clean only phone-like input copied from another app; names and other searches stay as typed. */
+    fun cleanPasted(input: String): String {
+        var t = pc.android.home.ContactNumberCopy.cleanFormatting(input).trim()
+        if (t.startsWith("tel:", ignoreCase = true)) {
+            val rest = t.substring(4).trim()
+            if (rest.isNotEmpty()) t = rest
+        }
+        if (t != input.trim() && t.isNotEmpty() && t.all { it.isDigit() || it in "+-(). " }) return t
+        return input
+    }
+
     fun check(input: String): NumberCheck {
-        var t = input.trim()
+        var t = cleanPasted(input).trim()
         if (t.isEmpty()) return NumberCheck.NotANumber
         if (EXT.containsMatchIn(t)) return NumberCheck.Extension
         if (t.any { !(it.isDigit() || it in "+-(). \u00a0\u2011\u2013") }) return NumberCheck.NotANumber
@@ -88,7 +99,7 @@ object ContactLookup {
 
     /** Name contains the query (any part, accents and case ignored), or the number contains the query digits. */
     fun matches(c: PhoneContact, query: String): Boolean {
-        val q = query.trim()
+        val q = PhoneNumbers.cleanPasted(query).trim()
         if (q.isEmpty()) return true
         val digits = q.filter { it.isDigit() }
         val phoneLike = q.all { it.isDigit() || it in "+-(). " }
@@ -105,7 +116,7 @@ object ContactLookup {
     fun search(all: List<PhoneContact>, query: String): List<PhoneContact> {
         val seen = HashSet<String>()
         // 2.2.44: the query is worked out once, and names and numbers are already folded when the contact is read.
-        val q = query.trim()
+        val q = PhoneNumbers.cleanPasted(query).trim()
         val matched = if (q.isEmpty()) all else {
             val digits = q.filter { it.isDigit() }
             val phoneLike = q.all { it.isDigit() || it in "+-(). " }

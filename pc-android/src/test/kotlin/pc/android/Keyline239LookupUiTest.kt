@@ -142,6 +142,9 @@ class Keyline239LookupUiTest {
 
     @Test fun without_permission_show_contacts_asks_and_the_picker_stays() {
         val spy = Spy(); show(spy, PhoneTab.TEXTS, granted = false)
+        rule.onNodeWithTag("kl-lookup-show-contacts").assertDoesNotExist()
+        rule.onNodeWithTag("kl-test-picker").assertDoesNotExist()
+        rule.onNodeWithTag("kl-lookup-fab").performClick(); rule.waitForIdle()
         rule.onNodeWithTag("kl-lookup-show-contacts").assertIsDisplayed().performClick()
         assertEquals(1, spy.picked)
         rule.onNodeWithTag("kl-test-picker").assertExists()
