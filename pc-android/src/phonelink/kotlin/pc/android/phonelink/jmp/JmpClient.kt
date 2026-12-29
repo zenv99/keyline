@@ -937,6 +937,10 @@ class JmpClient(
         update(id) { it.copy(state = JmpText.State.FAILED) }
         val t = _texts.value.firstOrNull { it.id == id && it.out } ?: return
         if (t.thread == JmpAddress.SERVICE_THREAD) return   // JMP support is never "blocked"
+        if (t.media?.kind == JmpMedia.Kind.IMAGE) {
+            setReason(id, JmpSendFail.Reason(JmpSendFail.Kind.UPLOAD_FAILED, PHOTO_NOT_SENT))
+            return
+        }
         JmpSendFail.classify(condition, text, JmpLinePhone.receivedFromPhone(_texts.value))?.let { r -> setReason(id, r) }
     }
     private val _failReasons = MutableStateFlow(vault.failReasons())
@@ -1072,7 +1076,8 @@ class JmpClient(
 
     private fun markMediaFailed(id: String, kind: JmpSendFail.Kind, detail: String? = null) {
         update(id) { it.copy(state = JmpText.State.FAILED) }
-        setReason(id, JmpSendFail.Reason(kind, detail))
+        val (k, d) = photoFailureDetail(id, kind, detail)
+        setReason(id, JmpSendFail.Reason(k, d))
     }
 
     /** Returns true if the stanza (text or media) was handed to the transport. */
@@ -1096,8 +1101,15 @@ class JmpClient(
     }
 
     private fun mediaProblem(id: String, kind: JmpMedia.Kind) {
-        val detail = if (kind == JmpMedia.Kind.IMAGE) "Photo not sent. Tap to try again." else "Voice message not sent. Tap to try again."
+        val detail = if (kind == JmpMedia.Kind.IMAGE) PHOTO_NOT_SENT else "Voice message not sent. Tap to try again."
         setReason(id, JmpSendFail.Reason(JmpSendFail.Kind.UPLOAD_FAILED, detail))
+    }
+
+    /** Photo failures always use the retry line, including too-large and upload errors. Voice wording is unchanged. */
+    private fun photoFailureDetail(id: String, kind: JmpSendFail.Kind, detail: String?): Pair<JmpSendFail.Kind, String?> {
+        val media = _texts.value.firstOrNull { it.id == id }?.media
+        if (media?.kind != JmpMedia.Kind.IMAGE) return kind to detail
+        return JmpSendFail.Kind.UPLOAD_FAILED to PHOTO_NOT_SENT
     }
 
     private fun sendNowInner(t: JmpText): Boolean {
@@ -1113,6 +1125,10 @@ class JmpClient(
             return true
         }
         var url = media.url
+        if (media.kind == JmpMedia.Kind.IMAGE && url != null) {
+            val local = media.localPath?.let { File(it) }
+            if (local != null && local.exists() && !JmpImagePrep.isJpeg(local)) url = null
+        }
         var audioMime = media.mime
         if (media.kind == JmpMedia.Kind.AUDIO) {
             val localAudio = media.localPath?.let { File(it) }
@@ -1132,8 +1148,14 @@ class JmpClient(
             if (audioMime == null || !audioMime.startsWith("audio/")) audioMime = "audio/mp4"
         }
         if (url == null) {
-            val file = media.localPath?.let { File(it) }
+            var file = media.localPath?.let { File(it) }
             if (file == null || !file.exists() || file.length() <= 0L) { markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
+            if (media.kind == JmpMedia.Kind.IMAGE && !JmpImagePrep.isJpeg(file)) {
+                val fixed = JmpImagePrep.reencodeJpeg(file, mediaDir)
+                if (fixed == null) { markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
+                file = fixed.file
+                update(cur.id) { item -> item.copy(media = item.media?.copy(localPath = fixed.file.absolutePath, mime = "image/jpeg", sizeBytes = fixed.sizeBytes, url = null)) }
+            }
             val size = file.length()
             val maxMms = if (media.kind == JmpMedia.Kind.IMAGE) JmpMediaPolicy.MAX_MMS_IMAGE_BYTES.toLong() else JmpMediaPolicy.MAX_MMS_AUDIO_BYTES.toLong()
             if (size > maxMms) { markMediaFailed(cur.id, JmpSendFail.Kind.MEDIA_TOO_LARGE); return false }
@@ -1144,7 +1166,8 @@ class JmpClient(
                 return false
             }
             if (svc.maxFileSize != null && size > svc.maxFileSize) { markMediaFailed(cur.id, JmpSendFail.Kind.MEDIA_TOO_LARGE); return false }
-            val mime = (if (media.kind == JmpMedia.Kind.AUDIO) audioMime else media.mime) ?: if (media.kind == JmpMedia.Kind.IMAGE) "image/jpeg" else "audio/mp4"
+            val mime = if (media.kind == JmpMedia.Kind.IMAGE) "image/jpeg"
+                else (if (media.kind == JmpMedia.Kind.AUDIO) audioMime else media.mime) ?: "audio/mp4"
             val ext = when (mime) { "image/jpeg" -> "jpg"; "image/png" -> "png"; "audio/mp4", "audio/x-m4a" -> "m4a"; "audio/mpeg" -> "mp3"; "audio/amr" -> "amr"; "audio/ogg" -> "ogg"; "audio/wav" -> "wav"; "audio/aac" -> "aac"; else -> "bin" }
             val slot = try {
                 val xml = transport.iq(svc.jid, "get", JmpHttpUpload.buildSlotRequest("media." + ext, size, mime), 20_000)
@@ -1380,6 +1403,7 @@ class JmpClient(
     }
 
     companion object { const val COMMAND_IQ_TIMEOUT_MS = 45_000L
+        const val PHOTO_NOT_SENT = "Photo didn't send. Tap to retry."
         const val RECONNECT_ONLINE_MS = 20_000L
         const val MAX_TEXTS = 5000
         /** 2.2.38: a text without a stanza id is the same text as one already saved if it has the same body from the same thread within this long. With an id, only the id counts. */
