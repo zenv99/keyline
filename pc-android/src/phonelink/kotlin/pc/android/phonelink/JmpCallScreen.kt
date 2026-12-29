@@ -35,6 +35,7 @@ internal object CallIcons {
     val Mic = icon("mic", "M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z")
     val MicOff = icon("mic_off", "M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3L3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z")
     val Speaker = icon("volume_up", "M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z")
+    val Person = icon("person", "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z")
     val Dialpad = icon("dialpad", "M12 19c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zM6 1c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12-8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-6 8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z")
 }
 
@@ -105,7 +106,11 @@ fun JmpCallScreen(
         } else {
             Spacer(Modifier.height(12.dp))
             Box(Modifier.size(112.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh), contentAlignment = Alignment.Center) {
-                Text(call.number.takeLast(2), color = KeylineColors.Accent, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                // Fix: the circle shows the contact's initials, or a person icon when there is no name. Never digits.
+                val initials = callAvatarInitials(JmpContacts.nameFor(call.number, LocalContactNames.current))
+                if (initials != null) Text(initials, color = KeylineColors.Accent, fontSize = 40.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("kl-jmp-call-avatar-initials"))
+                else Icon(CallIcons.Person, null, tint = KeylineColors.Accent, modifier = Modifier.size(60.dp).testTag("kl-jmp-call-avatar-person"))
             }
             Spacer(Modifier.height(18.dp))
             JmpContacts.nameFor(call.number, LocalContactNames.current)?.let { n ->
@@ -151,4 +156,15 @@ fun JmpCallScreen(
                 contentAlignment = Alignment.Center) { Text(PhoneLinkCopy.CALL_CLOSE, color = KeylineColors.Text, fontWeight = FontWeight.Bold) }
         }
     }
+}
+
+/**
+ * Fix: initials for the call-screen circle: first letter of the first and last word of the contact name, capitals.
+ * Null when there is no name or no letters in it, so the screen shows a person icon instead. Never digits.
+ */
+internal fun callAvatarInitials(name: String?): String? {
+    val words = name?.trim()?.split(Regex("\\s+"))?.mapNotNull { w -> w.firstOrNull { it.isLetter() } } ?: return null
+    if (words.isEmpty()) return null
+    val picked = if (words.size == 1) words else listOf(words.first(), words.last())
+    return picked.joinToString("") { it.uppercaseChar().toString() }
 }
