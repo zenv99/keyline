@@ -53,6 +53,26 @@ Only in builds with the WhatsApp bridge (`-Pkeyline.whatsappBridge=true`, defaul
 
 - **presage / presage-store-sqlite** (GNU AGPL v3.0 only, https://github.com/whisperfish/presage). Copyright Whisperfish contributors. Used on-device via JNI (`pc-bridge-signal-rs/`) only when built with `-Pkeyline.signalBridge=true`, with bundled SQLCipher (BSD-3-Clause) for encrypted-at-rest session storage.
 
+## Third-party logos on the Bridges screen
+
+These logos only identify the connected services. All trademarks belong to their respective owners. KeyLine is not affiliated with or endorsed by them.
+Simple Icons CC0-1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+- iMessage (via BlueBubbles): kl_bridge_imessage.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/imessage.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html.
+- WhatsApp: kl_bridge_whatsapp.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/whatsapp.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://about.meta.com/brand/resources/whatsapp/whatsapp-brand.
+- Signal: kl_bridge_signal.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/signal.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://signal.org/brand/.
+- Telegram: kl_bridge_telegram.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/telegram.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://telegram.org/press.
+- Messenger: kl_bridge_messenger.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/messenger.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://about.meta.com/brand/resources/facebook/messenger-icon.
+- Instagram: kl_bridge_instagram.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/instagram.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://about.meta.com/brand/resources/instagram.
+- Google Messages: kl_bridge_googlemessages.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/googlemessages.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://about.google/brand-resource-center/brand-elements/#product-icons.
+- X: kl_bridge_x.xml, kl_bridge_x_white.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/x.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://about.x.com/assets/x/brand-toolkit/x-brand-guidelines.pdf.
+- Discord: kl_bridge_discord.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/discord.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://discord.com/branding.
+- MeshCore: kl_bridge_meshcore.xml. Source: https://github.com/meshcore-dev/MeshCore/blob/main/logo/meshcore.svg. License: MIT, Copyright (c) 2025 Scott Powell / rippleradios.com.
+- Slack: neutral monogram S created for KeyLine, AGPL-3.0. No brand logo included. Brand rules: https://slack.com/terms-of-service/slack-brand.
+- LinkedIn: neutral monogram L created for KeyLine, AGPL-3.0. No brand logo included. Brand rules: https://brand.linkedin.com/in-logo.
+
+The MeshCore license is in third-party/meshcore/LICENSE. See [LOGOS.md](LOGOS.md).
+
 ## Not included
 
 Not part of the shipped APK and not in this tree: signing keys and signing configuration, local machine

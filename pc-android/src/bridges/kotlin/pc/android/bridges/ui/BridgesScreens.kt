@@ -336,6 +336,7 @@ fun BridgesHubScreen(
             badgeText = imessageBadge,
             badgeColor = imessageBadgeColor,
             enabled = true,
+            kind = BridgeKind.IMESSAGE_BLUEBUBBLES,
             tag = "kl-bridge-card-imessage",
             onClick = onOpenImessage,
             trailing = if (state.account != null) {
@@ -365,6 +366,7 @@ fun BridgesHubScreen(
             badgeText = waBadge,
             badgeColor = waBadgeColor,
             enabled = state.whatsappAvailable,
+            kind = BridgeKind.WHATSAPP,
             tag = "kl-bridge-card-whatsapp",
             onClick = onOpenWhatsApp,
             trailing = if (state.whatsappAccount != null) {
@@ -390,6 +392,7 @@ fun BridgesHubScreen(
             badgeText = sigBadge,
             badgeColor = sigBadgeColor,
             enabled = state.signalAvailable,
+            kind = BridgeKind.SIGNAL,
             tag = "kl-bridge-card-signal",
             onClick = onOpenSignal,
             trailing = if (state.signalAccount != null) {
@@ -426,6 +429,7 @@ fun BridgesHubScreen(
                     badgeText = badge,
                     badgeColor = if (ex.isConnected) KeylineColors.Accent else badgeColorFor(kind),
                     enabled = true,
+                    kind = kind,
                     tag = "kl-bridge-card-${kind.id}",
                     onClick = { onOpenExtra(kind) },
                     trailing = if (ex.account != null) {
@@ -957,6 +961,7 @@ private fun ModePill(
 
 @Composable
 private fun BridgeCard(
+    kind: BridgeKind,
     title: String,
     subtitle: String,
     badgeText: String,
@@ -979,6 +984,8 @@ private fun BridgeCard(
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        BridgeLogo(kind)
+        Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(

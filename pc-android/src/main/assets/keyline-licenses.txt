@@ -900,3 +900,45 @@ go.mau.fi/whatsmeow: Mozilla Public License 2.0 (MPL-2.0), Copyright Tulir Asoka
 modernc.org/sqlite: BSD-3-Clause License (https://modernc.org/sqlite)
 whisperfish/presage & presage-store-sqlite: GNU Affero General Public License v3.0 (AGPL-3.0-only, https://github.com/whisperfish/presage)
 SQLCipher (bundled via libsqlite3-sys): BSD-3-Clause License
+
+THIRD-PARTY BRIDGE LOGOS
+
+These logos only identify the connected services. All trademarks belong to their respective owners. KeyLine is not affiliated with or endorsed by them.
+Simple Icons CC0-1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+- iMessage (via BlueBubbles): kl_bridge_imessage.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/imessage.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html.
+- WhatsApp: kl_bridge_whatsapp.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/whatsapp.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://about.meta.com/brand/resources/whatsapp/whatsapp-brand.
+- Signal: kl_bridge_signal.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/signal.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://signal.org/brand/.
+- Telegram: kl_bridge_telegram.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/telegram.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://telegram.org/press.
+- Messenger: kl_bridge_messenger.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/messenger.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://about.meta.com/brand/resources/facebook/messenger-icon.
+- Instagram: kl_bridge_instagram.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/instagram.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://about.meta.com/brand/resources/instagram.
+- Google Messages: kl_bridge_googlemessages.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/googlemessages.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://about.google/brand-resource-center/brand-elements/#product-icons.
+- X: kl_bridge_x.xml, kl_bridge_x_white.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/x.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://about.x.com/assets/x/brand-toolkit/x-brand-guidelines.pdf.
+- Discord: kl_bridge_discord.xml. Source: https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/discord.svg. License: CC0-1.0 (Simple Icons); trademark rights remain with the owner. Brand rules: https://discord.com/branding.
+- MeshCore: kl_bridge_meshcore.xml. Source: https://github.com/meshcore-dev/MeshCore/blob/main/logo/meshcore.svg. License: MIT, Copyright (c) 2025 Scott Powell / rippleradios.com.
+- Slack: neutral monogram S created for KeyLine, AGPL-3.0. No brand logo included. Brand rules: https://slack.com/terms-of-service/slack-brand.
+- LinkedIn: neutral monogram L created for KeyLine, AGPL-3.0. No brand logo included. Brand rules: https://brand.linkedin.com/in-logo.
+
+MeshCore logo license:
+
+MIT License
+
+Copyright (c) 2025 Scott Powell / rippleradios.com
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
