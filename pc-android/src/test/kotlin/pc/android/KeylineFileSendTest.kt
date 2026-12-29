@@ -734,4 +734,96 @@ class KeylineFileSendTest {
         assertEquals(JmpMedia.Kind.AUDIO, e.client.texts.value.first { it.id == "in-audio-mp4" }.media!!.kind)
         assertEquals(JmpMedia.Kind.FILE, e.client.texts.value.first { it.id == "in-video-mp4" }.media!!.kind)
     }
+
+    @Test fun failed_files_hide_delivery_notes_until_retry_succeeds() {
+        val e = env()
+        e.uploadError = true
+        assertNull(JmpFileSend.send(act, doc("Map.txt", "text/plain", "Meet at the gate".toByteArray()), e.client, thread, ""))
+        assertNull(JmpFileSend.send(act, doc("Photos.zip", "application/zip", byteArrayOf(0x50, 0x4b, 3, 4) + ByteArray(1_100_000)), e.client, thread, ""))
+        val attached = e.client.texts.value.first()
+        val linked = e.client.texts.value.last()
+        show(e)
+
+        fun assertFailed(id: String) {
+            rule.onNodeWithTag("kl-jmp-file-note-" + id, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithTag("kl-jmp-fail-reason-" + id, useUnmergedTree = true).assertTextEquals(JmpFiles.SEND_FAILED)
+        }
+        assertEquals(listOf(JmpText.State.FAILED, JmpText.State.FAILED), e.client.texts.value.map { it.state })
+        assertFailed(attached.id)
+        assertFailed(linked.id)
+        rule.onNodeWithText("They get the file attached.", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText(JmpFiles.LINK_NOTE, useUnmergedTree = true).assertDoesNotExist()
+
+        e.uploadError = false
+        rule.onNodeWithTag("kl-jmp-fail-reason-" + attached.id, useUnmergedTree = true).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("kl-jmp-file-note-" + attached.id, useUnmergedTree = true).assertTextEquals("They get the file attached.")
+        rule.onNodeWithTag("kl-jmp-fail-reason-" + attached.id, useUnmergedTree = true).assertDoesNotExist()
+        assertFailed(linked.id)
+
+        rule.onNodeWithTag("kl-jmp-fail-reason-" + linked.id, useUnmergedTree = true).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("kl-jmp-file-note-" + linked.id, useUnmergedTree = true).assertTextEquals(JmpFiles.LINK_NOTE)
+
+        rule.runOnUiThread { e.client.onSendErrorFrom(attached.id, "internal-server-error", "cheogram.com", "Could not send") }
+        rule.waitForIdle()
+        assertFailed(attached.id)
+        rule.onNodeWithTag("kl-jmp-file-note-" + linked.id, useUnmergedTree = true).assertTextEquals(JmpFiles.LINK_NOTE)
+    }
+
+    @Test fun failed_file_error_shows_only_on_bubble_and_text_failures_keep_top_banner() {
+        val e = env()
+        e.uploadError = true
+        assertNull(JmpFileSend.send(act, doc("Map.txt", "text/plain", "Meet at the gate".toByteArray()), e.client, thread, ""))
+        val file = e.client.texts.value.single()
+        val texts = mutableStateOf(listOf(file))
+        val reasons = mutableStateOf(e.client.failReasons.value)
+        rule.setContent {
+            KeylineTheme {
+                JmpThreadScreen(thread = thread, texts = texts.value, status = JmpClient.Status.ONLINE,
+                    onSend = {}, onRetry = {}, onBack = {}, failReasons = reasons.value)
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("kl-jmp-send-failed").assertDoesNotExist()
+        rule.onAllNodesWithText(JmpFiles.SEND_FAILED, useUnmergedTree = true).assertCountEquals(1)
+        rule.onNode(hasTestTag("kl-jmp-msg-" + file.id) and hasAnyDescendant(hasText(JmpFiles.SEND_FAILED)), useUnmergedTree = true).assertExists()
+
+        val failedText = JmpText("failed-text", thread, true, "Hello", file.atMs + 1, JmpText.State.FAILED)
+        rule.runOnIdle { texts.value = listOf(file, failedText) }
+        rule.onNodeWithTag("kl-jmp-send-failed").assertTextEquals(PhoneLinkCopy.TEXT_FAILED_BANNER)
+
+        rule.runOnIdle { texts.value = listOf(failedText, file.copy(atMs = file.atMs + 2)) }
+        rule.onNodeWithTag("kl-jmp-send-failed").assertDoesNotExist()
+        rule.onAllNodesWithText(JmpFiles.SEND_FAILED, useUnmergedTree = true).assertCountEquals(1)
+
+        // A file still marked as sending with a failure reason also hides its delivery note.
+        rule.runOnIdle { texts.value = listOf(file.copy(state = JmpText.State.SENDING)) }
+        rule.onNodeWithTag("kl-jmp-file-note-" + file.id, useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("kl-jmp-fail-reason-" + file.id, useUnmergedTree = true).assertTextEquals(JmpFiles.SEND_FAILED)
+
+        // If only the caption fails, the file itself was sent and the existing caption banner remains.
+        val suffix = pc.android.phonelink.JMP_CAPTION_SUFFIX
+        val sentFile = file.copy(state = JmpText.State.SENT, body = "Caption")
+        val caption = JmpText(file.id + suffix, thread, true, "Caption", file.atMs + 1, JmpText.State.FAILED)
+        rule.runOnIdle {
+            texts.value = listOf(sentFile, caption)
+            reasons.value = emptyMap()
+        }
+        rule.onNodeWithTag("kl-jmp-file-note-" + file.id, useUnmergedTree = true).assertTextEquals("They get the file attached.")
+        rule.onNodeWithTag("kl-jmp-send-failed").assertTextEquals(PhoneLinkCopy.TEXT_FAILED_BANNER)
+    }
+
+    @Test fun screenshot_file_sent_as_link() {
+        val e = env()
+        assertNull(JmpFileSend.send(act, doc("Flight plan.pdf", "application/pdf", pdf + ByteArray(240_000)), e.client, thread, ""))
+        val archive = byteArrayOf(0x50, 0x4b, 3, 4) + ByteArray(2_400_000)
+        assertNull(JmpFileSend.send(act, doc("Trip photos.zip", "application/zip", archive), e.client, thread, ""))
+        val linked = e.client.texts.value.last()
+        assertEquals(JmpText.State.SENT, linked.state)
+        show(e)
+        rule.onNodeWithTag("kl-jmp-file-note-" + linked.id, useUnmergedTree = true)
+            .assertIsDisplayed().assertTextEquals("They get a link to the file.")
+        capture("05-link")
+    }
 }

@@ -179,7 +179,7 @@ internal fun JmpFileChip(
                     modifier = Modifier.testTag("kl-jmp-file-size-" + text.id))
             }
         }
-        if (text.out && local != null) {
+        if (text.out && local != null && text.state != JmpText.State.FAILED && onRetry == null) {
             Text(JmpFiles.deliveryNote(media, text.thread), color = KeylineColors.Muted, fontSize = 11.sp,
                 modifier = Modifier.testTag("kl-jmp-file-note-" + text.id))
         }

@@ -413,10 +413,9 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
             val lastOut = newestOutgoing(list, hiddenCaptions)!!
             // 2.2.38: the refused text's reason replaces the generic banner.
             val why = failReasons[lastOut.id] ?: captionRecordOf(list, lastOut.id)?.takeIf { it.id in hiddenCaptions && it.state == JmpText.State.FAILED }?.let { failReasons[it.id] }
-            Text(
-                if (lastOut.media?.kind == JmpMedia.Kind.FILE && lastOut.state == JmpText.State.FAILED) pc.android.phonelink.jmp.JmpFiles.SEND_FAILED
-                else why?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED_BANNER,
-                color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-send-failed"))
+            if (!(lastOut.media?.kind == JmpMedia.Kind.FILE && lastOut.state == JmpText.State.FAILED)) {
+                Text(why?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED_BANNER, color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-send-failed"))
+            }
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(shown, key = { (if (it.out) "o" else "i") + it.id }) { t ->
