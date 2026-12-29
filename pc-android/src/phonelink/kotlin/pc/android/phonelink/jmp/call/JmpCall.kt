@@ -72,6 +72,8 @@ data class JmpCall(
     val speaker: Boolean = false,
     val connectedAtMs: Long? = null,
     val error: String? = null,
+    /** Call fix: short technical reason for a failed call (stage + error name, sanitized). Shown under "Details", copyable. */
+    val detail: String? = null,
 ) {
     enum class State { CALLING, RINGING_OUT, INCOMING, CONNECTING, ACTIVE, ENDED, FAILED }
     val live get() = state != State.ENDED && state != State.FAILED
@@ -282,7 +284,7 @@ class JmpCallManager(
         if (c.state != JmpCall.State.CALLING && c.state != JmpCall.State.RINGING_OUT) return false
         if (fromJid.substringBefore('/').lowercase() != peerBare?.lowercase()) return false
         clog("propose refused: error reply from the gateway at " + c.state.name.lowercase())
-        fail("JMP could not set up the call")
+        fail("JMP could not set up the call", "signaling: JMP refused the call request")
         true
     }
 
@@ -349,7 +351,7 @@ class JmpCallManager(
     /** The stream dropped. A call that is still setting up fails; a connected call goes on (media is peer to peer). */
     fun onStreamLost(): Unit = synchronized(lock) {
         val c = _call.value ?: return
-        if (c.live && c.state != JmpCall.State.ACTIVE) { clog("connection to JMP lost while setting up"); fail("Connection to JMP lost") }
+        if (c.live && c.state != JmpCall.State.ACTIVE) { clog("connection to JMP lost while setting up"); fail("Connection to JMP lost", "signaling: connection to JMP lost") }
     }
 
     // ------------------------------------------------------------------ engine events
@@ -363,7 +365,7 @@ class JmpCallManager(
         sessionStarted = true
         val xml = JingleXml.jingle("session-initiate", c.sid, initiator = sig.ownJid, rtp = rtp)
         val queued = ArrayList(localCands); localCands.clear()
-        out(failWith = "JMP did not accept the call", step = "session-initiate") {
+        out(failWith = "JMP did not accept the call", step = "session-initiate", detail = "signaling: JMP refused session-initiate") {
             sig.jingle(to, xml)
             clog("session-initiate accepted by JMP")
             queued.forEach { (cand, mid) -> sendCandidate(c.sid, to, cand, mid) }
@@ -381,7 +383,7 @@ class JmpCallManager(
         val xml = JingleXml.jingle("session-accept", c.sid, initiator = offer.initiator ?: to, responder = sig.ownJid, rtp = rtp)
         val queued = ArrayList(localCands); localCands.clear()
         clog("answer ready: sending session-accept")
-        out(failWith = "JMP did not take the answer", step = "session-accept") {
+        out(failWith = "JMP did not take the answer", step = "session-accept", detail = "signaling: JMP refused session-accept") {
             sig.jingle(to, xml)
             queued.forEach { (cand, mid) -> sendCandidate(c.sid, to, cand, mid) }
         }
@@ -407,8 +409,24 @@ class JmpCallManager(
         val mic = reason.contains("ermission", true) || reason.contains("NotAllowed")
         // The mic could not be opened although permission is on (in use by another app, no mic, hardware refused).
         val micOff = !mic && MIC_UNAVAILABLE.any { reason.contains(it, true) }
-        clog("audio failed: " + (if (mic || micOff) "microphone not available" else if (reason.contains("ice failed")) "ICE failed" else "media error") + " at " + c.state.name.lowercase())
-        fail(if (mic) "Microphone permission is off" else if (micOff) MIC_OFF else "Call failed. Check your connection and try again.")
+        // Call fix: name the stage instead of the generic "Check your connection".
+        val stage = when {
+            mic || micOff -> "microphone"
+            reason.contains("ice failed") -> "no audio route"
+            reason.startsWith("answer:") || reason.startsWith("offer:") -> "call setup"
+            else -> "call audio"
+        }
+        clog("audio failed: " + (if (mic || micOff) "microphone not available" else if (reason.contains("ice failed")) "ICE failed" else "media error") +
+            " (" + stage + ": " + safeDetail(reason) + ") at " + c.state.name.lowercase())
+        val msg = when {
+            mic -> "Microphone permission is off"
+            micOff -> MIC_OFF
+            reason.contains("ice failed") -> NO_ROUTE
+            (reason.startsWith("answer:") || reason.startsWith("offer:")) && (reason.contains("fingerprint", true) || reason.contains("DTLS", true)) -> ENCRYPTION_FAILED
+            reason.startsWith("answer:") || reason.startsWith("offer:") -> SETUP_FAILED
+            else -> AUDIO_FAILED
+        }
+        fail(msg, stage + ": " + safeDetail(reason))
     }
 
     // ------------------------------------------------------------------ helpers
@@ -440,15 +458,15 @@ class JmpCallManager(
 
     private fun onEngine(f: (JmpCallEngine) -> Unit) { val e = engine; if (e != null) f(e) else pending += f }
 
-    private fun out(failWith: String? = null, step: String = "", f: () -> Unit) = out({ }, failWith, step, f)
+    private fun out(failWith: String? = null, step: String = "", detail: String? = null, f: () -> Unit) = out({ }, failWith, step, detail, f)
 
-    private fun out(onError: (Exception) -> Unit, failWith: String? = null, step: String = "", f: () -> Unit) {
+    private fun out(onError: (Exception) -> Unit, failWith: String? = null, step: String = "", detail: String? = null, f: () -> Unit) {
         val sid = _call.value?.sid
         scope.launch(io) {
             try { f() } catch (e: Exception) {
                 onError(e)
                 if (step.isNotEmpty()) clog(step + " failed: " + errName(e))
-                if (failWith != null) synchronized(lock) { if (_call.value?.sid == sid) fail(failWith) }
+                if (failWith != null) synchronized(lock) { if (_call.value?.sid == sid) fail(failWith, detail?.let { it + " (" + safeDetail(errName(e)) + ")" }) }
             }
         }
     }
@@ -471,15 +489,19 @@ class JmpCallManager(
         }
     }
 
-    private fun fail(msg: String) = end(JmpCall.State.FAILED, msg)
+    private fun fail(msg: String, detail: String? = null) = end(JmpCall.State.FAILED, msg, detail)
 
-    private fun end(state: JmpCall.State, msg: String?) {
+    private fun end(state: JmpCall.State, msg: String?, detail: String? = null) {
         val c = _call.value ?: return
         if (c.live) clog("end: " + state.name.lowercase() + (if (msg != null) " (" + msg + ")" else "") + " after " + c.state.name.lowercase())
         timer?.cancel(); timer = null
         engine?.close(); pending.clear()
-        set(c.copy(state = state, error = msg))
+        set(c.copy(state = state, error = msg, detail = if (state == JmpCall.State.FAILED) detail else null))
     }
+
+    /** Call fix: technical reason without numbers, addresses or ids (letters and a few marks only, max 80 chars). */
+    private fun safeDetail(reason: String): String =
+        reason.replace(Regex("[0-9]"), "").replace(Regex("[^A-Za-z :.'()_-]"), " ").replace(Regex("\\s+"), " ").trim().take(80)
 
     private fun reset() { proposeMsgId = null; peerBare = null; peerFull = null; remoteOffer = null; sessionStarted = false; accepted = false; localCands.clear(); localTransport = emptyMap(); pending.clear(); timer?.cancel() }
 
@@ -519,6 +541,11 @@ class JmpCallManager(
         const val CONNECT_TIMEOUT_MS = 40_000L
         const val DTMF_KEYS = "0123456789*#"
         const val MIC_OFF = "Microphone is off. Turn it on to call."
+        /** Call fix: stage-specific failures (were all "Call failed. Check your connection and try again."). */
+        const val NO_ROUTE = "No audio connection to JMP."
+        const val SETUP_FAILED = "Call setup failed."
+        const val ENCRYPTION_FAILED = "Call encryption setup failed."
+        const val AUDIO_FAILED = "Call audio could not start."
         /** getUserMedia error names (and old Chrome names) that mean the microphone itself could not be opened. */
         private val MIC_UNAVAILABLE = listOf("NotReadableError", "NotFoundError", "TrackStartError", "DevicesNotFoundError", "Could not start audio source")
         private val JINGLE_ACTIONS = setOf("session-initiate", "session-accept", "session-terminate", "session-info", "transport-info", "transport-replace", "transport-accept", "transport-reject", "content-add", "content-remove", "content-modify", "content-accept", "content-reject", "description-info", "security-info")

@@ -199,7 +199,14 @@ object JingleSdp {
     /** Jingle contents to SDP for WebRTC. [isOffer]: from a session-initiate (setup defaults to actpass) vs an accept. */
     fun toSdp(j: JingleRtp, isOffer: Boolean, isInitiator: Boolean): Sdp {
         val session = ArrayList<Pair<String, String>>()
-        j.group?.let { session += "group" to (it.semantics + " " + it.names.joinToString(" ")) }
+        // Fix (My Number calls): the WebView runs WebRTC with bundlePolicy "max-bundle", and Chrome's offer has
+        // "a=group:BUNDLE 0". JMP's gateway (Asterisk) never sends a BUNDLE group, so the answer built here had none and
+        // Chrome refused it ("Answer cannot remove m= section ... from already-established BUNDLE group"); an incoming
+        // offer without BUNDLE was refused too ("max-bundle configured but session description has no BUNDLE group").
+        // Both ended as "Call failed. Check your connection and try again." Jingle has no BUNDLE element, so add the group
+        // for all contents when the Jingle carries none.
+        val group = j.group ?: j.contents.takeIf { it.isNotEmpty() }?.let { cs -> ContentGroup("BUNDLE", cs.map { it.name }) }
+        group?.let { session += "group" to (it.semantics + " " + it.names.joinToString(" ")) }
         session += "msid-semantic" to " WMS my-media-stream"
         val media = j.contents.map { c ->
             val a = ArrayList<Pair<String, String>>()
@@ -223,7 +230,7 @@ object JingleSdp {
             c.groups.forEach { g -> a += "ssrc-group" to (g.semantics + " " + g.ssrcs.joinToString(" ")) }
             c.sources.forEach { s -> s.params.forEach { (k, v) -> a += "ssrc" to (s.ssrc + " " + k + ":" + v.trim()) } }
             a += "mid" to c.name
-            if (c.rtcpMux || j.group != null) a += "rtcp-mux" to ""
+            if (c.rtcpMux || group != null) a += "rtcp-mux" to ""
             a += when (c.senders) {
                 "none" -> "inactive"
                 "initiator" -> if (isInitiator) "sendonly" else "recvonly"

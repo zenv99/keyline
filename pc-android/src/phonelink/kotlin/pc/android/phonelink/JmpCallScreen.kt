@@ -127,6 +127,18 @@ fun JmpCallScreen(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x33FF6B78)).border(1.dp, KeylineColors.Red, RoundedCornerShape(14.dp))
                         .padding(12.dp).testTag("kl-jmp-call-error"))
             }
+            // Call fix: hidden technical reason, tap to show, tap again to copy.
+            if (call.state == JmpCall.State.FAILED && call.detail != null) {
+                var shown by remember(call.sid) { mutableStateOf(false) }
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                Spacer(Modifier.height(8.dp))
+                Text(if (shown) "Details: " + call.detail else "Details", color = KeylineColors.Muted, fontSize = 12.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.clickable {
+                        if (!shown) shown = true
+                        else (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
+                            ?.setPrimaryClip(android.content.ClipData.newPlainText("KeyLine", call.error.orEmpty() + " | " + call.detail))
+                    }.padding(6.dp).testTag("kl-jmp-call-details"))
+            }
             if (onCallAgain != null && call.state == JmpCall.State.FAILED) {
                 Spacer(Modifier.height(12.dp))
                 Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).background(KeylineColors.Accent).clickable(onClick = onCallAgain)
