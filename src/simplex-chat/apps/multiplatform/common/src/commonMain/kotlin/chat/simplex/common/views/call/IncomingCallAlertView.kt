@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import dev.icerock.moko.resources.compose.painterResource
 import dev.icerock.moko.resources.compose.stringResource
 import androidx.compose.ui.unit.dp
@@ -64,6 +66,38 @@ fun IncomingCallAlertLayout(
   acceptCall: () -> Unit
 ) {
   val color = if (isInDarkTheme()) MaterialTheme.colors.surface else IncomingCallLight
+  if (PcBranding.KEYLINE && appPlatform.isAndroid) {
+    Box(
+      Modifier.fillMaxSize().background(color)
+        .pointerInput(Unit) {
+          awaitPointerEventScope {
+            while (true) {
+              awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final).changes.forEach { it.consume() }
+            }
+          }
+        }
+        .testTag("kl-incoming-call-screen")
+    ) {
+      Column(
+        Modifier.fillMaxWidth().safeDrawingPadding()
+          .padding(top = DEFAULT_PADDING, bottom = DEFAULT_PADDING, start = DEFAULT_PADDING, end = DEFAULT_PADDING)
+      ) {
+        IncomingCallInfo(invitation, chatModel)
+        KeylineTorLateNote(MaterialTheme.colors.secondary, Modifier.padding(top = 4.dp)) // 2.2.12
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+          ProfilePreview(profileOf = invitation.contact, size = 64.dp)
+        }
+      }
+      KeylineIncomingCallButtons(
+        rejectCall, ignoreCall, acceptCall,
+        declineIcon = painterResource(MR.images.ic_call_end_filled),
+        acceptIcon = painterResource(MR.images.ic_check_filled),
+        ignoreIcon = painterResource(MR.images.ic_close),
+      )
+    }
+    return
+  }
   Column(Modifier.fillMaxWidth().background(color).statusBarsPadding().padding(top = DEFAULT_PADDING, bottom = DEFAULT_PADDING, start = DEFAULT_PADDING, end = 8.dp)) {
     IncomingCallInfo(invitation, chatModel)
     KeylineTorLateNote(MaterialTheme.colors.secondary, Modifier.padding(top = 4.dp)) // 2.2.12

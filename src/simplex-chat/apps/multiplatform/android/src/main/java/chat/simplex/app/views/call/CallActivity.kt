@@ -382,6 +382,39 @@ fun IncomingCallLockScreenAlertLayout(
   acceptCall: () -> Unit,
   openApp: () -> Unit
 ) {
+  if (chat.simplex.common.PcBranding.KEYLINE && callOnLockScreen == CallOnLockScreen.ACCEPT) {
+    BoxWithConstraints(Modifier.fillMaxSize().testTag("kl-incoming-lock-screen")) {
+      val avatar = if (maxHeight < 760.dp) 96.dp else 144.dp
+      val hidden = chatModel.controller.appPrefs.notificationPreviewMode.get() == NotificationPreviewMode.HIDDEN.name
+      Column(
+        Modifier.fillMaxWidth().safeDrawingPadding().padding(horizontal = 30.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+      ) {
+        IncomingCallInfo(invitation, chatModel)
+        KeylineTorLateNote(MaterialTheme.colors.secondary, Modifier.padding(top = 6.dp)) // 2.2.12
+        Spacer(Modifier.height(16.dp))
+        if (hidden) {
+          ProfileImage(size = avatar)
+        } else {
+          ProfileImage(size = avatar, image = invitation.contact.profile.image, icon = invitation.contact.chatIconName)
+          Text(
+            invitation.contact.chatViewName,
+            style = MaterialTheme.typography.h2,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+          )
+        }
+      }
+      KeylineIncomingCallButtons(
+        rejectCall, ignoreCall, acceptCall,
+        declineIcon = painterResource(R.drawable.ic_call_end_filled),
+        acceptIcon = painterResource(R.drawable.ic_check_filled),
+        ignoreIcon = painterResource(R.drawable.ic_close),
+      )
+    }
+    return
+  }
   Column(
     Modifier
       .padding(30.dp)

@@ -10,6 +10,7 @@ import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import dev.icerock.moko.resources.compose.stringResource
@@ -48,6 +49,20 @@ fun CallSettingsLayout(
         val lockCallState = remember { mutableStateOf(callOnLockScreen.get()) }
         val enabled = remember { mutableStateOf(true) }
         LockscreenOpts(lockCallState, enabled, onSelected = { callOnLockScreen.set(it); lockCallState.value = it })
+        if (chat.simplex.common.PcBranding.KEYLINE) {
+          val pref = chat.simplex.common.model.ChatController.appPrefs.leftHandedCalls
+          SectionItemView({ pref.set(!pref.get()) }) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+              Text("Left-handed")
+              Text("Accept button on the left.", style = MaterialTheme.typography.caption, color = MaterialTheme.colors.secondary)
+            }
+            DefaultSwitch(
+              checked = pref.state.value,
+              onCheckedChange = { pref.set(it) },
+              modifier = Modifier.testTag("kl-set-left-handed")
+            )
+          }
+        }
       }
       SettingsPreferenceItem(null, stringResource(MR.strings.always_use_relay), webrtcPolicyRelay)
     }
