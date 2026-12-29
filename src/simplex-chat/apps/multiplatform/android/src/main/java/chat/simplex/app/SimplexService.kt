@@ -104,6 +104,7 @@ class SimplexService: Service() {
     stopAfterStart = false
     saveServiceState(this, ServiceState.STOPPED)
     runCatching { pc.android.phonelinkentry.PhoneLinkEntry.onServiceStop(this) }
+    runCatching { KeylineIncomingCallGuard.onServiceStopped() }
     runCatching { pc.android.bridgesentry.BridgesEntry.onServiceStop(this) }
 
     // If notification service is enabled and battery optimization is disabled, restart the service
@@ -167,6 +168,8 @@ class SimplexService: Service() {
             notify = { note -> NtfManager.displayBridgeText(note) },
             cancel = { kindId, chatId -> NtfManager.cancelBridgeText(kindId, chatId) })
           runCatching { pc.android.bridgesentry.BridgesEntry.onForeground(self, chat.simplex.common.platform.isAppOnForeground) }
+          // Process restarted in the background: drop incoming-call notifications left by the previous process.
+          runCatching { KeylineIncomingCallGuard.clearStale() }
           chat.simplex.common.KeylineRadioWake.hook = {
             pc.android.phonelinkentry.PhoneLinkEntry.onRadioWake()
             pc.android.bridgesentry.BridgesEntry.onRadioWake(self)

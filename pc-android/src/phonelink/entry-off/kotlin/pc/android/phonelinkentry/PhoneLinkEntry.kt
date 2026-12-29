@@ -17,6 +17,7 @@ object PhoneLinkEntry {
     fun onRadioWake() {}
     const val CALL_ACTIVITY = "pc.android.phonelinkentry.PhoneLinkCallActivity"
     fun isAnyCallRinging(): Boolean = false
+    fun endRingingCalls() {}
 
     fun onServiceStop(ctx: android.content.Context) {}
     fun onForeground(fg: Boolean) {}

@@ -184,6 +184,12 @@ class JmpCallManager(
         end(JmpCall.State.ENDED, null)
     }
 
+    /** The service stopped while this call was ringing: end it here as a missed call (nothing can be signalled now). */
+    fun abandonIncoming(): Unit = synchronized(lock) {
+        val c = _call.value ?: return
+        if (c.state == JmpCall.State.INCOMING) end(JmpCall.State.ENDED, "Missed call")
+    }
+
     fun setMuted(m: Boolean): Unit = synchronized(lock) { val c = _call.value ?: return; set(c.copy(muted = m)); onEngine { it.setMuted(m) } }
     fun setSpeaker(on: Boolean): Unit = synchronized(lock) { val c = _call.value ?: return; set(c.copy(speaker = on)) }
 

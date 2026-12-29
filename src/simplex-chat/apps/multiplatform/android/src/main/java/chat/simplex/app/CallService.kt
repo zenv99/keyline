@@ -202,6 +202,9 @@ class CallService: Service() {
             withBGApi {
               chatModel.callManager.endCall(call)
             }
+          } else {
+            // No call behind this notification: remove it and stop the service.
+            chat.simplex.app.KeylineIncomingCallGuard.hangUpStaleCallService()
           }
         }
         else -> {

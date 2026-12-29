@@ -378,13 +378,15 @@ object NtfManager {
         cancelled.add(general)
       }
       pruneSummary(cancelled)
-      if (chat.simplex.common.model.ChatModel.activeCallInvitation.value == null) {
-        if (manager.activeNotifications.any { it.id == CallNotificationId }) cancelCallNotification()
-      }
-      val ringing = pc.android.phonelinkentry.PhoneLinkEntry.isAnyCallRinging()
-      if (ringing == false) manager.cancel(JmpCallNotificationId)
+      chat.simplex.app.KeylineIncomingCallGuard.clearStale()
     }
   }
+
+  fun hasActive(id: Int): Boolean = runCatching { manager.activeNotifications.any { it.id == id } }.getOrDefault(false)
+
+  fun cancelId(id: Int) { runCatching { manager.cancel(id) } }
+
+  fun cancelJmpCallNotification() { manager.cancel(JmpCallNotificationId) }
 
   private fun keylineNoPermission(what: String) {
     chat.simplex.common.KeylineDeliveryLog.lastAlertError = "no permission"
@@ -489,6 +491,7 @@ object NtfManager {
       .setLargeIcon(largeIcon)
       .setColor(0x88FFFF)
       .setAutoCancel(true)
+      .setTimeoutAfter(chat.simplex.app.KeylineIncomingCallGuard.timeoutMs)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setPublicVersion(pcPublicVersion(callChannel, text))
     val notification = ntfBuilder.build()
@@ -496,7 +499,10 @@ object NtfManager {
     notification.flags = notification.flags or NotificationCompat.FLAG_INSISTENT
     with(NotificationManagerCompat.from(context)) {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-        keylinePost("call", callChannel) { notify(CallNotificationId, notification) }
+        keylinePost("call", callChannel) {
+          notify(CallNotificationId, notification)
+          chat.simplex.app.KeylineIncomingCallGuard.keylineRingPosted(invitation)
+        }
       } else keylineNoPermission("call")
     }
     return true
@@ -627,8 +633,10 @@ object NtfManager {
    * KeyLine 2.2.15 Phone Link: incoming JMP call. Same call channel, CallStyle (Answer / Decline) and full-screen intent as
    * KeyLine calls; opens the JMP call screen. [number] null clears it. In the foreground the call screen opens directly.
    */
-  fun notifyJmpCall(number: String?, lineId: String) {
-    if (number == null) { manager.cancel(JmpCallNotificationId); return }
+  fun notifyJmpCall(number: String?, lineId: String) = notifyJmpCall(number, lineId, openScreen = true)
+
+  private fun notifyJmpCall(number: String?, lineId: String, openScreen: Boolean) {
+    if (number == null) { manager.cancel(JmpCallNotificationId); chat.simplex.app.KeylineIncomingCallGuard.jmpRingCleared(); return }
     ensureCallChannel()
     val callChannel = callChannelNow(null)
     val cls = pc.android.phonelinkentry.PhoneLinkEntry.CALL_ACTIVITY
@@ -637,11 +645,11 @@ object NtfManager {
     fun pending(action: String, req: Int) = PendingIntent.getActivity(context, req, screen(action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val keyguardLocked = getKeyguardManager(context).isKeyguardLocked
     val screenOff = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).displays.all { it.state != Display.STATE_ON }
-    if (pc.android.phonelink.PhoneLinkRingPolicy.shouldUseForegroundShortcut(isAppOnForeground, keyguardLocked, screenOff)) {
-      if (runCatching { context.startActivity(screen("pc.android.phonelink.jmp.SHOW")) }.isSuccess) {
-        manager.cancel(JmpCallNotificationId)
-        return
-      }
+    watchJmpCallScreen()
+    if (openScreen && pc.android.phonelink.PhoneLinkRingPolicy.shouldUseForegroundShortcut(isAppOnForeground, keyguardLocked, screenOff)) {
+      // Open the call screen, but keep the notification (with Decline) until that screen is actually showing:
+      // startActivity can succeed without the screen ever appearing, and the screen can be left again while it rings.
+      runCatching { context.startActivity(screen("pc.android.phonelink.jmp.SHOW")) }
     }
     val full = pending("pc.android.phonelink.jmp.SHOW", 0x4A4D01)
     val answer = pending("pc.android.phonelink.jmp.ANSWER", 0x4A4D02)
@@ -664,17 +672,40 @@ object NtfManager {
       .setSmallIcon(R.drawable.ntf_icon)
       .setColor(0x88FFFF)
       .setOngoing(true)
+      .setTimeoutAfter(chat.simplex.app.KeylineIncomingCallGuard.timeoutMs)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setPublicVersion(pcPublicVersion(callChannel, "Incoming call"))
       .build()
     n.flags = n.flags or NotificationCompat.FLAG_INSISTENT
     if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-      keylinePost("jmp call", callChannel) { NotificationManagerCompat.from(context).notify(JmpCallNotificationId, n) }
+      keylinePost("jmp call", callChannel) {
+        NotificationManagerCompat.from(context).notify(JmpCallNotificationId, n)
+        chat.simplex.app.KeylineIncomingCallGuard.jmpRingPosted(number, lineId)
+      }
     } else keylineNoPermission("jmp call")
+  }
+
+  /**
+   * The My Number call screen reports when it is showing. While it shows a ringing call, the incoming-call notification
+   * is hidden (the screen has Decline). When the screen stops showing while the call still rings, the notification comes
+   * back, so Decline is always reachable.
+   */
+  private fun watchJmpCallScreen() {
+    if (pc.android.phonelink.jmp.JmpRuntime.callScreenHook != null) return
+    pc.android.phonelink.jmp.JmpRuntime.callScreenHook = { shown, ringing, number, lineId ->
+      runCatching {
+        if (shown) {
+          if (ringing) manager.cancel(JmpCallNotificationId)
+        } else if (ringing && number != null && !hasActive(JmpCallNotificationId)) {
+          notifyJmpCall(number, lineId, openScreen = false)
+        }
+      }
+    }
   }
 
   fun cancelCallNotification() {
     manager.cancel(CallNotificationId)
+    chat.simplex.app.KeylineIncomingCallGuard.keylineRingCleared()
     releaseCallRingWakeLock() // 2.2.33
   }
 
@@ -736,7 +767,7 @@ object NtfManager {
       }
       val userId = getUserIdFromIntent(intent)
       val chatId = intent?.getStringExtra(ChatIdKey) ?: return
-      val m = SimplexApp.context.chatModel
+      val m = chat.simplex.common.model.ChatModel
       when (intent.action) {
         NotificationAction.ACCEPT_CONTACT_REQUEST.name -> ntfManager.acceptContactRequestAction(userId, incognito = false, chatId)
         RejectCallAction -> {
@@ -744,6 +775,8 @@ object NtfManager {
           if (invitation != null) {
             m.callManager.endCall(invitation = invitation)
           }
+          // A stale incoming call (its invitation is gone, for example after the process restarted) must still go away.
+          chat.simplex.app.KeylineIncomingCallGuard.declineFromNotification(chatId)
         }
 
         else -> {

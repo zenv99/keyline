@@ -403,6 +403,28 @@ object JmpRuntime {
         return kotlinx.coroutines.flow.combine(perLine) { arr -> arr.toMap() }
     }
 
+    /** The background service stopped: a call still ringing can no longer be signalled, so end it (as missed). */
+    fun endRingingCalls() {
+        clients.values.forEach { c -> runCatching { if (c.calls.call.value?.state == pc.android.phonelink.jmp.call.JmpCall.State.INCOMING) c.calls.abandonIncoming() } }
+    }
+
+    /**
+     * Set by the app: told when the My Number call screen starts (true) or stops (false) showing.
+     * Arguments: showing, a call is ringing, the ringing number, the ringing line.
+     */
+    @Volatile var callScreenHook: ((Boolean, Boolean, String?, String) -> Unit)? = null
+
+    fun noteCallScreen(ctx: Context, lineId: String, shown: Boolean) {
+        val hook = callScreenHook ?: return
+        runCatching {
+            val ringingLine = ringingLineId
+            val line = ringingLine ?: lineId
+            val call = clients[line]?.calls?.call?.value
+            val ringing = isAnyCallRinging()
+            hook(shown, ringing, call?.number, line)
+        }
+    }
+
     fun isAnyCallRinging(): Boolean =
         ringingLineId != null || clients.values.any { it.calls.call.value?.state == pc.android.phonelink.jmp.call.JmpCall.State.INCOMING }
 
