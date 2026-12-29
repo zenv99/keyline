@@ -1,5 +1,7 @@
 package chat.simplex.common.views.chat
 
+import chat.simplex.common.views.helpers.rememberMessageSwipeGate
+import chat.simplex.common.views.helpers.messageReplyDistanceDp
 import chat.simplex.common.PcBranding
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -2252,34 +2254,23 @@ fun BoxScope.ChatItemsList(
         // RTL is mirrored via SwipeToDismissModifier(reverseDirection = isRtl).
         val live = composeState.value.liveMessage != null
         val canSwipeReply = chatItemCanReply(cItem, chatInfo, live)
+        val swipeGate = rememberMessageSwipeGate()
+        val dismissHolder = remember { arrayOfNulls<androidx.compose.material.DismissState>(1) }
+        val swipeDistancePx = with(LocalDensity.current) { messageReplyDistanceDp.dp.toPx() }
         val dismissState = rememberDismissState(initialValue = DismissValue.Default) {
-          if (it == DismissValue.DismissedToEnd && chatItemCanReply(cItem, chatInfo, composeState.value.liveMessage != null)) {
+          if (it == DismissValue.DismissedToEnd && swipeGate.claim(dismissHolder[0]?.offset?.value ?: 0f) &&
+            chatItemCanReply(cItem, chatInfo, composeState.value.liveMessage != null)) {
             itemScope.launch { applyQuoteReply(cItem, composeState, useLinkPreviews) }
           }
           false
         }
-        val swipeDistancePx = with(LocalDensity.current) { 30.dp.toPx() }
+        dismissHolder[0] = dismissState
         val swipeableModifier = if (appPlatform.isDesktop || !canSwipeReply) Modifier else SwipeToDismissModifier(
           state = dismissState,
           directions = setOf(DismissDirection.StartToEnd),
           swipeDistance = swipeDistancePx,
+          gate = swipeGate,
         )
-        if (!appPlatform.isDesktop && canSwipeReply) {
-          val haptic = LocalHapticFeedback.current
-          val hapticArmed = remember { mutableStateOf(true) }
-          LaunchedEffect(dismissState) {
-            snapshotFlow { dismissState.offset.value }.collect { offset ->
-              if (offset >= swipeDistancePx * 0.99f) {
-                if (hapticArmed.value) {
-                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  hapticArmed.value = false
-                }
-              } else if (offset < swipeDistancePx * 0.4f) {
-                hapticArmed.value = true
-              }
-            }
-          }
-        }
         val sent = cItem.chatDir.sent
         val itemTopGap = (if (previousItemSeparationLargeGap) BUBBLE_FAR_GAP else BUBBLE_CLOSE_GAP).toDp() / 2
 

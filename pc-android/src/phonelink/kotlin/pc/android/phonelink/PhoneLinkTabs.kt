@@ -511,7 +511,7 @@ internal fun PhoneHistorySwipe(
         }
         return
     }
-    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
+    val swipe = pc.android.home.rememberKeylineSwipe(
         initialValue = initialReveal,
         confirmValueChange = { value ->
             when {
@@ -522,9 +522,10 @@ internal fun PhoneHistorySwipe(
             }
         },
     )
+    val state = swipe.state
     androidx.compose.material3.SwipeToDismissBox(
         state = state,
-        modifier = Modifier.testTag("kl-phone-history-swipe").semantics {
+        modifier = Modifier.then(swipe.modifier).testTag("kl-phone-history-swipe").semantics {
             customActions = listOf(
                 CustomAccessibilityAction("Reply") { onReply(); true },
                 CustomAccessibilityAction("Delete") { onDelete(); true },

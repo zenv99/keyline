@@ -22,7 +22,7 @@ android {
         buildConfigField("int", "KEYLINE_TELEGRAM_API_ID", tgApiId.toString())
         buildConfigField("String", "KEYLINE_TELEGRAM_API_HASH", "\"$tgApiHash\"")
     }
-    sourceSets["main"].java.srcDirs("src/main/kotlin", "../pc-identity/src/main/kotlin")
+    sourceSets["main"].java.srcDirs("src/main/kotlin", "../pc-identity/src/main/kotlin", "src/swipeShared/kotlin")
     // Withdrawn Keyline-sold number plans: test-only, never compiled into the customer APK. See docs/internal/legacy-plans.md.
     // Plus voucher UI (src/plus): kept in the tree, compiled into tests only. Re-enable in the
     // customer APK with -Pkeyline.plus=true and KeylineFeatures.PLUS_ENABLED = true.

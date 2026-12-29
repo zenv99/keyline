@@ -71,15 +71,16 @@ fun NumberOrdersCard(orders: List<NumberOrder>, onBurn: (String) -> Unit, onAdd:
 @Composable
 private fun NumberRow(o: NumberOrder, onBurnRequest: () -> Unit, onHelpInstall: ((NumberOrder) -> Unit)? = null) {
     var menu by remember { mutableStateOf(false) }
-    val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+    val swipe = rememberKeylineSwipe(deleteBothDirections = true) { v ->
         if (v == SwipeToDismissBoxValue.EndToStart || v == SwipeToDismissBoxValue.StartToEnd) { onBurnRequest(); false } else true
-    })
+    }
+    val dismiss = swipe.state
     val swiping = dismiss.currentValue != SwipeToDismissBoxValue.Settled || dismiss.targetValue != SwipeToDismissBoxValue.Settled
     SwipeToDismissBox(state = dismiss, backgroundContent = {
         if (swiping) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(KeylineColors.Red).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterEnd) {
             Text("Remove", color = KeylineColors.Text, fontWeight = FontWeight.Bold)
         }
-    }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).testTag("kl-order-row-${o.id}")) {
+    }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).then(swipe.modifier).testTag("kl-order-row-${o.id}")) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KeylineColors.Surface).padding(4.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(o.displayArea, color = KeylineColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.testTag("kl-order-row-number-${o.id}"))

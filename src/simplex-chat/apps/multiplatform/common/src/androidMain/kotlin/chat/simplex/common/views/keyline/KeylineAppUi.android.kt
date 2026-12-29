@@ -140,7 +140,27 @@ object KeylineCallLog {
     )
   }
 
-  fun clearForTest() { prefs.edit().remove("call.log.v1").apply() }
+  fun clearForTest() { prefs.edit().remove("call.log.v1").remove("call.deleted.v1").apply() }
+
+  private fun serialize(list: List<pc.android.home.CallRowUi>): String = list.joinToString("\n") {
+    listOf(it.id, it.contactKey, it.name.replace("|", " "), it.time.replace("|", " "), it.dir.name, it.video, (it.badge.name), it.route?.name ?: "").joinToString("|")
+  }
+
+  fun deletedCalls(): Set<String> = prefs.getStringSet("call.deleted.v1", emptySet())?.toSet() ?: emptySet()
+
+  fun visibleCalls(fromChats: List<pc.android.home.CallRowUi>): List<pc.android.home.CallRowUi> =
+    pc.android.home.KeylineCallHistory.visible(recentCalls(), fromChats, deletedCalls())
+
+  /** Remove only the Calls-tab entry. The conversation and its messages stay unchanged. */
+  fun deleteCall(row: pc.android.home.CallRowUi, fromChats: List<pc.android.home.CallRowUi>) {
+    val logged = recentCalls()
+    val remove = pc.android.home.KeylineCallHistory.deletionKeys(row, logged, fromChats)
+    val keep = logged.filterNot { pc.android.home.KeylineCallHistory.key(it) in remove }
+    prefs.edit()
+      .putString("call.log.v1", serialize(keep))
+      .putStringSet("call.deleted.v1", deletedCalls() + remove)
+      .apply()
+  }
 
   fun recentCalls(): List<pc.android.home.CallRowUi> {
     val raw = prefs.getString("call.log.v1", "") ?: return emptyList()
@@ -1199,10 +1219,16 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
               is CIContent.RcvCall -> (if (cc.status == CICallStatus.Missed) CallDir.MISSED else CallDir.IN) to (cc.status == CICallStatus.Missed)
               else -> return@mapNotNull null
             }
-            CallRowUi(chat.id, c.contactId, c.chatViewName, timeOf(ci.meta.itemTs), dir, false, (if (missed) null else KeylineCallLog.badge(c.contactId)) ?: BadgeState.CHECKING, route = if (missed) null else KeylineCallLog.route(c.contactId))
+            CallRowUi(chat.id, c.contactId, c.chatViewName, timeOf(ci.meta.itemTs), dir, false, (if (missed) null else KeylineCallLog.badge(c.contactId)) ?: BadgeState.CHECKING, route = if (missed) null else KeylineCallLog.route(c.contactId), historyKey = "chat:" + chat.id + ":" + ci.id + ":" + ci.meta.itemTs.toEpochMilliseconds())
           }
-          val recent = (KeylineCallLog.recentCalls() + fromItems).distinctBy { "${it.contactKey}|${it.time}|${it.dir}" }
-          CallsTab(recent, direct.filter { it.second.ready && it.second.active }.map { ContactUi(it.second.contactId, it.second.chatViewName) }, q, onSearchAction = ::searchAction, onGetConnected = { openGetConnected() }) { id, video ->
+          var callLogVersion by remember { mutableIntStateOf(0) }
+          val recent = if (callLogVersion >= 0) KeylineCallLog.visibleCalls(fromItems) else emptyList()
+          CallsTab(recent, direct.filter { it.second.ready && it.second.active }.map { ContactUi(it.second.contactId, it.second.chatViewName) }, q, onSearchAction = ::searchAction, onGetConnected = { openGetConnected() },
+            onDelete = { call -> KeylineCallLog.deleteCall(call, fromItems); callLogVersion++ },
+            onReply = { call ->
+              val target = direct.firstOrNull { it.second.contactId == call.contactKey }
+              if (target != null) open(target.first, scope)
+            }) { id, video ->
             direct.firstOrNull { it.second.contactId == id }?.let { (chat, _) ->
               startChatCall(chat.remoteHostId, chat.chatInfo, if (video) CallMediaType.Video else CallMediaType.Audio)
             }

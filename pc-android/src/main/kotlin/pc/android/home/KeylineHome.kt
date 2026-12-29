@@ -58,7 +58,7 @@ enum class CallDir { IN, OUT, MISSED }
 /** Keyline 1.1.0: how the last call actually went (null = not recorded, e.g. missed or before 1.1.0). */
 enum class CallRoute { TOR, RELAY, DIRECT }
 data class CallRowUi(val id: String, val contactKey: Long, val name: String, val time: String, val dir: CallDir, val video: Boolean, val badge: BadgeState,
-    val route: CallRoute? = null)
+    val route: CallRoute? = null, val historyKey: String? = null)
 /** Keyline 1.1.0 (Legal 14.1): a call row's pill names exactly Tor, Relay or Direct; no pill when the route isn't known. */
 fun callRoutePill(c: CallRowUi): Pair<String, Color>? {
     if (c.badge == BadgeState.NOT_SECURE) return badgeLabel(c.badge) to badgeColor(c.badge)
@@ -467,8 +467,7 @@ fun ChatRowSwipe(
         ChatRow(row, onOpen, onLongClick)
         return
     }
-    val haptic = LocalHapticFeedback.current
-    val state = rememberSwipeToDismissBoxState(
+    val swipe = rememberKeylineSwipe(
         initialValue = initialReveal,
         confirmValueChange = { value ->
             when {
@@ -479,18 +478,11 @@ fun ChatRowSwipe(
             }
         },
     )
-    LaunchedEffect(state) {
-        var last = SwipeToDismissBoxValue.Settled
-        snapshotFlow { state.targetValue }.collect { target ->
-            if (last == SwipeToDismissBoxValue.Settled && target != SwipeToDismissBoxValue.Settled) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            }
-            last = target
-        }
-    }
+    val state = swipe.state
     SwipeToDismissBox(
         state = state,
         modifier = Modifier
+            .then(swipe.modifier)
             .testTag("kl-chat-swipe")
             .semantics {
                 val actions = buildList {
@@ -581,7 +573,8 @@ fun EmptyChats(onGetConnected: (() -> Unit)? = null) = Column(
 // ---------------- calls ----------------
 
 @Composable
-fun CallsTab(recent: List<CallRowUi>, contacts: List<ContactUi>, query: String, onSearchAction: ((String) -> Unit)? = null, onGetConnected: (() -> Unit)? = null, onCall: (contactKey: Long, video: Boolean) -> Unit) {
+fun CallsTab(recent: List<CallRowUi>, contacts: List<ContactUi>, query: String, onSearchAction: ((String) -> Unit)? = null, onGetConnected: (() -> Unit)? = null, onDelete: ((CallRowUi) -> Unit)? = null, onReply: ((CallRowUi) -> Unit)? = null, onCall: (contactKey: Long, video: Boolean) -> Unit) {
+    var pendingDelete by remember { mutableStateOf<CallRowUi?>(null) }
     val mode = LocalCommMode.current
     val q = query.trim().removePrefix("@").lowercase()
     val r = recent.filter { q.isEmpty() || it.name.lowercase().contains(q) }
@@ -599,25 +592,30 @@ fun CallsTab(recent: List<CallRowUi>, contacts: List<ContactUi>, query: String, 
             }
         }
         items(r, key = { it.id }) { call ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp).testTag("kl-call-row"), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(call.name, null, 48.dp); Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(call.name, color = if (call.dir == CallDir.MISSED) KeylineColors.Red else KeylineColors.Text, fontWeight = FontWeight.SemiBold)
-                    val dirIcon = when (call.dir) { CallDir.IN -> KeylineIcons.CallReceived; CallDir.OUT -> KeylineIcons.CallMade; CallDir.MISSED -> KeylineIcons.CallMissed }
-                    val dirTint = if (call.dir == CallDir.MISSED) KeylineColors.Red else KeylineColors.Accent
-                    // 2.2.6: no "video" word (the row's video icon already says it). The time fills and gives way (ellipsis) so the
-                    // Secure call pill keeps one line and lines up at the same end x on every row, just before the call button.
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(dirIcon, null, tint = dirTint, modifier = Modifier.size(15.dp))
-                        Text(" ${call.time}", color = KeylineColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).testTag("kl-call-time"))
-                        if (call.dir != CallDir.MISSED) {
-                            Spacer(Modifier.width(8.dp))
-                            SecureCallPill(call)
+            CallRowSwipe(
+                onDelete = if (onDelete != null) ({ pendingDelete = call }) else null,
+                onReply = if (onReply != null) ({ onReply(call) }) else null,
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp).testTag("kl-call-row"), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(call.name, null, 48.dp); Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(call.name, color = if (call.dir == CallDir.MISSED) KeylineColors.Red else KeylineColors.Text, fontWeight = FontWeight.SemiBold)
+                        val dirIcon = when (call.dir) { CallDir.IN -> KeylineIcons.CallReceived; CallDir.OUT -> KeylineIcons.CallMade; CallDir.MISSED -> KeylineIcons.CallMissed }
+                        val dirTint = if (call.dir == CallDir.MISSED) KeylineColors.Red else KeylineColors.Accent
+                        // 2.2.6: no "video" word (the row's video icon already says it). The time fills and gives way (ellipsis) so the
+                        // Secure call pill keeps one line and lines up at the same end x on every row, just before the call button.
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(dirIcon, null, tint = dirTint, modifier = Modifier.size(15.dp))
+                            Text(" ${call.time}", color = KeylineColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).testTag("kl-call-time"))
+                            if (call.dir != CallDir.MISSED) {
+                                Spacer(Modifier.width(8.dp))
+                                SecureCallPill(call)
+                            }
                         }
                     }
+                    IconButton({ onCall(call.contactKey, call.video) }, Modifier.testTag("kl-call-again")) { Icon(if (call.video) KeylineIcons.Video else Icons.Default.Call, mode.callCta, tint = mode.color) }
                 }
-                IconButton({ onCall(call.contactKey, call.video) }, Modifier.testTag("kl-call-again")) { Icon(if (call.video) KeylineIcons.Video else Icons.Default.Call, mode.callCta, tint = mode.color) }
             }
         }
         item { SectionHeader("Contacts") }
@@ -630,6 +628,12 @@ fun CallsTab(recent: List<CallRowUi>, contacts: List<ContactUi>, query: String, 
                 IconButton({ onCall(ct.key, true) }, Modifier.testTag("kl-video-call")) { Icon(KeylineIcons.Video, "${mode.callCta} (video)", tint = mode.color) }
             }
         }
+    }
+    pendingDelete?.let { call ->
+        CallDeleteConfirm(
+            onConfirm = { onDelete?.invoke(call); pendingDelete = null },
+            onCancel = { pendingDelete = null },
+        )
     }
 }
 

@@ -137,6 +137,8 @@ kotlin {
       }
     }
     val desktopMain by getting {
+      // Android uses the same swipe rules from pc-android; desktop has no pc-android dependency.
+      kotlin.srcDir(rootProject.file("../../../../pc-android/src/swipeShared/kotlin"))
       dependencies {
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.8.0")
         implementation("com.github.Dansoftowner:jSystemThemeDetector:3.8") {

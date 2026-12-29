@@ -9,6 +9,11 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlin.math.roundToInt
 
 fun Modifier.badgeLayout() =
@@ -29,15 +34,24 @@ fun SwipeToDismissModifier(
   state: DismissState,
   directions: Set<DismissDirection> = setOf(DismissDirection.EndToStart, DismissDirection.StartToEnd),
   swipeDistance: Float,
+  gate: MessageSwipeGate,
 ): Modifier {
+  val swipeGate = gate
+  val haptic = LocalHapticFeedback.current
+  LaunchedEffect(state, swipeGate) {
+    snapshotFlow { state.offset.value }.collect { offset ->
+      if (swipeGate.claimHaptic(offset)) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+  }
   val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val anchors = mutableMapOf(0f to DismissValue.Default)
   if (DismissDirection.StartToEnd in directions) anchors += swipeDistance to DismissValue.DismissedToEnd
   if (DismissDirection.EndToStart in directions) anchors += -swipeDistance to DismissValue.DismissedToStart
-  return Modifier.swipeable(
+  return Modifier.then(swipeGate.modifier).swipeable(
     state = state,
     anchors = anchors,
-    thresholds = { _, _ -> FractionalThreshold(0.99f) },
+    thresholds = { _, to -> if (to == DismissValue.Default) FractionalThreshold(0.01f) else FractionalThreshold(1f) },
+    velocityThreshold = messageSwipeVelocityDp.dp,
     orientation = Orientation.Horizontal,
     reverseDirection = isRtl,
   ).offset { IntOffset(state.offset.value.roundToInt(), 0) }
