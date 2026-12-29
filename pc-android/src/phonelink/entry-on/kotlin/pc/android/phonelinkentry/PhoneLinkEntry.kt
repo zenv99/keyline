@@ -122,6 +122,8 @@ object PhoneLinkEntry {
     const val CALL_ACTIVITY = "pc.android.phonelinkentry.PhoneLinkCallActivity"
 
     fun isAnyCallRinging(): Boolean = pc.android.phonelink.jmp.JmpRuntime.isAnyCallRinging()
+    /** The background service stopped: end any My Number call that is still ringing. */
+    fun endRingingCalls() = pc.android.phonelink.jmp.JmpRuntime.endRingingCalls()
 
     fun onServiceStop(ctx: Context) = JmpRuntime.onServiceStop(ctx)
     fun onForeground(fg: Boolean) = JmpRuntime.onForeground(fg)

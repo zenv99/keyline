@@ -392,6 +392,11 @@ object JmpRuntime {
         return kotlinx.coroutines.flow.combine(perLine) { arr -> arr.toMap() }
     }
 
+    /** The background service stopped: a call still ringing can no longer be signalled, so end it (as missed). */
+    fun endRingingCalls() {
+        clients.values.forEach { c -> runCatching { if (c.calls.call.value?.state == pc.android.phonelink.jmp.call.JmpCall.State.INCOMING) c.calls.abandonIncoming() } }
+    }
+
     fun isAnyCallRinging(): Boolean =
         ringingLineId != null || clients.values.any { it.calls.call.value?.state == pc.android.phonelink.jmp.call.JmpCall.State.INCOMING }
 

@@ -545,6 +545,10 @@ class KeylineLauncherBadgeRegressionTest {
     NtfManager.notifyJmpCall(one, "badge-a")
     assertPosted(NtfManager.JmpCallNotificationId)
     appResumed()
+    assertFalse("stale incoming call removed", has(NtfManager.JmpCallNotificationId))
+    // It now shows as a missed call, which clears when the calls are viewed.
+    assertTrue("shown as missed: " + describe(), has(PhoneLineNoteIds.missedId("badge-a", one)))
+    c.markCallsViewed()
     assertNoBadge()
   }
 

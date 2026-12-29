@@ -55,8 +55,8 @@ class KeylineIncomingCallNotificationTest {
     assertTrue(lock.contains("keylineCallPrivacyGate(invitation.callType.media) { cm.acceptIncomingCall(invitation = invitation) }"))
     val jmp = src("pc-android/src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkCallActivity.kt")
     assertTrue(jmp.contains("onAccept = { if (!torBlocksAnswer()) withMic { calls.accept() } }"))
-    assertTrue(jmp.contains("onDecline = { calls.decline() }"))
+    assertTrue(jmp.contains("calls.decline()") && jmp.contains("if (!wasRinging) declineStale()"))
     assertTrue(jmp.contains("ACTION_ANSWER -> { i.action = null; if (!torBlocksAnswer()) withMic { calls.accept() } }"))
-    assertTrue(jmp.contains("ACTION_DECLINE -> { i.action = null; calls.decline(); finish() }"))
+    assertTrue(jmp.contains("ACTION_DECLINE -> {") && jmp.contains("if (!wasRinging) declineStale()"))
   }
 }

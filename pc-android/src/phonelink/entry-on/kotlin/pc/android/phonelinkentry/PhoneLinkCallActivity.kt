@@ -115,7 +115,12 @@ class PhoneLinkCallActivity : ComponentActivity() {
                     AndroidView(factory = { e.view }, modifier = Modifier.size(1.dp))
                     if (c != null) JmpCallScreen(c,
                         onAccept = { if (!torBlocksAnswer()) withMic { calls.accept() } },
-                        onDecline = { calls.decline() },
+                        onDecline = {
+                            val wasRinging = calls.call.value?.state == JmpCall.State.INCOMING
+                            calls.decline()
+                            if (!wasRinging) declineStale()
+                            if (!wasRinging) finish()
+                        },
                         onHangUp = { calls.hangUp() },
                         onMute = { calls.setMuted(it) },
                         onSpeaker = { calls.setSpeaker(it) },
@@ -125,6 +130,14 @@ class PhoneLinkCallActivity : ComponentActivity() {
                 } }
             } } }
         }
+    }
+
+    /** Decline with no live incoming call behind it: remove the incoming-call notification and stop any ring. */
+    private fun declineStale() {
+        runCatching { getSystemService(android.app.NotificationManager::class.java).cancel(0x4A4D43) }
+        runCatching { ringtone?.stop() }; ringtone = null
+        runCatching { JmpRuntime.endRingingCalls() }
+        jlog("decline: no incoming call behind it, notification cleared")
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); bindFor(intent); handle(intent) }
@@ -161,7 +174,14 @@ class PhoneLinkCallActivity : ComponentActivity() {
                 withMic { if (calls.dial(n) == null && calls.call.value?.live != true) localError = JmpCall("bad", n, true, JmpCall.State.FAILED, error = PhoneLinkCopy.BAD_NUMBER) }
             }
             ACTION_ANSWER -> { i.action = null; if (!torBlocksAnswer()) withMic { calls.accept() } }
-            ACTION_DECLINE -> { i.action = null; calls.decline(); finish() }
+            ACTION_DECLINE -> {
+                i.action = null
+                val wasRinging = calls.call.value?.state == JmpCall.State.INCOMING
+                calls.decline()
+                // A stale incoming call (no call behind the notification any more) must still go away.
+                if (!wasRinging) declineStale()
+                finish()
+            }
         }
     }
 
