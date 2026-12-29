@@ -261,7 +261,17 @@ fun JmpTextsScreen(texts: List<JmpText>, status: JmpClient.Status, onOpen: (Stri
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(t) }.padding(vertical = 10.dp, horizontal = 4.dp).testTag("kl-jmp-thread-$t"),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(44.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh), contentAlignment = Alignment.Center) {
-                        Text(if (t == JmpAddress.SERVICE_THREAD) "J" else t.takeLast(2), color = KeylineColors.Accent, fontWeight = FontWeight.Bold)
+                        // 2.2.53: same as the call screen: contact initials, or a person icon when there is no name. Never digits.
+                        val avatarName = when {
+                            t == JmpAddress.SERVICE_THREAD -> null
+                            pc.android.phonelink.jmp.JmpGroupThread.isGroup(t) -> pc.android.phonelink.jmp.JmpGroupThread.displayTitle(t)
+                            else -> JmpContacts.nameFor(t, names)
+                        }
+                        val initials = if (t == JmpAddress.SERVICE_THREAD) "J" else callAvatarInitials(avatarName)
+                        if (initials != null) Text(initials, color = KeylineColors.Accent, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("kl-jmp-thread-avatar-initials"))
+                        else Icon(CallIcons.Person, null, tint = KeylineColors.Accent,
+                            modifier = Modifier.size(24.dp).testTag("kl-jmp-thread-avatar-person"))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
