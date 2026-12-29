@@ -9,7 +9,6 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import kotlinx.coroutines.*
 import org.junit.Assert.*
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -228,15 +227,21 @@ class KeylinePhotoSendTest {
         assertEquals(JmpText.State.SENT, state(e, t.id))
     }
 
+    private fun sourceFile(path: String): String {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "pc-android").isDirectory && File(it, "src/simplex-chat").isDirectory }
+        return File(root, path).readText()
+    }
+
     @Test fun photo_send_is_not_tied_to_the_screen_scope() {
-        val src = File("/var/tmp/keyline-photo/pc-android/src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkEntry.kt").readText()
+        val src = sourceFile("pc-android/src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkEntry.kt")
         assertTrue(src.contains("JmpPhotoSend.sendInBackground(ctx, uri, jmp, thread, caption)"))
         assertFalse(src.contains("JmpPhotoSend.send(ctx, uri, jmp, thread, caption)"))
     }
 
     /** Robolectric has no HEIC decoder and no ImageDecoder, so check the fallback is wired in source. */
     @Test fun unreadable_gallery_photo_falls_back_to_image_decoder() {
-        val src = File("/var/tmp/keyline-photo/pc-android/src/phonelink/kotlin/pc/android/phonelink/jmp/JmpMedia.kt").readText()
+        val src = sourceFile("pc-android/src/phonelink/kotlin/pc/android/phonelink/jmp/JmpMedia.kt")
         val prep = src.substring(src.indexOf("fun prepareFromUri("), src.indexOf("fun compressStripped("))
         assertEquals("both BitmapFactory failure paths must try ImageDecoder", 2, Regex("decodeWithImageDecoder\\(context, uri, maxDim\\)").findAll(prep).count())
         assertTrue(src.contains("ImageDecoder.createSource(context.contentResolver, uri)"))
@@ -251,5 +256,45 @@ class KeylinePhotoSendTest {
         val deadline = System.currentTimeMillis() + 10_000
         while (e.tr.sentMedia.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(50)
         assertJpegUpload(e)
+    }
+
+    private fun assertTransparentAreasAreWhite(bytes: ByteArray) {
+        val b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)!!
+        try {
+            val clear = b.getPixel(b.width / 6, b.height / 2)
+            val partial = b.getPixel(b.width / 2, b.height / 2)
+            val solid = b.getPixel(b.width * 5 / 6, b.height / 2)
+            assertTrue("transparent area must be white: " + Integer.toHexString(clear),
+                Color.red(clear) > 240 && Color.green(clear) > 240 && Color.blue(clear) > 240)
+            assertTrue("half-transparent black must become light gray: " + Integer.toHexString(partial),
+                Color.red(partial) in 112..143 && Color.green(partial) in 112..143 && Color.blue(partial) in 112..143)
+            assertTrue("opaque red must stay red: " + Integer.toHexString(solid),
+                Color.red(solid) > 235 && Color.green(solid) < 20 && Color.blue(solid) < 20)
+        } finally {
+            b.recycle()
+        }
+    }
+
+    @Test fun transparent_gallery_and_stored_images_are_sent_on_white() {
+        val b = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888)
+        for (y in 0 until b.height) for (x in 0 until b.width) {
+            b.setPixel(x, y, if (x < b.width / 3) Color.TRANSPARENT
+                else if (x < b.width * 2 / 3) Color.argb(128, 0, 0, 0)
+                else Color.RED)
+        }
+        for (format in listOf(Bitmap.CompressFormat.PNG, Bitmap.CompressFormat.WEBP_LOSSLESS)) {
+            val bytes = encode(b, format, 100)
+            val gallery = Env()
+            assertTrue(JmpPhotoSend.send(act, content(bytes), gallery.client, thread, ""))
+            assertJpegUpload(gallery)
+            assertTransparentAreasAreWhite(gallery.uploaded.single().second)
+
+            val stored = Env()
+            val f = File(stored.dir, "stored.img").apply { writeBytes(bytes) }
+            stored.client.sendMedia(thread, f, if (format == Bitmap.CompressFormat.PNG) "image/png" else "image/webp", JmpMedia.Kind.IMAGE)
+            assertJpegUpload(stored)
+            assertTransparentAreasAreWhite(stored.uploaded.single().second)
+        }
+        b.recycle()
     }
 }

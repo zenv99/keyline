@@ -617,6 +617,17 @@ object JmpImagePrep {
         var current = scaleDown(oriented, maxDim)
         if (current !== oriented && oriented !== source) oriented.recycle()
         if (oriented !== source) source.recycle()
+
+        // JPEG has no transparency. Put transparent and partly transparent pixels on white, never black.
+        if (current.hasAlpha()) {
+            val flat = Bitmap.createBitmap(current.width, current.height, Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(flat).apply {
+                drawColor(android.graphics.Color.WHITE)
+                drawBitmap(current, 0f, 0f, null)
+            }
+            if (flat !== current) current.recycle()
+            current = flat
+        }
         val baos = ByteArrayOutputStream()
         var quality = 85
         var attempts = 0
