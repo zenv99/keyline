@@ -521,30 +521,14 @@ object PhoneLinkEntry {
                     onDeleteText = { jmp.deleteText(it.id, it.thread, it.out) },
                     failReasons = failReasons,
                     onSendImage = { uri, caption ->
-                        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                            if (!pc.android.phonelink.JmpPhotoSend.send(ctx, uri, jmp, thread, caption)) {
-                                pc.android.phonelink.JmpPhotoSend.toast(ctx, pc.android.phonelink.JmpPhotoSend.PHOTO_FAILED)
-                            }
-                        }
+                        pc.android.phonelink.JmpPhotoSend.sendInBackground(ctx, uri, jmp, thread, caption)
                     },
                     onSendCapturedPhoto = { file, caption ->
-                        val photoCleanup = { pc.android.phonelink.JmpCameraFiles.discard(ctx, file) }
                         try {
-                            val job = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                try {
-                                    val uri = pc.android.phonelink.JmpCameraFiles.uri(ctx, file)
-                                    if (!pc.android.phonelink.JmpPhotoSend.send(ctx, uri, jmp, thread, caption, temporary = file)) {
-                                        pc.android.phonelink.JmpPhotoSend.toast(ctx, pc.android.phonelink.JmpPhotoSend.PHOTO_FAILED)
-                                    }
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    pc.android.phonelink.JmpPhotoSend.toast(ctx, pc.android.phonelink.JmpPhotoSend.PHOTO_FAILED)
-                                }
-                            }
-                            job.invokeOnCompletion { photoCleanup() }
+                            val uri = pc.android.phonelink.JmpCameraFiles.uri(ctx, file)
+                            pc.android.phonelink.JmpPhotoSend.sendInBackground(ctx, uri, jmp, thread, caption, temporary = file)
                         } catch (_: Exception) {
-                            photoCleanup()
+                            pc.android.phonelink.JmpCameraFiles.discard(ctx, file)
                             pc.android.phonelink.JmpPhotoSend.toast(ctx, pc.android.phonelink.JmpPhotoSend.PHOTO_FAILED)
                         }
                     },

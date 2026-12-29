@@ -1218,6 +1218,10 @@ class JmpClient(
             return true
         }
         var url = media.url
+        if (media.kind == JmpMedia.Kind.IMAGE && url != null) {
+            val local = media.localPath?.let { File(it) }
+            if (local != null && local.exists() && JmpImagePrep.isReencodableImage(local)) url = null
+        }
         var audioMime = media.mime
         if (media.kind == JmpMedia.Kind.AUDIO) {
             val localAudio = media.localPath?.let { File(it) }
@@ -1236,9 +1240,15 @@ class JmpClient(
             if (audioMime == null || !audioMime.startsWith("audio/")) audioMime = "audio/mp4"
         }
         if (url == null) {
-            val file = media.localPath?.let { File(it) }
+            var file = media.localPath?.let { File(it) }
             if (file == null || !file.exists() || file.length() <= 0L) { mlog(cur.id, "stage=file missing"); markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
             mlog(cur.id, "stage=file ok bytes=" + file.length())
+            if (media.kind == JmpMedia.Kind.IMAGE && JmpImagePrep.isReencodableImage(file)) {
+                val fixed = JmpImagePrep.reencodeJpeg(file, mediaDir)
+                if (fixed == null) { markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
+                file = fixed.file
+                update(cur.id) { item -> item.copy(media = item.media?.copy(localPath = fixed.file.absolutePath, mime = "image/jpeg", sizeBytes = fixed.sizeBytes, url = null)) }
+            }
             val size = file.length()
             val maxMms = when (media.kind) {
                 JmpMedia.Kind.IMAGE -> JmpMediaPolicy.MAX_MMS_IMAGE_BYTES.toLong()
@@ -1263,7 +1273,8 @@ class JmpClient(
                 return false
             }
             val mime = if (media.kind == JmpMedia.Kind.FILE) JmpFiles.identify(media.name ?: file.name, media.mime, file).mime
-                else (if (media.kind == JmpMedia.Kind.AUDIO) audioMime else media.mime) ?: if (media.kind == JmpMedia.Kind.IMAGE) "image/jpeg" else "audio/mp4"
+                else if (media.kind == JmpMedia.Kind.IMAGE) "image/jpeg"
+                else (if (media.kind == JmpMedia.Kind.AUDIO) audioMime else media.mime) ?: "audio/mp4"
             val ext = when (mime) { "image/jpeg" -> "jpg"; "image/png" -> "png"; "audio/mp4", "audio/x-m4a" -> "m4a"; "audio/mpeg" -> "mp3"; "audio/amr" -> "amr"; "audio/ogg" -> "ogg"; "audio/wav" -> "wav"; "audio/aac" -> "aac"; else -> "bin" }
             val uploadName = if (media.kind == JmpMedia.Kind.FILE) JmpFiles.uploadName(media.copy(mime = mime), file) else "media." + ext
             val slot = try {

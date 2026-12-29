@@ -602,12 +602,18 @@ object JmpImagePrep {
         // decodeStream always returns null when inJustDecodeBounds is true. Check the stream, not its bitmap.
         val input = context.contentResolver.openInputStream(uri) ?: return null
         input.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            // BitmapFactory cannot read every gallery format on every phone. ImageDecoder can read more of them.
+            val decoded = decodeWithImageDecoder(context, uri, maxDim) ?: return null
+            return compressStripped(decoded, ExifInterface.ORIENTATION_NORMAL, destDir, maxBytes, maxDim)
+        }
 
         val sample = computeSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
-        return compressStripped(raw, orientation, destDir, maxBytes, maxDim)
+        val fromFactory = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        if (fromFactory != null) return compressStripped(fromFactory, orientation, destDir, maxBytes, maxDim)
+        val decoded = decodeWithImageDecoder(context, uri, maxDim) ?: return null
+        return compressStripped(decoded, ExifInterface.ORIENTATION_NORMAL, destDir, maxBytes, maxDim)
     }
 
     /** Compresses a decoded Bitmap to clean JPEG (all EXIF/GPS/camera metadata stripped) under [maxBytes]. */
@@ -623,6 +629,16 @@ object JmpImagePrep {
         if (current !== oriented && oriented !== source) oriented.recycle()
         if (oriented !== source) source.recycle()
 
+        // JPEG has no transparency. Put transparent and partly transparent pixels on white, never black.
+        if (current.hasAlpha()) {
+            val flat = Bitmap.createBitmap(current.width, current.height, Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(flat).apply {
+                drawColor(android.graphics.Color.WHITE)
+                drawBitmap(current, 0f, 0f, null)
+            }
+            if (flat !== current) current.recycle()
+            current = flat
+        }
         val baos = ByteArrayOutputStream()
         var quality = 85
         var attempts = 0
@@ -649,6 +665,64 @@ object JmpImagePrep {
         val out = File(destDir, "img_" + System.currentTimeMillis() + "_" + java.util.UUID.randomUUID().toString().take(8) + ".jpg")
         out.writeBytes(bytes)
         return Prepared(out, "image/jpeg", out.length())
+    }
+
+
+    /**
+     * Fallback when BitmapFactory cannot decode the picture (some HEIC/AVIF gallery photos).
+     * ImageDecoder applies EXIF orientation itself, so the caller must not rotate again.
+     */
+    private fun decodeWithImageDecoder(context: Context, uri: Uri, maxDim: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT < 28) return null
+        return runCatching {
+            val source = android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
+            android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.isMutableRequired = true
+                val w = info.size.width
+                val h = info.size.height
+                val largest = maxOf(w, h)
+                if (largest > maxDim && largest > 0) {
+                    val scale = maxDim.toFloat() / largest.toFloat()
+                    decoder.setTargetSize((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
+                }
+            }
+        }.getOrNull()
+    }
+
+
+    /** Re-encodes a stored picture as a clean JPEG under the MMS size limit. Null if it cannot be decoded. */
+    fun reencodeJpeg(file: File, destDir: File, maxBytes: Int = JmpMediaPolicy.MAX_MMS_IMAGE_BYTES): Prepared? {
+        val bmp = decodeBounded(file, JmpMediaPolicy.MAX_IMAGE_DIM) ?: return null
+        val orientation = runCatching {
+            ExifInterface(file.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        return compressStripped(bmp, orientation, destDir, maxBytes, JmpMediaPolicy.MAX_IMAGE_DIM)
+    }
+
+    /** True when [file] starts as a JPEG (SOI marker). */
+    fun isJpeg(file: File): Boolean {
+        if (!file.isFile || file.length() < 3L) return false
+        val head = ByteArray(3)
+        file.inputStream().use { if (it.read(head) < 3) return false }
+        return head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() && head[2] == 0xFF.toByte()
+    }
+
+    /**
+     * True for a stored picture that is a known image format other than JPEG (PNG, GIF, WebP, BMP, HEIF/AVIF).
+     * Only these are re-encoded to JPEG before upload. Anything else is left alone, so the old checks
+     * (for example "too large") still decide, and random bytes are never turned into a picture.
+     */
+    fun isReencodableImage(file: File): Boolean {
+        if (!file.isFile || file.length() < 12L || isJpeg(file)) return false
+        val h = ByteArray(12)
+        file.inputStream().use { if (it.read(h) < 12) return false }
+        fun at(i: Int, str: String) = str.indices.all { h[i + it] == str[it].code.toByte() }
+        return (h[0] == 0x89.toByte() && at(1, "PNG")) ||
+            at(0, "GIF8") ||
+            (at(0, "RIFF") && at(8, "WEBP")) ||
+            (h[0] == 'B'.code.toByte() && h[1] == 'M'.code.toByte()) ||
+            (at(4, "ftyp") && String(h, 8, 4, Charsets.US_ASCII) in setOf("heic", "heix", "hevc", "heim", "heis", "mif1", "msf1", "avif", "avis"))
     }
 
     fun decodeBounded(file: File, maxDim: Int = 1024): Bitmap? {

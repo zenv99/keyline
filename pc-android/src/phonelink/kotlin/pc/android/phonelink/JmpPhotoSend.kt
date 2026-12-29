@@ -3,6 +3,10 @@ package pc.android.phonelink
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import pc.android.phonelink.jmp.JmpClient
 import pc.android.phonelink.jmp.JmpImagePrep
 import pc.android.phonelink.jmp.JmpMedia
@@ -28,7 +32,21 @@ internal object JmpPhotoSend {
             return false
         } finally {
             if (!queued) runCatching { prepared?.file?.delete() }
-            runCatching { temporary?.delete() }
+            temporary?.let { runCatching { JmpCameraFiles.discard(context.applicationContext, it) } }
+        }
+    }
+
+
+    /**
+     * Photo preparation runs here, not on the screen's coroutine scope.
+     * Leaving the thread or returning from the gallery/camera must not cancel a photo before it is queued.
+     */
+    private val sendScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun sendInBackground(context: Context, uri: Uri, client: JmpClient, thread: String, caption: String, temporary: java.io.File? = null) {
+        val app = context.applicationContext
+        sendScope.launch {
+            if (!send(app, uri, client, thread, caption, temporary)) toast(app, PHOTO_FAILED)
         }
     }
 
