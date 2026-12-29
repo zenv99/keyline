@@ -20,7 +20,7 @@ import pc.android.home.KeylineTheme
 import pc.android.phonelink.*
 import pc.android.phonelink.jmp.*
 
-/** 2.2.39: with a number, Calls and Texts show recents, then all phone contacts A to Z, right on the page. */
+/** Calls and Texts show recents only. Contacts are under More; the + picker still lists them all. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-night-xxhdpi")
@@ -56,39 +56,43 @@ class Keyline2239HomeContactsTest {
         (it.config.getOrElseNullable(SemanticsProperties.TestTag) { null } ?: "").let { t -> t.startsWith("kl-lookup-contact-") && !t.endsWith("-text") && !t.endsWith("-call") }
     })
 
-    private fun assertContactsOnPage(listTag: String) {
+    private fun assertNoContactsOnPage(listTag: String) {
+        rule.onNodeWithTag(listTag).assertExists()
         rule.onNodeWithTag("kl-lookup-show-contacts").assertDoesNotExist()
-        rule.onNodeWithTag(listTag).performScrollToNode(hasText(PhoneLinkCopy.CONTACTS.uppercase()))
-        rule.onNodeWithText(PhoneLinkCopy.CONTACTS.uppercase()).assertIsDisplayed()
-        rule.onNodeWithTag(listTag).performScrollToNode(hasTestTag("kl-lookup-contact-4-5550100145"))
-        rule.onNodeWithTag("kl-lookup-contact-4-5550100145").assertIsDisplayed()
+        rule.onNodeWithText(PhoneLinkCopy.CONTACTS.uppercase()).assertDoesNotExist()
+        assertEquals(0, contactRows().fetchSemanticsNodes().size)
     }
 
-    @Test fun texts_shows_contacts_on_open() { show(PhoneTab.TEXTS); assertContactsOnPage("kl-pt-texts-list") }
-    @Test fun calls_shows_contacts_on_open() { show(PhoneTab.CALLS); assertContactsOnPage("kl-pt-calls-list") }
+    @Test fun texts_shows_no_contacts_on_open() { show(PhoneTab.TEXTS); assertNoContactsOnPage("kl-pt-texts-list") }
+    @Test fun calls_shows_no_contacts_on_open() { show(PhoneTab.CALLS); assertNoContactsOnPage("kl-pt-calls-list") }
 
-    @Test fun texts_with_no_recents_still_shows_contacts_first_screen() {
+    @Test fun texts_with_no_recents_shows_empty_note_and_no_contacts() {
         show(PhoneTab.TEXTS, texts = emptyList())
-        assertTrue(contactRows().fetchSemanticsNodes().isNotEmpty())
-        rule.onNodeWithTag("kl-lookup-contact-1-5550100142").assertIsDisplayed()
+        rule.onNodeWithTag("kl-pt-texts-empty").assertIsDisplayed()
+        assertNoContactsOnPage("kl-pt-texts-list")
     }
 
-    @Test fun calls_with_no_recents_still_shows_contacts_first_screen() {
+    @Test fun calls_with_no_recents_shows_empty_note_and_no_contacts() {
         show(PhoneTab.CALLS, calls = emptyList())
-        rule.onNodeWithTag("kl-lookup-contact-1-5550100142").assertIsDisplayed()
+        rule.onNodeWithTag("kl-pt-calls-empty").assertIsDisplayed()
+        assertNoContactsOnPage("kl-pt-calls-list")
     }
 
-    @Test fun without_permission_keeps_show_contacts_row_and_lists_nothing() {
+    @Test fun without_permission_contacts_controls_are_only_in_the_new_picker() {
         show(PhoneTab.TEXTS, granted = false)
+        assertNoContactsOnPage("kl-pt-texts-list")
+        rule.onNodeWithTag("kl-lookup-fab").performClick(); rule.waitForIdle()
         rule.onNodeWithTag("kl-lookup-show-contacts").assertExists()
         assertEquals(0, contactRows().fetchSemanticsNodes().size)
     }
 
-    @Test fun two_thousand_contacts_render_and_scroll_to_the_end() {
+    @Test fun two_thousand_contacts_render_and_scroll_to_the_end_in_the_picker() {
         val many = (0 until 2000).map { PhoneContact(100L + it, "Person " + ('A' + it % 26) + " %04d".format(it), "(555) 010-%04d".format(it), "Mobile") }
         val t0 = System.nanoTime()
         show(PhoneTab.TEXTS, list = many, texts = emptyList())
         println("KL2239 2000 contacts first composition ms=" + (System.nanoTime() - t0) / 1_000_000)
+        assertNoContactsOnPage("kl-pt-texts-list")
+        rule.onNodeWithTag("kl-lookup-fab").performClick(); rule.waitForIdle()
         rule.onNodeWithTag("kl-pt-texts-list").performScrollToNode(hasTestTag("kl-lookup-contact-" + (100 + 1999) + "-" + many.last().key))
         rule.onNodeWithTag("kl-lookup-contact-" + (100 + 1999) + "-" + many.last().key).assertExists()
     }

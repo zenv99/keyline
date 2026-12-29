@@ -85,7 +85,7 @@ class Keyline2239BottomBarPicturesTest {
 
     @Test fun texts_with_recents_and_contacts_and_bar() {
         show(PhoneTab.TEXTS); assertBar()
-        rule.onNodeWithTag("kl-pt-texts-list").performScrollToNode(hasText(PhoneLinkCopy.CONTACTS.uppercase()))
+        rule.onNodeWithText(PhoneLinkCopy.CONTACTS.uppercase()).assertDoesNotExist()
         capture("texts-recents-contacts")
     }
 
@@ -98,7 +98,8 @@ class Keyline2239BottomBarPicturesTest {
 
     @Test fun texts_with_no_recents_and_bar() {
         show(PhoneTab.TEXTS, texts = emptyList()); assertBar()
-        rule.onNodeWithTag("kl-lookup-contact-1-5550100142").assertIsDisplayed()
+        rule.onNodeWithTag("kl-lookup-contact-1-5550100142").assertDoesNotExist()
+        rule.onNodeWithTag("kl-pt-texts-empty").assertIsDisplayed()
         capture("texts-no-recents")
     }
 

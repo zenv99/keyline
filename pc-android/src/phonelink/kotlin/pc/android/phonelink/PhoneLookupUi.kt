@@ -159,7 +159,7 @@ fun ContactResultRow(c: PhoneContact, textsTab: Boolean, noNumber: Boolean, onTe
 /** A typed or pasted number that is not a contact: both Text and Call, or the short reason it can't be used. */
 @Composable
 fun TypedNumberRow(query: String, noNumber: Boolean, textsTab: Boolean, onText: (String) -> Unit, onCall: (String) -> Unit) {
-    val q = query.trim()
+    val q = PhoneNumbers.cleanPasted(query).trim()
     if (q.count { it.isDigit() } < 3) return
     val check = PhoneNumbers.check(q)
     if (check is NumberCheck.Ok) {
