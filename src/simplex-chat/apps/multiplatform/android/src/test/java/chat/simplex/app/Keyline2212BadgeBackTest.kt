@@ -36,7 +36,8 @@ class Keyline2212BadgeBackTest {
     // the channel is restored if it is missing when a message arrives
     assertTrue(s.contains("ensureMessageChannel()"))
     // the foreground-service channel is the only one with the dot off
-    assertTrue(src("android/src/main/java/chat/simplex/app/SimplexService.kt").contains("setShowBadge(false)"))
+    assertTrue(src("android/src/main/java/chat/simplex/app/SimplexService.kt").contains("KeylineServiceChannels.background(this)"))
+    assertTrue(src("android/src/main/java/chat/simplex/app/KeylineServiceChannels.kt").contains("setShowBadge(false)"))
   }
 
   @Test fun profile_sheet_tab_is_held_by_the_caller_so_back_returns_to_settings() {

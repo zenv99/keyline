@@ -38,6 +38,12 @@ class CallService: Service() {
       Log.d(TAG, "null intent. Probably restarted by the system.")
     }
     ServiceCompat.startForeground(this, CALL_SERVICE_ID, createNotificationIfNeeded(), foregroundServiceType())
+    // A sticky restart after the process died has no call to keep alive.
+    if (intent == null && chatModel.activeCall.value == null) {
+      stopForeground(STOP_FOREGROUND_REMOVE)
+      stopSelf()
+      return START_NOT_STICKY
+    }
     return START_STICKY
   }
 
@@ -57,6 +63,10 @@ class CallService: Service() {
       wakeLock = null
     } catch (e: Exception) {
       Log.d(TAG, "Exception while releasing wakelock: ${e.message}")
+    }
+    runCatching {
+      stopForeground(STOP_FOREGROUND_REMOVE)
+      notificationManager?.cancel(CALL_SERVICE_ID)
     }
     super.onDestroy()
   }
@@ -125,8 +135,7 @@ class CallService: Service() {
   private fun createNotificationChannel(): NotificationManager? {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      val channel = NotificationChannel(CALL_NOTIFICATION_CHANNEL_ID, CALL_NOTIFICATION_CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT)
-      notificationManager.createNotificationChannel(channel)
+      KeylineServiceChannels.call(this)
       return notificationManager
     }
     return null
@@ -158,6 +167,8 @@ class CallService: Service() {
       .setStyle(CallNotificationStyle.ongoing(participant, endCallPendingIntent, callHasVideo()))
       .addPerson(participant)
       .setCategory(NotificationCompat.CATEGORY_CALL)
+      .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
+      .setNumber(0)
       // pc hardening (M6): ongoing-call notification hides the contact on the lock screen
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setPublicVersion(NotificationCompat.Builder(this, CALL_NOTIFICATION_CHANNEL_ID).setSmallIcon(R.drawable.ntf_icon).setColor(0x88FFFF)
@@ -202,7 +213,7 @@ class CallService: Service() {
 
 companion object {
     const val TAG = "CALL_SERVICE"
-    const val CALL_NOTIFICATION_CHANNEL_ID = "chat.simplex.app.CALL_SERVICE_NOTIFICATION"
+    const val CALL_NOTIFICATION_CHANNEL_ID = KeylineServiceChannels.CALL
     const val CALL_NOTIFICATION_CHANNEL_NAME = "KeyLine call service"
     const val CALL_SERVICE_ID = 6788
     const val WAKE_LOCK_TAG = "CallService::lock"

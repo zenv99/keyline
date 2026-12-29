@@ -152,6 +152,7 @@ fun ChatView(
       ModalManager.end.closeModals()
     }
   } else {
+    KeylineChatNotificationView(chatInfo.id)
     val searchText = rememberSaveable { mutableStateOf("") }
     val useLinkPreviews = true
     val composeState = rememberSaveable(saver = ComposeState.saver()) {

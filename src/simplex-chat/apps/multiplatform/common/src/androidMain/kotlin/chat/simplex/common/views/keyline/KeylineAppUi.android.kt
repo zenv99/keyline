@@ -1223,6 +1223,18 @@ private fun HomeHostContent(userPickerState: MutableStateFlow<AnimatedViewState>
           }
           var callLogVersion by remember { mutableIntStateOf(0) }
           val recent = if (callLogVersion >= 0) KeylineCallLog.visibleCalls(fromItems) else emptyList()
+          val missedIds = recent.filter { it.dir == pc.android.home.CallDir.MISSED }.map { it.id }
+          val callsLocked = chat.simplex.common.AppLock.userAuthorized.value == false
+          val callsLifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+          DisposableEffect(callsLifecycle, missedIds, callsLocked, chats.map { it.chatStats.unreadCount }) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+              if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && !callsLocked && missedIds.isNotEmpty()) {
+                runCatching { ntfManager.cancelMissedCallNotifications(missedIds) }
+              }
+            }
+            callsLifecycle.addObserver(observer)
+            onDispose { callsLifecycle.removeObserver(observer) }
+          }
           CallsTab(recent, direct.filter { it.second.ready && it.second.active }.map { ContactUi(it.second.contactId, it.second.chatViewName) }, q, onSearchAction = ::searchAction, onGetConnected = { openGetConnected() },
             onDelete = { call -> KeylineCallLog.deleteCall(call, fromItems); callLogVersion++ },
             onReply = { call ->

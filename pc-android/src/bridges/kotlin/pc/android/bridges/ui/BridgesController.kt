@@ -1101,6 +1101,7 @@ class BridgesController(
         val acc = _ui.value.extraBridges[kind]?.account
         scope.launch {
             conn.unlink()
+            pc.android.KeylineNotificationClearing.clear(pc.android.KeylineNotificationClearing.Event.BridgeKind(kind.id))
             clearExtraSession(kind)
             if (acc != null) store.deleteAccount(acc.id)
             dropDrafts(kind)
@@ -1315,6 +1316,7 @@ class BridgesController(
         val acc = _ui.value.account
         scope.launch {
             blueBubbles.disconnect()
+            pc.android.KeylineNotificationClearing.clear(pc.android.KeylineNotificationClearing.Event.BridgeKind(BridgeKind.IMESSAGE_BLUEBUBBLES.id))
             if (acc != null) {
                 store.deleteAccount(acc.id)
             }
@@ -1445,6 +1447,7 @@ class BridgesController(
         val acc = _ui.value.whatsappAccount
         scope.launch {
             wa.unlink()
+            pc.android.KeylineNotificationClearing.clear(pc.android.KeylineNotificationClearing.Event.BridgeKind(BridgeKind.WHATSAPP.id))
             if (acc != null) {
                 store.deleteAccount(acc.id)
             }
@@ -1515,6 +1518,7 @@ class BridgesController(
         val acc = _ui.value.signalAccount
         scope.launch {
             sig.unlink()
+            pc.android.KeylineNotificationClearing.clear(pc.android.KeylineNotificationClearing.Event.BridgeKind(BridgeKind.SIGNAL.id))
             if (acc != null) store.deleteAccount(acc.id)
             dropDrafts(BridgeKind.SIGNAL)
             _ui.update { cur ->

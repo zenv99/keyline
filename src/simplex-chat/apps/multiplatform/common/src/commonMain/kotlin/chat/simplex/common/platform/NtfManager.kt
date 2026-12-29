@@ -53,7 +53,10 @@ abstract class NtfManager {
               chatModel.chatId.value != cInfo.id ||
               chatModel.remoteHostId() != rhId)
     ) {
-      displayNotification(user = user, chatId = cInfo.id, displayName = cInfo.displayName, msgText = hideSecrets(cItem, cInfo.isChannel).let { if (cItem.content.msgContent == null) chat.simplex.common.KeylineBrand.text(it) else chat.simplex.common.KeylineBrand.messagePreview(it) })
+      val missed = cItem.content is CIContent.RcvCall && cItem.content.status == CICallStatus.Missed
+      val text = hideSecrets(cItem, cInfo.isChannel).let { if (cItem.content.msgContent == null) chat.simplex.common.KeylineBrand.text(it) else chat.simplex.common.KeylineBrand.messagePreview(it) }
+      if (missed) displayMissedCallNotification(user, cInfo.id, cInfo.displayName, text)
+      else displayNotification(user = user, chatId = cInfo.id, displayName = cInfo.displayName, msgText = text)
     }
   }
 
@@ -123,6 +126,9 @@ abstract class NtfManager {
   /** 2.2.12: clear notifications of chats that have nothing unread left, and the summary / launcher dot if none remains. */
   open fun cancelNotificationsForReadChats(readChatIds: Collection<String>) {}
   abstract fun displayNotification(user: UserLike, chatId: String, displayName: String, msgText: String, image: String? = null, actions: List<Pair<NotificationAction, () -> Unit>> = emptyList())
+  open fun displayMissedCallNotification(user: UserLike, chatId: String, displayName: String, msgText: String) =
+    displayNotification(user = user, chatId = chatId, displayName = displayName, msgText = msgText)
+  open fun cancelMissedCallNotifications(chatIds: Collection<String>) {}
   abstract fun cancelCallNotification()
   abstract fun cancelAllNotifications()
   abstract fun showMessage(title: String, text: String)

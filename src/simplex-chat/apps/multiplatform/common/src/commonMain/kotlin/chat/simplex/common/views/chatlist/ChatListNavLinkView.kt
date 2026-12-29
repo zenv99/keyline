@@ -676,6 +676,9 @@ fun markChatRead(c: Chat) {
       }
       chat = chatModel.getChat(chat.id) ?: return@withApi
     }
+    // The chat list action marks the whole chat read, including chats whose count was already zero.
+    val remaining = chatModel.getChat(chat.id)?.chatStats?.unreadCount ?: 0
+    if (remaining == 0) runCatching { if (ntfManager.hasNotificationsForChat(chat.id)) ntfManager.cancelNotificationsForChat(chat.id) }
     if (chat.chatStats.unreadChat) {
       val success = chatModel.controller.apiChatUnread(
         chat.remoteHostId,

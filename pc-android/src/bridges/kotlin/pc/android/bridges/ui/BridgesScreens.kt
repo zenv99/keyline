@@ -161,6 +161,19 @@ fun BridgesFlowScreen(
     if (landed.value == null && state.route != BridgesRoute.Hub) landed.value = state.route
     val context = LocalContext.current
     val openConversation = state.route as? pc.android.bridges.ui.BridgesRoute.Conversation
+    val bridgeLifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    val bridgeKind = state.activeKind
+    val bridgeChat = openConversation?.chatId
+    androidx.compose.runtime.DisposableEffect(bridgeLifecycle, bridgeKind, bridgeChat) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && bridgeKind != null && bridgeChat != null &&
+                (context.getSystemService(android.content.Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager)?.isKeyguardLocked != true) {
+                pc.android.KeylineNotificationClearing.clear(pc.android.KeylineNotificationClearing.Event.BridgeChat(bridgeKind.id, bridgeChat))
+            }
+        }
+        bridgeLifecycle.addObserver(observer)
+        onDispose { bridgeLifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(openConversation?.chatId, state.activeKind) {
         val chatId = openConversation?.chatId ?: return@LaunchedEffect
         val accountId = when (state.activeKind) {

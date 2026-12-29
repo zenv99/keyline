@@ -121,6 +121,14 @@ class BridgesRuntime(
     fun setOpenChat(kind: BridgeKind?, chatId: String?) {
         openChatKey = if (kind != null && chatId != null) "${kind.id}:${chatId}" else null
         if (kind != null && chatId != null) {
+            if (!pc.android.KeylineNotificationClearing.clear(pc.android.KeylineNotificationClearing.Event.BridgeChat(kind.id, chatId))) {
+                cancelCallback?.invoke(kind.id, chatId)
+            }
+        }
+    }
+
+    fun clearChatNotification(kind: BridgeKind, chatId: String) {
+        if (!pc.android.KeylineNotificationClearing.clear(pc.android.KeylineNotificationClearing.Event.BridgeChat(kind.id, chatId))) {
             cancelCallback?.invoke(kind.id, chatId)
         }
     }

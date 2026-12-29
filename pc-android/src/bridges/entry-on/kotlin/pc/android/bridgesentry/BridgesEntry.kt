@@ -173,6 +173,10 @@ object BridgesEntry {
             val store = BridgesRuntime.getOrCreate(ctx.applicationContext) { socksProxyProvider() }.store
             val latest = store.loadMessages(accountId, chatId).filter { !it.isFromMe }.maxOfOrNull { it.timestampMs } ?: 0L
             pc.android.home.BridgeReadMarks.markRead(ctx, accountId, chatId, latest)
+            store.loadAccounts().firstOrNull { it.id == accountId }?.let { account ->
+                val runtime = BridgesRuntime.getOrCreate(ctx.applicationContext) { socksProxyProvider() }
+                runtime.clearChatNotification(account.kind, chatId)
+            }
         }
     }
 
