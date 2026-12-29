@@ -664,11 +664,13 @@ fun KeylineCallOverlayWhatsAppStyle(
       val outerSide = if (tinyControls) 4.dp else if (compactControls) 8.dp else 16.dp
       val innerSide = if (tinyControls) 4.dp else if (compactControls) 8.dp else 14.dp
       val endExtra = if (tinyControls) 4.dp else 8.dp
-      val controlSize = if (showFlip) {
-        val available = maxWidth - (outerSide + innerSide) * 2
-        val gaps = if (tinyControls) 10.dp else 20.dp
-        ((available - gaps - endExtra) / 6).coerceIn(32.dp, 52.dp)
-      } else 52.dp
+      // 2.2.55: call controls never shrink below 48 dp. If six controls of 48 dp do not fit, the flip button
+      // stays in the "..." sheet (which already lists Flip camera) and the row keeps five controls.
+      val available = maxWidth - (outerSide + innerSide) * 2
+      val gaps = if (tinyControls) 10.dp else 20.dp
+      val sixSize = ((available - gaps - endExtra) / 6).coerceAtMost(52.dp)
+      val flipInBar = showFlip && sixSize >= 48.dp
+      val controlSize = if (flipInBar) sixSize else 52.dp
       Row(
         Modifier
           .navigationBarsPadding()
@@ -690,7 +692,7 @@ fun KeylineCallOverlayWhatsAppStyle(
         } else {
           ControlButton(painterResource(MR.images.ic_videocam_off), MR.strings.icon_descr_video_on, enabled, toggleVideo, background = btnBg, size = controlSize)
         }
-        if (showFlip) {
+        if (flipInBar) {
           ControlButton(painterResource(MR.images.ic_flip_camera_android_filled), MR.strings.icon_descr_flip_camera, enabled, flipCamera,
             background = btnBg, size = controlSize, modifier = Modifier.testTag("kl-call-flip-camera"))
         }
@@ -701,7 +703,7 @@ fun KeylineCallOverlayWhatsAppStyle(
           MR.strings.icon_descr_hang_up,
           enabled, dismiss,
           background = Color(0xFFE53935),
-          size = if (showFlip) controlSize + endExtra else 60.dp,
+          size = if (flipInBar) controlSize + endExtra else 60.dp,
           iconPaddingPercent = 0.18f,
           iconTint = Color.White
         )

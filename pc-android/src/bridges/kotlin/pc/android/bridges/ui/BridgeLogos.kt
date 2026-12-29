@@ -21,15 +21,15 @@ import pc.android.R
 import pc.android.home.KeylineColors
 import pc.bridge.api.BridgeKind
 
-/** Sources and brand terms are recorded in LOGOS.md and the third-party notices. */
+/** iMessage and Google Messages use a neutral chat bubble; their names label the card. Sources and brand terms are recorded in LOGOS.md and the third-party notices. */
 internal fun bridgeLogoResource(kind: BridgeKind): Int? = when (kind) {
-    BridgeKind.IMESSAGE_BLUEBUBBLES -> R.drawable.kl_bridge_imessage
+    BridgeKind.IMESSAGE_BLUEBUBBLES -> R.drawable.kl_bridge_neutral_chat
     BridgeKind.WHATSAPP -> R.drawable.kl_bridge_whatsapp
     BridgeKind.SIGNAL -> R.drawable.kl_bridge_signal
     BridgeKind.TELEGRAM -> R.drawable.kl_bridge_telegram
     BridgeKind.MESSENGER -> R.drawable.kl_bridge_messenger
     BridgeKind.INSTAGRAM -> R.drawable.kl_bridge_instagram
-    BridgeKind.GOOGLE_MESSAGES -> R.drawable.kl_bridge_googlemessages
+    BridgeKind.GOOGLE_MESSAGES -> R.drawable.kl_bridge_neutral_chat
     BridgeKind.MESHCORE -> R.drawable.kl_bridge_meshcore
     BridgeKind.X -> R.drawable.kl_bridge_x
     BridgeKind.DISCORD -> R.drawable.kl_bridge_discord

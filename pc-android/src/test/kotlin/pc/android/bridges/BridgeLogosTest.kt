@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -65,6 +66,15 @@ class BridgeLogosTest {
     private fun cardTag(kind: BridgeKind) =
         if (kind == BridgeKind.IMESSAGE_BLUEBUBBLES) "kl-bridge-card-imessage" else "kl-bridge-card-" + kind.id
 
+    @Test fun iMessageAndGoogleMessagesUseNeutralBubbleAndBrandFilesAreGone() {
+        assertEquals(R.drawable.kl_bridge_neutral_chat, bridgeLogoResource(BridgeKind.IMESSAGE_BLUEBUBBLES))
+        assertEquals(R.drawable.kl_bridge_neutral_chat, bridgeLogoResource(BridgeKind.GOOGLE_MESSAGES))
+        val names = rule.activity.resources.let { res ->
+            listOf("kl_bridge_imessage", "kl_bridge_googlemessages").filter { res.getIdentifier(it, "drawable", rule.activity.packageName) != 0 }
+        }
+        assertTrue("brand logo files still packaged: " + names, names.isEmpty())
+    }
+
     @Test fun everyBridgeHasDistinctDrawableOrNeutralMonogram() {
         val used = mutableSetOf<Int>()
         BridgeKind.entries.forEach { kind ->
@@ -75,7 +85,10 @@ class BridgeLogosTest {
                 assertTrue(kind.name + " unexpected fallback", kind in setOf(BridgeKind.SLACK, BridgeKind.LINKEDIN))
             }
             resources.forEach { id ->
-                assertTrue("Two bridges share a logo", used.add(id))
+                // iMessage and Google Messages share KeyLine's neutral chat bubble.
+                val neutral = kind in setOf(BridgeKind.IMESSAGE_BLUEBUBBLES, BridgeKind.GOOGLE_MESSAGES)
+                if (neutral) assertEquals(kind.name + " must use the neutral chat bubble", R.drawable.kl_bridge_neutral_chat, id)
+                assertTrue("Two bridges share a logo", used.add(id) || neutral)
                 val drawable = ContextCompat.getDrawable(rule.activity, id)
                 assertTrue(kind.name + " must be a vector drawable", drawable is android.graphics.drawable.VectorDrawable)
                 val bmp = Bitmap.createBitmap(84, 84, Bitmap.Config.ARGB_8888)
@@ -245,4 +258,23 @@ class BridgeLogosTest {
         showActualFlow(linked = true)
         verifyEveryCard()
     }
+
+    private fun checkPrivacyNote(part: String) {
+        showActualFlow()
+        val note = rule.onNodeWithTag("kl-bridges-hub-privacy-note")
+        note.assertIsDisplayed().assertTextEquals("Bridges don't touch your KeyLine chats. A bridged chat is only as private as that app. Keep private talks on KeyLine.")
+        val n = note.fetchSemanticsNode().boundsInWindow
+        val back = rule.onNodeWithTag("kl-bridges-back").fetchSemanticsNode().boundsInWindow
+        assertTrue("Note is below the status bar: " + n, n.top >= 48 * d - 1)
+        assertTrue("Note is at the top, under the title: " + n + " / " + back, n.top >= back.bottom - 1)
+        val screen = rule.onRoot().fetchSemanticsNode().boundsInWindow
+        assertTrue("Note inside screen width: " + n, n.left >= screen.left - 1 && n.right <= screen.right + 1)
+        capture(part)
+    }
+
+    @Test fun privacyNoteShowsAtTopOnWideScreen() = checkPrivacyNote("privacy-note-w411")
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xxhdpi")
+    fun privacyNoteShowsAtTopOnNarrowScreen() = checkPrivacyNote("privacy-note-w320")
 }

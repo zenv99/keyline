@@ -51,7 +51,7 @@ import org.robolectric.shadows.ShadowCameraManager
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w411dp-h891dp-xhdpi")
 open class KeylineFlipCameraTest {
-  private val rule = createAndroidComposeRule<ComponentActivity>()
+  protected val rule = createAndroidComposeRule<ComponentActivity>()
   private val register = object : ExternalResource() {
     override fun before() {
       val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
@@ -69,7 +69,7 @@ open class KeylineFlipCameraTest {
   private val manager get() = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
   private val d get() = rule.activity.resources.displayMetrics.density
   private val status get() = (40 * d).toInt()
-  private val flip = "kl-call-flip-camera"
+  protected val flip = "kl-call-flip-camera"
   private var current by mutableStateOf<Call?>(null)
   private var oldCall: Call? = null
   private var usedWeb = false
@@ -111,9 +111,9 @@ open class KeylineFlipCameraTest {
     }
   }
 
-  private fun dual() = cameras(CameraCharacteristics.LENS_FACING_BACK, CameraCharacteristics.LENS_FACING_FRONT)
+  protected fun dual() = cameras(CameraCharacteristics.LENS_FACING_BACK, CameraCharacteristics.LENS_FACING_FRONT)
 
-  private fun call(video: Boolean, peerVideo: Boolean = false): Call = Call(
+  protected fun call(video: Boolean, peerVideo: Boolean = false): Call = Call(
     remoteHostId = null,
     userProfile = Profile.sampleData,
     contact = Contact.sampleData.copy(
@@ -161,7 +161,7 @@ open class KeylineFlipCameraTest {
     rule.waitForIdle()
   }
 
-  private fun show(initial: Call, dark: Boolean = false, web: Boolean = false) {
+  protected fun show(initial: Call, dark: Boolean = false, web: Boolean = false) {
     current = initial
     chatModel.activeCall.value = initial
     usedWeb = web
@@ -223,6 +223,21 @@ open class KeylineFlipCameraTest {
     assertEquals(camera, command.getString("camera"))
   }
 
+  private val narrow get() = rule.activity.resources.configuration.screenWidthDp < 318
+  private fun flipInBar() = rule.onAllNodesWithTag(flip).fetchSemanticsNodes().isNotEmpty()
+  /** Taps flip in the bottom bar, or, when it moved to the "..." sheet on narrow screens, taps it there. */
+  private fun tapFlip() {
+    if (flipInBar()) {
+      rule.onNodeWithTag(flip).performClick()
+    } else {
+      assertTrue("narrow screen expected", narrow)
+      rule.onNodeWithContentDescription("More").performClick()
+      rule.waitForIdle()
+      rule.onNodeWithText("Flip camera").performClick()
+    }
+    rule.waitForIdle()
+  }
+
   @Test fun tappingFlipSendsBackAndFrontCameraCommandsToWebView() {
     dual()
     show(call(video = true), web = true)
@@ -234,14 +249,13 @@ open class KeylineFlipCameraTest {
     }
     rule.waitForIdle()
 
-    rule.onNodeWithTag(flip).assertIsDisplayed().assertIsEnabled().performClick()
-    rule.waitForIdle()
+    if (!narrow) rule.onNodeWithTag(flip).assertIsDisplayed().assertIsEnabled()
+    tapFlip()
     assertCameraCommand(webView!!, "environment")
 
     rule.runOnUiThread { current = current!!.copy(localCamera = VideoCamera.Environment) }
     rule.waitForIdle()
-    rule.onNodeWithTag(flip).performClick()
-    rule.waitForIdle()
+    tapFlip()
     assertCameraCommand(webView, "user")
 
     val source = File(mp, "common/src/androidMain/kotlin/chat/simplex/common/views/call/CallView.android.kt").readText()
@@ -252,8 +266,8 @@ open class KeylineFlipCameraTest {
   @Test fun queuedFlipCommandsToggleFromThePendingCamera() {
     dual()
     show(call(video = true))
-    rule.onNodeWithTag(flip).performClick()
-    rule.onNodeWithTag(flip).performClick()
+    tapFlip()
+    tapFlip()
     rule.runOnIdle {
       assertEquals(
         listOf<WCallCommand>(WCallCommand.Camera(VideoCamera.Environment), WCallCommand.Camera(VideoCamera.User)),
@@ -274,7 +288,14 @@ open class KeylineFlipCameraTest {
       current = current!!.copy(localMediaSources = CallMediaSources(mic = true, camera = true))
     }
     rule.waitForIdle()
-    rule.onNodeWithTag(flip).assertIsDisplayed()
+    if (narrow) {
+      rule.onNodeWithTag(flip).assertDoesNotExist()
+      rule.onNodeWithContentDescription("More").performClick()
+      rule.waitForIdle()
+      rule.onNodeWithText("Flip camera").assertIsDisplayed()
+      rule.runOnUiThread { KeylineCallFlash.showSheet = false }
+      rule.waitForIdle()
+    } else rule.onNodeWithTag(flip).assertIsDisplayed()
 
     rule.runOnUiThread {
       current = current!!.copy(
@@ -342,7 +363,10 @@ open class KeylineFlipCameraTest {
       SimpleXTheme(darkTheme = true) { ActiveCallOverlayDisabled(c) }
     }
     rule.waitForIdle()
-    rule.onNodeWithTag(flip).assertIsNotEnabled()
+    if (narrow) {
+      rule.onNodeWithTag(flip).assertDoesNotExist()
+      rule.onNodeWithContentDescription("More").assertIsNotEnabled()
+    } else rule.onNodeWithTag(flip).assertIsNotEnabled()
   }
 
   @Test fun lightVideoControls() = screenshot(false)
@@ -351,9 +375,11 @@ open class KeylineFlipCameraTest {
   private fun screenshot(dark: Boolean) {
     dual()
     show(call(video = true), dark = dark)
-    rule.onNodeWithTag(flip).assertIsDisplayed().assertContentDescriptionEquals("Flip camera").assert(hasClickAction())
+    // Below about 318 dp six 48 dp controls do not fit, so the flip button lives in the "..." sheet instead.
+    val narrow = rule.activity.resources.configuration.screenWidthDp < 318
+    if (narrow) rule.onNodeWithTag(flip).assertDoesNotExist() else rule.onNodeWithTag(flip).assertIsDisplayed().assertContentDescriptionEquals("Flip camera").assert(hasClickAction())
     val bar = bounds("kl-call-control-pill")
-    val f = bounds(flip)
+    val f = if (narrow) bar else bounds(flip)
     val top = bounds("kl-video-top-strip")
     val screen = rule.onRoot().fetchSemanticsNode().boundsInWindow
 
@@ -370,11 +396,17 @@ open class KeylineFlipCameraTest {
       .map { it.boundsInWindow }
       .filter { it.center.y >= bar.top && it.center.y <= bar.bottom }
       .sortedBy { it.left }
-    assertEquals("six controls in the bottom bar: " + nodes, 6, nodes.size)
+    assertEquals((if (narrow) "five" else "six") + " controls in the bottom bar: " + nodes, if (narrow) 5 else 6, nodes.size)
     nodes.forEach { n ->
       assertTrue("control inside bar: " + n + " / " + bar, n.left >= bar.left - 1 && n.right <= bar.right + 1 && n.top >= bar.top - 1 && n.bottom <= bar.bottom + 1)
     }
     nodes.zipWithNext().forEach { (a, b) -> assertTrue("controls overlap: " + a + " " + b, a.right <= b.left + 1) }
+    nodes.forEach { n ->
+      assertTrue("control at least 48 dp: " + (n.width / d) + " x " + (n.height / d), n.width / d >= 47.5f && n.height / d >= 47.5f)
+    }
+    val hangUp = rule.onNodeWithContentDescription("Hang up").assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+    assertTrue("Hang up at least 48 dp: " + (hangUp.width / d), hangUp.width / d >= 47.5f && hangUp.height / d >= 47.5f)
+    assertTrue("Hang up inside screen: " + hangUp + " / " + screen, hangUp.left >= screen.left - 1 && hangUp.right <= screen.right + 1 && hangUp.bottom <= screen.bottom + 1)
     assertTrue("bar above navigation area", bar.bottom <= screen.bottom - 24 * d + 1)
 
     val dir = System.getenv("KEYLINE_SCREENSHOT_DIR")?.takeIf { it.isNotBlank() }?.let { File(it).apply { mkdirs() } }
@@ -399,3 +431,16 @@ open class KeylineFlipCameraTest {
 
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w320dp-h640dp-xhdpi")
 class KeylineFlipCameraSmallTest : KeylineFlipCameraTest()
+
+/** Narrower than 320 dp: six 48 dp controls do not fit, so flip moves into the "..." sheet. */
+@Config(sdk = [34], application = android.app.Application::class, qualifiers = "w300dp-h640dp-xhdpi")
+class KeylineFlipCameraNarrowTest : KeylineFlipCameraTest() {
+  @Test fun moreSheetStillOffersFlipCamera() {
+    dual()
+    show(call(video = true))
+    rule.onNodeWithTag(flip).assertDoesNotExist()
+    rule.onNodeWithContentDescription("More").performClick()
+    rule.waitForIdle()
+    rule.onNodeWithText("Flip camera").assertIsDisplayed()
+  }
+}

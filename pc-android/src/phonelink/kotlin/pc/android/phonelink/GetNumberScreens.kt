@@ -983,7 +983,15 @@ private fun Question(f: FormField, values: MutableMap<String, List<String>>, onC
             }
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            var text by remember(name) { mutableStateOf(values[name]?.firstOrNull().orEmpty()) }
+            // 2.2.55: the extra-line code can arrive after this field first shows; follow the stored value
+            // unless the person typed their own text here.
+            val storedText = values[name]?.firstOrNull().orEmpty()
+            var text by remember(name) { mutableStateOf(storedText) }
+            var lastStored by remember(name) { mutableStateOf(storedText) }
+            if (storedText != lastStored) {
+                if (text == lastStored) text = storedText
+                lastStored = storedText
+            }
             OutlinedTextField(text, { text = it; values[name] = listOf(it) }, label = { Text(f.title) }, singleLine = true,
                 visualTransformation = if (f.type == FieldType.TEXT_PRIVATE) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                 modifier = Modifier.fillMaxWidth().testTag("kl-gn-q-$name"), shape = RoundedCornerShape(16.dp),

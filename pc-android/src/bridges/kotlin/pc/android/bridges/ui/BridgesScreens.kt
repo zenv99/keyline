@@ -86,6 +86,7 @@ object BridgesCopy {
     const val ROW_SUB = "iMessage, WhatsApp, and other apps"
     const val HUB_TITLE = "Bridges"
     const val HUB_SUB = "Chat with other apps from KeyLine."
+    const val HUB_PRIVACY_NOTE = "Bridges don't touch your KeyLine chats. A bridged chat is only as private as that app. Keep private talks on KeyLine."
 
     const val IMESSAGE_TITLE = "iMessage"
     const val IMESSAGE_PRIVACY_NOTE = "Needs a Mac that stays on"
@@ -335,6 +336,8 @@ fun BridgesHubScreen(
     ) {
         SettingsBackTitle(BridgesCopy.HUB_TITLE, onBack = onBack, backTag = "kl-bridges-back")
         Text(BridgesCopy.HUB_SUB, color = KeylineColors.Muted, fontSize = 14.sp)
+        // 2.2.55: short privacy note at the top of the Bridges page, same plain style as the line above.
+        Text(BridgesCopy.HUB_PRIVACY_NOTE, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.testTag("kl-bridges-hub-privacy-note"))
 
         val imessageBadge = when {
             state.isConnected -> "Connected"

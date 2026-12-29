@@ -6,18 +6,22 @@ The logos identify the services that KeyLine can connect to. All names and logos
 
 | App | Resource | Source | License and brand rules | Color |
 |---|---|---|---|---|
-| iMessage (via BlueBubbles) | kl_bridge_imessage.xml | [Simple Icons 16.42.0](https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/imessage.svg) | CC0-1.0 (Simple Icons); trademark rights remain with the owner; [brand rules](https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html) | #34DA50 |
+| iMessage (via BlueBubbles) | kl_bridge_neutral_chat.xml | KeyLine neutral chat bubble, next to the "iMessage" text label | AGPL-3.0 (KeyLine); [brand rules](https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html) | Existing KeyLine neutral color |
 | WhatsApp | kl_bridge_whatsapp.xml | [Simple Icons 16.42.0](https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/whatsapp.svg) | CC0-1.0 (Simple Icons); trademark rights remain with the owner; [brand rules](https://about.meta.com/brand/resources/whatsapp/whatsapp-brand) | #25D366 |
 | Signal | kl_bridge_signal.xml | [Simple Icons 16.42.0](https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/signal.svg) | CC0-1.0 (Simple Icons); trademark rights remain with the owner; [brand rules](https://signal.org/brand/) | #3B45FD |
 | Telegram | kl_bridge_telegram.xml | [Simple Icons 16.42.0](https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/telegram.svg) | CC0-1.0 (Simple Icons); trademark rights remain with the owner; [brand rules](https://telegram.org/press) | #26A5E4 |
 | Messenger | kl_bridge_messenger.xml | [Simple Icons 16.42.0](https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/messenger.svg) | CC0-1.0 (Simple Icons); trademark rights remain with the owner; [brand rules](https://about.meta.com/brand/resources/facebook/messenger-icon) | #0866FF |
 | Instagram | kl_bridge_instagram.xml | [Simple Icons 16.42.0](https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/instagram.svg) | CC0-1.0 (Simple Icons); trademark rights remain with the owner; [brand rules](https://about.meta.com/brand/resources/instagram) | #FF0069 |
-| Google Messages | kl_bridge_googlemessages.xml | [Simple Icons 16.42.0](https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/googlemessages.svg) | CC0-1.0 (Simple Icons); trademark rights remain with the owner; [brand rules](https://about.google/brand-resource-center/brand-elements/#product-icons) | #1A73E8 |
+| Google Messages | kl_bridge_neutral_chat.xml | KeyLine neutral chat bubble, next to the "Google Messages" text label | AGPL-3.0 (KeyLine); [brand rules](https://about.google/brand-resource-center/brand-elements/#product-icons) | Existing KeyLine neutral color |
 | Slack | none | KeyLine neutral monogram S | AGPL-3.0 (KeyLine); [brand rules](https://slack.com/terms-of-service/slack-brand) | Existing KeyLine neutral colors |
 | MeshCore | kl_bridge_meshcore.xml | [Official MeshCore repository](https://github.com/meshcore-dev/MeshCore/blob/main/logo/meshcore.svg) | MIT License, Copyright (c) 2025 Scott Powell / rippleradios.com | #FFFFFF on #13192A |
 | X | kl_bridge_x.xml, kl_bridge_x_white.xml | [Simple Icons 16.42.0](https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/x.svg) | CC0-1.0 (Simple Icons); trademark rights remain with the owner; [brand rules](https://about.x.com/assets/x/brand-toolkit/x-brand-guidelines.pdf) | #FFFFFF (black #000000 on a light card surface) |
 | Discord | kl_bridge_discord.xml | [Simple Icons 16.42.0](https://github.com/simple-icons/simple-icons/blob/16.42.0/icons/discord.svg) | CC0-1.0 (Simple Icons); trademark rights remain with the owner; [brand rules](https://discord.com/branding) | #5865F2 |
 | LinkedIn | none | KeyLine neutral monogram L | AGPL-3.0 (KeyLine); [brand rules](https://brand.linkedin.com/in-logo) | Existing KeyLine neutral colors |
+
+## Neutral glyphs
+
+- iMessage and Google Messages: Apple approval for the iMessage logo and Google approval for the Google Messages product icon were not obtained. Since 2.2.55 both cards show KeyLine's own neutral chat bubble, and the app name beside it identifies the service. The Simple Icons iMessage and Google Messages files are no longer in the app.
 
 ## Unavailable Simple Icons
 
