@@ -797,15 +797,26 @@ const processCommand = (function () {
                 case "camera":
                     if (!activeCall || !pc) {
                         if (notConnectedCall) {
-                            recreateLocalStreamWhileNotConnected(command.camera);
-                            resp = { type: "ok" };
+                            if (!isDesktop) {
+                                await recreateLocalStreamWhileNotConnected(command.camera);
+                                if (notConnectedCall && notConnectedCall.localCamera === command.camera && notConnectedCall.localStream && notConnectedCall.localStream.getVideoTracks().length > 0) {
+                                    resp = { type: "ok" };
+                                }
+                                else {
+                                    resp = { type: "error", message: "camera: cannot replace media source" };
+                                }
+                            }
+                            else {
+                                recreateLocalStreamWhileNotConnected(command.camera);
+                                resp = { type: "ok" };
+                            }
                         }
                         else {
                             resp = { type: "error", message: "camera: call has not yet pass capabilities stage" };
                         }
                     }
                     else {
-                        if (await replaceMedia(activeCall, CallMediaSource.Camera, true, command.camera)) {
+                        if (await (isDesktop ? replaceMedia(activeCall, CallMediaSource.Camera, true, command.camera) : klSwitchCamera(activeCall, command.camera))) {
                             resp = { type: "ok" };
                         }
                         else {
@@ -1164,6 +1175,81 @@ const processCommand = (function () {
         localOrPeerMediaSourcesChanged(call);
         changeLayout(call.layout);
     };
+    // Switch only the camera, one request at a time. Audio and encryption stay as they are.
+    let klCameraSwitchQueue = Promise.resolve();
+    async function klAcquireCamera(camera) {
+        let stream = await getLocalMediaStream(false, true, camera);
+        let track = stream.getVideoTracks()[0];
+        let actual = track && track.getSettings ? track.getSettings().facingMode : undefined;
+        if (track && actual && actual !== camera) {
+            stream.getTracks().forEach((elem) => elem.stop());
+            const constraints = callMediaConstraints(false, true, camera);
+            constraints.video = Object.assign({}, constraints.video, { facingMode: { exact: camera } });
+            stream = await navigator.mediaDevices.getUserMedia(constraints);
+            track = stream.getVideoTracks()[0];
+            actual = track && track.getSettings ? track.getSettings().facingMode : undefined;
+        }
+        if (!track || (actual && actual !== camera)) {
+            stream.getTracks().forEach((elem) => elem.stop());
+            throw new Error("camera did not switch");
+        }
+        return stream;
+    }
+    function klSwitchCamera(call, camera) {
+        const task = klCameraSwitchQueue.then(async () => {
+            if (activeCall !== call || !call.localMediaSources.camera)
+                return false;
+            const videos = getVideoElements();
+            if (!videos)
+                throw Error("no video elements");
+            const previous = call.localCamera;
+            // Android may not open two cameras at once: release the current one first.
+            for (const elem of call.localStream.getVideoTracks()) {
+                elem.stop();
+                call.localStream.removeTrack(elem);
+            }
+            let stream;
+            let selected = camera;
+            let switched = true;
+            try {
+                stream = await klAcquireCamera(camera);
+            }
+            catch (e) {
+                console.log("Switch camera error", e);
+                switched = false;
+                selected = previous;
+                if (activeCall !== call)
+                    return false;
+                try {
+                    stream = await getLocalMediaStream(false, true, previous);
+                }
+                catch (restoreError) {
+                    stream = new MediaStream();
+                }
+            }
+            if (activeCall !== call) {
+                stream.getTracks().forEach((elem) => elem.stop());
+                return false;
+            }
+            for (const elem of stream.getVideoTracks()) {
+                call.localStream.addTrack(elem);
+                stream.removeTrack(elem);
+            }
+            call.localCamera = selected;
+            replaceTracks(call.connection, CallMediaSource.Camera, call.localStream.getVideoTracks());
+            pcTuneSenders(call.connection);
+            if (videos.local.srcObject !== call.localStream)
+                videos.local.srcObject = call.localStream;
+            videos.local.play().catch((e) => console.log("switch camera: local play", JSON.stringify(e)));
+            call.localMediaSources.camera = call.localStream.getVideoTracks().length > 0;
+            localOrPeerMediaSourcesChanged(call);
+            changeLayout(call.layout);
+            klApplySelfMirror();
+            return switched;
+        });
+        klCameraSwitchQueue = task.then(() => undefined, () => undefined);
+        return task;
+    }
     async function replaceMedia(call, source, enable, camera) {
         const videos = getVideoElements();
         if (!videos)
