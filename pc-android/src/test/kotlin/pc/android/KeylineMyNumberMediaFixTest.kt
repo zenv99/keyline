@@ -320,7 +320,7 @@ class KeylineMyNumberMediaFixTest {
         assertFalse(slot.contains("video/"))
         val (mime, bytes) = e.uploaded.single()
         assertEquals("audio/mp4", mime)
-        assertEquals("M4A ", brand(bytes))
+        assertEquals("M4B ", brand(bytes))
         assertEquals(original.size, bytes.size)
         assertArrayEquals(original.copyOfRange(12, original.size), bytes.copyOfRange(12, bytes.size))
         assertEquals(1, e.tr.sentMedia.size)
@@ -342,7 +342,7 @@ class KeylineMyNumberMediaFixTest {
         assertEquals(JmpText.State.FAILED, e.client.texts.value.single().state)
         e.client.retry(t.id)
         assertEquals(2, e.uploaded.size)
-        assertEquals("M4A ", brand(e.uploaded.last().second))
+        assertEquals("M4B ", brand(e.uploaded.last().second))
         assertEquals(2, e.tr.sentMedia.size)
         assertEquals(JmpText.State.SENT, e.client.texts.value.single().state)
     }
@@ -361,7 +361,7 @@ class KeylineMyNumberMediaFixTest {
             assertTrue(e.tr.sentMedia.isEmpty())
             val reason = e.client.failReasons.value[id]
             assertNotNull(reason)
-            assertEquals(if (voice) "Voice message not sent. Tap to try again." else "Photo not sent. Tap to try again.", PhoneLinkCopy.blockedText(reason!!))
+            assertEquals(if (voice) "Voice note didn't send. Tap to retry." else "Photo not sent. Tap to try again.", PhoneLinkCopy.blockedText(reason!!))
             e.client.retry(id)
             assertEquals(1, e.tr.sentMedia.size)
             assertNull(e.client.failReasons.value[id])

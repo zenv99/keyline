@@ -929,7 +929,10 @@ class JmpClient(
         runCatching { transport.disconnect() }; onDisconnected(null); return false
     }
 
-    override fun onAcked(stanzaId: String) = update(stanzaId) { if (it.state == JmpText.State.SENDING) it.copy(state = JmpText.State.SENT) else it }
+    override fun onAcked(stanzaId: String) {
+        update(stanzaId) { if (it.state == JmpText.State.SENDING) it.copy(state = JmpText.State.SENT) else it }
+        if (_texts.value.firstOrNull { it.id == stanzaId }?.media != null) mlog(stanzaId, "stage=server_ack")
+    }
     override fun onSendError(stanzaId: String, condition: String?) = markFailed(stanzaId, condition, null)
 
     /** 2.2.38: marks a text FAILED and keeps JMP's reason (see [JmpSendFail]) so the thread can show it in plain words. */
@@ -1072,7 +1075,16 @@ class JmpClient(
 
     private fun markMediaFailed(id: String, kind: JmpSendFail.Kind, detail: String? = null) {
         update(id) { it.copy(state = JmpText.State.FAILED) }
-        setReason(id, JmpSendFail.Reason(kind, detail))
+        val media = _texts.value.firstOrNull { it.id == id }?.media
+        val words = detail ?: if (media?.kind == JmpMedia.Kind.AUDIO && kind == JmpSendFail.Kind.UPLOAD_FAILED) VOICE_NOT_SENT else null
+        setReason(id, JmpSendFail.Reason(kind, words))
+        if (media != null) mlog(id, "failed " + kind.name.lowercase())
+    }
+
+    /** Stage log for picture and voice sends. Only the stage and media kind; never a number, link or file name. */
+    private fun mlog(id: String, stage: String) {
+        val k = _texts.value.firstOrNull { it.id == id }?.media?.kind?.name?.lowercase() ?: "media"
+        runCatching { JmpConnect.log("jmp_media " + k + " " + stage) }
     }
 
     /** Returns true if the stanza (text or media) was handed to the transport. */
@@ -1095,9 +1107,14 @@ class JmpClient(
         }
     }
 
+    /**
+     * A send step failed without a server answer (offline, timeout). The item stays SENDING so the outbox tries again
+     * on the next sign-in, but the reason is stored, so the bubble shows the failure line (never "Sent") and a tap retries.
+     */
     private fun mediaProblem(id: String, kind: JmpMedia.Kind) {
-        val detail = if (kind == JmpMedia.Kind.IMAGE) "Photo not sent. Tap to try again." else "Voice message not sent. Tap to try again."
+        val detail = if (kind == JmpMedia.Kind.IMAGE) "Photo not sent. Tap to try again." else VOICE_NOT_SENT
         setReason(id, JmpSendFail.Reason(JmpSendFail.Kind.UPLOAD_FAILED, detail))
+        mlog(id, "failed no_answer")
     }
 
     private fun sendNowInner(t: JmpText): Boolean {
@@ -1124,8 +1141,7 @@ class JmpClient(
                         update(cur.id) { item -> item.copy(media = item.media?.copy(url = null, mime = "audio/mp4")) }
                     }
                 } catch (_: Exception) {
-                    markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED,
-                        "Voice message not sent. Tap to try again.")
+                    markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED, VOICE_NOT_SENT)
                     return false
                 }
             }
@@ -1133,11 +1149,13 @@ class JmpClient(
         }
         if (url == null) {
             val file = media.localPath?.let { File(it) }
-            if (file == null || !file.exists() || file.length() <= 0L) { markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
+            if (file == null || !file.exists() || file.length() <= 0L) { mlog(cur.id, "stage=file missing"); markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
+            mlog(cur.id, "stage=file ok bytes=" + file.length())
             val size = file.length()
             val maxMms = if (media.kind == JmpMedia.Kind.IMAGE) JmpMediaPolicy.MAX_MMS_IMAGE_BYTES.toLong() else JmpMediaPolicy.MAX_MMS_AUDIO_BYTES.toLong()
             if (size > maxMms) { markMediaFailed(cur.id, JmpSendFail.Kind.MEDIA_TOO_LARGE); return false }
             val svc = discoverUploadService()
+            mlog(cur.id, if (svc == null) "stage=upload_service none" else "stage=upload_service ok")
             if (svc == null) {
                 if (!transport.connected) { mediaProblem(cur.id, media.kind); return false }
                 markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_UNSUPPORTED)
@@ -1148,7 +1166,7 @@ class JmpClient(
             val ext = when (mime) { "image/jpeg" -> "jpg"; "image/png" -> "png"; "audio/mp4", "audio/x-m4a" -> "m4a"; "audio/mpeg" -> "mp3"; "audio/amr" -> "amr"; "audio/ogg" -> "ogg"; "audio/wav" -> "wav"; "audio/aac" -> "aac"; else -> "bin" }
             val slot = try {
                 val xml = transport.iq(svc.jid, "get", JmpHttpUpload.buildSlotRequest("media." + ext, size, mime), 20_000)
-                JmpHttpUpload.parseSlot(xml) ?: run { markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
+                (JmpHttpUpload.parseSlot(xml) ?: run { mlog(cur.id, "stage=slot bad_reply"); markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }).also { mlog(cur.id, "stage=slot ok") }
             } catch (e: JmpIqException) {
                 val kind = if (e.condition == "not-acceptable" || e.condition == "resource-constraint") JmpSendFail.Kind.MEDIA_TOO_LARGE else JmpSendFail.Kind.UPLOAD_FAILED
                 markMediaFailed(cur.id, kind, JmpSendFail.clean(e.message))
@@ -1157,6 +1175,7 @@ class JmpClient(
             } catch (_: Exception) { mediaProblem(cur.id, media.kind); return false }
             try {
                 mediaHttp.upload(slot, file, mime, net)
+                mlog(cur.id, "stage=upload ok type=" + mime)
             } catch (e: JmpMediaHttp.HttpStatusException) {
                 markMediaFailed(cur.id, if (e.code == 413) JmpSendFail.Kind.MEDIA_TOO_LARGE else JmpSendFail.Kind.UPLOAD_FAILED)
                 return false
@@ -1169,8 +1188,9 @@ class JmpClient(
         try {
             transport.sendMedia(JmpAddress.jidFor(cur.thread), url, url, cur.id)
             lastTrafficMs = clock()
+            mlog(cur.id, "stage=message handed_to_server")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
-        } catch (_: Exception) { /* stays SENDING; goes again on the next sign-in */
+        } catch (_: Exception) {
             mediaProblem(cur.id, media.kind)
             return false
         }
@@ -1379,7 +1399,9 @@ class JmpClient(
         val l = _texts.value.map { if (it.id == id) f(it) else it }; if (l != _texts.value) { _texts.value = l; vault.saveTexts(l) }
     }
 
+
     companion object { const val COMMAND_IQ_TIMEOUT_MS = 45_000L
+        const val VOICE_NOT_SENT = "Voice note didn't send. Tap to retry."
         const val RECONNECT_ONLINE_MS = 20_000L
         const val MAX_TEXTS = 5000
         /** 2.2.38: a text without a stanza id is the same text as one already saved if it has the same body from the same thread within this long. With an id, only the id counts. */
