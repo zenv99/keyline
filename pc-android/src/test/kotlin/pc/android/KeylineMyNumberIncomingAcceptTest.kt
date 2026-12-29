@@ -57,12 +57,12 @@ abstract class KeylineMyNumberIncomingAcceptBase(private val device: String) {
   private val d get() = rule.activity.resources.displayMetrics.density
   private val status get() = (40 * d).toInt()
 
-  private fun insets(simulated: Boolean = true) {
+  private fun insets() {
     rule.waitForIdle()
     val wi = WindowInsetsCompat.Builder()
-      .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, if (simulated) status else 0, 0, 0))
-      .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, if (simulated) status else 0, 0, 0))
-      .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, if (simulated) (24 * d).toInt() else 0))
+      .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, status, 0, 0))
+      .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(0, status, 0, 0))
+      .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (24 * d).toInt()))
       .build()
     rule.runOnUiThread {
       fun walk(v: View) {
@@ -248,9 +248,67 @@ abstract class KeylineMyNumberIncomingAcceptBase(private val device: String) {
     rule.runOnUiThread { state.value = JmpCall.State.ACTIVE }
     rule.onNodeWithTag(accept).assertDoesNotExist()
     rule.onNodeWithTag(decline).assertDoesNotExist()
-    // Active-call layout is unchanged. Use the same conditions as the existing active-call render tests.
-    insets(simulated = false)
-    rule.onNodeWithTag("kl-jmp-call-hangup").assertIsDisplayed().performClick()
+    // 2.2.54: keep the simulated status and navigation bars, as on a real phone.
+    insets()
+    assertHangUpReachable()
+    rule.onNodeWithTag("kl-jmp-call-hangup").performClick()
+    rule.runOnIdle { assertEquals(listOf("hangup"), log) }
+  }
+
+  /** 2.2.54: Hang up is fully on screen, between the status bar and the navigation bar, and can be tapped. */
+  private fun assertHangUpReachable() {
+    val hang = rule.onNodeWithTag("kl-jmp-call-hangup")
+    hang.assertIsDisplayed().assert(hasClickAction())
+    val h = bounds("kl-jmp-call-hangup")
+    val screen = rule.onRoot().fetchSemanticsNode().boundsInWindow
+    val nav = 24 * d
+    assertTrue("Hang up fully visible: $h of $screen", h.height / d >= 71.9f && h.width / d >= 71.9f)
+    assertTrue("Hang up above the navigation bar: bottom ${h.bottom}, limit ${screen.bottom - nav}", h.bottom <= screen.bottom - nav + 0.5f)
+    assertTrue("Hang up below the status bar: $h", h.top >= status)
+    assertTrue("Hang up inside the screen sides: $h of $screen", h.left >= 0f && h.right <= screen.right)
+    val label = rule.onNodeWithText(PhoneLinkCopy.CALL_HANG_UP, useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+    assertTrue("Hang up label above the navigation bar: $label", label.bottom <= screen.bottom - nav + 0.5f && label.height > 0f)
+  }
+
+  private fun activeScreen(keypad: Boolean) {
+    rule.setContent {
+      PcTheme(dark = true, dynamic = false) {
+        KeylineTheme {
+          CompositionLocalProvider(LocalContactNames provides mapOf(JmpContacts.key("+13055550142") to "Ava")) {
+            JmpCallScreen(
+              JmpCall("s1", "+13055550142", true, JmpCall.State.ACTIVE),
+              onAccept = { log += "accept" }, onDecline = { log += "decline" },
+              onHangUp = { log += "hangup" }, onMute = {}, onSpeaker = {}, onDigit = {}, onClose = { log += "close" },
+              startWithKeypad = keypad
+            )
+          }
+        }
+      }
+    }
+    insets()
+  }
+
+  @Test fun activeCallHangUpReachableWithSystemBars() {
+    activeScreen(keypad = false)
+    assertTrue("Title below status bar", rule.onNodeWithText(PhoneLinkCopy.CALL_TITLE).fetchSemanticsNode().boundsInWindow.top >= status)
+    assertHangUpReachable()
+    // The caller stays visible above the pinned controls (no scrolling needed).
+    rule.onNodeWithTag("kl-jmp-call-name").assertIsDisplayed()
+    rule.onNodeWithTag("kl-jmp-call-number").assertIsDisplayed()
+    assertTrue("Number above the notice", bounds("kl-jmp-call-number").bottom <= bounds("kl-jmp-call-notice").top)
+    rule.onNodeWithTag("kl-jmp-call-notice").assertIsDisplayed().assertTextEquals(PhoneLinkCopy.JMP_NOT_E2E)
+    out?.let {
+      val bmp = bitmap()
+      File(it, "mynumber-active-hangup-" + device + ".png").outputStream().use { o -> bmp.compress(Bitmap.CompressFormat.PNG, 100, o) }
+    }
+    rule.onNodeWithTag("kl-jmp-call-hangup").performClick()
+    rule.runOnIdle { assertEquals(listOf("hangup"), log) }
+  }
+
+  @Test fun activeCallKeypadKeepsHangUpReachableWithSystemBars() {
+    activeScreen(keypad = true)
+    assertHangUpReachable()
+    rule.onNodeWithTag("kl-jmp-call-hangup").performClick()
     rule.runOnIdle { assertEquals(listOf("hangup"), log) }
   }
 }

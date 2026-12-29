@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -92,13 +94,22 @@ fun JmpCallScreen(
             Text(PhoneLinkCopy.CALL_TITLE, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             ByJmp()
         }
-        Spacer(Modifier.height(if (keypad && live) 8.dp else if (compactIncoming) 8.dp else 18.dp))
+        // 2.2.54: on a small phone with system bars, the in-call content was taller than the screen and pushed Hang up
+        // out of reach. Everything above the notice now sits in an area that shrinks and scrolls, so the notice and
+        // the Hang up controls stay pinned at the bottom. Incoming keeps its old layout.
+        val pinBottom = !incoming
+        // 2.2.54: short phones in a call use the smaller circle and gaps, so the name, number and timer stay visible
+        // above the pinned Hang up controls without scrolling.
+        val compactActive = pinBottom && screenHeight < 700
+        val compactTop = compactIncoming || compactActive
+        val topContent: @Composable ColumnScope.() -> Unit = {
+        Spacer(Modifier.height(if (keypad && live) 8.dp else if (compactTop) 8.dp else 18.dp))
         if (keypad && live) {
             Text(typed.ifEmpty { JmpAddress.pretty(call.number) }, color = KeylineColors.Text, fontSize = if (typed.isEmpty()) 20.sp else 28.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.testTag("kl-jmp-call-typed"))
             Text(callStatusText(call, now), color = KeylineColors.Muted, fontSize = 14.sp)
             Spacer(Modifier.height(8.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(if (pinBottom) Modifier else Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
                 listOf("123", "456", "789", "*0#").forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                         row.forEach { d ->
@@ -130,15 +141,15 @@ fun JmpCallScreen(
                     }
                 }
             } else {
-            Spacer(Modifier.height(if (compactIncoming) 4.dp else 12.dp))
-            Box(Modifier.size(if (compactIncoming) 64.dp else 112.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh), contentAlignment = Alignment.Center) {
+            Spacer(Modifier.height(if (compactTop) 4.dp else 12.dp))
+            Box(Modifier.size(if (compactTop) 64.dp else 112.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh), contentAlignment = Alignment.Center) {
                 // Fix: the circle shows the contact's initials, or a person icon when there is no name. Never digits.
                 val initials = callAvatarInitials(JmpContacts.nameFor(call.number, LocalContactNames.current))
-                if (initials != null) Text(initials, color = KeylineColors.Accent, fontSize = if (compactIncoming) 26.sp else 40.sp, fontWeight = FontWeight.Bold,
+                if (initials != null) Text(initials, color = KeylineColors.Accent, fontSize = if (compactTop) 26.sp else 40.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.testTag("kl-jmp-call-avatar-initials"))
-                else Icon(CallIcons.Person, null, tint = KeylineColors.Accent, modifier = Modifier.size(if (compactIncoming) 36.dp else 60.dp).testTag("kl-jmp-call-avatar-person"))
+                else Icon(CallIcons.Person, null, tint = KeylineColors.Accent, modifier = Modifier.size(if (compactTop) 36.dp else 60.dp).testTag("kl-jmp-call-avatar-person"))
             }
-            Spacer(Modifier.height(if (compactIncoming) 6.dp else 18.dp))
+            Spacer(Modifier.height(if (compactTop) 6.dp else 18.dp))
             JmpContacts.nameFor(call.number, LocalContactNames.current)?.let { n ->
                 Text(n, color = KeylineColors.Text, fontSize = if (compactIncoming) 22.sp else 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = if (incoming) 1 else Int.MAX_VALUE, modifier = Modifier.testTag("kl-jmp-call-name"))
             }
@@ -173,8 +184,10 @@ fun JmpCallScreen(
                     Text(PhoneLinkCopy.CALL_AGAIN, color = KeylineColors.AccentInk, fontWeight = FontWeight.Bold)
                 }
             }
-            Spacer(Modifier.weight(1f))
+            if (!pinBottom) Spacer(Modifier.weight(1f))
         }
+        }
+        if (pinBottom) PinnedTopArea(center = keypad && live, content = topContent) else topContent()
         // 14.1 notice, exact text, on every call screen (includes No 911).
         Text(PhoneLinkCopy.JMP_NOT_E2E, color = KeylineColors.Amber, fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 16.sp, modifier = Modifier.testTag("kl-jmp-call-notice"))
         Spacer(Modifier.height(if (keypad && live) 10.dp else 18.dp))
@@ -193,6 +206,23 @@ fun JmpCallScreen(
         }
     }
     if (incoming) JmpIncomingCallButtons(onAccept, onDecline)
+    }
+}
+
+/**
+ * 2.2.54: takes the space left above the notice and call controls. When its content is taller than that space, the
+ * content scrolls instead of pushing the controls off the screen. [center] centers the content vertically when it fits
+ * (keypad). Must be called from a Column.
+ */
+@Composable
+private fun ColumnScope.PinnedTopArea(center: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).testTag("kl-jmp-call-top"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = if (center) Arrangement.Center else Arrangement.Top,
+            content = content,
+        )
     }
 }
 
