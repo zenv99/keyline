@@ -180,7 +180,7 @@ object JmpOob {
             if (m.startsWith("audio/")) return JmpMedia.Kind.AUDIO
         }
         val path = runCatching { URI(url ?: "").path?.lowercase() }.getOrNull() ?: (name ?: "").lowercase()
-        val ext = path.substringAfterLast('.', "")
+        val ext = path.substringAfterLast('.', "").ifEmpty { (name ?: "").lowercase().substringAfterLast('.', "") }
         return when (ext) {
             "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif" -> JmpMedia.Kind.IMAGE
             "m4a", "mp3", "ogg", "oga", "opus", "wav", "amr", "3gp", "aac", "flac" -> JmpMedia.Kind.AUDIO
@@ -588,7 +588,9 @@ object JmpImagePrep {
         }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        // decodeStream always returns null when inJustDecodeBounds is true. Check the stream, not its bitmap.
+        val input = context.contentResolver.openInputStream(uri) ?: return null
+        input.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
         val sample = computeSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
@@ -722,7 +724,10 @@ class JmpVoiceRecorder(private val context: Context, private val destDir: File) 
         return try {
             r.stop()
             r.release()
-            if (f.exists() && f.length() > 0L) Recorded(f, dur) else { f.delete(); null }
+            if (f.exists() && f.length() > 0L) {
+                JmpAudioFormat.markAsAudio(f)
+                Recorded(f, dur)
+            } else { f.delete(); null }
         } catch (_: Exception) {
             runCatching { r.release() }
             runCatching { f.delete() }

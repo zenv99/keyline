@@ -421,12 +421,39 @@ object PhoneLinkEntry {
                     failReasons = failReasons,
                     onSendImage = { uri, caption ->
                         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                            val prep = pc.android.phonelink.jmp.JmpImagePrep.prepareFromUri(ctx, uri, jmp.mediaDir)
-                            if (prep != null) jmp.sendMedia(thread, prep.file, prep.mime, pc.android.phonelink.jmp.JmpMedia.Kind.IMAGE, caption)
+                            if (!pc.android.phonelink.JmpPhotoSend.send(ctx, uri, jmp, thread, caption)) {
+                                pc.android.phonelink.JmpPhotoSend.toast(ctx, pc.android.phonelink.JmpPhotoSend.PHOTO_FAILED)
+                            }
+                        }
+                    },
+                    onSendCapturedPhoto = { file, caption ->
+                        val photoCleanup = { pc.android.phonelink.JmpCameraFiles.discard(ctx, file) }
+                        try {
+                            val job = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                try {
+                                    val uri = pc.android.phonelink.JmpCameraFiles.uri(ctx, file)
+                                    if (!pc.android.phonelink.JmpPhotoSend.send(ctx, uri, jmp, thread, caption, temporary = file)) {
+                                        pc.android.phonelink.JmpPhotoSend.toast(ctx, pc.android.phonelink.JmpPhotoSend.PHOTO_FAILED)
+                                    }
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    pc.android.phonelink.JmpPhotoSend.toast(ctx, pc.android.phonelink.JmpPhotoSend.PHOTO_FAILED)
+                                }
+                            }
+                            job.invokeOnCompletion { photoCleanup() }
+                        } catch (_: Exception) {
+                            photoCleanup()
+                            pc.android.phonelink.JmpPhotoSend.toast(ctx, pc.android.phonelink.JmpPhotoSend.PHOTO_FAILED)
                         }
                     },
                     onSendVoice = { file, dur ->
-                        jmp.sendMedia(thread, file, "audio/mp4", pc.android.phonelink.jmp.JmpMedia.Kind.AUDIO, durationMs = dur)
+                        val queued = try {
+                            jmp.sendMedia(thread, file, "audio/mp4", pc.android.phonelink.jmp.JmpMedia.Kind.AUDIO, durationMs = dur)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) { null }
+                        if (queued == null) pc.android.phonelink.JmpPhotoSend.toast(ctx, pc.android.phonelink.JmpPhotoSend.VOICE_FAILED)
                     },
                     onLoadMedia = { id -> jmp.downloadMedia(id, allowUntrusted = true) },
                     onSaveMedia = { item -> scope.launch { pc.android.phonelink.JmpMediaActions.saveToDeviceOffMain(ctx, item) } },

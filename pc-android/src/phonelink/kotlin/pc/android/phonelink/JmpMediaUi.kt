@@ -575,6 +575,7 @@ internal fun JmpComposeBar(
     onSendVoice: ((File, Long) -> Unit)?,
     mediaDir: File,
     focusTick: Int = 0,
+    onTakePhoto: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val dens = LocalDensity.current
@@ -701,8 +702,29 @@ internal fun JmpComposeBar(
                         }
                     } else {
                         if (onPickPhoto != null) {
-                            IconButton(onClick = onPickPhoto, modifier = Modifier.size(44.dp).testTag("kl-jmp-attach-photo")) {
-                                Text("+", color = KeylineColors.Accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            if (onTakePhoto == null) {
+                                IconButton(onClick = onPickPhoto, modifier = Modifier.size(44.dp).testTag("kl-jmp-attach-photo")) {
+                                    Text("+", color = KeylineColors.Accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                var attachOpen by remember { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = { attachOpen = true }, modifier = Modifier.size(44.dp).testTag("kl-jmp-attach-photo")) {
+                                        Text("+", color = KeylineColors.Accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    DropdownMenu(expanded = attachOpen, onDismissRequest = { attachOpen = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text("Take photo") },
+                                            onClick = { attachOpen = false; onTakePhoto() },
+                                            modifier = Modifier.testTag("kl-jmp-take-photo"),
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Gallery") },
+                                            onClick = { attachOpen = false; onPickPhoto() },
+                                            modifier = Modifier.testTag("kl-jmp-gallery-photo"),
+                                        )
+                                    }
+                                }
                             }
                         }
                         JmpChatInput(
