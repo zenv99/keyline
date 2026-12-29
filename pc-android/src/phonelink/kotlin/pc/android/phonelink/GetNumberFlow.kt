@@ -235,6 +235,18 @@ object GetNumberCosts {
     const val KEYLINE_MONTHLY = "$2/mo"
     const val KEYLINE_YEARLY = "$17.99/yr"
     const val JMP_MONTHLY = "$4.99/mo"
+    /** jmp.chat/faq: each additional line on an existing JMP account. */
+    const val JMP_EXTRA_MONTHLY = "$2.45/mo"
+    const val JMP_MONTHLY_CENTS = 499
+    const val JMP_EXTRA_MONTHLY_CENTS = 245
+
+    /** Extra-line pricing: this phone already has a JMP line and the user is getting a new number (not moving one). */
+    fun isExtraLine(hasJmpLine: Boolean, move: Boolean = false): Boolean = hasJmpLine && !move
+
+    /** The one monthly JMP price used by every number-picking screen. */
+    fun jmpMonthly(extraLine: Boolean = false): String = if (extraLine) JMP_EXTRA_MONTHLY else JMP_MONTHLY
+
+    fun jmpMonthlyCents(extraLine: Boolean = false): Int = if (extraLine) JMP_EXTRA_MONTHLY_CENTS else JMP_MONTHLY_CENTS
     /**
      * JMP's first deposit. $20 was confirmed live on Dec 21, 2026 (live sign-up: KeyLine showed $15, JMP's page charged $20).
      * JMP's activate form says "deposit $X to your balance" (X = activation amount + any premium-number price), e.g. $20.00,
@@ -256,14 +268,18 @@ object GetNumberCosts {
      * Short lines saying what the JMP amount is for. [amount] is the exact figure shown.
      * Standard $20.00: covers 4 months at $4.99/mo, $0.04 stays on the balance.
      */
-    fun depositLines(amount: String, extra: String): List<String> {
+    fun depositLines(amount: String, extra: String, extraLine: Boolean = false): List<String> {
         val add = premium(extra)
         val lines = mutableListOf(PhoneLinkCopy.GN_COST_DEPOSIT_NOTE)
         val total = amount.removePrefix("$").replace(",", "").toDoubleOrNull()
         // Only split into deposit + premium when the shown amount is exactly that sum.
         if (add > 0.0 && total != null && kotlin.math.abs(total - (JMP_DEPOSIT_DOLLARS + add)) < 0.005) lines += JmpGuide.money(JMP_DEPOSIT_DOLLARS.toDouble()) +
             PhoneLinkCopy.GN_COST_PREMIUM_MID + JmpGuide.money(add) + PhoneLinkCopy.GN_COST_PREMIUM_END
-        if (add == 0.0 && total != null && kotlin.math.abs(total - JMP_DEPOSIT_DOLLARS) < 0.005) lines += PhoneLinkCopy.GN_COST_COVERS
+        if (add == 0.0 && total != null && kotlin.math.abs(total - JMP_DEPOSIT_DOLLARS) < 0.005) lines += if (extraLine) {
+            val totalCents = JMP_DEPOSIT_DOLLARS * 100
+            val cents = jmpMonthlyCents(true)
+            "Covers " + (totalCents / cents) + " months at " + jmpMonthly(true) + ". " + JmpGuide.money((totalCents % cents) / 100.0) + " left on balance."
+        } else PhoneLinkCopy.GN_COST_COVERS
         return lines
     }
 }

@@ -262,12 +262,11 @@ object JmpPrefill {
      * 2.2.27: price shown on every number row: "$4.99/mo" for a normal number, "$4.99/mo +$50" for a premium number
      * (JMP's extra, e.g. "+$50.00", without the ".00").
      */
-    fun priceLabel(extra: String): String {
+    fun priceLabel(extra: String, extraLine: Boolean = false): String {
         val e = extra.trim().replace(Regex("""\.00$"""), "")
-        return if (e.isEmpty()) JMP_MONTHLY else JMP_MONTHLY + " " + e
+        val monthly = pc.android.phonelink.GetNumberCosts.jmpMonthly(extraLine)
+        return if (e.isEmpty()) monthly else monthly + " " + e
     }
-
-    private const val JMP_MONTHLY = "$4.99/mo"
 
     /**
      * 2.2.27: Cheogram's register command can open with a provider choice ("Gateway JID" / backend) before JMP's search.

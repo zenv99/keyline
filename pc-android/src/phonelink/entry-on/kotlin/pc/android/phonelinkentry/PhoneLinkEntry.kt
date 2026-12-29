@@ -394,8 +394,57 @@ object PhoneLinkEntry {
         // 2.2.18 contacts: names only with READ_CONTACTS, read on the phone, never sent anywhere.
         var namesVersion by remember { mutableStateOf(0) }
         val contactNames = pc.android.phonelink.rememberContactNames(namesVersion)
-        androidx.compose.runtime.CompositionLocalProvider(pc.android.phonelink.LocalContactNames provides contactNames) {
+        var numberChoiceOpen by rememberSaveable { mutableStateOf(false) }
+        val previousOrdersDir = remember { java.io.File(stores.dir, "previous-number-order") }
+        fun previousOrderStore(dir: java.io.File) =
+            GetNumberProgressStore(dir, pc.android.phonelink.jmp.PhoneLinkStores.orderWrapper(ctx))
+        fun addNewNumber() {
+            numberChoiceOpen = false
+            pc.android.phonelink.GnRegMemory.clear()
+            bringAfter = false
+            regError = null
+            regSubmitted = false
+            pickedE164 = ""; pickedPretty = ""; pickedPlace = ""
+            if (PhoneLinkLanding.hasPendingOrder(gn) && gn.step != GetNumberStep.DONE) previousOrderStore(java.io.File(previousOrdersDir, java.util.UUID.randomUUID().toString())).save(gn)
+            saveGn(GetNumberProgress(country = gn.country))
+            gnBrowse.queryState.value = ""
+            gnBrowse.refineState.value = ""
+            gnBrowse.prefixState.value = ""
+            gnBrowse.savedOnlyState.value = false
+            gnBrowse.standardOnlyState.value = false
+            screen = 10
+        }
+        fun replaceCurrentNumber() {
+            numberChoiceOpen = false
+            // Existing replacement path: JMP's port-in, which replaces the number on this account. Nothing is sent by this tap.
+            screen = 2
+        }
+        LaunchedEffect(screen, gn) {
+            if (screen != 10 && !PhoneLinkLanding.hasPendingOrder(gn) && !gn.hasNumber) {
+                val dirs = previousOrdersDir.listFiles()?.filter { it.isDirectory }?.sortedByDescending { it.lastModified() }.orEmpty()
+                for (dir in dirs) {
+                    val saved = previousOrderStore(dir)
+                    val previous = runCatching { saved.load() }.getOrNull()
+                    if (previous != null) {
+                        saveGn(previous)
+                        saved.clear()
+                        break
+                    }
+                }
+            }
+        }
+        fun openAddNumber(firstLine: () -> Unit) {
+            if (savedLines.isNotEmpty()) numberChoiceOpen = true else firstLine()
+        }
+        androidx.compose.runtime.CompositionLocalProvider(pc.android.phonelink.LocalContactNames provides contactNames,
+            pc.android.phonelink.LocalExtraLinePrice provides pc.android.phonelink.GetNumberCosts.isExtraLine(savedLines.isNotEmpty(), pc.android.phonelink.GnRegMemory.move)) {
         pc.android.phonelink.InAppWebHost()   // 2.2.33 HOSS P0-3: pages open inside KeyLine
+            if (numberChoiceOpen) pc.android.phonelink.NumberChoiceDialog(
+                current = activeLine?.number?.takeIf { it.isNotBlank() }?.let { pc.android.phonelink.jmp.JmpAddress.pretty(it) },
+                onAdd = { addNewNumber() },
+                onReplace = { replaceCurrentNumber() },
+                onDismiss = { numberChoiceOpen = false },
+            )
         when (screen) {
             1 -> {
                 val claim = gn.pretty.takeIf { it.isNotBlank() }
@@ -410,7 +459,7 @@ object PhoneLinkEntry {
                         if (savedLines.any { JmpRuntime.hasPhoneNumber(ctx, it.id) }) runCmd(JmpNodes.PORT_IN, pc.android.phonelink.PhoneLinkCopy.PORT_IN, 2)
                         else startFlow(2)
                     },
-                    canStartMove = status == JmpClient.Status.ONLINE, onGetNumber = { screen = 10 },
+                    canStartMove = status == JmpClient.Status.ONLINE, onGetNumber = { openAddNumber { screen = 10 } },
                     moveConnecting = status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN,
                     onRetryConnect = { jmp.ensureConnecting() })
             4 -> {
@@ -469,7 +518,7 @@ object PhoneLinkEntry {
                     )
                 }
                 JmpMenuScreen(onRun = { n, t -> runCmd(n, t, 5) }, loadList = { jmp.commandList() }, onBack = { screen = 0 },
-                    onGetNumber = { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 },
+                    onGetNumber = { openAddNumber { saveGn(if (gn.hasNumber) gn else gn.copy(step = GetNumberStep.PICK)); screen = 10 } },
                     numberLock = lockUi,
                     shareLineCode = activeLine?.let { JmpRuntime.shareCode(ctx, it) },
                     onStopSharing = activeLine?.takeIf { !JmpRuntime.isJoined(ctx, it.id) }?.let { l -> suspend { JmpRuntime.stopSharing(ctx, l.id).also { linesVersion++ } } },
@@ -578,7 +627,8 @@ object PhoneLinkEntry {
                         hideBring = true,
                         hideBrowse = gn.hasNumber,
                         onCheckSaved = { checkedFavs.clear(); favCheckTick++ },
-                        extraTop = { pc.android.phonelink.GnRegModeToggle(pc.android.phonelink.GnRegMemory.move) { pc.android.phonelink.GnRegMemory.move = it } },
+                        extraTop = if (savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move) null
+                            else ({ pc.android.phonelink.GnRegModeToggle(pc.android.phonelink.GnRegMemory.move) { pc.android.phonelink.GnRegMemory.move = it } }),
                         extraBottom = {
                             LaunchedEffect(gn.hasNumber) { if (gn.hasNumber) runCatching { gnBrowse.listState.scrollToItem(0) } }
                             var checkedSavedE164 by rememberSaveable { mutableStateOf("") }
@@ -705,6 +755,9 @@ object PhoneLinkEntry {
                                 step = GetNumberStep.JMP_SETUP, jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = ""))
                         },
                         onPickAnother = { saveGn(gn.copy(step = GetNumberStep.PICK, e164 = "", jmpPayUrl = "", jmpPayOpened = false, jmpDeposit = "")) },
+                        onAddFromHeld = if (savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move) ({ addNewNumber() }) else null,
+                        onReplaceFromHeld = if (savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move) ({ replaceCurrentNumber() }) else null,
+                        currentNumber = activeLine?.number?.takeIf { it.isNotBlank() }?.let { pc.android.phonelink.jmp.JmpAddress.pretty(it) },
                         onBack = { saveGn(gn.copy(step = GetNumberStep.COSTS)) },
                         onBackToNumbers = { saveGn(gn.copy(step = GetNumberStep.PICK)) },
                         payOpener = pc.android.phonelink.LinkOpener { PayTab.open(actCtx, it) },
@@ -750,7 +803,7 @@ object PhoneLinkEntry {
                 }
                 val setupContent: @Composable () -> Unit = { JmpActivateScreen(license, embedded = true,
                     pendingOrder = if (PhoneLinkLanding.hasPendingOrder(gn)) pc.android.phonelink.PendingOrderUi(gn.pretty, gn.step == GetNumberStep.DONE) { screen = 10 } else null,
-                    onGetPhoneLink = { screen = 1 }, onMoveNumber = { screen = 2 }, onBack = onBack, onGetNumber = { screen = 10 },
+                    onGetPhoneLink = { screen = 1 }, onMoveNumber = { screen = 2 }, onBack = onBack, onGetNumber = { openAddNumber { screen = 10 } },
                     jmp = JmpStepUi(status, account,
                         onSignIn = { j, p ->
                             scope.launch {
@@ -773,11 +826,11 @@ object PhoneLinkEntry {
                                 signup.reset(); linesVersion++
                             }
                         },
-                        onboard = JmpOnboardUi(onb, onGet = { screen = 10 },
+                        onboard = JmpOnboardUi(onb, onGet = { openAddNumber { screen = 10 } },
                             onBring = { if (account != null && status != JmpClient.Status.SIGNED_OUT && status != JmpClient.Status.BAD_LOGIN) screen = 2 else startFlow(2) },
                             onShareLog = shareLogHook)),
                     lines = lineUis,
-                    onAddNumber = { if (!PhoneLinkLanding.hasPendingOrder(gn)) clearGn(); screen = 10 },   // a pending order is resumed, never cleared
+                    onAddNumber = { openAddNumber { if (!PhoneLinkLanding.hasPendingOrder(gn)) clearGn(); screen = 10 } },   // a pending order is resumed, never cleared
                     onJoinSharedLine = { invite, replaceExisting ->
                         // HOSS B1: only reached from the explicit confirmation step. A saved line with the same JID is
                         // replaced only when the user confirmed "Replace the saved sign-in for <jid>?".
