@@ -73,6 +73,29 @@ async function t(name, f) { pcs = []; out.length = 0; track.enabled = true; micA
     await call({ type: "end" }); assert.ok(pcs[0].closed); assert.ok(track.stopped);
     assert.strictEqual((await call({ type: "dtmf", tones: "1" })).type, "error");
   });
+  await t("a refused STUN/TURN entry is left out and the call still starts", async () => {
+    const Real = global.RTCPeerConnection;
+    global.RTCPeerConnection = class extends Real {
+      constructor(cfg) {
+        (cfg.iceServers || []).forEach((s) => { if ((s.urls || []).some((u) => /^turns?:/.test(u)) && !(s.username && s.credential)) { const e = new Error("Both username and credential are required"); e.name = "InvalidAccessError"; throw e; } });
+        super(cfg);
+      }
+    };
+    try {
+      const servers = [{ urls: ["stun:stun.example.com:3478"] }, { urls: ["turn:turn.example.com:3478?transport=udp"] }];
+      let r = await call({ type: "start", iceServers: servers, relay: false });
+      assert.strictEqual(r.type, "offer");
+      assert.deepStrictEqual(pcs[pcs.length - 1].cfg.iceServers, [{ urls: ["stun:stun.example.com:3478"] }]);
+      pcs = [];
+      r = await call({ type: "offer", sdp: "v=0\r\noffer\r\n", iceServers: servers, relay: false });
+      assert.strictEqual(r.type, "answer");
+      assert.deepStrictEqual(pcs[pcs.length - 1].cfg.iceServers, [{ urls: ["stun:stun.example.com:3478"] }]);
+      pcs = [];
+      const ok = [{ urls: ["stun:stun.example.com:3478"] }, { urls: ["turn:turn.example.com:3478"], username: "u", credential: "c" }];
+      r = await call({ type: "start", iceServers: ok, relay: false });
+      assert.strictEqual(r.type, "offer"); assert.deepStrictEqual(pcs[pcs.length - 1].cfg.iceServers, ok);
+    } finally { global.RTCPeerConnection = Real; }
+  });
   await t("mic refused is a clear error", async () => {
     micAllowed = false;
     const r = await call({ type: "start", iceServers: [] });

@@ -20,14 +20,33 @@ var KlJmpNative = function (m) {
 var KlJmpCall = (function () {
     var pc = null, stream = null, sender = null, pending = [], connected = false;
     function remoteAudio() { return typeof document !== "undefined" ? document.getElementById("remote") : null; }
-    function newPc(iceServers, relay) {
-        var c = new RTCPeerConnection({
+    function pcConfig(iceServers, relay) {
+        return {
             iceServers: iceServers || [],
             iceTransportPolicy: relay ? "relay" : "all",
             bundlePolicy: "max-bundle",
             rtcpMuxPolicy: "require",
             iceCandidatePoolSize: 0,
-        });
+        };
+    }
+    /**
+     * Fix: one STUN/TURN entry the browser refuses (for example a TURN entry without a username or password) used to make
+     * the RTCPeerConnection constructor throw, and the call failed at once with "Check your connection". Now such entries
+     * are left out and the call goes on with the others.
+     */
+    function usableServers(iceServers, relay) {
+        var list = iceServers || [];
+        try { new RTCPeerConnection(pcConfig(list, relay)).close(); return list; } catch (e) { /* find the bad entries */ }
+        var good = [];
+        for (var i = 0; i < list.length; i++) {
+            try { new RTCPeerConnection(pcConfig([list[i]], relay)).close(); good.push(list[i]); } catch (e2) { /* refused: skip it */ }
+        }
+        return good;
+    }
+    function newPc(iceServers, relay) {
+        var c;
+        try { c = new RTCPeerConnection(pcConfig(iceServers, relay)); }
+        catch (e) { c = new RTCPeerConnection(pcConfig(usableServers(iceServers, relay), relay)); }
         connected = false;
         c.onicecandidate = function (ev) {
             if (ev.candidate && ev.candidate.candidate) KlJmpNative({ event: "candidate", candidate: ev.candidate.candidate, mid: ev.candidate.sdpMid });
