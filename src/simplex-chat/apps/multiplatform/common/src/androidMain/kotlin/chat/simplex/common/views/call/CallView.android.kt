@@ -413,7 +413,10 @@ private fun ActiveCallOverlay(call: Call, chatModel: ChatModel, callAudioDeviceM
       }
     },
     toggleSound = { callAudioDeviceManager.toggleSpeaker() },
-    flipCamera = { chatModel.callCommand.add(WCallCommand.Camera(call.localCamera.flipped)) }
+    flipCamera = {
+      if (PcBranding.KEYLINE) keylineFlipCamera(call, chatModel.callCommand)
+      else chatModel.callCommand.add(WCallCommand.Camera(call.localCamera.flipped))
+    }
   )
 }
 
@@ -651,15 +654,29 @@ fun KeylineCallOverlayWhatsAppStyle(
           }
         }
       }
-      KeylineCallFlashAndSheet(flipCamera = if (call.localMediaSources.camera) flipCamera else null, showFlash = !videoCall)
+      val cameraContext = LocalContext.current
+      val canFlipCamera = remember(cameraContext) { keylineCanFlipCamera(cameraContext) }
+      val showFlip = keylineShowFlipCamera(call, canFlipCamera)
+      KeylineCallFlashAndSheet(flipCamera = if (showFlip) flipCamera else null, showFlash = !videoCall)
+      BoxWithConstraints(Modifier.fillMaxWidth()) {
+      val compactControls = showFlip && maxWidth < 400.dp
+      val tinyControls = showFlip && maxWidth < 344.dp
+      val outerSide = if (tinyControls) 4.dp else if (compactControls) 8.dp else 16.dp
+      val innerSide = if (tinyControls) 4.dp else if (compactControls) 8.dp else 14.dp
+      val endExtra = if (tinyControls) 4.dp else 8.dp
+      val controlSize = if (showFlip) {
+        val available = maxWidth - (outerSide + innerSide) * 2
+        val gaps = if (tinyControls) 10.dp else 20.dp
+        ((available - gaps - endExtra) / 6).coerceIn(32.dp, 52.dp)
+      } else 52.dp
       Row(
         Modifier
           .navigationBarsPadding()
-          .padding(start = 16.dp, end = 16.dp, bottom = 22.dp)
+          .padding(start = outerSide, end = outerSide, bottom = 22.dp)
           .fillMaxWidth()
           .clip(RoundedCornerShape(40.dp))
           .background(surface)
-          .padding(14.dp)
+          .then(if (showFlip) Modifier.padding(horizontal = innerSide, vertical = 14.dp) else Modifier.padding(14.dp))
           .testTag("kl-call-control-pill"),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -667,40 +684,45 @@ fun KeylineCallOverlayWhatsAppStyle(
         val isSpeaker = currentDevice.value.isBuiltinSpeaker() // 2.2.11: SPEAKER_SAFE too
         ControlButton(painterResource(MR.images.ic_more_horiz), MR.strings.icon_descr_more_button, enabled, {
           KeylineCallFlash.showSheet = !KeylineCallFlash.showSheet
-        }, background = btnBg, size = 52.dp)
+        }, background = btnBg, size = controlSize)
         if (call.localMediaSources.camera) {
-          ControlButton(painterResource(MR.images.ic_videocam_filled), MR.strings.icon_descr_video_off, enabled, toggleVideo, background = btnBg, size = 52.dp)
+          ControlButton(painterResource(MR.images.ic_videocam_filled), MR.strings.icon_descr_video_off, enabled, toggleVideo, background = btnBg, size = controlSize)
         } else {
-          ControlButton(painterResource(MR.images.ic_videocam_off), MR.strings.icon_descr_video_on, enabled, toggleVideo, background = btnBg, size = 52.dp)
+          ControlButton(painterResource(MR.images.ic_videocam_off), MR.strings.icon_descr_video_on, enabled, toggleVideo, background = btnBg, size = controlSize)
         }
-        ToggleSoundButton(enabled, isSpeaker, false, toggleSound, size = 52.dp)
-        ToggleMicButton(call, enabled, toggleAudio, size = 52.dp)
+        if (showFlip) {
+          ControlButton(painterResource(MR.images.ic_flip_camera_android_filled), MR.strings.icon_descr_flip_camera, enabled, flipCamera,
+            background = btnBg, size = controlSize, modifier = Modifier.testTag("kl-call-flip-camera"))
+        }
+        ToggleSoundButton(enabled, isSpeaker, false, toggleSound, size = controlSize)
+        ToggleMicButton(call, enabled, toggleAudio, size = controlSize)
         ControlButton(
           painterResource(MR.images.ic_call_end_filled),
           MR.strings.icon_descr_hang_up,
           enabled, dismiss,
           background = Color(0xFFE53935),
-          size = 60.dp,
+          size = if (showFlip) controlSize + endExtra else 60.dp,
           iconPaddingPercent = 0.18f,
           iconTint = Color.White
         )
+      }
       }
     }
   }
 }
 
 @Composable
-private fun ControlButton(icon: Painter, iconText: StringResource, enabled: Boolean = true, action: () -> Unit, background: Color = controlButtonsBackground(), size: Dp, iconPaddingPercent: Float = 0.2f, iconTint: Color? = null) {
-  ControlButtonWrap(enabled, action, background, size) {
+private fun ControlButton(icon: Painter, iconText: StringResource, enabled: Boolean = true, action: () -> Unit, background: Color = controlButtonsBackground(), size: Dp, iconPaddingPercent: Float = 0.2f, iconTint: Color? = null, modifier: Modifier = Modifier) {
+  ControlButtonWrap(enabled, action, background, size, modifier) {
     Icon(icon, stringResource(iconText), tint = iconTint ?: if (enabled) Color(0xFFFFFFD8) else MaterialTheme.colors.secondary, modifier = Modifier.padding(size * iconPaddingPercent).fillMaxSize())
   }
 }
 
 @Composable
-private fun ControlButtonWrap(enabled: Boolean = true, action: () -> Unit, background: Color = controlButtonsBackground(), size: Dp, content: @Composable () -> Unit) {
+private fun ControlButtonWrap(enabled: Boolean = true, action: () -> Unit, background: Color = controlButtonsBackground(), size: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   val ripple = remember { ripple(bounded = false, radius = size / 2, color = background.lighter(0.1f)) }
   Box(
-    Modifier
+    modifier
       .background(background, CircleShape)
       .size(size)
       .clickable(
