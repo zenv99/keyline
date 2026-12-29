@@ -7,19 +7,15 @@ import java.io.RandomAccessFile
 /**
  * Android records AAC into a generic MP4 container (ftyp brand "isom"). Gateways that inspect the file
  * contents then identify it as video/mp4, even when the upload says audio/mp4 and the name ends in .m4a.
- * The brand must make libmagic (used by Cheogram's cacheOOB, Main.hs) answer "audio/mp4":
- *  - "isom"/"mp42"/... -> "video/mp4": the note arrives as a video.
- *  - "M4A "           -> "audio/x-m4a": Cheogram's MIME-to-extension map (Network.Mime) has no entry for
- *    audio/x-m4a, so the cached link Cheogram hands to the MMS gateway gets NO file extension, and the
- *    gateway/carrier cannot tell what the file is (2.2.54 regression: voice notes stopped arriving).
- *  - "M4B "           -> "audio/mp4": the cached link ends in .m4a.
+ * Marking it as M4A changes only the brand; audio data, file size and offsets stay the same.
+ * 2.2.55 keeps this 2.2.54 brand: Zen's live test on Dec 29, 2026 showed 2.2.54 voice notes arrive.
  * Changing the brand touches only 4 bytes; audio data, file size and offsets stay the same.
  */
 internal object JmpAudioFormat {
     private fun type(b: ByteArray, offset: Int = 0) = String(b, offset, 4, Charsets.US_ASCII)
 
-    /** Brand written into audio-only recordings. libmagic reports "M4B " as audio/mp4. */
-    internal const val AUDIO_BRAND = "M4B "
+    /** Brand written into audio-only recordings. 2.2.55 keeps the 2.2.54 brand "M4A ": live test showed 2.2.54 voice notes arrive. */
+    internal const val AUDIO_BRAND = "M4A "
 
     /** Returns true when the file's brand was changed to [AUDIO_BRAND]. */
     @Synchronized

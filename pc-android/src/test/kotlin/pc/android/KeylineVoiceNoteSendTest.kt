@@ -137,7 +137,7 @@ class KeylineVoiceNoteSendTest {
      */
     private val cheogramKnownAudio = setOf("audio/mp4", "audio/mpeg", "audio/ogg", "audio/x-wav", "audio/amr", "audio/AMR")
 
-    @Test fun real_android_recording_is_labelled_audio_mp4_so_the_gateway_link_gets_m4a() {
+    @Test fun real_android_recording_gets_the_2_2_54_m4a_brand_and_stays_playable() {
         val dir = Files.createTempDirectory("kl-voice-real").toFile()
         val f = File(dir, "voice.m4a")
         assumeTrue("ffmpeg missing", ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-ac", "1", "-ar", "22050",
@@ -150,9 +150,9 @@ class KeylineVoiceNoteSendTest {
         val after = f.readBytes()
         assertEquals(before.size, after.size)
         assertArrayEquals(before.copyOfRange(12, before.size), after.copyOfRange(12, after.size))
-        val mime = magic(f)!!
-        assertEquals("libmagic must call the voice note audio/mp4, got $mime", "audio/mp4", mime)
-        assertTrue("Cheogram would give the cached link no extension for $mime", mime in cheogramKnownAudio)
+        assertEquals("2.2.55 keeps the 2.2.54 voice brand", "M4A ", brand(after))
+        // Recorded only: Zen's live test showed 2.2.54 voice notes (M4A brand) arrive.
+        println("libmagic type for the M4A-brand voice note: " + magic(f))
         // Still a valid, decodable audio file.
         val probe = ProcessBuilder("ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", f.absolutePath).start()
         val kinds = probe.inputStream.bufferedReader().readText().trim()
@@ -161,18 +161,18 @@ class KeylineVoiceNoteSendTest {
         assertTrue(ffmpeg("-i", f.absolutePath, "-f", "null", "-"))
     }
 
-    @Test fun m4a_brand_from_2_2_54_is_relabelled_and_reuploaded_on_retry() {
+    @Test fun m4a_brand_from_2_2_54_stays_m4a_and_is_reuploaded_on_retry() {
         val e = Env()
         val f = File(e.dir, "voice_2254.m4a").apply { writeBytes(androidVoice("M4A ")) }
         // A note recorded by 2.2.54 and already uploaded (url saved) before it failed.
         val t = e.client.sendMedia(thread, f, "audio/mp4", JmpMedia.Kind.AUDIO, durationMs = 2000)!!
-        assertEquals("M4B ", brand(e.uploaded.single().second))
+        assertEquals("M4A ", brand(e.uploaded.single().second))
         f.writeBytes(androidVoice("M4A "))
         e.client.onSendErrorFrom(t.id, "not-acceptable", "+15550100142@cheogram.com", "Carrier rejected message")
         assertEquals(JmpText.State.FAILED, state(e, t.id))
         e.client.retry(t.id)
         assertEquals(2, e.uploaded.size)
-        assertEquals("M4B ", brand(e.uploaded.last().second))
+        assertEquals("M4A ", brand(e.uploaded.last().second))
         assertEquals(2, e.tr.sentMedia.size)
     }
 

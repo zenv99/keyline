@@ -322,7 +322,7 @@ class KeylineMyNumberMediaFixTest {
         assertFalse(slot.contains("video/"))
         val (mime, bytes) = e.uploaded.single()
         assertEquals("audio/mp4", mime)
-        assertEquals("M4B ", brand(bytes))
+        assertEquals("M4A ", brand(bytes))
         assertEquals(original.size, bytes.size)
         assertArrayEquals(original.copyOfRange(12, original.size), bytes.copyOfRange(12, bytes.size))
         assertEquals(1, e.tr.sentMedia.size)
@@ -344,7 +344,7 @@ class KeylineMyNumberMediaFixTest {
         assertEquals(JmpText.State.FAILED, e.client.texts.value.single().state)
         e.client.retry(t.id)
         assertEquals(2, e.uploaded.size)
-        assertEquals("M4B ", brand(e.uploaded.last().second))
+        assertEquals("M4A ", brand(e.uploaded.last().second))
         assertEquals(2, e.tr.sentMedia.size)
         assertEquals(JmpText.State.SENT, e.client.texts.value.single().state)
     }
