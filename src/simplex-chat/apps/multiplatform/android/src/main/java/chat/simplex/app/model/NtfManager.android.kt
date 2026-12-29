@@ -179,6 +179,8 @@ object NtfManager {
     if (left == 0) manager.cancel(0) else runCatching { if (ids.contains(0)) manager.notify(0, messageSummary(left, pc.android.phonelinkentry.PhoneLineTaps.summaryTarget(liveMessages(cancelling)))) }
   }
 
+  private fun pruneSummaryAfterDismissal(id: Int) { runCatching { pruneSummary(setOf(id)) } }
+
   fun cancelNotificationsForChat(chatId: String) {
     val key = prevNtfTime.keys.firstOrNull { it.second == chatId }
     prevNtfTime.remove(key)
@@ -189,6 +191,17 @@ object NtfManager {
 
   fun cancelNotificationsForUser(userId: Long) {
     val cancelled = mutableSetOf<Int>()
+    runCatching {
+      manager.activeNotifications.filter {
+        it.id != 0 && isMessageChannel(it.notification.channelId) &&
+          it.notification.extras.getString(ChatIdKey) != null &&
+          it.notification.extras.getLong(UserIdKey, -1L) == userId
+      }.forEach {
+        manager.cancel(it.id)
+        cancelled.add(it.id)
+        it.notification.extras.getString(ChatIdKey)?.let { id -> ntfCount.reset(id) }
+      }
+    }
     prevNtfTime.keys.filter { it.first == userId }.forEach {
       prevNtfTime.remove(it)
       ntfCount.resetUser(userId)
@@ -207,6 +220,24 @@ object NtfManager {
       if (h != 0 && active.contains(h)) { manager.cancel(h); cancelled.add(h); prevNtfTime.keys.firstOrNull { it.second == id }?.let { prevNtfTime.remove(it) }; ntfCount.reset(id) }
     }
     pruneSummary(cancelled)
+  }
+
+  private val postingMissedCall = ThreadLocal<Boolean>()
+  private const val MissedOnlyKey = "keylineMissedCallOnly"
+
+  fun displayMissedCallNotification(user: UserLike, chatId: String, displayName: String, msgText: String) {
+    postingMissedCall.set(true)
+    try { displayNotification(user, chatId, displayName, msgText) }
+    finally { postingMissedCall.remove() }
+  }
+
+  /** The Calls list was viewed: remove only notifications that contain missed calls and no unread messages. */
+  fun cancelMissedCallNotifications(chatIds: Collection<String>) {
+    val ids = chatIds.toSet()
+    cancelMatching {
+      val e = it.notification.extras
+      e.getBoolean(MissedOnlyKey, false) && e.getString(ChatIdKey) in ids
+    }
   }
 
   fun displayNotification(user: UserLike, chatId: String, displayName: String, msgText: String, image: String? = null, actions: List<NotificationAction> = emptyList()) {
@@ -237,6 +268,12 @@ object NtfManager {
       else -> base64ToBitmap(image).asAndroidBitmap()
     }
     val builder = NotificationCompat.Builder(context, msgChannel)
+      .addExtras(android.os.Bundle().apply {
+        putLong(UserIdKey, user.userId); putString(ChatIdKey, chatId)
+        val previous = runCatching { manager.activeNotifications.firstOrNull { it.id == chatId.hashCode() } }.getOrNull()
+        putBoolean(MissedOnlyKey, postingMissedCall.get() == true && (previous == null || previous.notification.extras.getBoolean(MissedOnlyKey, false)))
+      })
+      .setDeleteIntent(dismissedIntent(chatId.hashCode()))
       .setContentTitle(title)
       .setContentText(content)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -292,6 +329,60 @@ object NtfManager {
       chat.simplex.common.KeylineDeliveryLog.lastAlertError = e.javaClass.simpleName
       chat.simplex.common.KeylineDeliveryLog.log("ntf", "post failed $what: ${e.javaClass.simpleName}")
       Log.e(TAG, "notify failed: ${e.stackTraceToString()}")
+    }
+  }
+
+  private const val DismissedAction = "chat.simplex.app.MESSAGE_DISMISSED"
+  private const val DismissedIdKey = "keylineDismissedId"
+  private const val BridgeKindKey = "keylineBridgeKind"
+
+  /** Swiping one message away must also remove the stack summary when it was the last one. */
+  private fun dismissedIntent(id: Int): PendingIntent =
+    PendingIntent.getBroadcast(context, id,
+      Intent(context, NtfActionReceiver::class.java).setAction(DismissedAction).putExtra(DismissedIdKey, id),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+  private fun cancelMatching(match: (android.service.notification.StatusBarNotification) -> Boolean) {
+    runCatching {
+      val cancelled = manager.activeNotifications
+        .filter { isMessageChannel(it.notification.channelId) && it.id != 0 && match(it) }
+        .map { it.id }.toSet()
+      cancelled.forEach { manager.cancel(it) }
+      pruneSummary(cancelled)
+    }
+  }
+
+  fun cancelJmpMissedCalls(lineId: String) = cancelMatching {
+    val t = pc.android.phonelinkentry.PhoneLineTaps.fromExtras(it.notification.extras)
+    t != null && t.lineId == lineId && t.calls
+  }
+
+  fun cancelJmpLine(lineId: String) = cancelMatching {
+    pc.android.phonelinkentry.PhoneLineTaps.fromExtras(it.notification.extras)?.lineId == lineId
+  }
+
+  fun cancelBridgeKind(kindId: String) = cancelMatching {
+    it.notification.extras.getString(BridgeKindKey) == kindId
+  }
+
+  /** Clearing works even when the background service is stopped. */
+  fun installClearingHooks() = chat.simplex.app.KeylineNotificationHooks.install()
+
+  /** The user opened the unlocked app: clear general alerts and summaries whose messages were already dismissed. */
+  fun onAppViewed() {
+    runCatching {
+      val general = "MESSAGE".hashCode()
+      val cancelled = mutableSetOf<Int>()
+      if (manager.activeNotifications.any { it.id == general && isMessageChannel(it.notification.channelId) }) {
+        manager.cancel(general)
+        cancelled.add(general)
+      }
+      pruneSummary(cancelled)
+      if (chat.simplex.common.model.ChatModel.activeCallInvitation.value == null) {
+        if (manager.activeNotifications.any { it.id == CallNotificationId }) cancelCallNotification()
+      }
+      val ringing = pc.android.phonelinkentry.PhoneLinkEntry.isAnyCallRinging()
+      if (ringing == false) manager.cancel(JmpCallNotificationId)
     }
   }
 
@@ -419,6 +510,7 @@ object NtfManager {
     ensureMessageChannel()
     val msgChannel = messageChannelNow()
     val builder = NotificationCompat.Builder(context, msgChannel)
+      .setDeleteIntent(dismissedIntent("MESSAGE".hashCode()))
       .setContentTitle(title)
       .setContentText(text)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -470,6 +562,7 @@ object NtfManager {
       .setPublicVersion(pcPublicVersion(msgChannel, if (note.missedCall) "Missed call" else "New text"))
     pc.android.phonelinkentry.PhoneLineNoteIds.lineSubtext(note, hidden)?.let { builder.setSubText(it) }
     val id = if (note.missedCall) pc.android.phonelinkentry.PhoneLineNoteIds.missedId(note.lineId, note.thread) else pc.android.phonelinkentry.PhoneLineNoteIds.textId(note.lineId, note.thread)
+    builder.setDeleteIntent(dismissedIntent(id))
     with(NotificationManagerCompat.from(context)) {
       if (ActivityCompat.checkSelfPermission(SimplexApp.context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
         keylinePost("jmp text", msgChannel) {
@@ -496,6 +589,8 @@ object NtfManager {
     val content = pc.android.bridgesentry.BridgeNoteFormat.body(note, previewMode.orEmpty())
     val id = pc.android.bridgesentry.BridgeNoteFormat.notificationId(note.kindId, note.chatId)
     val builder = NotificationCompat.Builder(context, MessageChannel)
+      .setDeleteIntent(dismissedIntent(id))
+      .addExtras(android.os.Bundle().apply { putString(BridgeKindKey, note.kindId) })
       .setContentTitle(title)
       .setContentText(content)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -543,7 +638,10 @@ object NtfManager {
     val keyguardLocked = getKeyguardManager(context).isKeyguardLocked
     val screenOff = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).displays.all { it.state != Display.STATE_ON }
     if (pc.android.phonelink.PhoneLinkRingPolicy.shouldUseForegroundShortcut(isAppOnForeground, keyguardLocked, screenOff)) {
-      runCatching { context.startActivity(screen("pc.android.phonelink.jmp.SHOW")) }; return
+      if (runCatching { context.startActivity(screen("pc.android.phonelink.jmp.SHOW")) }.isSuccess) {
+        manager.cancel(JmpCallNotificationId)
+        return
+      }
     }
     val full = pending("pc.android.phonelink.jmp.SHOW", 0x4A4D01)
     val answer = pending("pc.android.phonelink.jmp.ANSWER", 0x4A4D02)
@@ -631,6 +729,11 @@ object NtfManager {
    * */
   class NtfActionReceiver: BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
+      if (intent?.action == DismissedAction) {
+        val id = intent.getIntExtra(DismissedIdKey, 0)
+        if (id != 0) NtfManager.pruneSummaryAfterDismissal(id)
+        return
+      }
       val userId = getUserIdFromIntent(intent)
       val chatId = intent?.getStringExtra(ChatIdKey) ?: return
       val m = SimplexApp.context.chatModel

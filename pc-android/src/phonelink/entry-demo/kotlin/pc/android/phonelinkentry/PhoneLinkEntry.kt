@@ -38,6 +38,8 @@ object PhoneLinkEntry {
     fun openFromNotification(lineId: String, thread: String?, calls: Boolean) {}
     fun onRadioWake() {}
     const val CALL_ACTIVITY = "pc.android.phonelinkentry.PhoneLinkCallActivity"
+    fun isAnyCallRinging(): Boolean = false
+
     fun onServiceStop(ctx: android.content.Context) {}
     fun onForeground(fg: Boolean) {}
     fun wireDiagnostics(log: (String) -> Unit, shareLog: () -> Unit) {}

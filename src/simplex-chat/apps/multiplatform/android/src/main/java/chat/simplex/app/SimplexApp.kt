@@ -97,6 +97,9 @@ class SimplexApp: Application(), LifecycleEventObserver {
       }
     }
     context = this
+    // Do not initialize NtfManager here: it creates notification channels.
+    KeylineNotificationHooks.install()
+    runCatching { KeylineServiceChannels.migrateExisting(this) }
     initHaskell(packageName)
     initMultiplatform()
     reconfigureBroadcastReceivers()
@@ -129,6 +132,9 @@ class SimplexApp: Application(), LifecycleEventObserver {
     // too and could run after the app had already left the screen, leaving it "on screen" and holding back notifications.
     isAppOnForeground = source.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_STOP) chat.simplex.common.KeylineDeliveryLog.log("app", "$event fg=$isAppOnForeground")
+    if (event == Lifecycle.Event.ON_RESUME && chat.simplex.common.AppLock.userAuthorized.value != false) {
+      runCatching { NtfManager.onAppViewed() }
+    }
     if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_STOP) {
       chat.simplex.common.views.keyline.KeylineTor.appForegroundTick?.invoke() // Keyline 1.1.0: Tor hold follows foreground
       runCatching { pc.android.phonelinkentry.PhoneLinkEntry.onForeground(isAppOnForeground) } // built-in JMP: XEP-0352 active/inactive
@@ -242,6 +248,9 @@ class SimplexApp: Application(), LifecycleEventObserver {
       override fun cancelNotificationsForReadChats(readChatIds: Collection<String>) = NtfManager.cancelNotificationsForReadChats(readChatIds)
       override fun displayNotification(user: UserLike, chatId: String, displayName: String, msgText: String, image: String?, actions: List<Pair<NotificationAction, () -> Unit>>) = NtfManager.displayNotification(user, chatId, displayName, msgText, image, actions.map { it.first })
       override fun androidCreateNtfChannelsMaybeShowAlert() = NtfManager.createNtfChannelsMaybeShowAlert()
+      override fun displayMissedCallNotification(user: UserLike, chatId: String, displayName: String, msgText: String) =
+        NtfManager.displayMissedCallNotification(user, chatId, displayName, msgText)
+      override fun cancelMissedCallNotifications(chatIds: Collection<String>) = NtfManager.cancelMissedCallNotifications(chatIds)
       override fun cancelCallNotification() = NtfManager.cancelCallNotification()
       override fun cancelAllNotifications() = NtfManager.cancelAllNotifications()
       override fun showMessage(title: String, text: String) = NtfManager.showMessage(title, text)

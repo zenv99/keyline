@@ -193,11 +193,7 @@ class SimplexService: Service() {
   private fun createNotificationChannel(): NotificationManager? {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      val channel = NotificationChannel(NOTIFICATION_CHANNEL_ID, NOTIFICATION_CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW).let {
-        it.setShowBadge(false) // no long-press badge
-        it
-      }
-      notificationManager.createNotificationChannel(channel)
+      KeylineServiceChannels.background(this) // no long-press badge
       return notificationManager
     }
     return null
@@ -208,7 +204,7 @@ class SimplexService: Service() {
       PendingIntent.getActivity(this, 0, notificationIntent, PendingIntent.FLAG_IMMUTABLE)
     }
 
-    val builder =  NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+    val builder =  NotificationCompat.Builder(this, KeylineServiceChannels.backgroundId(this))
       .setSmallIcon(R.drawable.ntf_service_icon)
       .setColor(0x88FFFF)
       .setContentTitle(title)
@@ -223,7 +219,7 @@ class SimplexService: Service() {
       val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
       val setupIntent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
       setupIntent.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-      setupIntent.putExtra(Settings.EXTRA_CHANNEL_ID, NOTIFICATION_CHANNEL_ID)
+      setupIntent.putExtra(Settings.EXTRA_CHANNEL_ID, KeylineServiceChannels.backgroundId(this))
       val setup = PendingIntent.getActivity(this, 0, setupIntent, flags)
       builder.addAction(0, generalGetString(MR.strings.hide_notification), setup)
     }
@@ -427,7 +423,7 @@ class SimplexService: Service() {
         else -> generalGetString(MR.strings.database_initialization_error_desc)
       }
 
-      val builder =  NotificationCompat.Builder(SimplexApp.context, NOTIFICATION_CHANNEL_ID)
+      val builder =  NotificationCompat.Builder(SimplexApp.context, KeylineServiceChannels.backgroundId(SimplexApp.context))
         .setSmallIcon(R.drawable.ntf_service_icon)
         .setColor(0x88FFFF)
         .setContentTitle(title)

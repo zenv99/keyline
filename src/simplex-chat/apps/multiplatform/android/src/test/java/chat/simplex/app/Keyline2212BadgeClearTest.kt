@@ -37,7 +37,8 @@ class Keyline2212BadgeClearTest {
 
   @Test fun service_channel_has_no_badge_and_message_channel_has_it() {
     val svc = src("src/main/java/chat/simplex/app/SimplexService.kt")
-    assertTrue(svc.contains("it.setShowBadge(false)"))
+    assertTrue(svc.contains("KeylineServiceChannels.background(this)"))
+    assertTrue(src("src/main/java/chat/simplex/app/KeylineServiceChannels.kt").contains("setShowBadge(false)"))
     val n = src("src/main/java/chat/simplex/app/model/NtfManager.android.kt")
     assertTrue(n.contains("it.setShowBadge(true)"))
   }

@@ -272,6 +272,19 @@ class JmpClient(
     @Volatile var onScreen: Boolean = true
     /** 2.2.38: called when [thread] is marked read, so its notification can be cleared. */
     @Volatile var onThreadRead: ((String) -> Unit)? = null
+    @Volatile internal var notificationLineId: String? = null
+
+    private fun clearPhoneNotification(event: (String) -> pc.android.KeylineNotificationClearing.Event): Boolean {
+        val line = notificationLineId ?: return false
+        return pc.android.KeylineNotificationClearing.clear(event(line))
+    }
+
+    private fun clearThreadNotification(thread: String) {
+        val callback = onThreadRead
+        if (callback != null) runCatching { callback(thread) }
+        else clearPhoneNotification { pc.android.KeylineNotificationClearing.Event.PhoneThread(it, thread) }
+    }
+
     private val _readMarks = MutableStateFlow(vault.readMarks() ?: mapOf(JmpUnread.ALL to clock()).also { m -> runCatching { vault.saveReadMarks(m) } })
     val readMarks: StateFlow<Map<String, Long>> = _readMarks
     /** Received texts not read yet (all threads). */
@@ -284,7 +297,7 @@ class JmpClient(
             val m = _readMarks.value + (thread to clock()); _readMarks.value = m
             runCatching { vault.saveReadMarks(m) }
         }
-        runCatching { onThreadRead?.invoke(thread) }
+        clearThreadNotification(thread)
     }
     /**
      * Next release: a backup restore replaced the vault files while this client kept the texts and calls it read before.
@@ -316,6 +329,7 @@ class JmpClient(
             val m = _readMarks.value + (JmpCallLog.CALLS_MARK to clock()); _readMarks.value = m
             runCatching { vault.saveReadMarks(m) }
         }
+        clearPhoneNotification { pc.android.KeylineNotificationClearing.Event.PhoneCalls(it) }
     }
     private fun recordCall(call: JmpCall?, prev: JmpCall?) {
         val e = call?.let { JmpCallLog.entryFor(it, prev, clock()) } ?: return
@@ -422,7 +436,9 @@ class JmpClient(
         }
     }
 
-    fun signOut() { stop(); vault.clear(); _texts.value = emptyList(); _callLog.value = emptyList(); _readMarks.value = mapOf(JmpUnread.ALL to clock()); _status.value = Status.SIGNED_OUT }
+    fun signOut() { stop(); vault.clear(); _texts.value = emptyList(); _callLog.value = emptyList(); _readMarks.value = mapOf(JmpUnread.ALL to clock()); _status.value = Status.SIGNED_OUT
+        clearPhoneNotification { pc.android.KeylineNotificationClearing.Event.PhoneLine(it) }
+    }
 
     /** Phone network came back: try now instead of waiting out the backoff. */
     fun onNetworkAvailable() { onNetworkAvailable(null) }
@@ -1343,6 +1359,7 @@ class JmpClient(
         later.forEach { rememberHidden(textMark("K", it.id, it.thread, it.out)) }
         val next = _texts.value.filterNot { it.thread == snapshot.thread && Triple(it.id, it.thread, it.out) in snap }
         if (next != _texts.value) { _texts.value = next; vault.saveTexts(next) }
+        if (JmpUnread.count(next.filter { it.thread == snapshot.thread }, _readMarks.value) == 0) clearThreadNotification(snapshot.thread)
     }
 
     /** Delete one text from this phone only, matched by id, thread and direction. */

@@ -121,6 +121,8 @@ object PhoneLinkEntry {
     /** Class name of the JMP call screen, for the incoming-call notification. */
     const val CALL_ACTIVITY = "pc.android.phonelinkentry.PhoneLinkCallActivity"
 
+    fun isAnyCallRinging(): Boolean = pc.android.phonelink.jmp.JmpRuntime.isAnyCallRinging()
+
     fun onServiceStop(ctx: Context) = JmpRuntime.onServiceStop(ctx)
     fun onForeground(fg: Boolean) = JmpRuntime.onForeground(fg)
 

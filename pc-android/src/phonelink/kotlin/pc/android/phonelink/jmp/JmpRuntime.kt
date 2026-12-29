@@ -146,7 +146,7 @@ object JmpRuntime {
 
     /** Dedicated [JmpClient] for a specific [lineId]. */
     fun clientFor(ctx: Context, lineId: String): JmpClient =
-        clients.computeIfAbsent(lineId) { id -> buildClient(ctx, id) }
+        clients.computeIfAbsent(lineId) { id -> buildClient(ctx, id).also { it.notificationLineId = id } }
 
     fun lines(ctx: Context): List<JmpLine> = vault(ctx).lines()
 
@@ -361,7 +361,9 @@ object JmpRuntime {
 
     fun removeLine(ctx: Context, lineId: String) {
         clients.remove(lineId)?.signOut()
+        pc.android.KeylineNotificationClearing.clear(pc.android.KeylineNotificationClearing.Event.PhoneLine(lineId))
         noteRingEnd(lineId)
+        if (!isAnyCallRinging()) lastRing?.invoke(null, lineId)
         vault(ctx).removeLine(lineId)
         linesVersion.value = linesVersion.value + 1
         val next = vault(ctx).lines().firstOrNull()?.id ?: JmpMultiVault.PRIMARY_ID
@@ -392,6 +394,9 @@ object JmpRuntime {
 
     /** 2.2.38: the Calls tab was viewed for ONE line: only that line's missed calls are seen. */
     fun markCallsViewed(ctx: Context, lineId: String) { if (lines(ctx).any { it.id == lineId }) clientFor(ctx, lineId).markCallsViewed() }
+
+    fun isAnyCallRinging(): Boolean =
+        ringingLineId != null || clients.values.any { it.calls.call.value?.state == pc.android.phonelink.jmp.call.JmpCall.State.INCOMING }
 
     /** In-app sign-up: makes one Jabber account on a user tap, saves it in the active or new line vault and signs in. */
     fun signup(ctx: Context): JmpSignup = signup ?: synchronized(this) {

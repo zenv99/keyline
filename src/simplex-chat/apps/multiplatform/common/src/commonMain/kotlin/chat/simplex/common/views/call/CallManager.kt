@@ -24,7 +24,7 @@ class CallManager(val chatModel: ChatModel) {
           activeCallInvitation.value = invitation
         } else {
           val contact = invitation.contact
-          ntfManager.displayNotification(user = invitation.user, chatId = contact.id, displayName = contact.displayName, msgText = invitation.callTypeText)
+          ntfManager.displayMissedCallNotification(user = invitation.user, chatId = contact.id, displayName = contact.displayName, msgText = invitation.callTypeText)
         }
       }
     }
@@ -83,6 +83,8 @@ class CallManager(val chatModel: ChatModel) {
       if (invitation.contact.id == activeCallInvitation.value?.contact?.id) {
         activeCallInvitation.value = null
         ntfManager.cancelCallNotification()
+      } else if (activeCallInvitation.value == null) {
+        ntfManager.cancelCallNotification()
       }
     }
   }
@@ -101,6 +103,7 @@ class CallManager(val chatModel: ChatModel) {
         activeCall.value?.androidCallState?.close()
         activeCall.value = null
         activeCallViewIsCollapsed.value = false
+        if (activeCallInvitation.value == null) runCatching { ntfManager.cancelCallNotification() }
         platform.androidCallEnded()
       }
       if (call.callState == CallState.Ended) {
@@ -116,6 +119,7 @@ class CallManager(val chatModel: ChatModel) {
   fun endCall(invitation: RcvCallInvitation) {
     with (chatModel) {
       callInvitations.remove(invitation.contact.id)
+      if (activeCallInvitation.value == null) ntfManager.cancelCallNotification()
       if (invitation.contact.id == activeCallInvitation.value?.contact?.id) {
         activeCallInvitation.value = null
         ntfManager.cancelCallNotification()
@@ -129,6 +133,7 @@ class CallManager(val chatModel: ChatModel) {
   }
 
   fun reportCallRemoteEnded(invitation: RcvCallInvitation) {
+    if (chatModel.activeCallInvitation.value == null) ntfManager.cancelCallNotification()
     if (chatModel.activeCallInvitation.value?.contact?.id == invitation.contact.id) {
       chatModel.activeCallInvitation.value = null
       ntfManager.cancelCallNotification()

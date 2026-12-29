@@ -161,7 +161,16 @@ fun PhoneLinkTabsScreen(
             when (tab) {
                 PhoneTab.CALLS -> {
                     val shownLine = lines.firstOrNull { it.selected }?.id
-                    LaunchedEffect(shownLine) { onCallsViewed(shownLine) }
+                    val callsViewed by androidx.compose.runtime.rememberUpdatedState(onCallsViewed)
+                    val callsLifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+                    LaunchedEffect(shownLine, calls.size, calls.lastOrNull()) { callsViewed(shownLine) }
+                    androidx.compose.runtime.DisposableEffect(callsLifecycle, shownLine) {
+                        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) callsViewed(shownLine)
+                        }
+                        callsLifecycle.addObserver(observer)
+                        onDispose { callsLifecycle.removeObserver(observer) }
+                    }
                     CallsPane(calls, lineLabel, noNumber, onPickNumber, onCall, onOpenThread, chooseContact, onDeleteCall, swipePreview)
                 }
                 PhoneTab.TEXTS -> TextsPane(texts, readMarks, lineLabel, noNumber, onPickNumber, onOpenThread, onCall, chooseContact, onDeleteThread, swipePreview)
