@@ -186,7 +186,8 @@ actual suspend fun getLoadedImage(file: CIFile?): Pair<ImageBitmap, ByteArray>? 
           return null
         }
       } else {
-        File(getAppFilePath(file.fileName)).readBytes()
+        // Forwarded photos keep their original name but are stored under a new path.
+        File(filePath).readBytes()
       }
       if (!isImageFile(data)) return null
       decodeSampledBitmapFromByteArray(data, 1000, 1000).asImageBitmap() to data
