@@ -937,10 +937,6 @@ class JmpClient(
         update(id) { it.copy(state = JmpText.State.FAILED) }
         val t = _texts.value.firstOrNull { it.id == id && it.out } ?: return
         if (t.thread == JmpAddress.SERVICE_THREAD) return   // JMP support is never "blocked"
-        if (t.media?.kind == JmpMedia.Kind.IMAGE) {
-            setReason(id, JmpSendFail.Reason(JmpSendFail.Kind.UPLOAD_FAILED, PHOTO_NOT_SENT))
-            return
-        }
         JmpSendFail.classify(condition, text, JmpLinePhone.receivedFromPhone(_texts.value))?.let { r -> setReason(id, r) }
     }
     private val _failReasons = MutableStateFlow(vault.failReasons())
@@ -1076,8 +1072,7 @@ class JmpClient(
 
     private fun markMediaFailed(id: String, kind: JmpSendFail.Kind, detail: String? = null) {
         update(id) { it.copy(state = JmpText.State.FAILED) }
-        val (k, d) = photoFailureDetail(id, kind, detail)
-        setReason(id, JmpSendFail.Reason(k, d))
+        setReason(id, JmpSendFail.Reason(kind, detail))
     }
 
     /** Returns true if the stanza (text or media) was handed to the transport. */
@@ -1101,15 +1096,8 @@ class JmpClient(
     }
 
     private fun mediaProblem(id: String, kind: JmpMedia.Kind) {
-        val detail = if (kind == JmpMedia.Kind.IMAGE) PHOTO_NOT_SENT else "Voice message not sent. Tap to try again."
+        val detail = if (kind == JmpMedia.Kind.IMAGE) "Photo not sent. Tap to try again." else "Voice message not sent. Tap to try again."
         setReason(id, JmpSendFail.Reason(JmpSendFail.Kind.UPLOAD_FAILED, detail))
-    }
-
-    /** Photo failures always use the retry line, including too-large and upload errors. Voice wording is unchanged. */
-    private fun photoFailureDetail(id: String, kind: JmpSendFail.Kind, detail: String?): Pair<JmpSendFail.Kind, String?> {
-        val media = _texts.value.firstOrNull { it.id == id }?.media
-        if (media?.kind != JmpMedia.Kind.IMAGE) return kind to detail
-        return JmpSendFail.Kind.UPLOAD_FAILED to PHOTO_NOT_SENT
     }
 
     private fun sendNowInner(t: JmpText): Boolean {
@@ -1127,7 +1115,7 @@ class JmpClient(
         var url = media.url
         if (media.kind == JmpMedia.Kind.IMAGE && url != null) {
             val local = media.localPath?.let { File(it) }
-            if (local != null && local.exists() && !JmpImagePrep.isJpeg(local)) url = null
+            if (local != null && local.exists() && JmpImagePrep.isReencodableImage(local)) url = null
         }
         var audioMime = media.mime
         if (media.kind == JmpMedia.Kind.AUDIO) {
@@ -1150,7 +1138,7 @@ class JmpClient(
         if (url == null) {
             var file = media.localPath?.let { File(it) }
             if (file == null || !file.exists() || file.length() <= 0L) { markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
-            if (media.kind == JmpMedia.Kind.IMAGE && !JmpImagePrep.isJpeg(file)) {
+            if (media.kind == JmpMedia.Kind.IMAGE && JmpImagePrep.isReencodableImage(file)) {
                 val fixed = JmpImagePrep.reencodeJpeg(file, mediaDir)
                 if (fixed == null) { markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
                 file = fixed.file
@@ -1403,7 +1391,6 @@ class JmpClient(
     }
 
     companion object { const val COMMAND_IQ_TIMEOUT_MS = 45_000L
-        const val PHOTO_NOT_SENT = "Photo didn't send. Tap to retry."
         const val RECONNECT_ONLINE_MS = 20_000L
         const val MAX_TEXTS = 5000
         /** 2.2.38: a text without a stanza id is the same text as one already saved if it has the same body from the same thread within this long. With an id, only the id counts. */

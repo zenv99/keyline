@@ -617,16 +617,6 @@ object JmpImagePrep {
         var current = scaleDown(oriented, maxDim)
         if (current !== oriented && oriented !== source) oriented.recycle()
         if (oriented !== source) source.recycle()
-
-        if (current.hasAlpha()) {
-            val flat = Bitmap.createBitmap(current.width, current.height, Bitmap.Config.ARGB_8888)
-            android.graphics.Canvas(flat).apply {
-                drawColor(android.graphics.Color.WHITE)
-                drawBitmap(current, 0f, 0f, null)
-            }
-            if (flat !== current) current.recycle()
-            current = flat
-        }
         val baos = ByteArrayOutputStream()
         var quality = 85
         var attempts = 0
@@ -694,6 +684,23 @@ object JmpImagePrep {
         val head = ByteArray(3)
         file.inputStream().use { if (it.read(head) < 3) return false }
         return head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() && head[2] == 0xFF.toByte()
+    }
+
+    /**
+     * True for a stored picture that is a known image format other than JPEG (PNG, GIF, WebP, BMP, HEIF/AVIF).
+     * Only these are re-encoded to JPEG before upload. Anything else is left alone, so the old checks
+     * (for example "too large") still decide, and random bytes are never turned into a picture.
+     */
+    fun isReencodableImage(file: File): Boolean {
+        if (!file.isFile || file.length() < 12L || isJpeg(file)) return false
+        val h = ByteArray(12)
+        file.inputStream().use { if (it.read(h) < 12) return false }
+        fun at(i: Int, str: String) = str.indices.all { h[i + it] == str[it].code.toByte() }
+        return (h[0] == 0x89.toByte() && at(1, "PNG")) ||
+            at(0, "GIF8") ||
+            (at(0, "RIFF") && at(8, "WEBP")) ||
+            (h[0] == 'B'.code.toByte() && h[1] == 'M'.code.toByte()) ||
+            (at(4, "ftyp") && String(h, 8, 4, Charsets.US_ASCII) in setOf("heic", "heix", "hevc", "heim", "heis", "mif1", "msf1", "avif", "avis"))
     }
 
     fun decodeBounded(file: File, maxDim: Int = 1024): Bitmap? {

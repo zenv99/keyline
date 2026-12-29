@@ -9,6 +9,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import kotlinx.coroutines.*
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -215,9 +216,9 @@ class KeylinePhotoSendTest {
         val t = e.client.texts.value.single { it.media?.kind == JmpMedia.Kind.IMAGE }
         assertTrue(e.tr.sentMedia.isEmpty())
         assertNotEquals(JmpText.State.SENT, state(e, t.id))
-        assertEquals("Photo didn't send. Tap to retry.", PhoneLinkCopy.blockedText(e.client.failReasons.value[t.id]!!))
+        assertEquals("Photo not sent. Tap to try again.", PhoneLinkCopy.blockedText(e.client.failReasons.value[t.id]!!))
         show(e)
-        rule.onAllNodesWithText("Photo didn't send. Tap to retry.", substring = true, useUnmergedTree = true).onFirst().assertIsDisplayed()
+        rule.onAllNodesWithText("Photo not sent. Tap to try again.", substring = true, useUnmergedTree = true).onFirst().assertIsDisplayed()
         rule.onNodeWithText(PhoneLinkCopy.TEXT_SENT, substring = true, useUnmergedTree = true).assertDoesNotExist()
         e.uploadFails = false
         e.client.retry(t.id)
@@ -231,5 +232,24 @@ class KeylinePhotoSendTest {
         val src = File("/var/tmp/keyline-photo/pc-android/src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkEntry.kt").readText()
         assertTrue(src.contains("JmpPhotoSend.sendInBackground(ctx, uri, jmp, thread, caption)"))
         assertFalse(src.contains("JmpPhotoSend.send(ctx, uri, jmp, thread, caption)"))
+    }
+
+    /** Robolectric has no HEIC decoder and no ImageDecoder, so check the fallback is wired in source. */
+    @Test fun unreadable_gallery_photo_falls_back_to_image_decoder() {
+        val src = File("/var/tmp/keyline-photo/pc-android/src/phonelink/kotlin/pc/android/phonelink/jmp/JmpMedia.kt").readText()
+        val prep = src.substring(src.indexOf("fun prepareFromUri("), src.indexOf("fun compressStripped("))
+        assertEquals("both BitmapFactory failure paths must try ImageDecoder", 2, Regex("decodeWithImageDecoder\\(context, uri, maxDim\\)").findAll(prep).count())
+        assertTrue(src.contains("ImageDecoder.createSource(context.contentResolver, uri)"))
+    }
+
+    @Test fun background_photo_send_queues_the_photo() {
+        val e = Env()
+        // Called by reflection so this test also compiles against the old code, where the method does not exist.
+        val bg = JmpPhotoSend::class.java.methods.firstOrNull { it.name == "sendInBackground" }
+        assertNotNull("photo send must run outside the screen scope (sendInBackground missing)", bg)
+        bg!!.invoke(JmpPhotoSend, act, content(encode(picture(200, 150), Bitmap.CompressFormat.JPEG)), e.client, thread, "", null)
+        val deadline = System.currentTimeMillis() + 10_000
+        while (e.tr.sentMedia.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(50)
+        assertJpegUpload(e)
     }
 }
