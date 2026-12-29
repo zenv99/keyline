@@ -392,11 +392,11 @@ object JmpRuntime {
         return kotlinx.coroutines.flow.combine(perLine) { arr -> arr.toMap() }
     }
 
-    /** 2.2.38: the Calls tab was viewed for ONE line: only that line's missed calls are seen. */
-    fun markCallsViewed(ctx: Context, lineId: String) { if (lines(ctx).any { it.id == lineId }) clientFor(ctx, lineId).markCallsViewed() }
-
     fun isAnyCallRinging(): Boolean =
         ringingLineId != null || clients.values.any { it.calls.call.value?.state == pc.android.phonelink.jmp.call.JmpCall.State.INCOMING }
+
+    /** 2.2.38: the Calls tab was viewed for ONE line: only that line's missed calls are seen. */
+    fun markCallsViewed(ctx: Context, lineId: String) { if (lines(ctx).any { it.id == lineId }) clientFor(ctx, lineId).markCallsViewed() }
 
     /** In-app sign-up: makes one Jabber account on a user tap, saves it in the active or new line vault and signs in. */
     fun signup(ctx: Context): JmpSignup = signup ?: synchronized(this) {
