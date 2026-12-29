@@ -98,7 +98,9 @@ object JmpTels {
     }
 
     /** Blocking; call off the main thread. */
+    @Volatile internal var fetchForTest: ((String) -> String)? = null
     fun fetchHtml(q: String, net: JmpNet, timeoutMs: Int = 20_000): String {
+        fetchForTest?.let { return it(q) }
         if (!fetchable(q)) return ""
         val proxy = if (net.viaTor) socksProxy(net.socksHost!!, net.socksPort) else Proxy.NO_PROXY
         val c = URL(url(q)).openConnection(proxy) as HttpURLConnection

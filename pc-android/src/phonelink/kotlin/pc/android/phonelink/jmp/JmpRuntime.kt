@@ -32,6 +32,9 @@ object JmpRuntime {
     @Volatile private var multiVault: JmpMultiVault? = null
     @Volatile private var activeId: String = JmpMultiVault.PRIMARY_ID
     @Volatile private var signup: JmpSignup? = null
+    @Volatile internal var transportFactoryForTest: ((String) -> JmpTransport)? = null
+    @Volatile internal var extraLineRegistrarForTest: JmpRegistrar? = null
+    private var extraVault: JmpVault? = null
     @Volatile private var netCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var alarmReceiver: BroadcastReceiver? = null
     @Volatile private var lastRadioWakeMs = 0L
@@ -103,6 +106,7 @@ object JmpRuntime {
     }
 
     internal fun resetForTest() {
+        extraVault = null
         clients.clear()
         multiVault = null
         activeId = JmpMultiVault.PRIMARY_ID
@@ -129,7 +133,7 @@ object JmpRuntime {
         val app = ctx.applicationContext
         val license = PhoneLinkStores.of(app).license
         val v = vault(app).vaultFor(lineId)
-        return JmpClient(SmackJmpTransport(app), v, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO, licensed = { license.isActive }).also { c ->
+        return JmpClient(transportFactoryForTest?.invoke(lineId) ?: SmackJmpTransport(app), v, CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO, licensed = { license.isActive }).also { c ->
             // 2.2.32: refuse SMS from a line with no phone number (never a fake "sent").
             c.phoneNumberOk = { hasPhoneNumber(app, lineId) }
             // Stop sharing: after a sign-in with the new password worked, the line list gets it too (list first, then the line's vault).
@@ -360,6 +364,13 @@ object JmpRuntime {
     }
 
     fun removeLine(ctx: Context, lineId: String) {
+        val stagingDir = File(File(ctx.applicationContext.noBackupFilesDir, "jmp"), "extra-line-signup")
+        if (stagingDir.exists()) {
+            val staging = extraSignupVault(ctx)
+            val removed = vault(ctx).lines().firstOrNull { it.id == lineId }
+            val staged = staging.account()
+            if (removed != null && staged != null && removed.account.bareJid.equals(staged.bareJid, ignoreCase = true)) staging.clear()
+        }
         clients.remove(lineId)?.signOut()
         noteRingEnd(lineId)
         vault(ctx).removeLine(lineId)
@@ -392,6 +403,77 @@ object JmpRuntime {
 
     /** 2.2.38: the Calls tab was viewed for ONE line: only that line's missed calls are seen. */
     fun markCallsViewed(ctx: Context, lineId: String) { if (lines(ctx).any { it.id == lineId }) clientFor(ctx, lineId).markCallsViewed() }
+
+    private fun extraSignupVault(ctx: Context): JmpVault {
+        val app = ctx.applicationContext
+        return extraVault ?: JmpVault(File(File(app.noBackupFilesDir, "jmp"), "extra-line-signup"), jmpWrapperFactory(app)).also { extraVault = it }
+    }
+
+    /**
+     * JMP requires a separate Jabber connection for an additional line; the parent's extra-line code links it to the same balance.
+     * Created automatically and saved encrypted. The existing lines, their sign-ins and the selected line stay unchanged.
+     * An unfinished extra line is reused on retry. Blocking: call off the main thread.
+     */
+    private val extraLineLock = Any()
+
+    fun prepareExtraLine(ctx: Context, parentId: String): JmpLine? = synchronized(extraLineLock) {
+        val app = ctx.applicationContext
+        val v = vault(app)
+        val parent = v.lines().firstOrNull { it.id == parentId } ?: return null
+        val staging = extraSignupVault(app)
+        fun attach(a: JmpAccount): JmpLine {
+            val existing = v.lines().firstOrNull { it.account.bareJid.equals(a.bareJid, ignoreCase = true) }
+            if (existing != null) {
+                check(existing.id != parent.id && !hasPhoneNumber(app, existing.id)) { "Extra line must be separate" }
+                return existing
+            }
+            check(v.lines().isNotEmpty()) { "Existing line missing" }
+            val line = v.addLine(a, replaceExisting = false, keepSaved = true)
+            v.setOriginIfUnknown(line.id, JmpMultiVault.ORIGIN_CREATED)
+            v.setPhoneMark(line.id, JmpMultiVault.MARK_PENDING)
+            linesVersion.value = linesVersion.value + 1
+            phoneStateVersion.value = phoneStateVersion.value + 1
+            return line
+        }
+        staging.account()?.let { a ->
+            val existing = v.lines().firstOrNull { it.account.bareJid.equals(a.bareJid, ignoreCase = true) }
+            if (existing != null && hasPhoneNumber(app, existing.id)) {
+                staging.clear()
+            } else {
+                val line = attach(a)
+                connectExtra(app, line.id, parentId)
+                return line
+            }
+        }
+        var created: JmpLine? = null
+        val parentClient = clientFor(app, parentId)
+        val creator = JmpSignup(
+            extraLineRegistrarForTest ?: SmackJmpRegistrar(app), staging,
+            signIn = { a ->
+                staging.saveAccount(a)
+                created = attach(a)
+            },
+            net = { parentClient.net },
+        )
+        creator.run()
+        val line = created ?: return null
+        connectExtra(app, line.id, parentId)
+        return line
+    }
+
+    private fun connectExtra(ctx: Context, lineId: String, parentId: String) {
+        val c = clientFor(ctx, lineId)
+        wireClient(c, lineId)
+        c.start(clientFor(ctx, parentId).net)
+    }
+
+    /** The additional line finished or was removed: the next additional line needs its own connection. */
+    fun finishExtraLine(ctx: Context, lineId: String): Unit = synchronized(extraLineLock) {
+        val staging = extraSignupVault(ctx.applicationContext)
+        val a = staging.account()
+        val line = vault(ctx).lines().firstOrNull { it.id == lineId }
+        if (a != null && (line == null || line.account.bareJid.equals(a.bareJid, ignoreCase = true))) staging.clear()
+    }
 
     /** In-app sign-up: makes one Jabber account on a user tap, saves it in the active or new line vault and signs in. */
     fun signup(ctx: Context): JmpSignup = signup ?: synchronized(this) {

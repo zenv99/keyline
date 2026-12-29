@@ -737,7 +737,8 @@ fun MoveNumberScreen(onBack: () -> Unit, initialFrom: MoveFrom = MoveFrom.DEFAUL
     onGetNumber: (() -> Unit)? = null,
     /** 2.2.33 HOSS P0-5.1: true while the line is still signing in; false + can't start = not connected. */
     moveConnecting: Boolean = false,
-    onRetryConnect: (() -> Unit)? = null) {
+    onRetryConnect: (() -> Unit)? = null,
+    pickedNumber: String? = null) {
     var fromName by rememberSaveable { mutableStateOf(initialFrom.name) }
     val from = MoveFrom.valueOf(fromName)
     // 2.2.38: "Start the move" first shows the two choices. Nothing goes to JMP until a choice is made and JMP's form is sent.
@@ -749,6 +750,8 @@ fun MoveNumberScreen(onBack: () -> Unit, initialFrom: MoveFrom = MoveFrom.DEFAUL
     ) {
         Header(PhoneLinkCopy.MOVE_TITLE, "kl-pl-move", onBack)
         No911Notice()
+        if (!pickedNumber.isNullOrBlank()) Text("Selected: " + pickedNumber, color = KeylineColors.Accent, fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-move-selected"))
         Body(PhoneLinkCopy.MOVE_INTRO)
         Text(PhoneLinkCopy.MOVE_WHERE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         MoveFromChips(from) { fromName = it.name }

@@ -76,6 +76,7 @@ fun JmpPickNumberScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         JmpTop(PhoneLinkCopy.PICK_TITLE, "kl-pick", onBack)
+        if (extraLine) Small(PhoneLinkCopy.EXTRA_LINE_NOTE, "kl-pick-extra-line-note")
         OutlinedTextField(
             value = query, onValueChange = { query = it.take(40) }, label = { Text(PhoneLinkCopy.PICK_HINT) }, singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("kl-pick-search"), shape = RoundedCornerShape(16.dp),
