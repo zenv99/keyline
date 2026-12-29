@@ -268,15 +268,17 @@ class Keyline238HossFixesTest {
                     TabsFixture.texts, TabsFixture.marks, TabsFixture.calls, 0, 0, {}, {}, { viewed += it }, null, setup = { Box(Modifier.fillMaxSize()) })
             }
         }
-        rule.waitForIdle(); assertEquals(listOf<String?>("l1"), viewed)
+        // The badge fix may report the shown line again (resume, call list change); every report must name the shown line.
+        rule.waitForIdle(); assertTrue(viewed.isNotEmpty()); assertEquals(setOf<String?>("l1"), viewed.toSet())
         rule.onNodeWithTag("kl-pt-line-l2").performClick(); rule.waitForIdle()
-        assertEquals(listOf<String?>("l1", "l2"), viewed)
+        assertEquals("l2", viewed.last()); val afterL2 = viewed.size
         rule.onNodeWithTag("kl-pt-tab-texts").performClick(); rule.waitForIdle()
-        assertEquals("the Texts tab views nothing", 2, viewed.size)
+        assertEquals("the Texts tab views nothing", afterL2, viewed.size)
         rule.onNodeWithTag("kl-pt-line-l1").performClick(); rule.waitForIdle()
-        assertEquals("still on Texts", 2, viewed.size)
+        assertEquals("still on Texts", afterL2, viewed.size)
         rule.onNodeWithTag("kl-pt-tab-calls").performClick(); rule.waitForIdle()
-        assertEquals(listOf<String?>("l1", "l2", "l1"), viewed)
+        assertTrue(viewed.size > afterL2); assertEquals("l1", viewed.last())
+        assertEquals(setOf<String?>("l1", "l2"), viewed.toSet())
     }
 
     @Test fun fix5_the_runtime_has_no_mark_all_and_the_host_marks_the_shown_line() {
@@ -284,7 +286,7 @@ class Keyline238HossFixesTest {
         assertFalse(rt.contains("markAllCallsViewed")); assertTrue(rt.contains("fun markCallsViewed(ctx: Context, lineId: String)"))
         val e = src("src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkEntry.kt")
         assertFalse(e.contains("markAllCallsViewed")); assertTrue(e.contains("JmpRuntime.markCallsViewed(ctx, id)")); assertTrue(e.contains("onCallsViewed = { shown -> (shown ?: activeLine?.id)"))
-        assertTrue(src("src/phonelink/kotlin/pc/android/phonelink/PhoneLinkTabs.kt").contains("LaunchedEffect(shownLine) { onCallsViewed(shownLine) }"))
+        assertTrue(src("src/phonelink/kotlin/pc/android/phonelink/PhoneLinkTabs.kt").contains("LaunchedEffect(shownLine, calls.size, calls.lastOrNull()) { callsViewed(shownLine) }"))
     }
 
     // ================================================================ 6. read marks under one lock
@@ -312,7 +314,9 @@ class Keyline238HossFixesTest {
         val c = src("src/phonelink/kotlin/pc/android/phonelink/jmp/JmpClient.kt")
         val mr = c.substringAfter("fun markRead(thread: String) {").substringBefore("/** 2.2.38: call history")
         assertTrue(mr.contains("synchronized(lock) {")); assertTrue(mr.indexOf("synchronized(lock)") < mr.indexOf("vault.saveReadMarks(m)"))
-        assertTrue("the notification callback runs after the lock is released", mr.contains("        }\n        runCatching { onThreadRead?.invoke(thread) }"))
+        assertTrue("the notification callback runs after the lock is released", mr.contains("        }\n        clearThreadNotification(thread)"))
+        val ct = c.substringAfter("private fun clearThreadNotification(thread: String) {").substringBefore("\n    }")
+        assertTrue(ct.contains("callback(thread)"))
         val cv = c.substringAfter("fun markCallsViewed() {").substringBefore("private fun recordCall")
         assertTrue(cv.contains("synchronized(lock) {")); assertTrue(cv.indexOf("synchronized(lock)") < cv.indexOf("vault.saveReadMarks(m)"))
     }
