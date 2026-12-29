@@ -307,7 +307,8 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     mediaDir: java.io.File? = null,
     onDeleteText: ((JmpText) -> Unit)? = null,
     swipePreview: androidx.compose.material3.SwipeToDismissBoxValue? = null,
-    onSendCapturedPhoto: ((java.io.File, String) -> Unit)? = null) {
+    onSendCapturedPhoto: ((java.io.File, String) -> Unit)? = null,
+    onSendFile: ((android.net.Uri, String, (String?) -> Unit) -> Unit)? = null) {
     val ctx = LocalContext.current
     val isGroup = pc.android.phonelink.jmp.JmpGroupThread.isGroup(thread)
     val list = remember(texts, thread) { texts.filter { it.thread == thread }.sortedBy { it.atMs } }
@@ -326,6 +327,19 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
             val caption = msg.trim()
             onSendImage(uri, caption)
             msg = ""
+        }
+    }
+    var fileError by remember(thread) { mutableStateOf<String?>(null) }
+    val filePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null && onSendFile != null) {
+            val caption = msg.trim()
+            fileError = null
+            onSendFile(uri, caption) { error ->
+                fileError = error
+                if (error == null && msg.trim() == caption) msg = ""
+            }
         }
     }
     val takePhoto = rememberJmpCamera(thread) { file, uri ->
@@ -399,7 +413,10 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
             val lastOut = newestOutgoing(list, hiddenCaptions)!!
             // 2.2.38: the refused text's reason replaces the generic banner.
             val why = failReasons[lastOut.id] ?: captionRecordOf(list, lastOut.id)?.takeIf { it.id in hiddenCaptions && it.state == JmpText.State.FAILED }?.let { failReasons[it.id] }
-            Text(why?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED_BANNER, color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-send-failed"))
+            Text(
+                if (lastOut.media?.kind == JmpMedia.Kind.FILE && lastOut.state == JmpText.State.FAILED) pc.android.phonelink.jmp.JmpFiles.SEND_FAILED
+                else why?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED_BANNER,
+                color = KeylineColors.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-send-failed"))
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(shown, key = { (if (it.out) "o" else "i") + it.id }) { t ->
@@ -428,6 +445,9 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                                 onLoadMedia = { onLoadMedia?.invoke(t.id) },
                                 onSaveMedia = onSaveMedia?.let { fn -> { fn(t) } },
                                 onShareMedia = onShareMedia?.let { fn -> { fn(t) } },
+                                onRetryFile = if (!noNumber && t.out && t.media.kind == JmpMedia.Kind.FILE &&
+                                    (t.state == JmpText.State.FAILED || (t.state == JmpText.State.SENDING && failReasons[t.id] != null)))
+                                    ({ onRetry(t.id) }) else null,
                             )
                         }
                         if (t.body.isNotBlank() && t.body != t.media?.url) {
@@ -449,7 +469,17 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                             failedCaption != null -> (failReasons[failedCaption.id]?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED) to ("kl-jmp-caption-failed-" + t.id)
                             else -> null
                         }
-                        if (failLine == null) Text(statusLabel,
+                        val fileFailed = t.out && t.media?.kind == JmpMedia.Kind.FILE && failLine != null && failLine.second != "kl-jmp-caption-failed-" + t.id
+                        if (fileFailed) {
+                            val why = failReasons[t.id]
+                            if (why?.kind == pc.android.phonelink.jmp.JmpSendFail.Kind.MEDIA_TOO_LARGE) {
+                                Text(why.jmpText ?: PhoneLinkCopy.FAIL_MEDIA_TOO_LARGE, color = KeylineColors.Red, fontSize = 11.sp,
+                                    modifier = Modifier.align(Alignment.End))
+                            }
+                            Text(pc.android.phonelink.jmp.JmpFiles.SEND_FAILED, color = KeylineColors.Red, fontSize = 11.sp,
+                                modifier = Modifier.align(Alignment.End).clickable(enabled = !noNumber) { onRetry(t.id) }
+                                    .testTag("kl-jmp-fail-reason-" + t.id))
+                        } else if (failLine == null) Text(statusLabel,
                             color = KeylineColors.Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.End).testTag("kl-jmp-status-" + t.id))
                         else Text(failLine.first + " · " + timeOf(t.atMs),
                             color = KeylineColors.Red, fontSize = 11.sp, modifier = Modifier.align(Alignment.End).testTag(failLine.second))
@@ -466,7 +496,16 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
         if (isGroup) {
             Text(PhoneLinkCopy.GROUP_READ_ONLY, color = KeylineColors.Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp).testTag("kl-jmp-group-readonly"))
         } else if (thread != JmpAddress.SERVICE_THREAD && !noNumber) {
+            fileError?.let { error ->
+                Text(error, color = KeylineColors.Red, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp).testTag("kl-jmp-file-error"))
+            }
             JmpComposeBar(
+                onPickFile = onSendFile?.let { ({
+                    fileError = null
+                    try { filePicker.launch(arrayOf("*/*")) }
+                    catch (_: Exception) { fileError = "Couldn't open files." }
+                }) },
                 msg = msg,
                 onMsgChange = { msg = it },
                 onSendText = { if (msg.isNotBlank()) { onSend(msg); msg = "" } },

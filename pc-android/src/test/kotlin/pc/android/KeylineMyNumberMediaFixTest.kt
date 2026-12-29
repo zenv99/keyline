@@ -103,6 +103,8 @@ class KeylineMyNumberMediaFixTest {
                 uploaded += contentType to file.readBytes()
                 if (failure.getAndSet(false)) throw java.io.IOException("network dropped")
             }
+            override fun downloadFile(url: String, destFile: File, maxBytes: Long, net: JmpNet): Downloaded =
+                download(url, destFile, maxBytes, net)
             override fun download(url: String, destFile: File, maxBytes: Long, net: JmpNet): Downloaded {
                 destFile.parentFile?.mkdirs()
                 destFile.writeBytes(androidVoice())

@@ -333,6 +333,7 @@ internal fun JmpMediaBubble(
     onLoadMedia: () -> Unit,
     onSaveMedia: (() -> Unit)?,
     onShareMedia: (() -> Unit)?,
+    onRetryFile: (() -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("kl-jmp-media-" + text.id)) {
         if (media.kind == JmpMedia.Kind.VOICEMAIL) {
@@ -346,6 +347,9 @@ internal fun JmpMediaBubble(
         }
         val localFile = remember(media.localPath) { media.localPath?.let { File(it) }?.takeIf { it.exists() } }
         when {
+            media.kind == JmpMedia.Kind.FILE -> {
+                JmpFileChip(text, media, isDownloading, isTrusted, onLoadMedia, onRetryFile)
+            }
             localFile != null && media.kind == JmpMedia.Kind.IMAGE -> {
                 val cacheKey = remember(localFile.absolutePath) { localFile.absolutePath + "|1024" }
                 val bmp by produceState<ImageBitmap?>(initialValue = JmpImageBitmapCache.get(cacheKey), key1 = cacheKey) {
@@ -576,6 +580,7 @@ internal fun JmpComposeBar(
     mediaDir: File,
     focusTick: Int = 0,
     onTakePhoto: (() -> Unit)? = null,
+    onPickFile: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val dens = LocalDensity.current
@@ -702,7 +707,7 @@ internal fun JmpComposeBar(
                         }
                     } else {
                         if (onPickPhoto != null) {
-                            if (onTakePhoto == null) {
+                            if (onTakePhoto == null && onPickFile == null) {
                                 IconButton(onClick = onPickPhoto, modifier = Modifier.size(44.dp).testTag("kl-jmp-attach-photo")) {
                                     Text("+", color = KeylineColors.Accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -713,7 +718,7 @@ internal fun JmpComposeBar(
                                         Text("+", color = KeylineColors.Accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                                     }
                                     DropdownMenu(expanded = attachOpen, onDismissRequest = { attachOpen = false }) {
-                                        DropdownMenuItem(
+                                        if (onTakePhoto != null) DropdownMenuItem(
                                             text = { Text("Take photo") },
                                             onClick = { attachOpen = false; onTakePhoto() },
                                             modifier = Modifier.testTag("kl-jmp-take-photo"),
@@ -722,6 +727,16 @@ internal fun JmpComposeBar(
                                             text = { Text("Gallery") },
                                             onClick = { attachOpen = false; onPickPhoto() },
                                             modifier = Modifier.testTag("kl-jmp-gallery-photo"),
+                                        )
+                                        if (onPickFile != null) DropdownMenuItem(
+                                            text = {
+                                                Column {
+                                                    Text("File")
+                                                    Text("Up to 10 MB", color = KeylineColors.Muted, fontSize = 12.sp)
+                                                }
+                                            },
+                                            onClick = { attachOpen = false; onPickFile() },
+                                            modifier = Modifier.testTag("kl-jmp-attach-file"),
                                         )
                                     }
                                 }

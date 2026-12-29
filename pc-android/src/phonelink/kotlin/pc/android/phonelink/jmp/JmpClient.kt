@@ -870,7 +870,8 @@ class JmpClient(
         JmpAddress.threadFor(fromJid) ?: return
         lastTrafficMs = clock()
         update(receiptId) {
-            if (it.out && (it.state == JmpText.State.SENDING || it.state == JmpText.State.SENT)) it.copy(state = JmpText.State.DELIVERED) else it
+            if (it.out && (it.state == JmpText.State.SENDING || it.state == JmpText.State.SENT) &&
+                (it.media?.kind != JmpMedia.Kind.FILE || JmpMediaPolicy.isHttpsUrl(it.media.url))) it.copy(state = JmpText.State.DELIVERED) else it
         }
     }
 
@@ -929,7 +930,11 @@ class JmpClient(
         runCatching { transport.disconnect() }; onDisconnected(null); return false
     }
 
-    override fun onAcked(stanzaId: String) = update(stanzaId) { if (it.state == JmpText.State.SENDING) it.copy(state = JmpText.State.SENT) else it }
+    override fun onAcked(stanzaId: String) = update(stanzaId) {
+        if (it.state == JmpText.State.SENDING &&
+            (it.media?.kind != JmpMedia.Kind.FILE || (JmpMediaPolicy.isHttpsUrl(it.media.url) && !_failReasons.value.containsKey(it.id))))
+            it.copy(state = JmpText.State.SENT) else it
+    }
     override fun onSendError(stanzaId: String, condition: String?) = markFailed(stanzaId, condition, null)
 
     /** 2.2.38: marks a text FAILED and keeps JMP's reason (see [JmpSendFail]) so the thread can show it in plain words. */
@@ -1018,6 +1023,29 @@ class JmpClient(
         return t
     }
 
+    internal fun knownFileLimit(): Long {
+        val domain = vault.account()?.domain
+        val cached = cachedUpload
+        val server = if (cached != null && cached.first == domain) cached.second?.maxFileSize else null
+        return if (server != null && server > 0L) minOf(JmpFiles.MAX_BYTES, server) else JmpFiles.MAX_BYTES
+    }
+
+    fun sendFile(number: String, localFile: File, name: String, mime: String, caption: String = ""): JmpText? {
+        if (!phoneNumberOk()) return null
+        val n = JmpAddress.normalize(number) ?: return null
+        if (!localFile.isFile || localFile.length() <= 0L) return null
+        val limit = knownFileLimit()
+        if (localFile.length() > limit) throw JmpFiles.FileProblem(JmpFiles.tooLarge(limit))
+        val info = JmpFiles.identify(name, mime, localFile)
+        val media = JmpMedia(kind = JmpMedia.Kind.FILE, mime = info.mime, localPath = localFile.absolutePath,
+            sizeBytes = localFile.length(), name = info.name)
+        val t = JmpText(newId(), n, true, caption.trim(), clock(), JmpText.State.SENDING, media)
+        if (!add(t)) return null
+        if (transport.connected) scope.launch(io) { sendNow(t) }
+        else markMediaFailed(t.id, JmpSendFail.Kind.UPLOAD_FAILED, JmpFiles.SEND_FAILED)
+        return t
+    }
+
     /** 2.2.41: downloads an incoming media attachment over HTTPS + Tor/proxy. Untrusted hosts require allowUntrusted=true. */
     fun downloadMedia(textId: String, allowUntrusted: Boolean = false) { scope.launch(io) { downloadMediaSync(textId, allowUntrusted) } }
 
@@ -1036,6 +1064,46 @@ class JmpClient(
         return try {
             val ext = when (media.kind) { JmpMedia.Kind.IMAGE -> "img"; JmpMedia.Kind.AUDIO, JmpMedia.Kind.VOICEMAIL -> "aud"; JmpMedia.Kind.FILE -> "bin" }
             val dest = File(mediaDir, "dl_" + textId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(36) + "." + ext)
+            if (media.kind == JmpMedia.Kind.FILE) {
+                mediaDir.mkdirs()
+                val fileDest = File(mediaDir, "dl_file_" + java.util.UUID.randomUUID().toString() + ".tmp")
+                try {
+                    val dl = mediaHttp.downloadFile(url, fileDest, JmpMediaPolicy.MAX_DOWNLOAD_BYTES, net)
+                    // Keep existing photo and voice-note previews when the URL does not reveal the media type.
+                    val head = JmpFiles.head(dl.file)
+                    val sniffed = JmpMediaPolicy.sniffMime(head)
+                    val brand = if (head.size >= 12 && String(head, 4, 4, Charsets.US_ASCII) == "ftyp")
+                        String(head, 8, 4, Charsets.US_ASCII) else ""
+                    val heif = brand in setOf("heic", "heix", "hevc", "heim", "heis", "mif1", "msf1", "avif")
+                    val extName = JmpFiles.extension(JmpFiles.display(media).name)
+                    val mediaKind = when {
+                        sniffed == null -> null
+                        sniffed == "audio/mp4" ->
+                            if (!heif && (extName.isEmpty() || extName in setOf("mp4", "3gp")) && JmpAudioFormat.isAudioOnlyMp4(dl.file))
+                                JmpMedia.Kind.AUDIO else null
+                        extName.isNotEmpty() -> null
+                        sniffed.startsWith("image/") -> JmpMedia.Kind.IMAGE
+                        sniffed.startsWith("audio/") -> JmpMedia.Kind.AUDIO
+                        else -> null
+                    }
+                    val resolved = if (mediaKind != null && dl.file.renameTo(dest)) {
+                        media.copy(kind = mediaKind, localPath = dest.absolutePath, mime = sniffed, sizeBytes = dl.sizeBytes)
+                    } else JmpFiles.downloaded(media, dl, mediaDir, textId)
+                    try {
+                        synchronized(lock) { updateAny(textId) { cur -> if (cur == item) cur.copy(media = resolved) else cur } }
+                    } catch (e: Exception) {
+                        resolved.localPath?.let { JmpFiles.discard(File(it)) }
+                        throw e
+                    }
+                    if (_texts.value.none { it.media?.localPath == resolved.localPath }) {
+                        resolved.localPath?.let { JmpFiles.discard(File(it)) }
+                        return false
+                    }
+                    return true
+                } finally {
+                    if (fileDest.exists()) fileDest.delete()
+                }
+            }
             val dl = mediaHttp.download(url, dest, JmpMediaPolicy.MAX_DOWNLOAD_BYTES, net)
             val audioOnly = dl.mime == "audio/mp4" && JmpAudioFormat.isAudioOnlyMp4(dl.file)
             val resolvedKind = when {
@@ -1096,6 +1164,10 @@ class JmpClient(
     }
 
     private fun mediaProblem(id: String, kind: JmpMedia.Kind) {
+        if (kind == JmpMedia.Kind.FILE) {
+            markMediaFailed(id, JmpSendFail.Kind.UPLOAD_FAILED, JmpFiles.SEND_FAILED)
+            return
+        }
         val detail = if (kind == JmpMedia.Kind.IMAGE) "Photo not sent. Tap to try again." else "Voice message not sent. Tap to try again."
         setReason(id, JmpSendFail.Reason(JmpSendFail.Kind.UPLOAD_FAILED, detail))
     }
@@ -1135,19 +1207,33 @@ class JmpClient(
             val file = media.localPath?.let { File(it) }
             if (file == null || !file.exists() || file.length() <= 0L) { markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
             val size = file.length()
-            val maxMms = if (media.kind == JmpMedia.Kind.IMAGE) JmpMediaPolicy.MAX_MMS_IMAGE_BYTES.toLong() else JmpMediaPolicy.MAX_MMS_AUDIO_BYTES.toLong()
-            if (size > maxMms) { markMediaFailed(cur.id, JmpSendFail.Kind.MEDIA_TOO_LARGE); return false }
+            val maxMms = when (media.kind) {
+                JmpMedia.Kind.IMAGE -> JmpMediaPolicy.MAX_MMS_IMAGE_BYTES.toLong()
+                JmpMedia.Kind.FILE -> JmpFiles.MAX_BYTES
+                else -> JmpMediaPolicy.MAX_MMS_AUDIO_BYTES.toLong()
+            }
+            if (size > maxMms) {
+                markMediaFailed(cur.id, JmpSendFail.Kind.MEDIA_TOO_LARGE,
+                    if (media.kind == JmpMedia.Kind.FILE) JmpFiles.tooLarge(maxMms) else null)
+                return false
+            }
             val svc = discoverUploadService()
             if (svc == null) {
                 if (!transport.connected) { mediaProblem(cur.id, media.kind); return false }
                 markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_UNSUPPORTED)
                 return false
             }
-            if (svc.maxFileSize != null && size > svc.maxFileSize) { markMediaFailed(cur.id, JmpSendFail.Kind.MEDIA_TOO_LARGE); return false }
-            val mime = (if (media.kind == JmpMedia.Kind.AUDIO) audioMime else media.mime) ?: if (media.kind == JmpMedia.Kind.IMAGE) "image/jpeg" else "audio/mp4"
+            if (svc.maxFileSize != null && size > svc.maxFileSize) {
+                markMediaFailed(cur.id, JmpSendFail.Kind.MEDIA_TOO_LARGE,
+                    if (media.kind == JmpMedia.Kind.FILE) JmpFiles.tooLarge(svc.maxFileSize) else null)
+                return false
+            }
+            val mime = if (media.kind == JmpMedia.Kind.FILE) JmpFiles.identify(media.name ?: file.name, media.mime, file).mime
+                else (if (media.kind == JmpMedia.Kind.AUDIO) audioMime else media.mime) ?: if (media.kind == JmpMedia.Kind.IMAGE) "image/jpeg" else "audio/mp4"
             val ext = when (mime) { "image/jpeg" -> "jpg"; "image/png" -> "png"; "audio/mp4", "audio/x-m4a" -> "m4a"; "audio/mpeg" -> "mp3"; "audio/amr" -> "amr"; "audio/ogg" -> "ogg"; "audio/wav" -> "wav"; "audio/aac" -> "aac"; else -> "bin" }
+            val uploadName = if (media.kind == JmpMedia.Kind.FILE) JmpFiles.uploadName(media.copy(mime = mime), file) else "media." + ext
             val slot = try {
-                val xml = transport.iq(svc.jid, "get", JmpHttpUpload.buildSlotRequest("media." + ext, size, mime), 20_000)
+                val xml = transport.iq(svc.jid, "get", JmpHttpUpload.buildSlotRequest(uploadName, size, mime), 20_000)
                 JmpHttpUpload.parseSlot(xml) ?: run { markMediaFailed(cur.id, JmpSendFail.Kind.UPLOAD_FAILED); return false }
             } catch (e: JmpIqException) {
                 val kind = if (e.condition == "not-acceptable" || e.condition == "resource-constraint") JmpSendFail.Kind.MEDIA_TOO_LARGE else JmpSendFail.Kind.UPLOAD_FAILED

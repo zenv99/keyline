@@ -347,7 +347,11 @@ object JmpHttpUpload {
     }
 
     fun buildSlotRequest(filename: String, size: Long, contentType: String): String {
-        val safeName = filename.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "file.bin" }.take(64)
+        val cleanedName = filename.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "file.bin" }
+        val ext = JmpFiles.extension(cleanedName)
+        val safeName = if (cleanedName.length > 64 && ext.isNotEmpty())
+            cleanedName.substringBeforeLast('.').take(64 - ext.length - 1) + cleanedName.substring(cleanedName.lastIndexOf('.'))
+        else cleanedName.take(64)
         val safeType = contentType.replace(Regex("[^A-Za-z0-9/+.; =-]"), "").ifBlank { "application/octet-stream" }
         return "<request xmlns='$NS_UPLOAD' filename='" + safeName + "' size='" + size + "' content-type='" + safeType + "'/>"
     }
@@ -513,7 +517,13 @@ open class JmpMediaHttp(
 
     data class Downloaded(val file: File, val mime: String, val sizeBytes: Long)
 
-    open fun download(url: String, destFile: File, maxBytes: Long = JmpMediaPolicy.MAX_DOWNLOAD_BYTES, net: JmpNet): Downloaded {
+    open fun download(url: String, destFile: File, maxBytes: Long = JmpMediaPolicy.MAX_DOWNLOAD_BYTES, net: JmpNet): Downloaded =
+        downloadContent(url, destFile, maxBytes, net, anyFile = false)
+
+    open fun downloadFile(url: String, destFile: File, maxBytes: Long = JmpMediaPolicy.MAX_DOWNLOAD_BYTES, net: JmpNet): Downloaded =
+        downloadContent(url, destFile, maxBytes, net, anyFile = true)
+
+    private fun downloadContent(url: String, destFile: File, maxBytes: Long, net: JmpNet, anyFile: Boolean): Downloaded {
         if (!JmpMediaPolicy.isHttpsUrl(url)) throw UnsafeMediaException("HTTPS required")
         val client = clientFor(net)
         var currentUrl = url
@@ -552,8 +562,9 @@ open class JmpMediaHttp(
                             }
                         }
                     }
-                    val sniffed = JmpMediaPolicy.sniffMime(head.toByteArray())
-                    if (sniffed == null || !JmpMediaPolicy.isSafeDisplayMime(sniffed)) {
+                    val sniffed = if (anyFile) (JmpFiles.normalizeMime(resp.header("Content-Type")) ?: JmpFiles.OCTET)
+                        else JmpMediaPolicy.sniffMime(head.toByteArray())
+                    if (sniffed == null || (!anyFile && !JmpMediaPolicy.isSafeDisplayMime(sniffed))) {
                         tmp.delete()
                         throw UnsafeMediaException("unsupported file type")
                     }

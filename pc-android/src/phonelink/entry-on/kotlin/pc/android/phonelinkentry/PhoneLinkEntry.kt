@@ -496,6 +496,22 @@ object PhoneLinkEntry {
                             pc.android.phonelink.JmpPhotoSend.toast(ctx, pc.android.phonelink.JmpPhotoSend.PHOTO_FAILED)
                         }
                     },
+                    onSendFile = { uri, caption, done ->
+                        val targetThread = thread
+                        val targetClient = jmp
+                        scope.launch {
+                            val error = try {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    pc.android.phonelink.JmpFileSend.send(ctx, uri, targetClient, targetThread, caption)
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                pc.android.phonelink.jmp.JmpFiles.READ_FAILED
+                            }
+                            done(error)
+                        }
+                    },
                     onSendVoice = { file, dur ->
                         val queued = try {
                             jmp.sendMedia(thread, file, "audio/mp4", pc.android.phonelink.jmp.JmpMedia.Kind.AUDIO, durationMs = dur)

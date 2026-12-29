@@ -96,6 +96,8 @@ class Keyline241MediaTest {
             if (failUploadIo) { failUploadIo = false; throw java.io.IOException("network dropped") }
             failUploadCode?.let { throw HttpStatusException(it, "HTTP $it") }
         }
+        override fun downloadFile(url: String, destFile: File, maxBytes: Long, net: JmpNet): Downloaded =
+            download(url, destFile, maxBytes, net)
         override fun download(url: String, destFile: File, maxBytes: Long, net: JmpNet): Downloaded {
             downloads += url
             destFile.parentFile?.mkdirs()
