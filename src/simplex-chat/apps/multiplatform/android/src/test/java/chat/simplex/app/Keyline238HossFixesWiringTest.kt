@@ -17,7 +17,7 @@ class Keyline238HossFixesWiringTest {
     val e = entry
     assertTrue(e.contains("PhoneLinkLanding.startScreen(valid, runCatching { JmpRuntime.anyPhoneNumber(ctx) }.getOrDefault(false), PhoneLinkLanding.hasPendingOrder(gn))"))
     assertTrue(e.contains("pc.android.phonelink.PendingOrderUi(gn.pretty, gn.step == GetNumberStep.DONE) { screen = 10 }"))
-    assertTrue(e.contains("onAddNumber = { if (!PhoneLinkLanding.hasPendingOrder(gn)) clearGn(); screen = 10 }"))
+    assertTrue(e.contains("onAddNumber = { openAddNumber { if (!PhoneLinkLanding.hasPendingOrder(gn)) clearGn(); screen = 10 } }"))
   }
 
   @Test fun calls_viewed_marks_only_the_shown_line() {
