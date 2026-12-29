@@ -235,14 +235,14 @@ private fun JmpIncomingCallButtons(onAccept: () -> Unit, onDecline: () -> Unit) 
             Box(Modifier.size(64.dp).clip(CircleShape).background(KeylineColors.Red)
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onDecline).testTag("kl-jmp-call-decline"),
                 contentAlignment = Alignment.Center) {
-                Icon(CallIcons.CallEnd, PhoneLinkCopy.CALL_DECLINE, tint = Color.White, modifier = Modifier.size(64.dp * 0.45f))
+                Icon(CallIcons.CallEnd, PhoneLinkCopy.CALL_DECLINE, tint = Color(0xFF04140C), modifier = Modifier.size(64.dp * 0.45f))
             }
             Text(PhoneLinkCopy.CALL_DECLINE, color = KeylineColors.Muted, fontSize = 12.sp,
                 modifier = Modifier.clearAndSetSemantics { })
             Box(Modifier.size(92.dp).clip(CircleShape).background(KeylineColors.AccentDeep)
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAccept).testTag("kl-jmp-call-answer"),
                 contentAlignment = Alignment.Center) {
-                Icon(CallIcons.Call, "Accept", tint = Color.White, modifier = Modifier.size(92.dp * 0.45f))
+                Icon(CallIcons.Call, "Accept", tint = Color(0xFF04140C), modifier = Modifier.size(92.dp * 0.45f))
             }
             Text("Accept", color = KeylineColors.Muted, fontSize = 12.sp,
                 modifier = Modifier.clearAndSetSemantics { })

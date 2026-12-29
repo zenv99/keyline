@@ -27,6 +27,8 @@ import pc.android.home.KeylineColors
 const val NUMBER_CHOICE_ADD = "Add new number"
 const val NUMBER_CHOICE_REPLACE = "Replace my number"
 
+const val REPLACE_CONFIRM_MOVE_NOTE = "This moves a number from another carrier."
+
 fun replaceNumberConfirm(current: String?): String =
     if (current.isNullOrBlank()) "Replace this number? The old number will be removed."
     else "Replace $current? The old number will be removed."
@@ -72,6 +74,7 @@ fun NumberChoiceDialog(
                         ) { Text(NUMBER_CHOICE_REPLACE, color = text, fontWeight = FontWeight.SemiBold) }
                     } else {
                         Text(replaceNumberConfirm(current), color = text, modifier = Modifier.testTag("kl-number-replace-text"))
+                        Text(REPLACE_CONFIRM_MOVE_NOTE, color = text, modifier = Modifier.testTag("kl-number-replace-move-note"))
                         Button(
                             onClick = onReplace,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("kl-number-replace-yes"),

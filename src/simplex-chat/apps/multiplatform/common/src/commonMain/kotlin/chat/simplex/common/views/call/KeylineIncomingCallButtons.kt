@@ -36,13 +36,15 @@ fun KeylineIncomingCallButtons(
   val accept = stringResource(MR.strings.accept)
   val ignore = stringResource(MR.strings.ignore)
   val leftHanded = chat.simplex.common.model.ChatController.appPrefs.leftHandedCalls.state.value
+  // 2.2.55: darker labels in the light theme so they are easy to read.
+  val labelColor = if (MaterialTheme.colors.isLight) Color(0xFF312D2C) else MaterialTheme.colors.secondary
   Layout(
     modifier = Modifier.fillMaxSize(),
     content = {
       IncomingRoundButton(decline, declineIcon, Color.Red, 64.dp, "kl-incoming-decline", rejectCall)
-      Text(decline, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.body2, color = MaterialTheme.colors.secondary)
+      Text(decline, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.body2, color = labelColor)
       IncomingRoundButton(accept, acceptIcon, SimplexGreen, 92.dp, "kl-incoming-accept", acceptCall)
-      Text(accept, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.body2, color = MaterialTheme.colors.secondary)
+      Text(accept, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.body2, color = labelColor)
     }
   ) { items, constraints ->
     val p = items.map { it.measure(Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight)) }
@@ -63,7 +65,7 @@ fun KeylineIncomingCallButtons(
     TextButton(onClick = ignoreCall, modifier = Modifier.heightIn(min = 48.dp).testTag("kl-incoming-ignore")) {
       Icon(ignoreIcon, null, tint = MaterialTheme.colors.primary, modifier = Modifier.size(20.dp))
       Spacer(Modifier.width(6.dp))
-      Text(ignore, style = MaterialTheme.typography.body2, color = MaterialTheme.colors.secondary)
+      Text(ignore, style = MaterialTheme.typography.body2, color = labelColor)
     }
   }
 }

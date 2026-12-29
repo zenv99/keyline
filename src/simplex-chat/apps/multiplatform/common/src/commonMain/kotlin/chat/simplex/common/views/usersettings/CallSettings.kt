@@ -54,7 +54,7 @@ fun CallSettingsLayout(
           SectionItemView({ pref.set(!pref.get()) }) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
               Text("Left-handed")
-              Text("Accept button on the left.", style = MaterialTheme.typography.caption, color = MaterialTheme.colors.secondary)
+              Text("Accept button on the left.", style = MaterialTheme.typography.caption, color = if (MaterialTheme.colors.isLight) Color(0xFF312D2C) else MaterialTheme.colors.secondary)
             }
             DefaultSwitch(
               checked = pref.state.value,
