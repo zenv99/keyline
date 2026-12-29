@@ -153,6 +153,7 @@ class AppPreferences {
   val keylineHideIpVpnPromptShown = mkBoolPreference("KeylineHideIpVpnPromptShown226", false)
   /** KeyLine 2.0 consent record, on this device only: "conditionsId;termsVersion;privacyVersion;acceptedAtMs" (pc.android.home.KeylineConsent.Record). */
   val keylineConsentRecord = mkStrPreference("KeylineConsent20", null)
+  val leftHandedCalls: SharedPreference<Boolean> = mkBoolPreference("KeylineLeftHandedCalls", false)
   val callOnLockScreen: SharedPreference<CallOnLockScreen> = mkSafeEnumPreference(SHARED_PREFS_WEBRTC_CALLS_ON_LOCK_SCREEN, CallOnLockScreen.default)
   val performLA = mkBoolPreference(SHARED_PREFS_PERFORM_LA, false)
   val laMode = mkEnumPreference(SHARED_PREFS_LA_MODE, LAMode.default) { LAMode.values().firstOrNull { it.name == this } }

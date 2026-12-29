@@ -73,6 +73,7 @@ class SimplexApp: Application(), LifecycleEventObserver {
       android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build())
     pc.support.Donations.configure(KeylineSupportAddresses.BTC, KeylineSupportAddresses.XMR) // Keyline 2.0: foss only (empty on google)
     runCatching { chat.simplex.common.views.call.PcCallFlow.install(this) } // private calling: onion-first calls (embedded Tor)
+    pc.android.home.KeylineCallHandedness.source = { appPrefs.leftHandedCalls.state.value }
     chat.simplex.common.views.keyline.KeylineAppUi.install() // Keyline UI: welcome, one-step setup, WhatsApp-style home
     AppContextProvider.initialize(this)
     if (ProcessPhoenix.isPhoenixProcess(this)) {

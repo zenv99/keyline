@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -80,13 +81,18 @@ fun JmpCallScreen(
     var now by remember { mutableStateOf(nowMs()) }
     LaunchedEffect(call.state) { while (call.state == JmpCall.State.ACTIVE) { now = nowMs(); delay(1000) } }
     val live = call.live
+    val incoming = call.state == JmpCall.State.INCOMING
+    val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val shortIncoming = incoming && screenHeight < 700
+    val compactIncoming = incoming
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().padding(horizontal = 20.dp, vertical = 24.dp).testTag("kl-jmp-call-screen"),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(PhoneLinkCopy.CALL_TITLE, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             ByJmp()
         }
-        Spacer(Modifier.height(if (keypad && live) 8.dp else 18.dp))
+        Spacer(Modifier.height(if (keypad && live) 8.dp else if (compactIncoming) 8.dp else 18.dp))
         if (keypad && live) {
             Text(typed.ifEmpty { JmpAddress.pretty(call.number) }, color = KeylineColors.Text, fontSize = if (typed.isEmpty()) 20.sp else 28.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.testTag("kl-jmp-call-typed"))
@@ -104,23 +110,44 @@ fun JmpCallScreen(
                 }
             }
         } else {
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.size(112.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh), contentAlignment = Alignment.Center) {
+            if (shortIncoming) {
+                // Short phones: keep all caller details above the centered call buttons.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh), contentAlignment = Alignment.Center) {
+                        val initials = callAvatarInitials(JmpContacts.nameFor(call.number, LocalContactNames.current))
+                        if (initials != null) Text(initials, color = KeylineColors.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("kl-jmp-call-avatar-initials"))
+                        else Icon(CallIcons.Person, null, tint = KeylineColors.Accent, modifier = Modifier.size(30.dp).testTag("kl-jmp-call-avatar-person"))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        JmpContacts.nameFor(call.number, LocalContactNames.current)?.let { n ->
+                            Text(n, color = KeylineColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.testTag("kl-jmp-call-name"))
+                        }
+                        Text(JmpAddress.pretty(call.number), color = KeylineColors.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.testTag("kl-jmp-call-number"))
+                        Text(callStatusText(call, now), color = KeylineColors.Muted, fontSize = 16.sp, modifier = Modifier.testTag("kl-jmp-call-status"))
+                    }
+                }
+            } else {
+            Spacer(Modifier.height(if (compactIncoming) 4.dp else 12.dp))
+            Box(Modifier.size(if (compactIncoming) 64.dp else 112.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh), contentAlignment = Alignment.Center) {
                 // Fix: the circle shows the contact's initials, or a person icon when there is no name. Never digits.
                 val initials = callAvatarInitials(JmpContacts.nameFor(call.number, LocalContactNames.current))
-                if (initials != null) Text(initials, color = KeylineColors.Accent, fontSize = 40.sp, fontWeight = FontWeight.Bold,
+                if (initials != null) Text(initials, color = KeylineColors.Accent, fontSize = if (compactIncoming) 26.sp else 40.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.testTag("kl-jmp-call-avatar-initials"))
-                else Icon(CallIcons.Person, null, tint = KeylineColors.Accent, modifier = Modifier.size(60.dp).testTag("kl-jmp-call-avatar-person"))
+                else Icon(CallIcons.Person, null, tint = KeylineColors.Accent, modifier = Modifier.size(if (compactIncoming) 36.dp else 60.dp).testTag("kl-jmp-call-avatar-person"))
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(if (compactIncoming) 6.dp else 18.dp))
             JmpContacts.nameFor(call.number, LocalContactNames.current)?.let { n ->
-                Text(n, color = KeylineColors.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.testTag("kl-jmp-call-name"))
+                Text(n, color = KeylineColors.Text, fontSize = if (compactIncoming) 22.sp else 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = if (incoming) 1 else Int.MAX_VALUE, modifier = Modifier.testTag("kl-jmp-call-name"))
             }
-            Text(JmpAddress.pretty(call.number), color = KeylineColors.Text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            Text(JmpAddress.pretty(call.number), color = KeylineColors.Text, fontSize = if (compactIncoming) 22.sp else 26.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 modifier = Modifier.testTag("kl-jmp-call-number"))
             Spacer(Modifier.height(6.dp))
             Text(callStatusText(call, now), color = if (call.state == JmpCall.State.FAILED) KeylineColors.Red else KeylineColors.Muted, fontSize = 16.sp,
                 modifier = Modifier.testTag("kl-jmp-call-status"))
+            }
             if (call.state == JmpCall.State.FAILED && call.error != null) {
                 Spacer(Modifier.height(14.dp))
                 Text(call.error, color = KeylineColors.Text, fontSize = 14.sp, textAlign = TextAlign.Center,
@@ -140,10 +167,7 @@ fun JmpCallScreen(
         Text(PhoneLinkCopy.JMP_NOT_E2E, color = KeylineColors.Amber, fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 16.sp, modifier = Modifier.testTag("kl-jmp-call-notice"))
         Spacer(Modifier.height(if (keypad && live) 10.dp else 18.dp))
         when {
-            call.state == JmpCall.State.INCOMING -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                RoundButton(CallIcons.CallEnd, PhoneLinkCopy.CALL_DECLINE, "kl-jmp-call-decline", KeylineColors.Red, 72.dp, onClick = onDecline)
-                RoundButton(CallIcons.Call, PhoneLinkCopy.CALL_ANSWER, "kl-jmp-call-answer", KeylineColors.AccentDeep, 72.dp, onClick = onAccept)
-            }
+            incoming -> Unit
             live -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Toggle(if (call.muted) CallIcons.MicOff else CallIcons.Mic, PhoneLinkCopy.CALL_MUTE, "kl-jmp-call-mute", call.muted) { onMute(!call.muted) }
@@ -154,6 +178,46 @@ fun JmpCallScreen(
             }
             else -> Box(Modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh).clickable(onClick = onClose).testTag("kl-jmp-call-close"),
                 contentAlignment = Alignment.Center) { Text(PhoneLinkCopy.CALL_CLOSE, color = KeylineColors.Text, fontWeight = FontWeight.Bold) }
+        }
+    }
+    if (incoming) JmpIncomingCallButtons(onAccept, onDecline)
+    }
+}
+
+@Composable
+private fun JmpIncomingCallButtons(onAccept: () -> Unit, onDecline: () -> Unit) {
+    val leftHanded = pc.android.home.KeylineCallHandedness.leftHanded()
+    androidx.compose.ui.layout.Layout(
+        modifier = Modifier.fillMaxSize(),
+        content = {
+            Box(Modifier.size(64.dp).clip(CircleShape).background(KeylineColors.Red)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onDecline).testTag("kl-jmp-call-decline"),
+                contentAlignment = Alignment.Center) {
+                Icon(CallIcons.CallEnd, PhoneLinkCopy.CALL_DECLINE, tint = Color.White, modifier = Modifier.size(64.dp * 0.45f))
+            }
+            Text(PhoneLinkCopy.CALL_DECLINE, color = KeylineColors.Muted, fontSize = 12.sp,
+                modifier = Modifier.clearAndSetSemantics { })
+            Box(Modifier.size(92.dp).clip(CircleShape).background(KeylineColors.AccentDeep)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAccept).testTag("kl-jmp-call-answer"),
+                contentAlignment = Alignment.Center) {
+                Icon(CallIcons.Call, "Accept", tint = Color.White, modifier = Modifier.size(92.dp * 0.45f))
+            }
+            Text("Accept", color = KeylineColors.Muted, fontSize = 12.sp,
+                modifier = Modifier.clearAndSetSemantics { })
+        }
+    ) { items, constraints ->
+        val p = items.map { it.measure(androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight)) }
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        layout(w, h) {
+            val margin = 20.dp.roundToPx()
+            val gap = 6.dp.roundToPx()
+            val right = if (leftHanded) margin else w - margin - p[2].width
+            val left = if (leftHanded) w - margin - p[0].width else margin
+            p[0].place(left, (h - p[0].height) / 2)
+            p[1].place(left + (p[0].width - p[1].width) / 2, (h + p[0].height) / 2 + gap)
+            p[2].place(right, (h - p[2].height) / 2)
+            p[3].place(right + (p[2].width - p[3].width) / 2, (h + p[2].height) / 2 + gap)
         }
     }
 }
