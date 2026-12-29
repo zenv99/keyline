@@ -306,7 +306,8 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     uploadHost: String? = null,
     mediaDir: java.io.File? = null,
     onDeleteText: ((JmpText) -> Unit)? = null,
-    swipePreview: androidx.compose.material3.SwipeToDismissBoxValue? = null) {
+    swipePreview: androidx.compose.material3.SwipeToDismissBoxValue? = null,
+    onSendCapturedPhoto: ((java.io.File, String) -> Unit)? = null) {
     val ctx = LocalContext.current
     val isGroup = pc.android.phonelink.jmp.JmpGroupThread.isGroup(thread)
     val list = remember(texts, thread) { texts.filter { it.thread == thread }.sortedBy { it.atMs } }
@@ -326,6 +327,12 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
             onSendImage(uri, caption)
             msg = ""
         }
+    }
+    val takePhoto = rememberJmpCamera(thread) { file, uri ->
+        val caption = msg.trim()
+        if (onSendCapturedPhoto != null) onSendCapturedPhoto(file, caption)
+        else if (onSendImage != null) onSendImage(uri, caption)
+        msg = ""
     }
     LaunchedEffect(list.size) { if (list.isNotEmpty()) state.scrollToItem(list.size - 1) }
     // Pictures decode after the first scroll. If the newest message was showing, stay there when a picture grows.
@@ -408,7 +415,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                     val failedCaption = if (t.out && t.media != null && t.id + JMP_CAPTION_SUFFIX in hiddenCaptions)
                         captionRecordOf(list, t.id)?.takeIf { it.state == JmpText.State.FAILED } else null
                     val bubbleFailed = t.state == JmpText.State.FAILED || failedCaption != null
-                    HoldTextMenu(copyable, t.id, modifier = Modifier.testTag("kl-jmp-msg-" + t.id), onTap = { onRetry(if (t.state != JmpText.State.FAILED && failedCaption != null) failedCaption.id else t.id) }, tapEnabled = bubbleFailed && !noNumber) { selecting ->
+                    HoldTextMenu(copyable, t.id, modifier = Modifier.testTag("kl-jmp-msg-" + t.id), onTap = { onRetry(if (t.state != JmpText.State.FAILED && failedCaption != null) failedCaption.id else t.id) }, tapEnabled = (bubbleFailed || (t.out && t.media != null && t.state == JmpText.State.SENDING && failReasons[t.id] != null)) && !noNumber) { selecting ->
                     Column(Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(18.dp)).background(if (t.out) SentBubble else KeylineColors.SurfaceHigh)
                         .padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (!t.groupSender.isNullOrBlank()) {
@@ -435,7 +442,9 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                             JmpText.State.RECEIVED -> timeOf(t.atMs)
                         }
                         // One failure line on the message: JMP's reason when there is one, else "Not sent. Tap to try again."
+                        val pendingMediaError = t.out && t.media != null && t.state == JmpText.State.SENDING && failReasons[t.id] != null
                         val failLine: Pair<String, String>? = when {
+                            pendingMediaError -> (failReasons[t.id]?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED) to ("kl-jmp-fail-reason-" + t.id)
                             t.state == JmpText.State.FAILED -> (failReasons[t.id]?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED) to ("kl-jmp-fail-reason-" + t.id)
                             failedCaption != null -> (failReasons[failedCaption.id]?.let { PhoneLinkCopy.blockedText(it) } ?: PhoneLinkCopy.TEXT_FAILED) to ("kl-jmp-caption-failed-" + t.id)
                             else -> null
@@ -461,7 +470,8 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                 msg = msg,
                 onMsgChange = { msg = it },
                 onSendText = { if (msg.isNotBlank()) { onSend(msg); msg = "" } },
-                onPickPhoto = onSendImage?.let { { photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
+                onPickPhoto = onSendImage?.let { { try { photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) } catch (_: Exception) { JmpPhotoSend.toast(ctx, "Couldn't open photos.") } } },
+                onTakePhoto = takePhoto,
                 onSendVoice = onSendVoice,
                 mediaDir = mediaDir ?: java.io.File(ctx.noBackupFilesDir, "jmp-media"),
                 focusTick = replyTick,
