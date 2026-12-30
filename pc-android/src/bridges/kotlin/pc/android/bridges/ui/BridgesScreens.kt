@@ -837,7 +837,7 @@ fun WhatsAppLinkScreen(
                     )
                 }
             } else {
-                Text(BridgesCopy.WHATSAPP_CODE_HELP, color = KeylineColors.Muted, fontSize = 13.sp)
+                BridgeConnectHelp(BridgeKind.WHATSAPP)
                 OutlinedTextField(
                     value = state.whatsappPhoneInput,
                     onValueChange = onPhoneChange,
@@ -1075,6 +1075,8 @@ fun BlueBubblesSetupScreen(
             focusedLabelColor = KeylineColors.Accent,
             unfocusedLabelColor = KeylineColors.Muted,
         )
+
+        BridgeConnectHelp(BridgeKind.IMESSAGE_BLUEBUBBLES)
 
         OutlinedTextField(
             value = state.serverUrlInput,
@@ -1658,7 +1660,7 @@ fun ExtraBridgeSetupScreen(
                 }
             }
             BridgeKind.MESSENGER, BridgeKind.INSTAGRAM -> {
-                Text("Paste session cookies JSON to link on this phone.", color = KeylineColors.Muted, fontSize = 14.sp)
+                BridgeConnectHelp(kind)
                 OutlinedTextField(
                     value = extra.secretInput,
                     onValueChange = onSecretChange,
@@ -1677,7 +1679,7 @@ fun ExtraBridgeSetupScreen(
                 }
             }
             BridgeKind.SLACK -> {
-                Text("Enter a workspace token (xoxp- or xoxc-). Add the d cookie if using xoxc-.", color = KeylineColors.Muted, fontSize = 14.sp)
+                BridgeConnectHelp(BridgeKind.SLACK)
                 OutlinedTextField(
                     value = extra.secretInput,
                     onValueChange = onSecretChange,
@@ -1696,7 +1698,7 @@ fun ExtraBridgeSetupScreen(
                 )
             }
             BridgeKind.X -> {
-                Text("Paste your X session cookies.", color = KeylineColors.Muted, fontSize = 14.sp)
+                BridgeConnectHelp(BridgeKind.X)
                 OutlinedTextField(
                     value = extra.secretInput,
                     onValueChange = onSecretChange,
@@ -1707,7 +1709,7 @@ fun ExtraBridgeSetupScreen(
                 )
             }
             BridgeKind.DISCORD -> {
-                Text("Paste your Discord token.", color = KeylineColors.Muted, fontSize = 14.sp)
+                BridgeConnectHelp(BridgeKind.DISCORD)
                 OutlinedTextField(
                     value = extra.secretInput,
                     onValueChange = onSecretChange,
@@ -1717,7 +1719,7 @@ fun ExtraBridgeSetupScreen(
                 )
             }
             BridgeKind.LINKEDIN -> {
-                Text("Paste your LinkedIn session cookies.", color = KeylineColors.Muted, fontSize = 14.sp)
+                BridgeConnectHelp(BridgeKind.LINKEDIN)
                 OutlinedTextField(
                     value = extra.secretInput,
                     onValueChange = onSecretChange,
@@ -1728,7 +1730,7 @@ fun ExtraBridgeSetupScreen(
                 )
             }
             BridgeKind.MESHCORE -> {
-                Text("Connect a MeshCore radio by Bluetooth, USB, or local Wi-Fi.", color = KeylineColors.Muted, fontSize = 14.sp)
+                BridgeConnectHelp(BridgeKind.MESHCORE)
                 OutlinedTextField(
                     value = extra.endpointInput,
                     onValueChange = onEndpointChange,
