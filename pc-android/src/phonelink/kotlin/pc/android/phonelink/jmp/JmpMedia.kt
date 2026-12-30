@@ -458,6 +458,49 @@ object JmpLinks {
     private val HTTPS_RE = Regex("https://[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]+")
     private val TRAILING_PUNCT = setOf('.', ',', ')', ']', '}', ';', ':', '!', '?')
 
+    /** 2.2.55: a tappable piece of a text: a web link (https, http or www.) or a phone number. */
+    data class LinkSpan(val range: IntRange, val target: String, val phone: Boolean)
+
+    private val WEB_RE = Regex(
+        """(?<![A-Za-z0-9@._-])(?:https?://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+|www\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?)""",
+        RegexOption.IGNORE_CASE,
+    )
+    // Phone numbers: optional +, then 7 to 15 digits with spaces, dots, dashes or brackets between them.
+    private val PHONE_RE = Regex("""(?<![A-Za-z0-9+./-])\+?\(?\d(?:[ \-.()]{0,2}\d){6,14}(?![A-Za-z0-9]|[./-]\d)""")
+
+    /** The address to open for a tapped web link, or null when it is not a web link. www. links open as https. */
+    fun webTarget(shown: String): String? {
+        val s = shown.trim()
+        val low = s.lowercase()
+        return when {
+            low.startsWith("https://") || low.startsWith("http://") -> s
+            low.startsWith("www.") -> "https://" + s
+            else -> null
+        }
+    }
+
+    fun findLinks(text: String): List<LinkSpan> {
+        val out = ArrayList<LinkSpan>()
+        for (m in WEB_RE.findAll(text)) {
+            var end = m.range.last
+            while (end > m.range.first && text[end] in TRAILING_PUNCT) end--
+            val shown = text.substring(m.range.first, end + 1)
+            val target = webTarget(shown) ?: continue
+            if (target.lowercase().startsWith("https://") && !shown.lowercase().startsWith("www.") && !JmpMediaPolicy.isHttpsUrl(target)) continue
+            out += LinkSpan(m.range.first..end, target, false)
+        }
+        for (m in PHONE_RE.findAll(text)) {
+            val r = m.range
+            if (out.any { it.range.first <= r.last && r.first <= it.range.last }) continue
+            val digits = m.value.count { it.isDigit() }
+            if (digits < 7 || digits > 15) continue
+            // Dates and times like 2026-12-31 or 12.5 are not phone numbers: need a +, brackets, or 10+ digits.
+            if (!m.value.startsWith("+") && !m.value.contains('(') && digits < 10) continue
+            out += LinkSpan(r, m.value, true)
+        }
+        return out.sortedBy { it.range.first }
+    }
+
     fun findHttpsRanges(text: String): List<IntRange> {
         val out = ArrayList<IntRange>()
         for (m in HTTPS_RE.findAll(text)) {

@@ -430,12 +430,16 @@ fun JmpActivateScreen(
                         else -> KeylineColors.Amber
                     }
                     // 2.2.38: number + unread + menu on the first row, the "Texts & calls" pill under it, so nothing wraps on a narrow screen.
+                    // 2.2.55: hold your own number to copy or share it. A tap still opens Texts & calls.
+                    HoldNumberBox(
+                        number = if (line.hasPhoneNumber) line.title else "",
+                        tag = "line-" + line.id,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KeylineColors.SurfaceHigh),
+                        onTap = line.onOpen,
+                    ) {
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(KeylineColors.SurfaceHigh)
-                            .clickable(onClick = line.onOpen)
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                             .testTag("kl-pl-line-${line.id}"),
                     ) {
@@ -487,6 +491,7 @@ fun JmpActivateScreen(
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                             .testTag("kl-pl-line-texts-" + line.id),
                     )
+                    }
                     }
                 }
                 if (onAddNumber != null) {

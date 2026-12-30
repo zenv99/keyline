@@ -66,7 +66,10 @@ object PhoneTextClip {
     /** Opens Android's share sheet with [text]. Never sends a text. */
     fun share(ctx: Context, text: String) {
         val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
-        runCatching { ctx.startActivity(Intent.createChooser(send, SHARE)) }
+        // 2.2.55: a context that is not a screen (for example the app context) needs NEW_TASK, or Android refuses to open the sheet.
+        val chooser = Intent.createChooser(send, SHARE)
+        if (ctx !is android.app.Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { ctx.startActivity(chooser) }
     }
 }
 
@@ -148,4 +151,45 @@ val LocalCopyNumber = staticCompositionLocalOf<(String) -> Unit> { {} }
 fun rememberCopyNumber(): (String) -> Unit {
     val ctx = LocalContext.current
     return remember(ctx) { { n: String -> PhoneTextClip.copy(ctx, "KeyLine", pc.android.phonelink.jmp.JmpAddress.pretty(n)) } }
+}
+
+
+/**
+ * 2.2.55: hold a phone number (your own My Number on the Setup list, or a contact in search) for Copy number / Share.
+ * Share opens Android's share sheet with the number, so it can go into any chat. It never sends a text itself.
+ * A tap still does [onTap]. The number is shared as shown on screen, never a contact name.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HoldNumberBox(
+    number: String,
+    tag: String,
+    modifier: Modifier = Modifier,
+    onTap: (() -> Unit)? = null,
+    tapEnabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val ctx = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val service = number.isBlank() || number == pc.android.phonelink.jmp.JmpAddress.SERVICE_THREAD
+    val pretty = pc.android.phonelink.jmp.JmpAddress.pretty(number)
+    Box(modifier) {
+        Box(
+            Modifier.combinedClickable(
+                onLongClickLabel = if (service) null else PhoneTextClip.MESSAGE_OPTIONS,
+                onLongClick = if (service) null else ({ open = true }),
+                onClick = { if (tapEnabled) onTap?.invoke() },
+            ),
+        ) { content() }
+        if (!service) DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(PhoneTextClip.COPY_NUMBER) }, onClick = {
+                open = false
+                PhoneTextClip.copy(ctx, "KeyLine", pretty)
+            }, modifier = Modifier.testTag("kl-number-copy-$tag"))
+            DropdownMenuItem(text = { Text(PhoneTextClip.SHARE) }, onClick = {
+                open = false
+                PhoneTextClip.share(ctx, pretty)
+            }, modifier = Modifier.testTag("kl-number-share-$tag"))
+        }
+    }
 }

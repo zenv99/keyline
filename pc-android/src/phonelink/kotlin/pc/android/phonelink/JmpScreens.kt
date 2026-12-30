@@ -317,9 +317,13 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
     val shown = remember(list, hiddenCaptions) { if (hiddenCaptions.isEmpty()) list else list.filter { it.id !in hiddenCaptions } }
     var msg by rememberSaveable { mutableStateOf("") }
     var pendingText by remember { mutableStateOf<JmpText?>(null) }
+    // 2.2.55: the picture shown full screen (tap a picture in a text).
+    var viewingImageId by rememberSaveable(thread) { mutableStateOf<String?>(null) }
+    var viewingImageOut by rememberSaveable(thread) { mutableStateOf(false) }
+    val saveScope = rememberCoroutineScope()
     var replyTick by remember { mutableStateOf(0) }
     val state = rememberLazyListState()
-    val openLink: (String) -> Unit = onOpenLink ?: { url -> JmpMediaActions.openHttpsLink(ctx, url) }
+    val openLink: (String) -> Unit = onOpenLink ?: { url -> JmpMediaActions.openWebLink(ctx, url) }
     val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -447,6 +451,7 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                                 onRetryFile = if (!noNumber && t.out && t.media.kind == JmpMedia.Kind.FILE &&
                                     (t.state == JmpText.State.FAILED || (t.state == JmpText.State.SENDING && failReasons[t.id] != null)))
                                     ({ onRetry(t.id) }) else null,
+                                onOpenImage = { viewingImageId = t.id; viewingImageOut = t.out },
                             )
                         }
                         if (t.body.isNotBlank() && t.body != t.media?.url) {
@@ -481,7 +486,15 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                         } else if (failLine == null) Text(statusLabel,
                             color = KeylineColors.Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.End).testTag("kl-jmp-status-" + t.id))
                         else Text(failLine.first + " · " + timeOf(t.atMs),
-                            color = KeylineColors.Red, fontSize = 11.sp, modifier = Modifier.align(Alignment.End).testTag(failLine.second))
+                            color = KeylineColors.Red, fontSize = 11.sp,
+                            // 2.2.55: the failure line itself tries again, so a failed picture can still be retried
+                            // after a tap on the picture opens it full screen. (A plain tap watcher, not clickable:
+                            // a clickable here moved the hold menu off screen in tests.)
+                            modifier = Modifier.align(Alignment.End)
+                                .then(if (!noNumber && bubbleFailed) Modifier.tapPicture("fail-" + t.id) {
+                                    onRetry(if (t.state != JmpText.State.FAILED && failedCaption != null) failedCaption.id else t.id)
+                                } else Modifier)
+                                .testTag(failLine.second))
                     }
                     }
                 }
@@ -514,6 +527,25 @@ fun JmpThreadScreen(thread: String, texts: List<JmpText>, status: JmpClient.Stat
                 mediaDir = mediaDir ?: java.io.File(ctx.noBackupFilesDir, "jmp-media"),
                 focusTick = replyTick,
             )
+        }
+    }
+    // 2.2.55: full-screen picture viewer, drawn over the thread and below the status bar.
+    val viewing = viewingImageId?.let { id -> texts.firstOrNull { it.id == id && it.out == viewingImageOut && it.thread == thread } }
+    val viewingFile = viewing?.media?.takeIf { it.kind == JmpMedia.Kind.IMAGE }?.localPath?.let { java.io.File(it) }?.takeIf { it.isFile }
+    if (viewing != null && viewingFile != null) {
+        // Its own full-screen window, so the thread layout (and its hold menus) stays exactly as before.
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { viewingImageId = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+        val cap = viewing.body.takeIf { it.isNotBlank() && it != viewing.media?.url }
+        JmpImageViewer(
+            file = viewingFile,
+            caption = cap,
+            onSave = { val fn = onSaveMedia; if (fn != null) fn(viewing) else saveScope.launch { JmpMediaActions.saveToDeviceOffMain(ctx, viewing) } },
+            onShare = onShareMedia?.let { fn -> { fn(viewing) } } ?: { JmpMediaActions.shareFile(ctx, viewing) },
+            onClose = { viewingImageId = null },
+        )
         }
     }
     }
@@ -650,7 +682,9 @@ fun ShareLineCard(shareCode: String, onStopSharing: (suspend () -> JmpClient.Pas
                 type = "text/plain"
                 putExtra(android.content.Intent.EXTRA_TEXT, shareCode)
             }
-            runCatching { ctx.startActivity(android.content.Intent.createChooser(send, PhoneLinkCopy.SHARE_LINE_TITLE)) }
+            val chooser = android.content.Intent.createChooser(send, PhoneLinkCopy.SHARE_LINE_TITLE)
+            if (ctx !is android.app.Activity) chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { ctx.startActivity(chooser) }
         }, Modifier.testTag("kl-jmp-share-send")) {
             Text(PhoneLinkCopy.SHARE_LINE_SEND, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }

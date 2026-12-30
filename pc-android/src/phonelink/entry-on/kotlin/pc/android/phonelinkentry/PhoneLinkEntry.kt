@@ -559,7 +559,7 @@ object PhoneLinkEntry {
                     onLoadMedia = { id -> jmp.downloadMedia(id, allowUntrusted = true) },
                     onSaveMedia = { item -> scope.launch { pc.android.phonelink.JmpMediaActions.saveToDeviceOffMain(ctx, item) } },
                     onShareMedia = { item -> pc.android.phonelink.JmpMediaActions.shareFile(ctx, item) },
-                    onOpenLink = { url -> pc.android.phonelink.JmpMediaActions.openHttpsLink(ctx, url) },
+                    onOpenLink = { url -> pc.android.phonelink.JmpMediaActions.openWebLink(ctx, url) },
                     downloadingMedia = downloadingMedia,
                     ownDomain = account?.substringAfter('@')?.substringBefore('/'),
                     uploadHost = jmp.uploadHost,

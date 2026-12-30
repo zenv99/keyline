@@ -232,7 +232,8 @@ class Keyline241MediaRenderTest {
         rule.onAllNodesWithText("Sunset today", useUnmergedTree = true).assertCountEquals(1)
         rule.onNodeWithTag("kl-jmp-caption-failed-p1", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("kl-jmp-send-failed", useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("kl-jmp-msg-p1").performClick()
+        // 2.2.55: a tap on the picture opens it full screen; the failure line under it tries the caption again.
+        rule.onNodeWithTag("kl-jmp-caption-failed-p1", useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(listOf("p1:cap"), retried)
     }
