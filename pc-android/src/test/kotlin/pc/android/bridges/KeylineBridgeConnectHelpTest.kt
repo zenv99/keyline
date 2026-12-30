@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -126,6 +127,11 @@ abstract class KeylineBridgeConnectHelpBase {
         assertEquals(inputs.keys.toSet(), covered)
         inputs.forEach { (kind, input) ->
             open(kind)
+            // Cookie bridges keep manual paste (and its steps) under "Paste manually instead".
+            if (bridgeSupportsPhoneSignIn(kind)) {
+                rule.onNodeWithTag("kl-bridge-manual-toggle-" + kind.id).performScrollTo().performClick()
+                rule.waitForIdle()
+            }
             val steps = bridgeConnectSteps(kind)
             assertTrue(kind.name + " needs 2 to 4 steps", steps.size in 2..4)
             assertTrue(kind.name + " guide missing", has(tag(kind)))
