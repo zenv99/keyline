@@ -736,6 +736,9 @@ fun GnJmpSignupScreen(
     val phoneOnline = rememberPhoneOnline()
     // 2.2.52: extra-line code fetched from the existing line (second line only).
     var extraLineCode by remember(tel.e164) { mutableStateOf<String?>(null) }
+    // 2.2.55: written before the code goes into [values], so a step change on another thread that clears [values]
+    // either sees the code here or is followed by the load applying it. Stops the code field staying empty.
+    val extraLineLoaded = remember(tel.e164) { java.util.concurrent.atomic.AtomicReference<String?>(null) }
     var extraLineTried by remember(tel.e164) { mutableStateOf(loadExtraLineCode == null) }
     val extraLineNow by rememberUpdatedState(extraLineCode)
     val phoneOnlineNow by rememberUpdatedState(phoneOnline)
@@ -749,6 +752,7 @@ fun GnJmpSignupScreen(
     LaunchedEffect(tel.e164, loadExtraLineCode != null) {
         val load = loadExtraLineCode ?: return@LaunchedEffect
         val c = runCatching { load() }.getOrNull()?.trim()?.takeIf { JmpGuide.isExtraLineCode(it) }
+        extraLineLoaded.set(c)
         extraLineCode = c
         extraLineTried = true
         if (c != null) JmpGuide.applyExtraLineCode(step?.form, values, c, codeRemoved)
@@ -775,7 +779,7 @@ fun GnJmpSignupScreen(
         JmpGuide.depositIn(step)?.let { d -> if (d != liveDeposit) { liveDeposit = d; onDepositNow(d) } }
     }
     val scope = rememberCoroutineScope()
-    fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values); JmpGuide.applyOwnerCode(s.form, values, codeRemoved, inviteStore.code()); JmpGuide.applyExtraLineCode(s.form, values, extraLineNow, codeRemoved) }
+    fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values); JmpGuide.applyOwnerCode(s.form, values, codeRemoved, inviteStore.code()); JmpGuide.applyExtraLineCode(s.form, values, extraLineLoaded.get() ?: extraLineNow, codeRemoved) }
     fun go(action: CmdAction?) {
         if (inflight) return
         val prev = step
@@ -991,6 +995,14 @@ private fun Question(f: FormField, values: MutableMap<String, List<String>>, onC
             if (storedText != lastStored) {
                 if (text == lastStored) text = storedText
                 lastStored = storedText
+            }
+            // 2.2.55: also follow the stored value after composition, so a code stored while this field is
+            // first showing is never missed.
+            LaunchedEffect(storedText) {
+                if (storedText != lastStored) {
+                    if (text == lastStored) text = storedText
+                    lastStored = storedText
+                }
             }
             OutlinedTextField(text, { text = it; values[name] = listOf(it) }, label = { Text(f.title) }, singleLine = true,
                 visualTransformation = if (f.type == FieldType.TEXT_PRIVATE) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
