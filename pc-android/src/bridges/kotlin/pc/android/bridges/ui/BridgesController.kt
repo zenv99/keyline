@@ -39,6 +39,8 @@ sealed class BridgesRoute {
     data object ChatList : BridgesRoute()
     data class ExtraSetup(val kind: BridgeKind) : BridgesRoute()
     data class Conversation(val chatId: String) : BridgesRoute()
+    /** 2.2.55: one list of chats from every connected bridge. */
+    data object AllMessages : BridgesRoute()
 }
 
 enum class WhatsAppPairingMode {
@@ -106,6 +108,9 @@ data class BridgesUiState(
     // 2.2.42: one-line notes under the Invite button after the invite went into the box.
     val inviteAutoAcceptNote: Boolean = false,
     val inviteMadeNote: Boolean = false,
+    // 2.2.55 All messages: the bridge filter chip (null = All), and whether the open chat was opened from All messages.
+    val allMessagesFilter: BridgeKind? = null,
+    val conversationFromAllMessages: Boolean = false,
 ) {
     val isConnected: Boolean
         get() = connectionState is BridgeConnectionState.Connected
@@ -1227,6 +1232,41 @@ class BridgesController(
         }
     }
 
+    // ---- 2.2.55 All messages (unified bridges inbox) ----
+
+    /** Bridges whose chats belong in All messages: linked and not disconnected. Hub order. */
+    fun connectedBridgeKinds(state: BridgesUiState = _ui.value): List<BridgeKind> = connectedBridgeKindsOf(state)
+
+    fun openAllMessages() {
+        _ui.update { it.copy(route = BridgesRoute.AllMessages, conversationFromAllMessages = false, errorMessage = null, statusMessage = null) }
+        refreshAllMessages()
+    }
+
+    fun setAllMessagesFilter(kind: BridgeKind?) {
+        _ui.update { it.copy(allMessagesFilter = kind) }
+    }
+
+    /** Refresh the chat list of every bridge shown in All messages. */
+    fun refreshAllMessages() {
+        val cur = _ui.value
+        connectedBridgeKinds(cur).forEach { kind ->
+            val accId = when (kind) {
+                BridgeKind.WHATSAPP -> cur.whatsappAccount?.id
+                BridgeKind.SIGNAL -> cur.signalAccount?.id
+                BridgeKind.IMESSAGE_BLUEBUBBLES -> cur.account?.id
+                else -> cur.extraBridges[kind]?.account?.id
+            } ?: return@forEach
+            scope.launch { refreshChatsInternal(kind, accId) }
+        }
+    }
+
+    /** Open one chat from All messages. Back from it returns to All messages, not the bridge's own list. */
+    fun openChatFromAllMessages(kind: BridgeKind, chatId: String) {
+        _ui.update { it.copy(activeKind = kind, conversationFromAllMessages = true) }
+        openChat(chatId)
+        _ui.update { if (it.route is BridgesRoute.Conversation) it.copy(conversationFromAllMessages = true) else it }
+    }
+
     /** Returns true if navigation was handled internally, false if the host should close Bridges. */
     fun navigateBack(): Boolean {
         val cur = _ui.value
@@ -1239,13 +1279,19 @@ class BridgesController(
             BridgesRoute.SignalLink -> if (cur.signalAccount != null) BridgesRoute.ChatList else BridgesRoute.Hub
             is BridgesRoute.ExtraSetup -> if (cur.extraBridges[cur.route.kind]?.account != null) BridgesRoute.ChatList else BridgesRoute.Hub
             BridgesRoute.ChatList -> BridgesRoute.Hub
-            is BridgesRoute.Conversation -> BridgesRoute.ChatList
+            is BridgesRoute.Conversation -> if (cur.conversationFromAllMessages) BridgesRoute.AllMessages else BridgesRoute.ChatList
+            BridgesRoute.AllMessages -> BridgesRoute.Hub
         }
         if (next !is BridgesRoute.Conversation) onActiveChatChanged(null, null)
         _ui.update {
             saveOpenDraft(it)
             val left = it.route is BridgesRoute.Conversation
-            (if (left) it.withDraft(null) else it).copy(route = next, errorMessage = null, statusMessage = null)
+            (if (left) it.withDraft(null) else it).copy(
+                route = next,
+                errorMessage = null,
+                statusMessage = null,
+                conversationFromAllMessages = if (left) false else it.conversationFromAllMessages,
+            )
         }
         return true
     }

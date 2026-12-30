@@ -234,6 +234,14 @@ fun BridgesFlowScreen(
                     onOpenSignalSetup = controller::openSignalSettings,
                     onOpenExtra = controller::openExtraBridgeCard,
                     onOpenExtraSetup = controller::openExtraBridgeSettings,
+                    onOpenAllMessages = controller::openAllMessages,
+                )
+                BridgesRoute.AllMessages -> BridgesAllMessagesScreen(
+                    state = state,
+                    onBack = { if (!controller.navigateBack()) onClose() },
+                    onRefresh = controller::refreshAllMessages,
+                    onFilter = controller::setAllMessagesFilter,
+                    onOpenChat = controller::openChatFromAllMessages,
                 )
                 BridgesRoute.BlueBubblesSetup -> BlueBubblesSetupScreen(
                     state = state,
@@ -325,6 +333,7 @@ fun BridgesHubScreen(
     onOpenSignalSetup: () -> Unit = {},
     onOpenExtra: (BridgeKind) -> Unit = {},
     onOpenExtraSetup: (BridgeKind) -> Unit = {},
+    onOpenAllMessages: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -338,6 +347,8 @@ fun BridgesHubScreen(
         Text(BridgesCopy.HUB_SUB, color = KeylineColors.Muted, fontSize = 14.sp)
         // 2.2.55: short privacy note at the top of the Bridges page, same plain style as the line above.
         Text(BridgesCopy.HUB_PRIVACY_NOTE, color = KeylineColors.Muted, fontSize = 14.sp, modifier = Modifier.testTag("kl-bridges-hub-privacy-note"))
+        // 2.2.55: All messages, one list of chats from every connected bridge.
+        AllMessagesEntry(onClick = onOpenAllMessages)
 
         val imessageBadge = when {
             state.isConnected -> "Connected"
