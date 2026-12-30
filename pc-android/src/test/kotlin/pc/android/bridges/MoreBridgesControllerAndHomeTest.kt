@@ -163,6 +163,7 @@ class MoreBridgesControllerAndHomeTest {
         assertEquals(BridgesRoute.ExtraSetup(BridgeKind.SLACK), ctrl.ui.value.route)
         ctrl.onExtraSecretChanged(BridgeKind.SLACK, "xoxc-test")
         ctrl.onExtraSecondaryChanged(BridgeKind.SLACK, "xoxd-cookie")
+        ctrl.onExtraUseTorChanged(BridgeKind.SLACK, true)   // 2.2.55: Tor starts OFF; turn it on to test the Tor route
         ctrl.connectExtraBridge(BridgeKind.SLACK)
 
         assertEquals("xoxc-test|xoxd-cookie", slack.lastConnectSecret)
@@ -207,6 +208,7 @@ class MoreBridgesControllerAndHomeTest {
         )
         ctrl.openExtraBridgeCard(BridgeKind.SLACK)
         ctrl.onExtraSecretChanged(BridgeKind.SLACK, "xoxp-test")
+        ctrl.onExtraUseTorChanged(BridgeKind.SLACK, true)   // 2.2.55: Tor starts OFF; turn it on to test fail-closed
         ctrl.connectExtraBridge(BridgeKind.SLACK)
 
         assertEquals("Tor is not ready yet.", ctrl.ui.value.errorMessage)

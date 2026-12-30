@@ -54,7 +54,7 @@ data class ExtraBridgeState(
     val available: Boolean = false,
     val account: BridgeAccount? = null,
     val connectionState: BridgeConnectionState = BridgeConnectionState.Disconnected,
-    val useTorProxy: Boolean = kind != BridgeKind.MESHCORE,
+    val useTorProxy: Boolean = false,   // 2.2.55: "Route through Tor" starts OFF
     val endpointInput: String = "",
     val secretInput: String = "",
     val secondaryInput: String = "",
@@ -73,14 +73,14 @@ data class BridgesUiState(
     val connectionState: BridgeConnectionState = BridgeConnectionState.Disconnected,
     val serverUrlInput: String = "",
     val passwordInput: String = "",
-    val useTorProxy: Boolean = true,   // 2.2.27: "Route through Tor" starts ON for a new setup
+    val useTorProxy: Boolean = false,   // 2.2.55: "Route through Tor" starts OFF
     val chats: List<BridgeChat> = emptyList(),
     val messagesByChat: Map<String, List<BridgeMessage>> = emptyMap(),
     // WhatsApp (on-device linked device via whatsmeow)
     val whatsappAvailable: Boolean = true,
     val whatsappAccount: BridgeAccount? = null,
     val whatsappConnectionState: BridgeConnectionState = BridgeConnectionState.Disconnected,
-    val whatsappUseTorProxy: Boolean = true,
+    val whatsappUseTorProxy: Boolean = false,
     val whatsappPairingMode: WhatsAppPairingMode = WhatsAppPairingMode.QR,
     val whatsappQrData: String? = null,
     val whatsappPhoneInput: String = "",
@@ -91,7 +91,7 @@ data class BridgesUiState(
     val signalAvailable: Boolean = false,
     val signalAccount: BridgeAccount? = null,
     val signalConnectionState: BridgeConnectionState = BridgeConnectionState.Disconnected,
-    val signalUseTorProxy: Boolean = true,
+    val signalUseTorProxy: Boolean = false,
     val signalQrData: String? = null,
     val signalChats: List<BridgeChat> = emptyList(),
     val signalMessagesByChat: Map<String, List<BridgeMessage>> = emptyMap(),

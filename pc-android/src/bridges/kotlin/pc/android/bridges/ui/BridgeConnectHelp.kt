@@ -27,7 +27,7 @@ internal fun bridgeConnectSteps(kind: BridgeKind): List<String> = when (kind) {
         "Enter the code shown here in WhatsApp."
     )
     BridgeKind.IMESSAGE_BLUEBUBBLES -> listOf(
-        "Install BlueBubbles Server on your Mac. Keep the Mac on.",
+        "Install BlueBubbles Server from bluebubbles.app on your Mac. Keep the Mac on.",
         "In BlueBubbles Server settings, find the server address.",
         "Enter that address and the password you set for BlueBubbles below.",
         "Tap Test & Connect."

@@ -14,11 +14,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import pc.android.bridges.ui.BridgesUiState
+import pc.android.bridges.ui.ExtraBridgeState
+import pc.bridge.api.BridgeKind
 import org.junit.runner.RunWith
 import org.jxmpp.jid.impl.JidCreate
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import pc.android.bridges.ui.BridgesUiState
 import pc.android.home.KeylineTheme
 import pc.android.phonelink.GetNumberCosts
 import pc.android.phonelink.GnBrowseState
@@ -168,7 +170,11 @@ class Keyline227JmpRegisterFixTest {
     }
 
     // ---- 4b. Bridges defaults ----
-    @Test fun bridges_route_through_tor_defaults_on() {
-        assertTrue(BridgesUiState().useTorProxy)
+    @Test fun bridges_route_through_tor_defaults_off() {
+        // 2.2.55: "Route through Tor" starts OFF on bridge setup.
+        assertFalse(BridgesUiState().useTorProxy)
+        assertFalse(BridgesUiState().whatsappUseTorProxy)
+        assertFalse(BridgesUiState().signalUseTorProxy)
+        assertFalse(ExtraBridgeState(BridgeKind.SLACK).useTorProxy)
     }
 }

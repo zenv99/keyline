@@ -110,7 +110,7 @@ object BridgesCopy {
     const val WHATSAPP_GET_CODE = "Get pairing code"
     const val WHATSAPP_PHONE_LABEL = "Phone number"
     const val WHATSAPP_PHONE_HINT = "+15551234567"
-    const val WHATSAPP_TOR_SUB = "Use KeyLine Tor for WhatsApp traffic"
+    const val WHATSAPP_TOR_SUB = "Optional. Turn on if you don't use a VPN."
     const val WHATSAPP_RECONNECT = "Reconnect"
     const val WHATSAPP_OPEN_CHATS = "Open chats"
     const val WHATSAPP_UNLINK = "Unlink WhatsApp"
@@ -140,7 +140,7 @@ object BridgesCopy {
     const val FIELD_URL_HINT = "https://your-mac.example.com"
     const val FIELD_PASSWORD = "Password"
     const val TOR_TOGGLE_TITLE = "Route through Tor"
-    const val TOR_TOGGLE_SUB = "Use KeyLine Tor for remote Mac servers"
+    const val TOR_TOGGLE_SUB = "Optional. Turn on if you don't use a VPN."
     const val CONNECT_BUTTON = "Test & Connect"
     const val DISCONNECT_BUTTON = "Disconnect"
     const val CHATS_TITLE = "iMessage chats"
@@ -1589,6 +1589,83 @@ private fun PrivacyNoticeBanner(text: String) {
     }
 }
 
+
+/** Manual paste fields and steps, shown under "Paste manually instead". */
+@Composable
+private fun ExtraBridgeManualFields(
+    kind: BridgeKind,
+    extra: ExtraBridgeState,
+    onEndpointChange: (String) -> Unit,
+    onSecretChange: (String) -> Unit,
+    onSecondaryChange: (String) -> Unit,
+) {
+    when (kind) {
+    BridgeKind.MESSENGER, BridgeKind.INSTAGRAM -> {
+        BridgeConnectHelp(kind)
+        OutlinedTextField(
+            value = extra.secretInput,
+            onValueChange = onSecretChange,
+            label = { Text("Session cookies JSON") },
+            minLines = 3,
+            maxLines = 6,
+            modifier = Modifier.fillMaxWidth().testTag("kl-${kind.id}-cookies-input"),
+        )
+    }
+    BridgeKind.SLACK -> {
+        BridgeConnectHelp(BridgeKind.SLACK)
+        OutlinedTextField(
+            value = extra.secretInput,
+            onValueChange = onSecretChange,
+            label = { Text("Token") },
+            placeholder = { Text("xoxp-... or xoxc-...") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("kl-slack-token-input"),
+        )
+        OutlinedTextField(
+            value = extra.secondaryInput,
+            onValueChange = onSecondaryChange,
+            label = { Text("Cookie d (optional)") },
+            placeholder = { Text("xoxd-...") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("kl-slack-cookie-input"),
+        )
+    }
+    BridgeKind.X -> {
+        BridgeConnectHelp(BridgeKind.X)
+        OutlinedTextField(
+            value = extra.secretInput,
+            onValueChange = onSecretChange,
+            label = { Text("Session cookies") },
+            minLines = 2,
+            maxLines = 4,
+            modifier = Modifier.fillMaxWidth().testTag("kl-x-cookies-input"),
+        )
+    }
+    BridgeKind.DISCORD -> {
+        BridgeConnectHelp(BridgeKind.DISCORD)
+        OutlinedTextField(
+            value = extra.secretInput,
+            onValueChange = onSecretChange,
+            label = { Text("Token") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("kl-discord-token-input"),
+        )
+    }
+    BridgeKind.LINKEDIN -> {
+        BridgeConnectHelp(BridgeKind.LINKEDIN)
+        OutlinedTextField(
+            value = extra.secretInput,
+            onValueChange = onSecretChange,
+            label = { Text("Session cookies") },
+            minLines = 2,
+            maxLines = 4,
+            modifier = Modifier.fillMaxWidth().testTag("kl-linkedin-cookies-input"),
+        )
+    }
+        else -> Unit
+    }
+}
+
 @Composable
 fun ExtraBridgeSetupScreen(
     kind: BridgeKind,
@@ -1616,6 +1693,25 @@ fun ExtraBridgeSetupScreen(
         SettingsBackTitle(kind.displayName, onBack = onBack, backTag = "kl-bridge-setup-back")
         PrivacyNoticeBanner(kind.privacyNote)
 
+        if (bridgeSupportsPhoneSignIn(kind)) {
+            BridgePhoneSignIn(
+                kind = kind,
+                busy = state.isBusy,
+                onSignedIn = { r ->
+                    onSecretChange(r.secret)
+                    if (kind == BridgeKind.SLACK) onSecondaryChange(r.secondary)
+                    onConnect()
+                },
+            ) {
+                ExtraBridgeManualFields(kind, extra, onEndpointChange, onSecretChange, onSecondaryChange)
+                Button(
+                    onClick = onConnect,
+                    enabled = !state.isBusy,
+                    colors = ButtonDefaults.buttonColors(containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk),
+                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("kl-${kind.id}-connect-btn"),
+                ) { Text(if (state.isBusy) "Connecting..." else "Connect", fontWeight = FontWeight.SemiBold) }
+            }
+        } else {
         when (kind) {
             BridgeKind.TELEGRAM -> {
                 Text("Sign in with QR code or phone.", color = KeylineColors.Muted, fontSize = 14.sp)
@@ -1743,13 +1839,18 @@ fun ExtraBridgeSetupScreen(
             else -> Unit
         }
 
+        }
+
         if (kind != BridgeKind.MESHCORE) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("Route through Tor", color = KeylineColors.Text, fontSize = 14.sp)
+                Column(Modifier.weight(1f)) {
+                    Text("Route through Tor", color = KeylineColors.Text, fontSize = 14.sp)
+                    Text("Optional. Turn on if you don't use a VPN.", color = KeylineColors.Muted, fontSize = 12.sp)
+                }
                 Switch(
                     checked = extra.useTorProxy,
                     onCheckedChange = onTorChange,
@@ -1761,7 +1862,7 @@ fun ExtraBridgeSetupScreen(
         state.statusMessage?.let { Text(it, color = KeylineColors.Accent, fontSize = 13.sp) }
         state.errorMessage?.let { Text(it, color = KeylineColors.Red, fontSize = 13.sp) }
 
-        Button(
+        if (!bridgeSupportsPhoneSignIn(kind)) Button(
             onClick = onConnect,
             enabled = !state.isBusy,
             colors = ButtonDefaults.buttonColors(containerColor = KeylineColors.Accent, contentColor = KeylineColors.Obsidian),
