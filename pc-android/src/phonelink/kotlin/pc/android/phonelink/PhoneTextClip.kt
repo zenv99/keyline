@@ -167,6 +167,8 @@ fun HoldNumberBox(
     modifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
     tapEnabled: Boolean = true,
+    /** Test tag on the box that handles the tap, so tests can tap the line itself. */
+    clickableTag: String? = null,
     content: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -175,7 +177,7 @@ fun HoldNumberBox(
     val pretty = pc.android.phonelink.jmp.JmpAddress.pretty(number)
     Box(modifier) {
         Box(
-            Modifier.combinedClickable(
+            (if (clickableTag != null) Modifier.testTag(clickableTag) else Modifier).combinedClickable(
                 onLongClickLabel = if (service) null else PhoneTextClip.MESSAGE_OPTIONS,
                 onLongClick = if (service) null else ({ open = true }),
                 onClick = { if (tapEnabled) onTap?.invoke() },

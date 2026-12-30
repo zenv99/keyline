@@ -435,13 +435,13 @@ fun JmpActivateScreen(
                         number = if (line.hasPhoneNumber) line.title else "",
                         tag = "line-" + line.id,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KeylineColors.SurfaceHigh),
+                        clickableTag = "kl-pl-line-${line.id}",
                         onTap = line.onOpen,
                     ) {
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                            .testTag("kl-pl-line-${line.id}"),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                     Row(
                         Modifier.fillMaxWidth(),
