@@ -289,23 +289,26 @@ internal fun JmpChatInput(
 /** Renders text with tappable https:// links while letting HoldTextMenu handle long-press copy. */
 @Composable
 internal fun JmpLinkText(text: String, onOpenLink: (String) -> Unit, modifier: Modifier = Modifier) {
-    val ranges = remember(text) { JmpLinks.findHttpsRanges(text) }
-    if (ranges.isEmpty()) {
+    val ctx = LocalContext.current
+    val spans = remember(text) { JmpLinks.findLinks(text) }
+    if (spans.isEmpty()) {
         Text(text, color = KeylineColors.Text, fontSize = 15.sp, modifier = modifier)
         return
     }
-    val annotated = remember(text, ranges) {
+    val annotated = remember(text, spans) {
         buildAnnotatedString {
             append(text)
             val linkStyle = TextLinkStyles(
                 style = SpanStyle(color = KeylineColors.Accent, textDecoration = TextDecoration.Underline),
             )
-            for (r in ranges) {
-                val url = text.substring(r.first, r.last + 1)
+            for (sp in spans) {
+                val shown = text.substring(sp.range.first, sp.range.last + 1)
                 addLink(
-                    LinkAnnotation.Clickable(tag = "https", styles = linkStyle) { onOpenLink(url) },
-                    start = r.first,
-                    end = r.last + 1,
+                    LinkAnnotation.Clickable(tag = if (sp.phone) "tel" else "link", styles = linkStyle) {
+                        if (sp.phone) JmpMediaActions.dialNumber(ctx, shown) else onOpenLink(sp.target)
+                    },
+                    start = sp.range.first,
+                    end = sp.range.last + 1,
                 )
             }
         }
@@ -334,6 +337,8 @@ internal fun JmpMediaBubble(
     onSaveMedia: (() -> Unit)?,
     onShareMedia: (() -> Unit)?,
     onRetryFile: (() -> Unit)? = null,
+    /** 2.2.55: tap a loaded picture to see it full screen. */
+    onOpenImage: (() -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("kl-jmp-media-" + text.id)) {
         if (media.kind == JmpMedia.Kind.VOICEMAIL) {
@@ -373,6 +378,7 @@ internal fun JmpMediaBubble(
                             .fillMaxWidth()
                             .heightIn(min = 120.dp, max = 240.dp)
                             .clip(RoundedCornerShape(12.dp))
+                            .then(if (onOpenImage != null) Modifier.tapPicture(text.id, onOpenImage) else Modifier)
                             .testTag("kl-jmp-img-" + text.id),
                     )
                 } else {
@@ -814,6 +820,25 @@ object JmpMediaActions {
         runCatching { context.startActivity(intent) }
     }
 
+    /** 2.2.55: opens a tapped web link. https as before; http and www. links open too (www. opens as https). */
+    fun openWebLink(context: Context, url: String) {
+        val target = JmpLinks.webTarget(url) ?: return
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    /** 2.2.55: a tapped phone number opens the phone app with the number filled in. It never places the call. */
+    fun dialNumber(context: Context, shown: String) {
+        val digits = shown.filter { it.isDigit() || it == '+' }
+        if (digits.count { it.isDigit() } < 7) return
+        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(digits))).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
     private fun saveToDeviceBlocking(context: Context, text: JmpText): Boolean {
         val media = text.media ?: return false
         val file = media.localPath?.let { File(it) }?.takeIf { it.exists() } ?: return false
@@ -868,7 +893,9 @@ object JmpMediaActions {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(intent, PhoneLinkCopy.SHARE_MEDIA))
+            val chooser = Intent.createChooser(intent, PhoneLinkCopy.SHARE_MEDIA)
+            if (context !is android.app.Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
             true
         }.getOrDefault(false)
     }

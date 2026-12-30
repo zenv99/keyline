@@ -117,10 +117,12 @@ fun PersonRow(
     avatarIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     subColor: androidx.compose.ui.graphics.Color = KeylineColors.Muted,
     leading: (@Composable () -> Unit)? = null,
+    /** 2.2.55: hold the row to copy or share this phone number. */
+    holdNumber: String? = null,
 ) {
+    val row: @Composable () -> Unit = {
     Row(
-        Modifier.fillMaxWidth().then(if (onRow != null) Modifier.clickable(onClick = onRow) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 9.dp).testTag(tag),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Avatar(name, rememberContactPhoto(photoUri), avatarSize, icon = avatarIcon); Spacer(Modifier.width(14.dp))
@@ -133,6 +135,12 @@ fun PersonRow(
         }
         if (onText != null) LookupAction(true, name, "$tag-text", onClick = onText)
         if (onCall != null) LookupAction(false, name, "$tag-call", onClick = onCall)
+    }
+    }
+    if (holdNumber != null) {
+        HoldNumberBox(holdNumber, tag, Modifier.testTag(tag), onTap = onRow, tapEnabled = onRow != null) { row() }
+    } else {
+        Box(Modifier.then(if (onRow != null) Modifier.clickable(onClick = onRow) else Modifier).testTag(tag)) { row() }
     }
 }
 
@@ -153,6 +161,7 @@ fun ContactResultRow(c: PhoneContact, textsTab: Boolean, noNumber: Boolean, onTe
         onRow = if (ok != null && !noNumber) ({ if (textsTab) onText(ok) else onCall(ok) }) else null,
         onText = if (ok != null && !noNumber) ({ onText(ok) }) else null,
         onCall = if (ok != null && !noNumber) ({ onCall(ok) }) else null,
+        holdNumber = ok ?: c.raw.takeIf { it.any { ch -> ch.isDigit() } },
     )
 }
 
@@ -166,7 +175,7 @@ fun TypedNumberRow(query: String, noNumber: Boolean, textsTab: Boolean, onText: 
         if (noNumber) return
         val pretty = JmpAddress.pretty(check.e164)
         PersonRow(pretty, "", null, if (textsTab) "kl-pt-text-number" else "kl-pt-call-number", onRow = { if (textsTab) onText(check.e164) else onCall(check.e164) },
-            onText = { onText(check.e164) }, onCall = { onCall(check.e164) })
+            onText = { onText(check.e164) }, onCall = { onCall(check.e164) }, holdNumber = check.e164)
         return
     }
     val why = PhoneNumbers.reason(check) ?: return
