@@ -367,6 +367,51 @@ class PhoneLinkJmpCallTest {
         assertNotEquals(JmpClient.Status.ONLINE, r.client.status.value)
     }
 
+    @Test fun outgoing_propose_send_failure_fails_immediately() {
+        val r = Rig()
+        r.stream.connected = false
+        r.calls.dial("3055550142")!!
+        val c = r.calls.call.value!!
+        assertEquals(JmpCall.State.FAILED, c.state)
+        assertEquals("Could not place the call", c.error)
+        assertTrue("expected propose detail, got: ${c.detail}", c.detail?.contains("propose not sent") == true)
+    }
+
+    @Test fun ice_servers_retry_after_empty_and_refresh_after_ttl() {
+        val r = Rig()
+        // First call gets empty ExtDisco (e.g. transient timeout): must NOT cache empty forever.
+        r.stream.extDisco = ""
+        r.calls.dial("3055550142")!!
+        r.stream.jmi(GW, jmi("proceed", r.sid()))
+        assertTrue(r.engine.servers.isEmpty())
+        r.calls.hangUp(); r.calls.dismiss()
+
+        // Second call sees ExtDisco return TURN credentials.
+        r.stream.extDisco = "<services xmlns='urn:xmpp:extdisco:2'><service type='turn' host='t1.example.com' port='3478' username='u1' password='p1'/></services>"
+        r.calls.dial("3055550142")!!
+        r.stream.jmi(GW, jmi("proceed", r.sid()))
+        assertEquals(listOf("turn:t1.example.com:3478"), r.engine.servers.single().urls)
+        assertEquals("u1", r.engine.servers.single().username)
+        r.calls.hangUp(); r.calls.dismiss()
+
+        // Within TTL, cached TURN server is reused without a new ExtDisco IQ.
+        val iqsBefore = r.stream.iqs.count { it.startsWith("<services") }
+        r.stream.extDisco = "<services xmlns='urn:xmpp:extdisco:2'><service type='turn' host='t2.example.com' port='3478' username='u2' password='p2'/></services>"
+        r.now += 5 * 60_000L
+        r.calls.dial("3055550142")!!
+        r.stream.jmi(GW, jmi("proceed", r.sid()))
+        assertEquals(iqsBefore, r.stream.iqs.count { it.startsWith("<services") })
+        assertEquals("u1", r.engine.servers.single().username)
+        r.calls.hangUp(); r.calls.dismiss()
+
+        // Past 30-minute TTL, fresh TURN credentials are fetched so ephemeral creds never go stale.
+        r.now += JmpClient.ICE_CACHE_TTL_MS
+        r.calls.dial("3055550142")!!
+        r.stream.jmi(GW, jmi("proceed", r.sid()))
+        assertEquals(iqsBefore + 1, r.stream.iqs.count { it.startsWith("<services") })
+        assertEquals("u2", r.engine.servers.single().username)
+    }
+
     @Test fun call_strings_are_plain_and_name_jmp() {
         assertEquals("Phone Link call", pc.android.phonelink.PhoneLinkCopy.CALL_TITLE)
         assertTrue(pc.android.phonelink.PhoneLinkCopy.JMP_NOT_E2E.contains("can call 911"))

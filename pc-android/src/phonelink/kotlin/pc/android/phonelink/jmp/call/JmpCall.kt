@@ -134,7 +134,7 @@ class JmpCallManager(
         clog("dial: sending propose")
         // The propose goes out with the session id as its message id, so a type=error reply can be tied to this propose only.
         proposeMsgId = sid
-        out({ e -> clog("propose not sent: " + errName(e)) }) { sig.sendJmi(peerBare!!, "<propose xmlns='" + JNs.JMI + "' id='" + JmpXml.esc(sid) + "'><description xmlns='" + JNs.RTP + "' media='audio'/></propose>", sid) }
+        out(failWith = "Could not place the call", step = "propose", detail = "signaling: propose not sent") { sig.sendJmi(peerBare!!, "<propose xmlns='" + JNs.JMI + "' id='" + JmpXml.esc(sid) + "'><description xmlns='" + JNs.RTP + "' media='audio'/></propose>", sid) }
         arm(PROPOSE_TIMEOUT_MS, "No answer")
         _call.value
     }

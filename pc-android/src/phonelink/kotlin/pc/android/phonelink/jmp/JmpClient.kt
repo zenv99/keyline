@@ -345,7 +345,7 @@ class JmpClient(
     @Volatile private var lastTrafficMs = 0L
     /** On the phone an AlarmManager alarm drives the keepalive ([keepAliveTick]); the coroutine pinger is for tests/desktop. */
     @Volatile var externalKeepAlive = false
-    @Volatile private var iceCache: Pair<String, List<pc.android.phonelink.jmp.call.IceServer>>? = null
+    @Volatile private var iceCache: Triple<String, Long, List<pc.android.phonelink.jmp.call.IceServer>>? = null
 
     private val signaling = object : pc.android.phonelink.jmp.call.JmpCallSignaling {
         override val ownJid: String? get() = transport.ownJid
@@ -357,15 +357,16 @@ class JmpClient(
     /** JMP calls (Jingle over this same stream). */
     val calls = pc.android.phonelink.jmp.call.JmpCallManager(signaling, scope, io,
         iceServers = { iceServers() },
-        relayOnly = { net.viaTor && iceCache?.second?.any { s -> s.urls.any { it.startsWith("turn") } } == true },
+        relayOnly = { net.viaTor && iceCache?.third?.any { s -> s.urls.any { it.startsWith("turn") } } == true },
         clock = clock, newId = newId, sleep = sleep)
 
-    /** STUN/TURN from the user's own XMPP server (XEP-0215), cached per account; none if it offers none. */
+    /** STUN/TURN from the user's own XMPP server (XEP-0215), cached up to 30 min per account; empty/failed lookups are not cached so TURN stays fresh. */
     private fun iceServers(): List<pc.android.phonelink.jmp.call.IceServer> {
         val acc = vault.account() ?: return emptyList()
-        iceCache?.let { if (it.first == acc.domain) return it.second }
+        val now = clock()
+        iceCache?.let { if (it.first == acc.domain && it.third.isNotEmpty() && now - it.second < ICE_CACHE_TTL_MS) return it.third }
         val list = runCatching { pc.android.phonelink.jmp.call.ExtDisco.parse(transport.iq(acc.domain, "get", pc.android.phonelink.jmp.call.ExtDisco.REQUEST, 10_000)) }.getOrDefault(emptyList())
-        iceCache = acc.domain to list
+        iceCache = if (list.isNotEmpty()) Triple(acc.domain, now, list) else null
         return list
     }
     private var loop: Job? = null
@@ -1514,7 +1515,8 @@ class JmpClient(
     }
 
 
-    companion object { const val COMMAND_IQ_TIMEOUT_MS = 45_000L
+    companion object { const val ICE_CACHE_TTL_MS = 30 * 60_000L
+        const val COMMAND_IQ_TIMEOUT_MS = 45_000L
         const val VOICE_NOT_SENT = "Voice note didn't send. Tap to retry."
         const val RECONNECT_ONLINE_MS = 20_000L
         const val MAX_TEXTS = 5000
