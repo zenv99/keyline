@@ -211,6 +211,29 @@ object JmpGuide {
         values["code"] = listOf(code!!)
     }
 
+    /** JMP's activation form when it offers activation by code. */
+    fun isExtraActivation(form: DataForm?): Boolean {
+        val fields = form?.fields.orEmpty()
+        return fields.any { it.name == "activation_method" && it.type == FieldType.LIST_SINGLE && it.options.any { o -> o.value == "code" } } &&
+            fields.any { it.name == "code" && it.type == FieldType.TEXT_SINGLE }
+    }
+
+    /** The activation form, or JMP's follow-up form that asks only for the code. */
+    fun isExtraCodeForm(form: DataForm?): Boolean = isExtraActivation(form) ||
+        form?.fields.orEmpty().any { it.name == "code" && it.type == FieldType.TEXT_SINGLE && it.required }
+
+    /** Additional lines use the existing account's code, never a new-account deposit. */
+    fun extraLineSubmission(form: DataForm?, values: Map<String, List<String>>, code: String): Map<String, List<String>> {
+        if (!isExtraCodeForm(form)) return values
+        val out = LinkedHashMap(values)
+        if (isExtraActivation(form)) out["activation_method"] = listOf("code")
+        out["code"] = listOf(code)
+        return out
+    }
+
+    fun extraLineQuestions(form: DataForm?, filled: Map<String, List<String>>, pickedE164: String?): List<FormField> =
+        questions(form, filled, pickedE164).filterNot { isExtraActivation(form) && it.name == "activation_method" }
+
     /** JMP's payment page for this step (its card page), if any. */
     fun payLink(step: CommandStep?): String? {
         if (step == null || step.done) return null

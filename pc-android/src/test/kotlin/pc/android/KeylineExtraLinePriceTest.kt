@@ -258,8 +258,8 @@ class KeylineExtraLinePriceTest {
         assertEquals(0, replaced)
         rule.onNodeWithTag("kl-gn-tel-" + normal.e164).performClick()
         waitTag("kl-gn-extra-line-filled")
-        rule.onNodeWithTag("kl-gn-q-activation_method-credit_card").performScrollTo().performClick()
-        rule.waitForIdle()
+        rule.onNodeWithTag("kl-gn-q-activation_method-credit_card").assertDoesNotExist()
+        rule.onNodeWithTag("kl-gn-jmp-deposit").assertDoesNotExist()
         if (rule.onAllNodesWithTag("kl-gn-q-plan_name-usd").fetchSemanticsNodes().isNotEmpty()) {
             rule.onNodeWithTag("kl-gn-q-plan_name-usd").performScrollTo().performClick(); rule.waitForIdle()
         }
@@ -271,7 +271,7 @@ class KeylineExtraLinePriceTest {
     private fun codeStep(): CommandStep = CommandStep("jabber:iq:register", "s1", CmdStatus.EXECUTING,
         DataForm("form", "Activate JMP", listOf("You've selected +12025166570 as your JMP number."),
             listOf(
-                FormField("activation_method", FieldType.LIST_SINGLE, "Activate using", required = true, options = listOf(FormOption("Credit Card", "credit_card"), FormOption("Bitcoin", "bitcoin"))),
+                FormField("activation_method", FieldType.LIST_SINGLE, "Activate using", required = true, options = listOf(FormOption("Credit Card", "credit_card"), FormOption("Bitcoin", "bitcoin"), FormOption("Referral Code", "code"))),
                 FormField("plan_name", FieldType.LIST_SINGLE, "Currency", required = true, options = listOf(FormOption("USD", "usd"))),
                 FormField("code", FieldType.TEXT_SINGLE, "Optional referral code"),
             )), emptyList(), setOf(CmdAction.NEXT), CmdAction.NEXT, emptyList())

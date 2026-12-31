@@ -9,6 +9,8 @@ object PhoneLinkCopy {
     // 2.2.52: second line (an extra line on the existing JMP balance).
     const val EXTRA_LINE_NOTE = "Extra number on your JMP account. $2.45/mo. No extra KeyLine fee."
     const val EXTRA_LINE_CODE_FILLED = "Your extra line code is filled in."
+    const val EXTRA_LINE_CODE_MISSING = "Couldn't get your JMP code. Try again."
+    const val EXTRA_LINE_USE_BALANCE = "Use JMP balance"
     const val EXTRA_LINE_CODE_NONE = "Couldn't get your extra line code. You can continue as usual."
     // ---- Prices and links (test mode until Owner's go) ----
     const val PRICE = "$17.99"   // yearly; Owner 6:40 PM (was $9.99)

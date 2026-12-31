@@ -184,7 +184,7 @@ class Keyline2252MoreTest {
     // ---- extra-line code ----
     private val activate = DataForm("form", "Activate JMP", listOf("You've selected +15715125647 as your JMP number."),
         listOf(
-            FormField("activation_method", FieldType.LIST_SINGLE, "Activate using", required = true, options = listOf(FormOption("Credit Card", "credit_card"), FormOption("Bitcoin", "bitcoin"))),
+            FormField("activation_method", FieldType.LIST_SINGLE, "Activate using", required = true, options = listOf(FormOption("Credit Card", "credit_card"), FormOption("Bitcoin", "bitcoin"), FormOption("Referral Code", "code"))),
             FormField("plan_name", FieldType.LIST_SINGLE, "Currency", required = true, options = listOf(FormOption("USD", "usd"))),
             FormField("code", FieldType.TEXT_SINGLE, "Optional referral code"),
         ))
@@ -219,8 +219,7 @@ class Keyline2252MoreTest {
     }
 
     private fun goToCodeQuestion() {
-        rule.onNodeWithTag("kl-gn-q-activation_method-credit_card").performScrollTo().performClick()
-        rule.waitForIdle()
+        rule.onNodeWithTag("kl-gn-q-activation_method-credit_card").assertDoesNotExist()
         if (rule.onAllNodesWithTag("kl-gn-q-plan_name-usd").fetchSemanticsNodes().isNotEmpty()) {
             rule.onNodeWithTag("kl-gn-q-plan_name-usd").performScrollTo().performClick(); rule.waitForIdle()
         }
@@ -234,13 +233,14 @@ class Keyline2252MoreTest {
         rule.onNodeWithTag("kl-gn-q-code").performScrollTo().assertTextContains("pBRWZXGIQ")
     }
 
-    @Test fun no_extra_line_code_falls_back_to_the_normal_flow_with_a_short_note() {
+    @Test fun no_extra_line_code_never_falls_back_to_a_new_deposit() {
         signup { null }
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("kl-gn-extra-line-none").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("kl-gn-extra-line-none").assertTextEquals(PhoneLinkCopy.EXTRA_LINE_CODE_NONE)
-        rule.onNodeWithTag("kl-gn-q-activation_method-credit_card").assertExists()
+        rule.onNodeWithTag("kl-gn-extra-line-none").assertTextEquals(PhoneLinkCopy.EXTRA_LINE_CODE_MISSING)
+        rule.onNodeWithTag("kl-gn-jmp-deposit").assertDoesNotExist()
         goToCodeQuestion()
-        rule.onNodeWithTag("kl-gn-q-code").performScrollTo().assertTextContains(JmpGuide.OWNER_CODE)
+        rule.onNodeWithTag("kl-gn-q-next").assertIsNotEnabled()
+        rule.onNodeWithTag("kl-gn-extra-line-retry").assertExists()
     }
 
     @Test fun first_line_signup_shows_no_extra_line_note() {
