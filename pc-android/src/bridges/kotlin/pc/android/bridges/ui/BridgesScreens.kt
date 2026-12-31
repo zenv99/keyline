@@ -110,7 +110,6 @@ object BridgesCopy {
     const val WHATSAPP_GET_CODE = "Get pairing code"
     const val WHATSAPP_PHONE_LABEL = "Phone number"
     const val WHATSAPP_PHONE_HINT = "+15551234567"
-    const val WHATSAPP_TOR_SUB = "Optional. Turn on if you don't use a VPN."
     const val WHATSAPP_RECONNECT = "Reconnect"
     const val WHATSAPP_OPEN_CHATS = "Open chats"
     const val WHATSAPP_UNLINK = "Unlink WhatsApp"
@@ -129,7 +128,6 @@ object BridgesCopy {
     const val SIGNAL_WARN_PRIVACY = "These chats are not KeyLine private chats."
     const val SIGNAL_LINK_TITLE = "Link Signal"
     const val SIGNAL_QR_HELP = "In Signal: Linked devices > Link new device."
-    const val SIGNAL_NO_TOR = "Signal can't use Tor yet. Turn off Tor to use it."
     const val SIGNAL_UNLINK = "Unlink Signal"
     const val SIGNAL_CHATS_TITLE = "Signal chats"
     const val SIGNAL_NO_CHATS = "No Signal chats yet."
@@ -235,6 +233,7 @@ fun BridgesFlowScreen(
                     onOpenExtra = controller::openExtraBridgeCard,
                     onOpenExtraSetup = controller::openExtraBridgeSettings,
                     onOpenAllMessages = controller::openAllMessages,
+                    onTorChange = controller::onHubTorChanged,
                 )
                 BridgesRoute.AllMessages -> BridgesAllMessagesScreen(
                     state = state,
@@ -334,6 +333,7 @@ fun BridgesHubScreen(
     onOpenExtra: (BridgeKind) -> Unit = {},
     onOpenExtraSetup: (BridgeKind) -> Unit = {},
     onOpenAllMessages: () -> Unit = {},
+    onTorChange: ((BridgeKind, Boolean) -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -472,8 +472,57 @@ fun BridgesHubScreen(
                 )
             }
         }
+        if (onTorChange != null) BridgesHubTorSettings(state = state, onTorChange = onTorChange)
     }
 }
+
+/** The only place to change Tor for bridges. Connect and sign-in screens never show Tor. */
+@Composable
+private fun BridgesHubTorSettings(state: BridgesUiState, onTorChange: (BridgeKind, Boolean) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(KeylineColors.Surface)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("kl-bridges-tor-settings"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.testTag("kl-bridges-tor-settings-toggle")) {
+            Text(BridgesCopy.TOR_TOGGLE_TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(BridgesCopy.TOR_TOGGLE_SUB, color = KeylineColors.Muted, fontSize = 12.sp)
+        }
+        if (expanded) {
+            val kinds = buildList {
+                add(BridgeKind.IMESSAGE_BLUEBUBBLES)
+                if (state.whatsappAvailable) add(BridgeKind.WHATSAPP)
+                BridgeKind.entries.filter { it !in setOf(BridgeKind.IMESSAGE_BLUEBUBBLES, BridgeKind.WHATSAPP, BridgeKind.SIGNAL, BridgeKind.MESHCORE) }
+                    .filterTo(this) { state.extraBridges[it]?.available == true }
+            }
+            kinds.forEach { kind ->
+                val on = when (kind) {
+                    BridgeKind.IMESSAGE_BLUEBUBBLES -> state.useTorProxy
+                    BridgeKind.WHATSAPP -> state.whatsappUseTorProxy
+                    else -> state.extraBridges[kind]?.useTorProxy == true
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(kind.displayName, color = KeylineColors.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = on,
+                        onCheckedChange = { onTorChange(kind, it) },
+                        modifier = Modifier.testTag("kl-bridges-tor-" + kind.id),
+                    )
+                }
+            }
+            state.errorMessage?.let { Text(it, color = KeylineColors.Red, fontSize = 13.sp) }
+        }
+    }
+}
+
+/** Connect screens do not name Tor. The connection itself still stops if the chosen route is unavailable. */
+internal fun bridgeSetupMessage(message: String): String =
+    if (Regex("\\b(tor|onion)\\b", RegexOption.IGNORE_CASE).containsMatchIn(message)) "Couldn't connect. Try again." else message
 
 @Composable
 fun WhatsAppWarningScreen(
@@ -606,13 +655,6 @@ fun SignalLinkScreen(
 
         PrivacyNoticeBanner(BridgesCopy.SIGNAL_PRIVACY_NOTE)
 
-        Text(
-            BridgesCopy.SIGNAL_NO_TOR,
-            color = KeylineColors.Muted,
-            fontSize = 13.sp,
-            modifier = Modifier.testTag("kl-sig-no-tor"),
-        )
-
         if (!isLinked) {
             Text(BridgesCopy.SIGNAL_QR_HELP, color = KeylineColors.Muted, fontSize = 13.sp)
             state.signalQrData?.let { qr ->
@@ -700,11 +742,11 @@ fun SignalLinkScreen(
         }
 
         state.statusMessage?.let { msg ->
-            Text(msg, color = KeylineColors.Accent, fontSize = 13.sp, modifier = Modifier.testTag("kl-sig-status"))
+            Text(bridgeSetupMessage(msg), color = KeylineColors.Accent, fontSize = 13.sp, modifier = Modifier.testTag("kl-sig-status"))
         }
 
         state.errorMessage?.let { err ->
-            Text(err, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-sig-error"))
+            Text(bridgeSetupMessage(err), color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-sig-error"))
         }
     }
 }
@@ -757,32 +799,6 @@ fun WhatsAppLinkScreen(
         )
 
         PrivacyNoticeBanner(BridgesCopy.WHATSAPP_PRIVACY_NOTE)
-
-        // Tor toggle
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(KeylineColors.Surface)
-                .clickable { onTorChange(!state.whatsappUseTorProxy) }
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .testTag("kl-wa-tor-row"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(BridgesCopy.TOR_TOGGLE_TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text(BridgesCopy.WHATSAPP_TOR_SUB, color = KeylineColors.Muted, fontSize = 12.sp)
-            }
-            Switch(
-                checked = state.whatsappUseTorProxy,
-                onCheckedChange = onTorChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = KeylineColors.AccentInk,
-                    checkedTrackColor = KeylineColors.Accent,
-                ),
-                modifier = Modifier.testTag("kl-wa-tor-switch"),
-            )
-        }
 
         if (!isLinked) {
             // Mode selector: QR code vs Phone pairing code
@@ -953,11 +969,11 @@ fun WhatsAppLinkScreen(
         }
 
         state.statusMessage?.let { msg ->
-            Text(msg, color = KeylineColors.Accent, fontSize = 13.sp, modifier = Modifier.testTag("kl-wa-status"))
+            Text(bridgeSetupMessage(msg), color = KeylineColors.Accent, fontSize = 13.sp, modifier = Modifier.testTag("kl-wa-status"))
         }
 
         state.errorMessage?.let { err ->
-            Text(err, color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-wa-error"))
+            Text(bridgeSetupMessage(err), color = KeylineColors.Red, fontSize = 13.sp, modifier = Modifier.testTag("kl-wa-error"))
         }
     }
 }
@@ -1105,34 +1121,9 @@ fun BlueBubblesSetupScreen(
             modifier = Modifier.fillMaxWidth().testTag("kl-bb-password-input"),
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(KeylineColors.Surface)
-                .clickable { onTorChange(!state.useTorProxy) }
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .testTag("kl-bb-tor-row"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(BridgesCopy.TOR_TOGGLE_TITLE, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text(BridgesCopy.TOR_TOGGLE_SUB, color = KeylineColors.Muted, fontSize = 12.sp)
-            }
-            Switch(
-                checked = state.useTorProxy,
-                onCheckedChange = onTorChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = KeylineColors.AccentInk,
-                    checkedTrackColor = KeylineColors.Accent,
-                ),
-                modifier = Modifier.testTag("kl-bb-tor-switch"),
-            )
-        }
-
         state.statusMessage?.let { msg ->
             Text(
-                msg,
+                bridgeSetupMessage(msg),
                 color = KeylineColors.Accent,
                 fontSize = 13.sp,
                 modifier = Modifier.testTag("kl-bb-status"),
@@ -1141,7 +1132,7 @@ fun BlueBubblesSetupScreen(
 
         state.errorMessage?.let { err ->
             Text(
-                err,
+                bridgeSetupMessage(err),
                 color = KeylineColors.Red,
                 fontSize = 13.sp,
                 modifier = Modifier.testTag("kl-bb-error"),
@@ -1842,26 +1833,8 @@ fun ExtraBridgeSetupScreen(
 
         }
 
-        if (kind != BridgeKind.MESHCORE) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Route through Tor", color = KeylineColors.Text, fontSize = 14.sp)
-                    Text("Optional. Turn on if you don't use a VPN.", color = KeylineColors.Muted, fontSize = 12.sp)
-                }
-                Switch(
-                    checked = extra.useTorProxy,
-                    onCheckedChange = onTorChange,
-                    modifier = Modifier.testTag("kl-${kind.id}-tor-switch"),
-                )
-            }
-        }
-
-        state.statusMessage?.let { Text(it, color = KeylineColors.Accent, fontSize = 13.sp) }
-        state.errorMessage?.let { Text(it, color = KeylineColors.Red, fontSize = 13.sp) }
+        state.statusMessage?.let { Text(bridgeSetupMessage(it), color = KeylineColors.Accent, fontSize = 13.sp) }
+        state.errorMessage?.let { Text(bridgeSetupMessage(it), color = KeylineColors.Red, fontSize = 13.sp) }
 
         if (!bridgeSupportsPhoneSignIn(kind)) Button(
             onClick = onConnect,

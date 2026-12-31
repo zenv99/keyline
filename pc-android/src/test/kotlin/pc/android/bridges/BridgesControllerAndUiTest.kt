@@ -503,7 +503,7 @@ class BridgesControllerAndUiTest {
     }
 
     @Test
-    fun signalLinkScreenHasNoTorSwitchAndSaysSignalCannotUseTor() {
+    fun signalLinkScreenHasNoTorSwitchAndNoTorText() {
         rule.setContent {
             KeylineTheme {
                 pc.android.bridges.ui.SignalLinkScreen(
@@ -524,7 +524,7 @@ class BridgesControllerAndUiTest {
         rule.onAllNodesWithTag("kl-sig-tor-switch").assertCountEquals(0)
         rule.onAllNodesWithTag("kl-sig-tor-row").assertCountEquals(0)
         rule.onAllNodesWithText("Route through Tor").assertCountEquals(0)
-        rule.onNodeWithText(BridgesCopy.SIGNAL_NO_TOR).assertIsDisplayed()
+        rule.onAllNodesWithTag("kl-sig-no-tor").assertCountEquals(0)
     }
 
     @Test

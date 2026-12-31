@@ -719,6 +719,36 @@ class BridgesController(
         _ui.update { it.copy(passwordInput = value, errorMessage = null, statusMessage = null) }
     }
 
+    /** Tor changes from the main Bridges page. Existing accounts keep the choice after reopening setup. */
+    fun onHubTorChanged(kind: BridgeKind, enabled: Boolean) {
+        when (kind) {
+            BridgeKind.IMESSAGE_BLUEBUBBLES -> {
+                onUseTorChanged(enabled)
+                val acc = _ui.value.account ?: return
+                if (runCatching { store.updateAccountTorProxy(acc.id, enabled) }.isSuccess) {
+                    _ui.update { it.copy(account = acc.copy(useTorProxy = enabled)) }
+                } else _ui.update { it.copy(errorMessage = "Couldn't save the Tor setting.") }
+                if (enabled) {
+                    _ui.update { it.copy(connectionState = BridgeConnectionState.Disconnected) }
+                    scope.launch { runCatching { blueBubbles.disconnect() } }
+                }
+            }
+            BridgeKind.WHATSAPP -> {
+                onWhatsAppUseTorChanged(enabled)
+                val acc = _ui.value.whatsappAccount ?: return
+                if (runCatching { store.updateAccountTorProxy(acc.id, enabled) }.isSuccess) {
+                    _ui.update { it.copy(whatsappAccount = acc.copy(useTorProxy = enabled)) }
+                } else _ui.update { it.copy(errorMessage = "Couldn't save the Tor setting.") }
+                if (enabled) {
+                    _ui.update { it.copy(whatsappConnectionState = BridgeConnectionState.Disconnected) }
+                    scope.launch { runCatching { whatsapp?.disconnect() } }
+                }
+            }
+            BridgeKind.SIGNAL, BridgeKind.MESHCORE -> Unit
+            else -> onExtraUseTorChanged(kind, enabled)
+        }
+    }
+
     fun onUseTorChanged(enabled: Boolean) {
         _ui.update { it.copy(useTorProxy = enabled, errorMessage = null) }
     }

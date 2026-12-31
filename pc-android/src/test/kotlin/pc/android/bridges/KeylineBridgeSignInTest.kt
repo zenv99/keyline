@@ -3,6 +3,7 @@ package pc.android.bridges
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -99,7 +100,8 @@ abstract class KeylineBridgeSignInBase {
     private fun has(tag: String) = rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun capture(name: String) {
-        val out = System.getenv("KEYLINE_SCREENSHOT_DIR")?.let { File(it).apply { mkdirs() } } ?: return
+        val out = (System.getenv("KEYLINE_SCREENSHOT_DIR") ?: if (name == "x-no-tor") System.getenv("KEYLINE_TOR_SCREENSHOT_DIR") else null)
+            ?.let { File(it).apply { mkdirs() } } ?: return
         rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
         val v = rule.activity.window.decorView
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
@@ -183,16 +185,22 @@ abstract class KeylineBridgeSignInBase {
         start()
         cookieBridges.forEach { kind ->
             open(kind)
-            rule.onNodeWithTag("kl-" + kind.id + "-tor-switch").performScrollTo().performClick()
+            rule.runOnUiThread {
+                flow.value = flow.value.copy(
+                    extraBridges = flow.value.extraBridges + (kind to flow.value.extraBridges.getValue(kind).copy(useTorProxy = true)),
+                )
+            }
             rule.waitForIdle()
             assertTrue(flow.value.extraBridges[kind]?.useTorProxy == true)
+            assertNoTor(kind.name + " setup")
             val btn = "kl-bridge-signin-" + kind.id
-            rule.onNodeWithTag(btn).performScrollTo().assert(androidx.compose.ui.test.isEnabled())
-            rule.onNodeWithText("Turn off Tor to sign in.").assertDoesNotExist()
+            rule.onNodeWithTag(btn).performScrollTo().assertIsEnabled()
+            assertNoTor(kind.name + " setup")
             rule.onNodeWithTag(btn).performClick()
             rule.waitForIdle()
             assertTrue(kind.name + " sign-in page should open with Tor on", has("kl-bridge-signin-page-" + kind.id))
             assertTrue(kind.name + " sign-in WebView should load with Tor on", has("kl-bridge-signin-web"))
+            assertNoTor(kind.name + " sign-in page")
 
             var loaded: String? = null
             fun find(v: android.view.View) {
@@ -212,17 +220,110 @@ abstract class KeylineBridgeSignInBase {
         }
     }
 
-    @Test fun route_through_tor_starts_off_and_can_be_turned_on() {
+    private fun assertNoTor(where: String) {
+        val pattern = Regex("\\b(tor|onion)\\b", RegexOption.IGNORE_CASE)
+        val nodes = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("all nodes") { true }, useUnmergedTree = true).fetchSemanticsNodes()
+        nodes.forEach { n ->
+            val texts = mutableListOf<String>()
+            if (n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text)) {
+                texts += n.config[androidx.compose.ui.semantics.SemanticsProperties.Text].map { it.text }
+            }
+            if (n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)) {
+                texts += n.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription]
+            }
+            if (n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.TestTag)) {
+                val tag = n.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag]
+                assertTrue(where + " shows a Tor control: " + tag, !tag.contains("-tor"))
+            }
+            texts.forEach { text -> assertTrue(where + " shows Tor text: " + text, !pattern.containsMatchIn(text)) }
+        }
+        assertTrue(where + " shows a Tor toggle",
+            rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ToggleableState), useUnmergedTree = true)
+                .fetchSemanticsNodes().none())
+    }
+
+    private fun setTor(kind: BridgeKind, on: Boolean) {
+        rule.runOnUiThread {
+            val s = flow.value
+            flow.value = s.copy(
+                useTorProxy = on,
+                whatsappUseTorProxy = on,
+                signalUseTorProxy = on,
+                extraBridges = s.extraBridges.mapValues { (_, v) -> v.copy(useTorProxy = on) },
+                errorMessage = "Tor is not ready yet.",
+            )
+        }
+        rule.waitForIdle()
+    }
+
+    @Test fun no_tor_text_or_toggle_on_any_bridge_connect_or_sign_in_step() {
+        start()
+        BridgeKind.entries.forEach { kind ->
+            bridgeConnectSteps(kind).forEach { step ->
+                assertTrue(kind.name + " guide: " + step, !Regex("\\btor\\b", RegexOption.IGNORE_CASE).containsMatchIn(step))
+            }
+            listOf(false, true).forEach { on ->
+                open(kind)
+                setTor(kind, on)
+                assertNoTor(kind.name + " setup, tor=" + on)
+                if (has("kl-bridge-manual-toggle-" + kind.id)) {
+                    if (!has("kl-bridge-manual-" + kind.id)) {
+                        rule.onNodeWithTag("kl-bridge-manual-toggle-" + kind.id).performScrollTo().performClick()
+                        rule.waitForIdle()
+                    }
+                    rule.onNodeWithTag(inputTag(kind)).assertExists()
+                    assertNoTor(kind.name + " manual paste, tor=" + on)
+                }
+                if (bridgeSupportsPhoneSignIn(kind) && on) {
+                    rule.onNodeWithTag("kl-bridge-signin-" + kind.id).performScrollTo().performClick()
+                    rule.waitForIdle()
+                    assertTrue(has("kl-bridge-signin-page-" + kind.id))
+                    assertNoTor(kind.name + " sign-in page")
+                    rule.onNodeWithTag("kl-bridge-signin-close").performClick()
+                    rule.waitForIdle()
+                }
+            }
+        }
+        val routes = listOf(
+            BridgesRoute.WhatsAppWarning to BridgeKind.WHATSAPP,
+            BridgesRoute.WhatsAppLink to BridgeKind.WHATSAPP,
+            BridgesRoute.SignalWarning to BridgeKind.SIGNAL,
+            BridgesRoute.SignalLink to BridgeKind.SIGNAL,
+        )
+        routes.forEach { (route, kind) ->
+            listOf(false, true).forEach { on ->
+                rule.runOnUiThread { flow.value = BridgesUiState(route = route, activeKind = kind) }
+                rule.waitForIdle()
+                setTor(kind, on)
+                assertNoTor(route.toString() + ", tor=" + on)
+            }
+        }
+        open(BridgeKind.X)
+        setTor(BridgeKind.X, true)
+        val top = rule.onNodeWithTag("kl-bridge-signin-x").performScrollTo().fetchSemanticsNode().positionInRoot.y
+        assertTrue("sign-in button overlaps the status bar", top >= status - 1)
+        assertNoTor("X setup screenshot")
+        capture("x-no-tor")
+    }
+
+    @Test fun route_through_tor_starts_off_and_is_only_on_main_bridges_page() {
         start()
         val fresh = BridgesUiState()
         assertTrue(!fresh.useTorProxy && !fresh.whatsappUseTorProxy && !fresh.signalUseTorProxy)
         cookieBridges.forEach { assertTrue(!ExtraBridgeState(it).useTorProxy) }
-        open(BridgeKind.X)
-        val sw = "kl-x-tor-switch"
+        rule.runOnUiThread {
+            flow.value = BridgesUiState(
+                route = BridgesRoute.Hub,
+                extraBridges = BridgeKind.entries.associateWith { ExtraBridgeState(it, available = true) },
+            )
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("kl-bridges-tor-settings-toggle").performScrollTo().performClick()
+        rule.waitForIdle()
+        val sw = "kl-bridges-tor-x"
         rule.onNodeWithTag(sw).performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag(sw).assertIsOff()
         rule.onNodeWithText("Optional. Turn on if you don't use a VPN.").assertExists()
-        capture("x-tor-off")
         rule.onNodeWithTag(sw).performClick()
         rule.waitForIdle()
         rule.onNodeWithTag(sw).assertIsOn()
