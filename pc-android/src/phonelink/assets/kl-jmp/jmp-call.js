@@ -19,6 +19,8 @@ var KlJmpNative = function (m) {
 };
 var KlJmpCall = (function () {
     var pc = null, stream = null, sender = null, pending = [], connected = false;
+    /** Mic fix: counts call starts and ends. A microphone stream that arrives after its call ended is stopped at once. */
+    var generation = 0;
     function remoteAudio() { return typeof document !== "undefined" ? document.getElementById("remote") : null; }
     function pcConfig(iceServers, relay) {
         return {
@@ -64,8 +66,14 @@ var KlJmpCall = (function () {
         };
         return c;
     }
-    async function addMic(c) {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    async function addMic(c, gen) {
+        var s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+        // Mic fix: End (or a new call) came while the microphone was opening. Do not keep this stream.
+        if (gen !== generation || pc !== c) {
+            try { s.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { console.log(e); }
+            throw new Error("call ended");
+        }
+        stream = s;
         var track = stream.getAudioTracks()[0];
         sender = c.addTrack(track, stream);
     }
@@ -75,16 +83,20 @@ var KlJmpCall = (function () {
     }
     var api = {
         start: async function (cmd) {
+            var gen = ++generation;
             pc = newPc(cmd.iceServers, cmd.relay);
-            await addMic(pc);
+            await addMic(pc, gen);
+            if (gen !== generation) throw new Error("call ended");
             var o = await pc.createOffer();
             await pc.setLocalDescription(o);
             return { type: "offer", sdp: pc.localDescription.sdp };
         },
         offer: async function (cmd) {
+            var gen = ++generation;
             pc = newPc(cmd.iceServers, cmd.relay);
             await pc.setRemoteDescription({ type: "offer", sdp: cmd.sdp });
-            await addMic(pc);
+            await addMic(pc, gen);
+            if (gen !== generation) throw new Error("call ended");
             var a = await pc.createAnswer();
             await pc.setLocalDescription(a);
             await flush();
@@ -113,6 +125,7 @@ var KlJmpCall = (function () {
             return { type: "ok" };
         },
         end: function () {
+            generation++;
             try { if (pc) pc.close(); } catch (e) { console.log(e); }
             if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
             pc = null; stream = null; sender = null; pending = []; connected = false;

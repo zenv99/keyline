@@ -101,6 +101,44 @@ async function t(name, f) { pcs = []; out.length = 0; track.enabled = true; micA
     const r = await call({ type: "start", iceServers: [] });
     assert.strictEqual(r.type, "error"); assert.ok(r.message.includes("NotAllowedError"));
   });
+  await t("outgoing: microphone that opens after End is stopped at once", async () => {
+    const real = navigator.mediaDevices.getUserMedia;
+    let release;
+    const late = { enabled: true, stopped: false, stop() { this.stopped = true; } };
+    navigator.mediaDevices.getUserMedia = () => new Promise((res) => { release = () => res({ getAudioTracks: () => [late], getTracks: () => [late] }); });
+    try {
+      const starting = call({ type: "start", iceServers: [] });
+      await Promise.resolve();
+      await call({ type: "end" });
+      release();
+      const r = await starting;
+      assert.strictEqual(r.type, "error");
+      assert.ok(late.stopped, "late microphone stream must be stopped");
+      assert.strictEqual(pcs[0].senders.length, 0, "late track must not be added");
+    } finally { navigator.mediaDevices.getUserMedia = real; }
+  });
+  await t("incoming: microphone that opens after End is stopped at once", async () => {
+    const real = navigator.mediaDevices.getUserMedia;
+    let release;
+    const late = { enabled: true, stopped: false, stop() { this.stopped = true; } };
+    navigator.mediaDevices.getUserMedia = () => new Promise((res) => { release = () => res({ getAudioTracks: () => [late], getTracks: () => [late] }); });
+    try {
+      const answering = call({ type: "offer", sdp: "v=0\r\noffer\r\n", iceServers: [] });
+      await new Promise((res) => setTimeout(res, 0));
+      await call({ type: "end" });
+      release();
+      const r = await answering;
+      assert.strictEqual(r.type, "error");
+      assert.ok(late.stopped, "late microphone stream must be stopped");
+    } finally { navigator.mediaDevices.getUserMedia = real; }
+  });
+  await t("a new call after End still gets its microphone", async () => {
+    await call({ type: "end" });
+    const r = await call({ type: "start", iceServers: [] });
+    assert.strictEqual(r.type, "offer");
+    assert.strictEqual(pcs[pcs.length - 1].senders.length, 1);
+    await call({ type: "end" });
+  });
   await t("unknown command", async () => { assert.strictEqual((await call({ type: "eval" })).type, "error"); });
   console.log("# " + passed + " passed");
 })().catch((e) => { console.error(e); process.exit(1); });

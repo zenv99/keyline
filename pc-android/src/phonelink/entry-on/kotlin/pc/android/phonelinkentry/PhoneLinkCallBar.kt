@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
@@ -61,7 +62,7 @@ fun PhoneLinkCallBarLayout(content: @Composable () -> Unit) {
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         }
                     }
-                    .padding(vertical = 6.dp).testTag("kl-jmp-return-bar"),
+                    .heightIn(min = 48.dp).padding(vertical = 6.dp).testTag("kl-jmp-return-bar"),
                 contentAlignment = Alignment.Center,
             ) {
                 Text("Tap to return", color = KeylineColors.AccentInk, fontSize = 13.sp)

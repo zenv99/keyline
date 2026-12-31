@@ -261,7 +261,8 @@ class JmpCallManager(
                 arm(CONNECT_TIMEOUT_MS, "Could not connect")
                 scope.launch(io) {
                     val servers = runCatching { iceServers() }.getOrDefault(emptyList()); val relay = relayOnly()
-                    synchronized(lock) { if (_call.value?.sid == sid) onEngine { it.startOutgoing(servers, relay) } }
+                    // Mic fix: the call may have ended while the ICE servers were looked up. Never start the mic/audio then.
+                    synchronized(lock) { if (_call.value?.sid == sid && _call.value?.live == true) onEngine { it.startOutgoing(servers, relay) } }
                 }
             }
             "reject" -> if (c != null && c.sid == sid && c.outgoing && c.live) { clog("reject: " + (reasonName(el) ?: "no reason")); end(JmpCall.State.ENDED, reasonText(el) ?: "Call declined") }
@@ -406,7 +407,10 @@ class JmpCallManager(
 
     override fun onLocalCandidate(candidate: String, mid: String?): Unit = synchronized(lock) {
         val c = _call.value ?: return
+        // ICE fix: a candidate reported after the call ended is ignored, and the queue is capped.
+        if (!c.live) return
         val to = peerFull
+        if (localCands.size >= MAX_LOCAL_CANDS) return
         localCands += candidate to mid
         if (to == null || localTransport.isEmpty() || !localSignalAcked) return
         drainCandidates()
@@ -480,7 +484,8 @@ class JmpCallManager(
         scope.launch(io) {
             val servers = runCatching { iceServers() }.getOrDefault(emptyList()); val relay = relayOnly()
             synchronized(lock) {
-                if (_call.value?.sid != sid) return@synchronized
+                // Mic fix: the call may have ended while the ICE servers were looked up. Never start the mic/audio then.
+                if (_call.value?.sid != sid || _call.value?.live != true) return@synchronized
                 onEngine { e ->
                     e.acceptOffer(sdp, servers, relay)
                     offer.rtp.contents.forEach { ct -> ct.transport.candidates.forEach { e.addRemoteCandidate(it.toSdp(ct.transport.ufrag), ct.name) } }
@@ -529,6 +534,8 @@ class JmpCallManager(
         if (c.live) clog("end: " + state.name.lowercase() + (if (msg != null) " (" + msg + ")" else "") + " after " + c.state.name.lowercase())
         timer?.cancel(); timer = null
         engine?.close(); pending.clear()
+        // ICE fix: drop queued local candidates now, not only when the next call starts.
+        localCands.clear(); localSignalAcked = false
         set(c.copy(state = state, error = msg, detail = if (state == JmpCall.State.FAILED) detail else null))
     }
 
@@ -571,6 +578,8 @@ class JmpCallManager(
     companion object {
         const val PROPOSE_TIMEOUT_MS = 60_000L
         const val RING_TIMEOUT_MS = 60_000L
+        /** ICE fix: most local candidates kept for one call (a normal call has a handful). */
+        const val MAX_LOCAL_CANDS = 64
         const val CONNECT_TIMEOUT_MS = 40_000L
         const val DTMF_KEYS = "0123456789*#"
         const val MIC_OFF = "Microphone is off. Turn it on to call."

@@ -39,6 +39,10 @@ object PhoneLinkCallKeeper {
     private val screens = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
 
     fun screenCreated(screen: Any) { screens.add(screen) }
+    init {
+        // Mic fix: removing or signing out a line ends that line's call and frees its WebView, service and audio routing.
+        JmpRuntime.onLineRemoved = { ctx, line -> releaseLine(ctx, line) }
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     /** True while the call screen is in front. The in-app "Tap to return" bar hides while it is. */
     val screenShown = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -118,19 +122,35 @@ object PhoneLinkCallKeeper {
         }
     }
 
+    /** Mic fix: [line] was removed or signed out. Its call was already hung up; free its WebView, service and routing. */
+    fun releaseLine(ctx: Context, line: String) {
+        if (engine != null && lineId != line) return   // the kept engine belongs to another line's call
+        val main = android.os.Looper.getMainLooper()
+        if (android.os.Looper.myLooper() == main) release(ctx, line)
+        else android.os.Handler(main).post { release(ctx, line) }
+    }
+
     /** Call over: free the WebView and stop the ongoing notification. */
-    @Synchronized fun release(ctx: Context) {
+    @Synchronized fun release(ctx: Context) = release(ctx, null)
+
+    @Synchronized private fun release(ctx: Context, removedLine: String?) {
         val e = engine ?: run { PhoneLinkCallService.stop(ctx); return }
+        if (removedLine != null && lineId != removedLine) return
         val w = watcher; watcher = null; w?.cancel()
         val line = lineId
         engine = null; lineId = null
-        if (line != null) runCatching { JmpRuntime.clientFor(ctx, line).calls.detach(e) }
+        // A removed line's client must not be recreated by clientFor just to detach.
+        if (line != null && removedLine == null) runCatching { JmpRuntime.clientFor(ctx, line).calls.detach(e) }
+        else if (line != null) runCatching { e.events = null }
         detachView(e)
         runCatching { e.destroy() }
         PhoneLinkCallService.stop(ctx)
         runCatching {
             val audio = ctx.getSystemService(AudioManager::class.java)
             if (audio.mode == AudioManager.MODE_IN_COMMUNICATION) audio.mode = AudioManager.MODE_NORMAL
+            // Routing fix: the call screen may be gone, so clear the speaker / communication device here too.
+            if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice()
+            else @Suppress("DEPRECATION") run { audio.isSpeakerphoneOn = false }
         }
     }
 }

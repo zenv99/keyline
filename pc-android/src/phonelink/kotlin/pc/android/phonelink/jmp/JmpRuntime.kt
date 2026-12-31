@@ -59,6 +59,11 @@ object JmpRuntime {
     /** 2.2.38: app in front with the screen on. New clients start from it. */
     @Volatile private var inForeground = true
     @Volatile private var appCtx: Context? = null
+    /**
+     * Mic fix: set by PhoneLinkCallKeeper. Called from [removeLine] before the line's client is discarded, with the
+     * line id, so a live background call on that line releases its WebView, service and audio routing.
+     */
+    @Volatile var onLineRemoved: ((Context, String) -> Unit)? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private const val ACTION_PING = "pc.android.phonelink.jmp.KEEPALIVE"
     private const val ALARM_REQ = 0x4A4D50
@@ -379,6 +384,12 @@ object JmpRuntime {
             val removed = vault(ctx).lines().firstOrNull { it.id == lineId }
             val staged = staging.account()
             if (removed != null && staged != null && removed.account.bareJid.equals(staged.bareJid, ignoreCase = true)) staging.clear()
+        }
+        // Mic fix: end this line's live call first. A connected call ignores the stream loss that signOut() causes, so
+        // without this its WebView and microphone could stay on with no way to end it (the client is gone).
+        clients[lineId]?.let { c ->
+            if (c.calls.call.value?.live == true) runCatching { c.calls.hangUp() }
+            runCatching { onLineRemoved?.invoke(ctx.applicationContext, lineId) }
         }
         clients.remove(lineId)?.signOut()
         pc.android.KeylineNotificationClearing.clear(pc.android.KeylineNotificationClearing.Event.PhoneLine(lineId))
