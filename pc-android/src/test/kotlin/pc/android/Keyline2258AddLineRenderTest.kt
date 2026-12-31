@@ -80,6 +80,12 @@ class Keyline2258AddLineRenderTest {
         } } }
         rule.waitUntil(10_000) { has("kl-extra-line-code") || has("kl-extra-line-paid") }
         insets()
+        rule.onNodeWithTag("kl-extra-line-note").assertTextEquals("Extra number on your JMP account. No extra KeyLine fee.")
+        rule.onNodeWithTag("kl-extra-line-paid").assertTextEquals("Paid from your JMP balance")
+        rule.onNodeWithTag("kl-extra-line-confirm-go").assertTextEquals("Continue")
+        val shown = rule.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text), useUnmergedTree = true)
+            .fetchSemanticsNodes().flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text] }.map { it.text }
+        org.junit.Assert.assertEquals(shown.toString(), 1, shown.sumOf { Regex(Regex.escape("$2.45/mo")).findAll(it).count() })
         capture("confirm")
     }
 

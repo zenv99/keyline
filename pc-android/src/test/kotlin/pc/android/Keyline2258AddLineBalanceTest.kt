@@ -96,7 +96,7 @@ class Keyline2258AddLineBalanceTest {
         } } }
         waitTag("kl-extra-line-paid")
         noCodeField()
-        rule.onNodeWithTag("kl-extra-line-paid").assertTextEquals("Paid from your JMP balance · $2.45/mo")
+        rule.onNodeWithTag("kl-extra-line-paid").assertTextEquals("Paid from your JMP balance")
         rule.onNodeWithTag("kl-extra-line-confirm-go").assertIsEnabled()
     }
 

@@ -251,7 +251,7 @@ class KeylineAddNumberNavigationTest {
         assertEquals(x.e164, stores().progress.load()!!.e164)
         assertNoSignupOrUnlock()
         assertTrue(dump(), texts().any { it.contains("$2.45/mo") })
-        assertTrue(dump(), texts().contains(note))
+        assertTrue(dump(), texts().contains("Extra number on your JMP account. No extra KeyLine fee."))
         waitTag("kl-extra-line-confirm-go")
         until("extra-line code shown") { !texts().any { it.contains(code) } }
         assertFalse(shown("kl-extra-line-code"))

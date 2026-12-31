@@ -565,12 +565,12 @@ fun GnExtraLineConfirmScreen(
     }
     PlCard("kl-extra-line-card", KeylineColors.Accent.copy(alpha = 0.6f)) {
         CostLine(PhoneLinkCopy.GN_COST_JMP, GetNumberCosts.jmpMonthly(true), "kl-extra-line-price")
-        Small(PhoneLinkCopy.EXTRA_LINE_NOTE, "kl-extra-line-note")
+        Small("Extra number on your JMP account. No extra KeyLine fee.", "kl-extra-line-note")
         if (tel.extra.isNotBlank()) CostLine("Premium number", tel.extra, "kl-extra-line-premium")
         val c = code
         // 2.2.58: the extra-line code is sent silently. It is never shown, so there is no locked field to puzzle over.
         if (c != null) {
-            Small(EXTRA_LINE_PAID_FROM_BALANCE, "kl-extra-line-paid")
+            Small("Paid from your JMP balance", "kl-extra-line-paid")
         } else if (!tried) {
             Small(PhoneLinkCopy.CONNECTING_JMP, "kl-extra-line-code-loading")
         } else {
@@ -583,7 +583,7 @@ fun GnExtraLineConfirmScreen(
     if (working) Small(PhoneLinkCopy.SETTING_UP, "kl-extra-line-working")
     No911Notice()
     ConsentLine(opener)
-    if (unlocked) Primary(PhoneLinkCopy.GN_CONTINUE + " · " + GetNumberCosts.jmpMonthly(true), "kl-extra-line-confirm-go",
+    if (unlocked) Primary(PhoneLinkCopy.GN_CONTINUE, "kl-extra-line-confirm-go",
         enabled = !working && code != null, onClick = onContinue)
     else Secondary(PhoneLinkCopy.UNLOCK_PHONE_LINK_CTA, "kl-extra-line-unlock", onClick = onUnlockNeeded)
     TextButton({ if (!working) onChange() }, Modifier.align(Alignment.CenterHorizontally).testTag("kl-extra-line-change")) {

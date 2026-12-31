@@ -73,12 +73,12 @@ fun JmpBalanceCard(state: JmpBalanceState?, loading: Boolean, onAddCredit: () ->
 /**
  * KeyLine 2.2.58: one local notification when a refresh first finds a low balance, once per renewal period.
  * Only runs after a refresh the user caused (opening Line settings or pulling to refresh). No background work.
- * Uses the app's existing Messages channel when it exists; otherwise posts nothing new is created except that same channel.
+ * Uses its own Account channel, which never shows a launcher badge. The existing service channels are only for ongoing services and calls.
  */
 object JmpBalanceNotifier {
     const val PREFS = "kl-jmp-balance"
     private const val KEY_PERIOD = "notified_period"
-    const val MESSAGES_CHANNEL = "chat.simplex.app.MESSAGE_NOTIFICATION_V2"
+    const val ACCOUNT_CHANNEL = "tech.keyline.app.ACCOUNT_NOTIFICATION"
     const val NOTIF_ID = 0x4A4D42
 
     fun onRefreshed(ctx: Context, state: JmpBalanceState) {
@@ -91,18 +91,24 @@ object JmpBalanceNotifier {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return false
         if (Build.VERSION.SDK_INT >= 33 &&
             ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(MESSAGES_CHANNEL) == null) {
-            nm.createNotificationChannel(android.app.NotificationChannel(MESSAGES_CHANNEL, "Messages", NotificationManager.IMPORTANCE_HIGH))
+        if (Build.VERSION.SDK_INT >= 26) {
+            if (nm.getNotificationChannel(ACCOUNT_CHANNEL) == null) {
+                nm.createNotificationChannel(android.app.NotificationChannel(ACCOUNT_CHANNEL, "Account", NotificationManager.IMPORTANCE_DEFAULT).apply { setShowBadge(false) })
+            }
+            val channel = nm.getNotificationChannel(ACCOUNT_CHANNEL) ?: return false
+            if (channel.canShowBadge()) return false
         }
         val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
         val pi = open?.let { PendingIntent.getActivity(ctx, NOTIF_ID, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
-        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, MESSAGES_CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(ctx)
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, ACCOUNT_CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(ctx)
         b.setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle(JmpBalanceCopy.NOTIF_TITLE)
             .setContentText(JmpBalanceCopy.LOW)
             .setStyle(Notification.BigTextStyle().bigText(JmpBalanceCopy.LOW))
             .setAutoCancel(true)
+            .setNumber(0)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
+        if (Build.VERSION.SDK_INT >= 26) b.setBadgeIconType(Notification.BADGE_ICON_NONE)
         if (pi != null) b.setContentIntent(pi)
         nm.notify(NOTIF_ID, b.build())
         true

@@ -609,7 +609,16 @@ class KeylineLauncherBadgeRegressionTest {
       val jmpKeeper = File(root, "pc-android/src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkCallKeeper.kt").readText()
       assertTrue("My Number ongoing-call channel must not badge", jmpKeeper.contains(
         "NotificationChannel(CHANNEL, \"Calls\", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }"))
-      assertTrue("new notification channels need a badge decision: ${creators - allowed}", (creators - allowed).isEmpty())
+      // The low-balance warning may create only its own Account channel, and only without a badge.
+      val balancePath = "pc-android/src/phonelink/kotlin/pc/android/phonelink/JmpBalanceCard.kt"
+      val balanceSrc = File(root, balancePath).readText()
+      val channelCreation = Regex("(?<![A-Za-z0-9_.])(?:android[.]app[.])?NotificationChannel[(]")
+      assertEquals("balance warning creates exactly one channel", 1, channelCreation.findAll(balanceSrc).count())
+      assertTrue("balance warning channel must be Account and must not badge", balanceSrc.contains(
+        """NotificationChannel(ACCOUNT_CHANNEL, "Account", NotificationManager.IMPORTANCE_DEFAULT).apply { setShowBadge(false) }"""))
+      assertFalse("balance warning must not use the Messages channel", balanceSrc.contains("MESSAGE_NOTIFICATION"))
+      val checkedCreators = allowed + balancePath
+      assertTrue("new notification channels need a badge decision: ${creators - checkedCreators}", (creators - checkedCreators).isEmpty())
     } finally {
       call.destroy()
     }
@@ -694,4 +703,45 @@ class KeylineLauncherBadgeRegressionTest {
     }
     assertNoBadge()
   }
+  private fun postLowBalanceForTest() {
+    ctx.getSharedPreferences(pc.android.phonelink.JmpBalanceNotifier.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+    val info = JmpBalanceInfo(java.math.BigDecimal("2.10"), java.math.BigDecimal("4.99"), "2027-01-15", false, "Active", false, null, "USD")
+    pc.android.phonelink.JmpBalanceNotifier.onRefreshed(ctx, JmpBalanceState(info, java.math.BigDecimal("4.99"), true, true))
+  }
+
+  private fun assertLowBalanceHasNoBadge(manager: NotificationManager) {
+    val posted = manager.activeNotifications.filter { it.id == pc.android.phonelink.JmpBalanceNotifier.NOTIF_ID }
+    assertEquals("low-balance notification was posted", 1, posted.size)
+    val n = posted.single().notification
+    assertEquals(pc.android.phonelink.JmpBalanceNotifier.ACCOUNT_CHANNEL, n.channelId)
+    assertNotEquals(NtfManager.MessageChannel, n.channelId)
+    val channel = manager.getNotificationChannel(n.channelId)
+    assertNotNull(channel)
+    assertEquals("Account", channel.name.toString())
+    assertFalse("balance warning channel must not badge", channel.canShowBadge())
+    assertEquals(0, n.number)
+    assertEquals(Notification.BADGE_ICON_NONE, n.badgeIconType)
+  }
+
+  @Test fun lowBalanceNotificationOnFreshInstallUsesAccountChannelWithoutBadge() {
+    val manager = ctx.getSystemService(NotificationManager::class.java)
+    manager.cancelAll()
+    manager.notificationChannels.forEach { manager.deleteNotificationChannel(it.id) }
+    postLowBalanceForTest()
+    assertLowBalanceHasNoBadge(manager)
+    assertNull("balance warning must not create the Messages channel", manager.getNotificationChannel(NtfManager.MessageChannel))
+    assertEquals(listOf(pc.android.phonelink.JmpBalanceNotifier.ACCOUNT_CHANNEL), manager.notificationChannels.map { it.id })
+  }
+
+  @Test fun lowBalanceNotificationWithExistingMessagesChannelLeavesNoBadge() {
+    val manager = ctx.getSystemService(NotificationManager::class.java)
+    manager.cancelAll()
+    manager.createNotificationChannel(NotificationChannel(NtfManager.MessageChannel, "Messages", NotificationManager.IMPORTANCE_HIGH)
+      .also { it.setShowBadge(true) })
+    postLowBalanceForTest()
+    assertLowBalanceHasNoBadge(manager)
+    assertTrue("Messages channel keeps its own badge setting", manager.getNotificationChannel(NtfManager.MessageChannel).canShowBadge())
+    assertEquals(0, manager.activeNotifications.count { it.notification.channelId == NtfManager.MessageChannel })
+  }
+
 }
