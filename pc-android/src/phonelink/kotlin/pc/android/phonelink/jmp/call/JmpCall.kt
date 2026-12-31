@@ -118,6 +118,15 @@ class JmpCallManager(
     private var accepted = false                // user tapped Answer
     private val localCands = ArrayList<Pair<String, String?>>()
     private var localTransport: Map<String, Transport> = emptyMap()   // mid -> ufrag/pwd for transport-info
+    /**
+     * Call fix: true once our session-initiate (outgoing) or session-accept (incoming) IQ was answered without error.
+     * Cheogram/Conversations hold local ICE candidates until the session-initiate has gone out
+     * (WebRTCWrapper.setIsReadyToReceiveIceCandidates). Here a candidate that arrived after the offer was read but before
+     * the session-initiate IQ was written went out on another IO thread and could reach JMP BEFORE the session-initiate.
+     * Now such candidates wait and go out, in order, after that IQ is accepted.
+     */
+    private var localSignalAcked = false
+    private var draining = false
     private var timer: Job? = null
     private var proposeMsgId: String? = null     // message id of our outgoing propose (same as its session id)
 
@@ -370,11 +379,11 @@ class JmpCallManager(
         localTransport = rtp.contents.associate { it.name to it.transport }
         sessionStarted = true
         val xml = JingleXml.jingle("session-initiate", c.sid, initiator = sig.ownJid, rtp = rtp)
-        val queued = ArrayList(localCands); localCands.clear()
+        localSignalAcked = false
         out(failWith = "JMP did not accept the call", step = "session-initiate", detail = "signaling: JMP refused session-initiate") {
             sig.jingle(to, xml)
             clog("session-initiate accepted by JMP")
-            queued.forEach { (cand, mid) -> sendCandidate(c.sid, to, cand, mid) }
+            synchronized(lock) { if (_call.value?.sid == c.sid) { localSignalAcked = true; drainCandidates() } }
         }
     }
 
@@ -387,19 +396,20 @@ class JmpCallManager(
         val rtp = rtp0.copy(contents = rtp0.contents.map { ct -> ct.copy(creator = offer.rtp.contents.firstOrNull { it.name == ct.name }?.creator ?: "initiator") })
         localTransport = rtp.contents.associate { it.name to it.transport }
         val xml = JingleXml.jingle("session-accept", c.sid, initiator = offer.initiator ?: to, responder = sig.ownJid, rtp = rtp)
-        val queued = ArrayList(localCands); localCands.clear()
+        localSignalAcked = false
         clog("answer ready: sending session-accept")
         out(failWith = "JMP did not take the answer", step = "session-accept", detail = "signaling: JMP refused session-accept") {
             sig.jingle(to, xml)
-            queued.forEach { (cand, mid) -> sendCandidate(c.sid, to, cand, mid) }
+            synchronized(lock) { if (_call.value?.sid == c.sid) { localSignalAcked = true; drainCandidates() } }
         }
     }
 
     override fun onLocalCandidate(candidate: String, mid: String?): Unit = synchronized(lock) {
         val c = _call.value ?: return
         val to = peerFull
-        if (to == null || localTransport.isEmpty()) { localCands += candidate to mid; return }
-        out { sendCandidate(c.sid, to, candidate, mid) }
+        localCands += candidate to mid
+        if (to == null || localTransport.isEmpty() || !localSignalAcked) return
+        drainCandidates()
     }
 
     override fun onConnected(): Unit = synchronized(lock) {
@@ -436,6 +446,23 @@ class JmpCallManager(
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** Sends queued local candidates in order, one at a time, on one coroutine. Call under [lock]. */
+    private fun drainCandidates() {
+        if (draining) return
+        draining = true
+        scope.launch(io) {
+            while (true) {
+                val next = synchronized(lock) {
+                    val c = _call.value
+                    val to = peerFull
+                    if (c == null || to == null || !c.live || !localSignalAcked || localCands.isEmpty()) { draining = false; null }
+                    else Triple(c.sid, to, localCands.removeAt(0))
+                } ?: break
+                runCatching { sendCandidate(next.first, next.second, next.third.first, next.third.second) }
+            }
+        }
+    }
 
     private fun sendCandidate(sid: String, to: String, candidate: String, mid: String?) {
         val cand = Candidate.fromSdp(candidate) ?: return
@@ -509,7 +536,7 @@ class JmpCallManager(
     private fun safeDetail(reason: String): String =
         reason.replace(Regex("[0-9]"), "").replace(Regex("[^A-Za-z :.'()_-]"), " ").replace(Regex("\\s+"), " ").trim().take(80)
 
-    private fun reset() { proposeMsgId = null; peerBare = null; peerFull = null; remoteOffer = null; sessionStarted = false; accepted = false; localCands.clear(); localTransport = emptyMap(); pending.clear(); timer?.cancel() }
+    private fun reset() { proposeMsgId = null; peerBare = null; peerFull = null; remoteOffer = null; sessionStarted = false; accepted = false; localCands.clear(); localTransport = emptyMap(); localSignalAcked = false; pending.clear(); timer?.cancel() }
 
     private fun set(c: JmpCall?) { val prev = _call.value; _call.value = c; if (prev != c) { listener?.onCall(c, prev); recorder?.onCall(c, prev) } }
 

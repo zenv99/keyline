@@ -1,0 +1,173 @@
+package pc.android.phonelinkentry
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.os.Build
+import android.os.IBinder
+import android.view.ViewGroup
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import pc.android.phonelink.jmp.JmpRuntime
+import pc.android.phonelink.jmp.call.JmpCall
+import pc.android.phonelink.jmp.call.WebViewCallEngine
+
+/**
+ * Keeps a My Number call running when the call screen is left (Back, Home, another screen), like a normal phone call.
+ *
+ * Before, the call screen owned the WebView that runs the call audio. When the screen was destroyed (for example when
+ * the system closed the finished-looking call task, or the screen was recreated), onDestroy hung up a live call or
+ * destroyed the WebView, and the call dropped.
+ *
+ * Now the WebView belongs to this keeper (application context), stays attached to the call while it is live, and
+ * [PhoneLinkCallService] (foreground, ongoing notification, tap to return) keeps the process in the foreground.
+ * Same idea as KeyLine's own calls: a static WebView (CallView.android.kt) plus CallService.
+ */
+object PhoneLinkCallKeeper {
+    @Volatile private var engine: WebViewCallEngine? = null
+    @Volatile private var lineId: String? = null
+    @Volatile private var watching = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** True while the call screen is in front. The in-app "Tap to return" bar hides while it is. */
+    val screenShown = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** A live My Number call on any line (line id, call), or null. */
+    fun liveCall(ctx: Context): Pair<String, JmpCall>? {
+        for (l in runCatching { JmpRuntime.lines(ctx) }.getOrDefault(emptyList())) {
+            val c = runCatching { JmpRuntime.clientFor(ctx, l.id).calls.call.value }.getOrNull()
+            if (c != null && c.live) return l.id to c
+        }
+        return null
+    }
+
+    fun hangUpLive(ctx: Context) {
+        val (line, _) = liveCall(ctx) ?: return
+        runCatching { JmpRuntime.clientFor(ctx, line).calls.hangUp() }
+    }
+
+    /** The engine for the call on [line]; the same one while that call lives, even across call screens. Main thread. */
+    @Synchronized fun engineFor(ctx: Context, line: String): WebViewCallEngine {
+        val e = engine
+        if (e != null && lineId == line) return e
+        if (e != null) release(ctx)
+        val fresh = WebViewCallEngine(ctx.applicationContext)
+        engine = fresh
+        lineId = line
+        JmpRuntime.clientFor(ctx, line).calls.attach(fresh)
+        watch(ctx.applicationContext, line)
+        return fresh
+    }
+
+    /** Detaches the view from its screen without touching the call. Main thread. */
+    fun detachView(e: WebViewCallEngine) {
+        (e.view.parent as? ViewGroup)?.removeView(e.view)
+    }
+
+    /** True when the call on [line] is still going (not ended or failed). */
+    fun callLive(ctx: Context, line: String): Boolean =
+        JmpRuntime.clientFor(ctx, line).calls.call.value?.live == true
+
+    private fun watch(app: Context, line: String) {
+        if (watching) return
+        watching = true
+        scope.launch {
+            JmpRuntime.clientFor(app, line).calls.call.collect { c ->
+                if (lineId != line) return@collect
+                if (c == null || !c.live) {
+                    release(app)
+                    watching = false
+                    throw kotlinx.coroutines.CancellationException("call over")
+                }
+            }
+        }
+    }
+
+    /** Call over: free the WebView and stop the ongoing notification. */
+    @Synchronized fun release(ctx: Context) {
+        val e = engine ?: run { PhoneLinkCallService.stop(ctx); return }
+        val line = lineId
+        engine = null; lineId = null
+        if (line != null) runCatching { JmpRuntime.clientFor(ctx, line).calls.detach(e) }
+        detachView(e)
+        runCatching { e.destroy() }
+        PhoneLinkCallService.stop(ctx)
+        runCatching {
+            val audio = ctx.getSystemService(AudioManager::class.java)
+            if (audio.mode == AudioManager.MODE_IN_COMMUNICATION) audio.mode = AudioManager.MODE_NORMAL
+        }
+    }
+}
+
+/** Foreground service with the ongoing "Call in progress" notification while a My Number call is live. */
+class PhoneLinkCallService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_END) {
+            PhoneLinkCallKeeper.hangUpLive(this)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val line = intent?.getStringExtra(PhoneLinkCallActivity.EXTRA_LINE_ID)
+        val n = notification(line)
+        try {
+            if (Build.VERSION.SDK_INT >= 30) startForeground(NTF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            else startForeground(NTF_ID, n)
+        } catch (e: Exception) {
+            runCatching { startForeground(NTF_ID, n) }
+        }
+        return START_NOT_STICKY
+    }
+
+    /** Swiping KeyLine away in Recents must not end the call: only End (or the other side) hangs up. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (PhoneLinkCallKeeper.liveCall(this) == null) { stopSelf() }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    private fun notification(line: String?): Notification {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Calls", NotificationManager.IMPORTANCE_LOW))
+        }
+        val open = Intent(this, PhoneLinkCallActivity::class.java).setAction(PhoneLinkCallActivity.ACTION_SHOW)
+            .also { if (!line.isNullOrEmpty()) it.putExtra(PhoneLinkCallActivity.EXTRA_LINE_ID, line) }
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pi = PendingIntent.getActivity(this, NTF_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
+        fun action(a: String, req: Int): PendingIntent = PendingIntent.getService(this, req,
+            Intent(this, PhoneLinkCallService::class.java).setAction(a), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return b.setSmallIcon(android.R.drawable.sym_action_call)
+            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Return", pi).build())
+            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "End", action(ACTION_END, NTF_ID + 1)).build())
+            .setContentTitle("Call in progress")
+            .setContentText("Tap to return")
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setContentIntent(pi)
+            .build()
+    }
+
+    companion object {
+        const val CHANNEL = "keyline_jmp_ongoing_call"
+        const val NTF_ID = 0x4A4D44
+        const val ACTION_END = "pc.android.phonelink.jmp.END_CALL"
+
+        fun start(ctx: Context, line: String?) {
+            val i = Intent(ctx, PhoneLinkCallService::class.java).also { if (!line.isNullOrEmpty()) it.putExtra(PhoneLinkCallActivity.EXTRA_LINE_ID, line) }
+            runCatching { if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i) }
+        }
+
+        fun stop(ctx: Context) {
+            runCatching { ctx.applicationContext.stopService(Intent(ctx.applicationContext, PhoneLinkCallService::class.java)) }
+        }
+    }
+}

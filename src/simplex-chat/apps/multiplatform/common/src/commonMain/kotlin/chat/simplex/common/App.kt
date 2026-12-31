@@ -167,7 +167,9 @@ fun MainScreen() {
           }
           if (appPlatform.isAndroid) {
             AndroidWrapInCallLayout {
-              AndroidScreen(userPickerState)
+              pc.android.phonelinkentry.PhoneLinkCallBarLayout {
+                AndroidScreen(userPickerState)
+              }
             }
           } else {
             DesktopScreen(userPickerState)
