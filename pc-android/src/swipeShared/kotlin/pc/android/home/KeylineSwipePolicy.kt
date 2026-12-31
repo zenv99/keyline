@@ -11,27 +11,35 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 
 /** One set of rules for every swipe-to-delete and swipe-to-reply action. */
 object KeylineSwipePolicy {
+    /** Delete and reply both need at least half the row width. */
     const val DELETE_FRACTION = 0.5f
-    const val REPLY_DP = 96f
-    const val HORIZONTAL_RATIO = 1.5f
+    const val REPLY_FRACTION = 0.5f
+    /** Floor for narrow rows, never more than the row itself. */
+    const val MIN_TRIGGER_DP = 160f
+    /** Kept for callers that size the reply anchor; the real distance depends on the row width. */
+    const val REPLY_DP = MIN_TRIGGER_DP
+    const val HORIZONTAL_RATIO = 2f
     /** High enough that speed never substitutes for the required distance. */
     const val VELOCITY_THRESHOLD_DP = 100000f
 
     enum class Action { DELETE, REPLY }
 
-    fun deleteDistance(width: Float): Float = width * DELETE_FRACTION
-
-    fun replyDistance(width: Float, density: Float): Float {
-        val distance = REPLY_DP * density
-        return if (width > 0f) min(distance, width) else distance
+    fun triggerDistance(fraction: Float, width: Float, density: Float): Float {
+        if (width <= 0f) return Float.POSITIVE_INFINITY
+        return min(width, maxOf(width * fraction, MIN_TRIGGER_DP * density))
     }
 
+    fun deleteDistance(width: Float, density: Float = 1f): Float = triggerDistance(DELETE_FRACTION, width, density)
+
+    fun replyDistance(width: Float, density: Float): Float = triggerDistance(REPLY_FRACTION, width, density)
+
     fun distance(action: Action, width: Float, density: Float): Float =
-        if (action == Action.DELETE) deleteDistance(width) else replyDistance(width, density)
+        if (action == Action.DELETE) deleteDistance(width, density) else replyDistance(width, density)
 
     fun isHorizontal(dx: Float, dy: Float, touchSlop: Float): Boolean =
         abs(dx) > touchSlop && abs(dx) >= abs(dy) * HORIZONTAL_RATIO
@@ -42,7 +50,10 @@ object KeylineSwipePolicy {
 
 /** Observes pointer movement without consuming it, so lists and taps keep working. */
 class KeylineSwipeTracker {
-    var width: Float = 0f
+    var width: Float
+        get() = widthState.floatValue
+        set(value) { widthState.floatValue = value }
+    private val widthState = androidx.compose.runtime.mutableFloatStateOf(0f)
     var density: Float = 1f
     var rtl: Boolean = false
     private var dx = 0f
@@ -54,13 +65,24 @@ class KeylineSwipeTracker {
     var active = false
         private set
     private var ticked = false
+    /** True while the drag is past the trigger point, so crossing back and again ticks again. */
+    private var past = false
     private var acted = false
 
     fun claimHaptic(armed: Boolean): Boolean {
-        if (!active || ticked || !armed || !horizontal) return false
+        if (!active) return false
+        if (!armed || !horizontal) {
+            past = false
+            return false
+        }
+        if (past) return false
+        past = true
         ticked = true
         return true
     }
+
+    /** Called when the row is back at rest, so the next drag starts fresh. */
+    fun rest() { if (!active) past = false }
 
     fun claimAction(allowed: Boolean): Boolean {
         if (active || acted || !allowed) return false
@@ -77,12 +99,15 @@ class KeylineSwipeTracker {
         rejected = false
         active = true
         ticked = false
+        past = false
         acted = false
     }
 
     fun move(x: Float, y: Float) {
         dx += x
         dy += y
+        // A drag that turns mostly vertical at any point stops counting as a swipe.
+        if (decided && !rejected && abs(dy) > slop && abs(dy) > abs(dx)) rejected = true
         if (!decided) {
             // Once a gesture starts as a scroll, it stays a scroll until the finger lifts.
             if (abs(dy) > slop && abs(dx) < abs(dy) * KeylineSwipePolicy.HORIZONTAL_RATIO) {

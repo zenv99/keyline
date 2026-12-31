@@ -40,13 +40,16 @@ fun SwipeToDismissModifier(
   val haptic = LocalHapticFeedback.current
   LaunchedEffect(state, swipeGate) {
     snapshotFlow { state.offset.value }.collect { offset ->
-      if (swipeGate.claimHaptic(offset)) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+      if (swipeGate.claimHaptic(offset)) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
   }
   val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  // The anchor is the shared trigger distance for this row's width, so the bubble can be dragged that far.
+  val rowWidth = swipeGate.widthPx
+  val trigger = if (rowWidth > 0f) swipeGate.replyDistancePx(rowWidth) else swipeDistance
   val anchors = mutableMapOf(0f to DismissValue.Default)
-  if (DismissDirection.StartToEnd in directions) anchors += swipeDistance to DismissValue.DismissedToEnd
-  if (DismissDirection.EndToStart in directions) anchors += -swipeDistance to DismissValue.DismissedToStart
+  if (DismissDirection.StartToEnd in directions) anchors += trigger to DismissValue.DismissedToEnd
+  if (DismissDirection.EndToStart in directions) anchors += -trigger to DismissValue.DismissedToStart
   return Modifier.then(swipeGate.modifier).swipeable(
     state = state,
     anchors = anchors,

@@ -103,15 +103,16 @@ class Keyline2253SwipeTest {
 
     @Test fun thresholdsAreFixed() {
         assertEquals(200f, KeylineSwipePolicy.deleteDistance(400f), 0.001f)
-        assertEquals(288f, KeylineSwipePolicy.replyDistance(1200f, 3f), 0.001f)
+        assertEquals(600f, KeylineSwipePolicy.replyDistance(1200f, 3f), 0.001f)
         assertEquals(0.5f, KeylineSwipePolicy.DELETE_FRACTION, 0f)
-        assertEquals(96f, KeylineSwipePolicy.REPLY_DP, 0f)
+        assertEquals(0.5f, KeylineSwipePolicy.REPLY_FRACTION, 0f)
+        assertEquals(160f, KeylineSwipePolicy.MIN_TRIGGER_DP, 0f)
         val d = KeylineSwipePolicy.Action.DELETE
         val r = KeylineSwipePolicy.Action.REPLY
         assertFalse(KeylineSwipePolicy.reached(d, 199f, 400f, 1f))
         assertTrue(KeylineSwipePolicy.reached(d, 200f, 400f, 1f))
-        assertFalse(KeylineSwipePolicy.reached(r, 95f, 400f, 1f))
-        assertTrue(KeylineSwipePolicy.reached(r, 96f, 400f, 1f))
+        assertFalse(KeylineSwipePolicy.reached(r, 199f, 400f, 1f))
+        assertTrue(KeylineSwipePolicy.reached(r, 200f, 400f, 1f))
         assertFalse(KeylineSwipePolicy.reached(d, Float.NaN, 400f, 1f))
         assertFalse(KeylineSwipePolicy.reached(r, 100f, 0f, 1f))
         assertTrue(KeylineSwipePolicy.VELOCITY_THRESHOLD_DP >= 100000f)
@@ -137,9 +138,11 @@ class Keyline2253SwipeTest {
 
         t.down(8f)
         t.move(120f, 0f)
-        assertTrue(t.allows(KeylineSwipePolicy.Action.REPLY, 120f))
-        t.reject()
         assertFalse(t.allows(KeylineSwipePolicy.Action.REPLY, 120f))
+        t.move(120f, 0f)
+        assertTrue(t.allows(KeylineSwipePolicy.Action.REPLY, 240f))
+        t.reject()
+        assertFalse(t.allows(KeylineSwipePolicy.Action.REPLY, 240f))
     }
 
     private fun full(tag: String, toRight: Boolean) {
@@ -286,16 +289,16 @@ class Keyline2253SwipeTest {
         none()
         node.performTouchInput {
             for (i in 1..12) {
-                updatePointerTo(0, Offset(width * .05f + (60f + 100f * i / 12f) * density, centerY))
+                updatePointerTo(0, Offset(width * .05f + (60f + 200f * i / 12f) * density, centerY))
                 move(delayMillis = 40)
             }
         }
         rule.waitForIdle()
-        assertEquals(listOf(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove), ticks)
+        assertEquals(listOf(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress), ticks)
         none() // Nothing happens until the finger is released.
         node.performTouchInput {
             for (i in 1..8) {
-                updatePointerTo(0, Offset(width * .05f + (160f - 130f * i / 8f) * density, centerY))
+                updatePointerTo(0, Offset(width * .05f + (260f - 200f * i / 8f) * density, centerY))
                 move(delayMillis = 40)
             }
             up()
@@ -307,7 +310,7 @@ class Keyline2253SwipeTest {
         ticks.clear()
         full("kl-chat-swipe", true)
         assertEquals(1, replied)
-        assertEquals(listOf(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove), ticks)
+        assertEquals(listOf(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress), ticks)
     }
 
 }
