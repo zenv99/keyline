@@ -85,13 +85,19 @@ internal fun ConsentLine(opener: LinkOpener) = Column(verticalArrangement = Arra
     }
 }
 
+internal val JmpCodeKeyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
+    autoCorrectEnabled = false,
+    keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+)
+
 @Composable
 private fun field(value: String, onChange: (String) -> Unit, label: String, tag: String, secret: Boolean = false, error: String? = null,
-                  singleLine: Boolean = true, keyboard: KeyboardType = KeyboardType.Text, imeAction: ImeAction = ImeAction.Default) = OutlinedTextField(
+                  singleLine: Boolean = true, keyboard: KeyboardType = KeyboardType.Text, imeAction: ImeAction = ImeAction.Default, code: Boolean = false) = OutlinedTextField(
     value = value, onValueChange = onChange, label = { Text(label) }, singleLine = singleLine, maxLines = if (singleLine) 1 else 6,
     isError = error != null, supportingText = error?.let { e -> { Text(e, modifier = Modifier.testTag("$tag-error")) } },
     visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-    keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard, imeAction = imeAction),
+    keyboardOptions = if (code) JmpCodeKeyboardOptions.copy(imeAction = imeAction) else KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard, imeAction = imeAction),
     modifier = Modifier.fillMaxWidth().testTag(tag), shape = RoundedCornerShape(16.dp),
     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,
         focusedTextColor = KeylineColors.Text, unfocusedTextColor = KeylineColors.Text, cursorColor = KeylineColors.Accent,
@@ -145,7 +151,7 @@ fun JmpConnectCard(
         Text(PhoneLinkCopy.SIGNED_IN, color = KeylineColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-jmp-signed-in"))   // 2.2.33 HOSS P0-4: no raw account ID
         StatusLine(status)
         Primary(PhoneLinkCopy.TEXTS, "kl-jmp-texts", onClick = onTexts)
-        Secondary(PhoneLinkCopy.JMP_MENU, "kl-jmp-menu", onMenu)
+        Secondary(PhoneLinkCopy.JMP_MENU, "kl-jmp-menu", onClick = onMenu)
         TextButton(onSignOut, Modifier.testTag("kl-jmp-signout")) { Text(PhoneLinkCopy.SIGN_OUT, color = KeylineColors.Muted) }
     }
 }
@@ -168,7 +174,7 @@ fun JmpOnboardCard(jmp: JmpStepUi, ui: JmpOnboardUi) = Column(verticalArrangemen
     val working = ui.state.phase == pc.android.phonelink.jmp.JmpSignupState.Phase.WORKING
     if (signedIn) {
         JmpConnectCard(jmp.status, jmp.signedInAs, jmp.onSignIn, jmp.onTexts, jmp.onMenu, jmp.onSignOut)
-        Secondary(PhoneLinkCopy.ONB_BRING, "kl-jmp-onb-bring", ui.onBring)
+        Secondary(PhoneLinkCopy.ONB_BRING, "kl-jmp-onb-bring", onClick = ui.onBring)
         return@Column
     }
     var manual by rememberSaveable { mutableStateOf(jmp.status == JmpClient.Status.BAD_LOGIN) }
@@ -1035,7 +1041,7 @@ internal fun FormFieldView(f: FormField, values: MutableMap<String, List<String>
             // 2.2.24: single line, Done key, no Return; phone / number fields get the phone keypad.
             val phone = f.type != FieldType.TEXT_PRIVATE && jmpPhoneField(f)
             field(cur.firstOrNull() ?: "", { v -> name?.let { values[it] = listOf(regOneLine(v)) } }, label, tag, secret = f.type == FieldType.TEXT_PRIVATE, error = err,
-                keyboard = if (phone) KeyboardType.Phone else KeyboardType.Text, imeAction = ImeAction.Done)
+                keyboard = if (phone) KeyboardType.Phone else KeyboardType.Text, imeAction = ImeAction.Done, code = name == "code" && f.type == FieldType.TEXT_SINGLE)
             f.desc?.let { Small(it) }
         }
         FieldType.TEXT_MULTI, FieldType.JID_MULTI -> Column {

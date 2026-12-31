@@ -85,8 +85,8 @@ internal fun Primary(label: String, tag: String, enabled: Boolean = true, onClic
 ) { Text(label, fontWeight = FontWeight.Bold) }
 
 @Composable
-internal fun Secondary(label: String, tag: String, onClick: () -> Unit) = OutlinedButton(
-    onClick, modifier = Modifier.fillMaxWidth().height(48.dp).testTag(tag), shape = CircleShape,
+internal fun Secondary(label: String, tag: String, compact: Boolean = false, onClick: () -> Unit) = OutlinedButton(
+    onClick, modifier = (if (compact) Modifier.wrapContentWidth() else Modifier.fillMaxWidth()).height(48.dp).testTag(tag), shape = CircleShape,
     colors = ButtonDefaults.outlinedButtonColors(contentColor = KeylineColors.Text),
 ) { Text(label, fontWeight = FontWeight.SemiBold) }
 
@@ -411,6 +411,10 @@ fun JmpActivateScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (!embedded) Header(if (hasActiveLines) PhoneLinkCopy.PHONE_LINK_TITLE else PhoneLinkCopy.SETUP_TITLE, "kl-pl-setup", onBack)
+        if (hasActiveLines && active != null && onRefer != null)
+            TextButton(onRefer, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp).testTag("kl-pl-refer")) {
+                Text(PhoneLinkCopy.REFER_HOME_BUTTON, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+            }
         pendingOrder?.let { o ->
             PlCard("kl-pl-order", KeylineColors.Amber) {
                 Text(if (o.done) PhoneLinkCopy.ORDER_DONE_TITLE else PhoneLinkCopy.ORDER_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -499,10 +503,6 @@ fun JmpActivateScreen(
                 }
                 // 2.2.33 HOSS P1-6: Move my number lives in line settings now.
                 Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
-                // 2.2.33: Refer a friend right on the active Phone Link screen, not buried in line settings.
-                if (onRefer != null) TextButton(onRefer, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp).testTag("kl-pl-refer")) {
-                    Text(PhoneLinkCopy.REFER_HOME_BUTTON, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
-                }
             }
         } else {
             Body(PhoneLinkCopy.SETUP_INTRO, "kl-pl-setup-intro")
@@ -510,7 +510,7 @@ fun JmpActivateScreen(
             // 2.2.52: Step 1 = Get a number (opens directly, no KeyLine payment first). Step 2 = Connect Phone Link.
             StepCard(1, PhoneLinkCopy.STEP1_TITLE, if (LocalExtraLinePrice.current) "New or moved. " + GetNumberCosts.jmpMonthly(true) + ", paid to JMP." else PhoneLinkCopy.STEP1_SUB, "kl-pl-step1") {
                 Secondary(PhoneLinkCopy.GET_NUMBER, "kl-pl-go-jmp", onClick = onGetNumber)
-                Secondary(PhoneLinkCopy.NEW_MOVE_BUTTON, "kl-pl-move", onMoveNumber)
+                Secondary(PhoneLinkCopy.NEW_MOVE_BUTTON, "kl-pl-move", onClick = onMoveNumber)
             }
             StepCard(2, PhoneLinkCopy.STEP2_TITLE, PhoneLinkCopy.STEP2_SUB, "kl-pl-step2", done = active != null) {
                 // 2.2.52: why Phone Link is worth paying for.
@@ -542,18 +542,20 @@ fun JmpActivateScreen(
                 onShareLineDismissed()
             }
             DisposableEffect(Unit) { onDispose { onShareLineDismissed() } }
-            Text(
-                PhoneLinkCopy.JOIN_SHARED_LINE,
-                color = KeylineColors.Accent,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { if (showJoin) closeJoin() else { showJoin = true; shareOk = null } }.heightIn(min = 48.dp).wrapContentHeight().padding(vertical = 4.dp).testTag("kl-pl-join-shared-toggle"),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Text(
+                    PhoneLinkCopy.JOIN_SHARED_LINE,
+                    color = KeylineColors.Accent,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { if (showJoin) closeJoin() else { showJoin = true; shareOk = null } }.heightIn(min = 48.dp).wrapContentHeight().padding(vertical = 4.dp).testTag("kl-pl-join-shared-toggle"),
+                )
+                if (showJoin && review == null) Small(PhoneLinkCopy.JOIN_SHARED_HINT, "kl-pl-join-shared-hint")
+            }
             if (showJoin) {
                 PlCard("kl-pl-join-shared-card", KeylineColors.Outline.copy(alpha = 0.6f)) {
                     val pending = review
                     if (pending == null) {
-                        Small(PhoneLinkCopy.JOIN_SHARED_HINT)
                         OutlinedTextField(
                             value = shareInput,
                             onValueChange = { shareInput = it; shareErr = null; shareOk = null },

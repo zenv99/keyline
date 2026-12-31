@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -90,8 +92,10 @@ fun ReferFriendCard(reusable: String?, oneTime: List<String> = emptyList(), mess
         Text(PhoneLinkCopy.REFER_TITLE, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         if (reusable != null) {
             Small(PhoneLinkCopy.REFER_SUB, "kl-jmp-refer-native-sub")
-            Text(reusable, color = KeylineColors.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
-                modifier = Modifier.testTag("kl-jmp-refer-code-0"))
+            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                Text(reusable, color = KeylineColors.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                    maxLines = 1, softWrap = false, modifier = Modifier.testTag("kl-jmp-refer-code-0"))
+            }
             // 2.2.38: one invite text, the same for Copy and Share. Both exist only with a valid reusable code.
             Primary(PhoneLinkCopy.REFER_COPY_INVITE, "kl-jmp-refer-copy-0") { copyText(ctx, PhoneLinkCopy.referShareText(reusable)) }
             Secondary(PhoneLinkCopy.REFER_SHARE, "kl-jmp-refer-share-0") { shareText(ctx, PhoneLinkCopy.referShareText(reusable), PhoneLinkCopy.REFER_TITLE) }
@@ -100,9 +104,11 @@ fun ReferFriendCard(reusable: String?, oneTime: List<String> = emptyList(), mess
             Small(PhoneLinkCopy.REFER_ONE_TIME, "kl-jmp-refer-onetime-title")
             oneTime.forEachIndexed { i, code ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(code, color = KeylineColors.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.weight(1f).testTag("kl-jmp-refer-onetime-" + i))
-                    Secondary(PhoneLinkCopy.NUMLOCK_COPY, "kl-jmp-refer-onetime-copy-" + i) { copyText(ctx, code) }
+                    Box(Modifier.weight(1f).testTag("kl-jmp-refer-onetime-scroll-" + i).horizontalScroll(rememberScrollState())) {
+                        Text(code, color = KeylineColors.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+                            maxLines = 1, softWrap = false, modifier = Modifier.testTag("kl-jmp-refer-onetime-" + i))
+                    }
+                    Secondary(PhoneLinkCopy.NUMLOCK_COPY, "kl-jmp-refer-onetime-copy-" + i, compact = true) { copyText(ctx, code) }
                 }
             }
         }

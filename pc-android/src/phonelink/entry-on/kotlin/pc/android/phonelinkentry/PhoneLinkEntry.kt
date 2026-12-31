@@ -934,7 +934,7 @@ object PhoneLinkEntry {
                             runCatching { ctx.startActivity(android.content.Intent.createChooser(send, pc.android.phonelink.PhoneLinkCopy.REFER_TITLE)) }
                         },
                         // 2.2.52: second line. Ask the existing line for its extra-line code and fill it into JMP's code step.
-                        loadExtraLineCode = if (savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move) ({ if (gn.extraLine) extraLineCodeFrom(ctx, JmpRuntime.lines(ctx).filter { it.id != gn.extraLineId && JmpRuntime.hasPhoneNumber(ctx, it.id) }, gn.extraParentId) else extraLineCodeFrom(ctx, savedLines, activeLineId) }) else null,
+                        loadExtraLineCode = if (gn.extraLine && savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move) ({ if (gn.extraLine) extraLineCodeFrom(ctx, JmpRuntime.lines(ctx).filter { it.id != gn.extraLineId && JmpRuntime.hasPhoneNumber(ctx, it.id) }, gn.extraParentId) else extraLineCodeFrom(ctx, savedLines, activeLineId) }) else null,
                         extraLineOrder = gn.extraLine,
                         savedPayUrl = gn.jmpPayUrl, payOpened = gn.jmpPayOpened,
                         onPayUrl = { u -> if (u != gn.jmpPayUrl) saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayUrl = u)) },

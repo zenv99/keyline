@@ -214,6 +214,7 @@ object JmpXml {
                 form.fields.filter { it.name != null && it.type != FieldType.FIXED }.forEach { f ->
                     val vs = values[f.name] ?: f.values
                     val out = when {
+                        node == JmpNodes.REGISTER && f.name == "code" && f.type == FieldType.TEXT_SINGLE -> vs.take(1).map { it.trim() }
                         f.type == FieldType.BOOLEAN -> listOf(if (DataForm.boolValue(vs.firstOrNull()) == "true") "1" else "0")
                         f.type.multi -> vs.flatMap { it.split('\n') }.map { it.trimEnd('\r') }.filter { it.isNotEmpty() }
                         else -> vs.take(1)

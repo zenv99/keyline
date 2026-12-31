@@ -227,7 +227,7 @@ object JmpGuide {
         if (!isExtraCodeForm(form)) return values
         val out = LinkedHashMap(values)
         if (isExtraActivation(form)) out["activation_method"] = listOf("code")
-        out["code"] = listOf(code)
+        out["code"] = listOf(code.trim())
         return out
     }
 

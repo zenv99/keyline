@@ -758,6 +758,7 @@ fun GnJmpSignupScreen(
     var extraLineRetry by remember(tel.e164) { mutableStateOf(0) }
     LaunchedEffect(tel.e164, loadExtraLineCode != null, extraLineRetry) {
         val load = loadExtraLineCode ?: return@LaunchedEffect
+        if (!addingExtra) return@LaunchedEffect
         val c = runCatching { load() }.getOrNull()?.trim()?.takeIf { JmpGuide.isExtraLineCode(it) }
         extraLineLoaded.set(c)
         extraLineCode = c
@@ -786,7 +787,7 @@ fun GnJmpSignupScreen(
         JmpGuide.depositIn(step)?.let { d -> if (d != liveDeposit) { liveDeposit = d; onDepositNow(d) } }
     }
     val scope = rememberCoroutineScope()
-    fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values); JmpGuide.applyOwnerCode(s.form, values, codeRemoved, inviteStore.code()); JmpGuide.applyExtraLineCode(s.form, values, extraLineLoaded.get() ?: extraLineNow, codeRemoved && !addingExtra)
+    fun settle(s: CommandStep) { values.clear(); s.form?.initialValues()?.let { values.putAll(it) }; JmpPrefill.apply(s.form, tel.e164, values); JmpGuide.applyOwnerCode(s.form, values, codeRemoved, inviteStore.code()); if (addingExtra) JmpGuide.applyExtraLineCode(s.form, values, extraLineLoaded.get() ?: extraLineNow, codeRemoved && !addingExtra)
         if (addingExtra && JmpGuide.isExtraCodeForm(s.form)) {
             val c = extraLineLoaded.get() ?: extraLineNow
             if (JmpGuide.isExtraLineCode(c)) values.putAll(JmpGuide.extraLineSubmission(s.form, values.toMap(), c!!))
@@ -809,7 +810,8 @@ fun GnJmpSignupScreen(
         scope.launch {
           try {
             runCatching {
-                val outgoing = if (extraCodeSend) JmpGuide.extraLineSubmission(prev?.form, values.toMap(), (extraLineLoaded.get() ?: extraLineNow)!!) else values.toMap()
+                val raw = if (extraCodeSend) JmpGuide.extraLineSubmission(prev?.form, values.toMap(), (extraLineLoaded.get() ?: extraLineNow)!!) else values.toMap()
+                val outgoing = if (sending && raw["code"] != null) raw + ("code" to raw.getValue("code").map { it.trim() }) else raw
                 var s = run(prev, action, outgoing); settle(s)
                 // 2.2.28: carry the picked number through Cheogram's provider choice, JMP's search ("Action") and JMP's
                 // number list without showing any of them. Unavailable -> clean "pick another" screen.
@@ -901,7 +903,7 @@ fun GnJmpSignupScreen(
         }
         GnTop(title, "kl-gn-jmp", { cancel() })
         Small(tel.pretty, "kl-gn-jmp-number")
-        if (loadExtraLineCode != null) Small(PhoneLinkCopy.EXTRA_LINE_NOTE, "kl-gn-jmp-extra-line-note")
+        if (loadExtraLineCode != null && addingExtra) Small(PhoneLinkCopy.EXTRA_LINE_NOTE, "kl-gn-jmp-extra-line-note")
         if (mayHaveSent) Small(PhoneLinkCopy.SEND_MAYBE_SENT, "kl-gn-may-have-sent")
         val err = error
         when {
@@ -1003,7 +1005,7 @@ fun GnJmpSignupScreen(
                 }
                 if (!addingExtra && f.name == "activation_method") JmpDealCard("kl-gn-jmp-deal", unlocked = true)
                 // 2.2.52: second line. Say whether the extra-line code was filled in, or that it couldn't be.
-                if (loadExtraLineCode != null && extraLineTried) {
+                if (loadExtraLineCode != null && addingExtra && extraLineTried) {
                     if (extraLineCode != null) Small(PhoneLinkCopy.EXTRA_LINE_CODE_FILLED, "kl-gn-extra-line-filled")
                     else if (addingExtra) {
                         Small(PhoneLinkCopy.EXTRA_LINE_CODE_MISSING, "kl-gn-extra-line-none")
@@ -1081,6 +1083,7 @@ private fun Question(f: FormField, values: MutableMap<String, List<String>>, onC
                 }
             }
             OutlinedTextField(text, { text = it; values[name] = listOf(it) }, label = { Text(f.title) }, singleLine = true,
+                keyboardOptions = if (name == "code") JmpCodeKeyboardOptions else androidx.compose.foundation.text.KeyboardOptions.Default,
                 visualTransformation = if (f.type == FieldType.TEXT_PRIVATE) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                 modifier = Modifier.fillMaxWidth().testTag("kl-gn-q-$name"), shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = KeylineColors.Accent, unfocusedBorderColor = KeylineColors.Outline,

@@ -203,7 +203,7 @@ class KeylineExtraLinePriceTest {
         val e = entry()
         assertTrue(e.contains("LocalExtraLinePrice provides pc.android.phonelink.GetNumberCosts.isExtraLine(savedLines.isNotEmpty(), pc.android.phonelink.GnRegMemory.move)"))
         assertTrue(e.contains("extraLine = savedLines.isNotEmpty()"))
-        assertTrue(e.contains("loadExtraLineCode = if (savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move)"))
+        assertTrue(e.contains("loadExtraLineCode = if (gn.extraLine && savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move)"))
         val add = e.substringAfter("fun addNewNumber() {").substringBefore("fun replaceCurrentNumber()")
         assertTrue(add.contains("saveGn(GetNumberProgress(country = gn.country))"))
         assertTrue(add.contains("screen = 10"))
