@@ -208,10 +208,11 @@ fun BridgesFlowScreen(
         }
     }
 
-    BackHandler {
+    val handleBack: () -> Unit = {
         if (closeOnBack && (landed.value == null || state.route == landed.value || state.route == BridgesRoute.Hub)) onClose()
         else if (!controller.navigateBack()) onClose()
     }
+    BackHandler(onBack = handleBack)
     KeylineTheme {
         Surface(
             modifier = Modifier.fillMaxSize().testTag("kl-bridges-root"),
@@ -244,7 +245,7 @@ fun BridgesFlowScreen(
                 )
                 BridgesRoute.BlueBubblesSetup -> BlueBubblesSetupScreen(
                     state = state,
-                    onBack = { if (!controller.navigateBack()) onClose() },
+                    onBack = handleBack,
                     onUrlChange = controller::onServerUrlChanged,
                     onPasswordChange = controller::onPasswordChanged,
                     onTorChange = controller::onUseTorChanged,
@@ -252,13 +253,14 @@ fun BridgesFlowScreen(
                     onDisconnect = controller::disconnectBlueBubbles,
                 )
                 BridgesRoute.WhatsAppWarning -> WhatsAppWarningScreen(
-                    onBack = { if (!controller.navigateBack()) onClose() },
+                    onBack = handleBack,
                     onContinue = controller::acceptWhatsAppWarning,
                 )
                 BridgesRoute.WhatsAppLink -> WhatsAppLinkScreen(
                     state = state,
-                    onBack = { if (!controller.navigateBack()) onClose() },
+                    onBack = handleBack,
                     onModeChange = controller::onWhatsAppPairingModeChanged,
+                    onCountryChange = controller::onWhatsAppCountryChanged,
                     onPhoneChange = controller::onWhatsAppPhoneChanged,
                     onTorChange = controller::onWhatsAppUseTorChanged,
                     onStartQr = controller::startWhatsAppQrPairing,
@@ -268,12 +270,12 @@ fun BridgesFlowScreen(
                     onUnlink = controller::unlinkWhatsApp,
                 )
                 BridgesRoute.SignalWarning -> SignalWarningScreen(
-                    onBack = { if (!controller.navigateBack()) onClose() },
+                    onBack = handleBack,
                     onContinue = controller::acceptSignalWarning,
                 )
                 BridgesRoute.SignalLink -> SignalLinkScreen(
                     state = state,
-                    onBack = { if (!controller.navigateBack()) onClose() },
+                    onBack = handleBack,
                     onStartQr = controller::startSignalQrPairing,
                     onReconnect = controller::reconnectSignal,
                     onOpenChats = controller::openSignalCard,
@@ -285,7 +287,7 @@ fun BridgesFlowScreen(
                         kind = kind,
                         extra = state.extraBridges[kind] ?: ExtraBridgeState(kind),
                         state = state,
-                        onBack = { if (!controller.navigateBack()) onClose() },
+                        onBack = handleBack,
                         onEndpointChange = { controller.onExtraEndpointChanged(kind, it) },
                         onSecretChange = { controller.onExtraSecretChanged(kind, it) },
                         onSecondaryChange = { controller.onExtraSecondaryChanged(kind, it) },
@@ -299,7 +301,7 @@ fun BridgesFlowScreen(
                 }
                 BridgesRoute.ChatList -> BridgedChatsScreen(
                     state = state,
-                    onBack = { if (!controller.navigateBack()) onClose() },
+                    onBack = handleBack,
                     onOpenSettings = controller::openActiveSettings,
                     onRefresh = controller::refreshChats,
                     onOpenChat = controller::openChat,
@@ -775,6 +777,7 @@ fun WhatsAppLinkScreen(
     onBack: () -> Unit,
     onModeChange: (WhatsAppPairingMode) -> Unit,
     onPhoneChange: (String) -> Unit,
+    onCountryChange: (String) -> Unit = {},
     onTorChange: (Boolean) -> Unit,
     onStartQr: () -> Unit,
     onRequestCode: () -> Unit,
@@ -854,24 +857,14 @@ fun WhatsAppLinkScreen(
                 }
             } else {
                 BridgeConnectHelp(BridgeKind.WHATSAPP)
-                OutlinedTextField(
-                    value = state.whatsappPhoneInput,
-                    onValueChange = onPhoneChange,
-                    label = { Text(BridgesCopy.WHATSAPP_PHONE_LABEL) },
-                    placeholder = { Text(BridgesCopy.WHATSAPP_PHONE_HINT, color = KeylineColors.Dim) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = KeylineColors.Accent,
-                        unfocusedBorderColor = KeylineColors.Outline,
-                        focusedContainerColor = KeylineColors.Surface,
-                        unfocusedContainerColor = KeylineColors.Surface,
-                        focusedTextColor = KeylineColors.Text,
-                        unfocusedTextColor = KeylineColors.Text,
-                        focusedLabelColor = KeylineColors.Accent,
-                        unfocusedLabelColor = KeylineColors.Muted,
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("kl-wa-phone-input"),
+                BridgePhoneNumberField(
+                    countryIso = state.whatsappCountryIso,
+                    onCountryChange = onCountryChange,
+                    numberInput = state.whatsappPhoneInput,
+                    onNumberChange = onPhoneChange,
+                    fieldTag = "kl-wa-phone-input",
+                    label = BridgesCopy.WHATSAPP_PHONE_LABEL,
+                    placeholder = "555 123 4567",
                 )
                 state.whatsappPairingCode?.let { code ->
                     Box(
@@ -1845,6 +1838,7 @@ fun ExtraBridgeSetupScreen(
             Text(
                 when {
                     state.isBusy -> "Connecting..."
+                    kind == BridgeKind.GOOGLE_MESSAGES && extra.account == null && extra.qrData != null -> "Refresh QR code"
                     kind == BridgeKind.GOOGLE_MESSAGES && extra.account == null -> "Get QR code"
                     extra.account != null -> "Reconnect"
                     else -> "Connect"

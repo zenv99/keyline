@@ -20,7 +20,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.sp
+import pc.android.R
 
 class OtherAppsCoverState {
     var visible by androidx.compose.runtime.mutableStateOf(false)
@@ -219,6 +225,48 @@ fun OtherAppsHomeRow(unread: Int, onOpen: () -> Unit) {
     }
 }
 
+/** Drawable resource for each row on Other apps, matching BridgeLogos.kt. */
+internal fun otherAppLogoResource(key: String): Int? = when (key.lowercase()) {
+    "imessage" -> R.drawable.kl_bridge_neutral_chat
+    "whatsapp" -> R.drawable.kl_bridge_whatsapp
+    "signal" -> R.drawable.kl_bridge_signal
+    "telegram" -> R.drawable.kl_bridge_telegram
+    "messenger" -> R.drawable.kl_bridge_messenger
+    "instagram" -> R.drawable.kl_bridge_instagram
+    "google_messages" -> R.drawable.kl_bridge_neutral_chat
+    "meshcore" -> R.drawable.kl_bridge_meshcore
+    "x" -> if (KeylineColors.Surface.luminance() < 0.5f) R.drawable.kl_bridge_x_white else R.drawable.kl_bridge_x
+    "discord" -> R.drawable.kl_bridge_discord
+    else -> null
+}
+
+@Composable
+internal fun OtherAppLogo(key: String, title: String) {
+    val resource = otherAppLogoResource(key)
+    val logoTag = "kl-other-app-logo-" + key
+    Box(
+        Modifier.size(42.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (resource != null) {
+            Image(
+                painter = painterResource(resource),
+                contentDescription = null,
+                modifier = Modifier.size(26.dp).testTag(logoTag),
+                contentScale = ContentScale.Fit,
+            )
+        } else {
+            Text(
+                title.take(1),
+                color = KeylineColors.Text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.testTag(logoTag).clearAndSetSemantics {},
+            )
+        }
+    }
+}
+
 @Composable
 fun OtherAppsScreen(
     lines: List<OtherAppLine>,
@@ -241,12 +289,7 @@ fun OtherAppsScreen(
                             .testTag("kl-other-app-" + line.key),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            Modifier.size(42.dp).clip(CircleShape).background(KeylineColors.SurfaceHigh),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(line.title.take(1), color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                        OtherAppLogo(line.key, line.title)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(line.title, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

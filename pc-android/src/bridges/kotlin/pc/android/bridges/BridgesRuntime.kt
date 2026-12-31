@@ -180,9 +180,10 @@ class BridgesRuntime(
         val sigAcc = accounts.firstOrNull { it.kind == BridgeKind.SIGNAL }
         if (sigAcc != null && signal != null && signal.state.value !is BridgeConnectionState.Connected && signal.state.value !is BridgeConnectionState.Connecting) {
             scope.launch {
-                val proxy = socksProxyProvider()
-                val live = sigAcc.copy(useTorProxy = proxy != null)
-                signal.connect(live, secret = "", socksProxy = proxy)
+                val proxy = if (sigAcc.useTorProxy) socksProxyProvider() else null
+                if (!sigAcc.useTorProxy || proxy != null) {
+                    signal.connect(sigAcc, secret = "", socksProxy = proxy)
+                }
             }
         }
         val tgAcc = accounts.firstOrNull { it.kind == BridgeKind.TELEGRAM }

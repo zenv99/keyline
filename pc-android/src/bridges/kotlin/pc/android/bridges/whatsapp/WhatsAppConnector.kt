@@ -691,10 +691,15 @@ class WhatsAppConnector(
         const val DEFAULT_ACCOUNT_ID = "whatsapp-primary"
         const val DB_KEY_LEN = 32
 
-        /** Strip formatting and validate an E.164 phone number (7..15 digits, no leading '+'). */
+        /** Strip formatting and validate an E.164 phone number (7..15 digits, no leading '+' or '0'). */
         fun normalizePhoneDigits(raw: String): String? {
-            val digits = raw.filter { it.isDigit() }
-            return if (digits.length in 7..15) digits else null
+            val trimmed = raw.trim()
+            val cleaned = trimmed.replace(Regex("[(\\[]\\s*0\\s*[)\\]]"), "")
+            var digits = cleaned.filter { it.isDigit() }
+            if (!trimmed.startsWith("+") && digits.startsWith("00")) {
+                digits = digits.drop(2)
+            }
+            return if (digits.length in 7..15 && !digits.startsWith("0")) digits else null
         }
 
         fun formatVoicePreview(durationSec: Int): String {

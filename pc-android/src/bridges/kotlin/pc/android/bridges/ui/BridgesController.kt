@@ -83,6 +83,7 @@ data class BridgesUiState(
     val whatsappUseTorProxy: Boolean = false,
     val whatsappPairingMode: WhatsAppPairingMode = WhatsAppPairingMode.QR,
     val whatsappQrData: String? = null,
+    val whatsappCountryIso: String = DEFAULT_BRIDGE_COUNTRY.iso,
     val whatsappPhoneInput: String = "",
     val whatsappPairingCode: String? = null,
     val whatsappChats: List<BridgeChat> = emptyList(),
@@ -450,13 +451,17 @@ class BridgesController(
         when (event) {
             is BridgeEvent.PairingUpdated -> when (val p = event.pairing) {
                 is BridgePairingEvent.QrCode -> {
-                    _ui.update {
-                        it.copy(
-                            isBusy = false,
-                            whatsappQrData = p.qrData,
-                            statusMessage = "Scan this code in WhatsApp.",
-                            errorMessage = null,
-                        )
+                    _ui.update { cur ->
+                        if (cur.whatsappPairingMode == WhatsAppPairingMode.PHONE_CODE) {
+                            cur.copy(whatsappQrData = p.qrData)
+                        } else {
+                            cur.copy(
+                                isBusy = false,
+                                whatsappQrData = p.qrData,
+                                statusMessage = "Scan this code in WhatsApp.",
+                                errorMessage = null,
+                            )
+                        }
                     }
                 }
                 is BridgePairingEvent.PairingCode -> {
@@ -651,11 +656,11 @@ class BridgesController(
         }
         if (sig != null && signal != null) {
             scope.launch {
-                // Signal cannot use Tor. Follow the app Tor state, not the removed Signal switch.
-                val proxy = socksProxyProvider()
-                val live = sig.copy(useTorProxy = proxy != null)
-                if (signal.connect(live, secret = "", socksProxy = proxy) is BridgeResult.Ok) {
-                    refreshChatsInternal(BridgeKind.SIGNAL, sig.id)
+                val proxy = if (sig.useTorProxy) socksProxyProvider() else null
+                if (!sig.useTorProxy || proxy != null) {
+                    if (signal.connect(sig, secret = "", socksProxy = proxy) is BridgeResult.Ok) {
+                        refreshChatsInternal(BridgeKind.SIGNAL, sig.id)
+                    }
                 }
             }
         }
@@ -763,6 +768,11 @@ class BridgesController(
 
     fun onWhatsAppPairingModeChanged(mode: WhatsAppPairingMode) {
         _ui.update { it.copy(whatsappPairingMode = mode, errorMessage = null, statusMessage = null) }
+    }
+
+    fun onWhatsAppCountryChanged(iso: String) {
+        val validIso = bridgeCountryByIso(iso).iso
+        _ui.update { it.copy(whatsappCountryIso = validIso, errorMessage = null, statusMessage = null) }
     }
 
     fun onWhatsAppPhoneChanged(value: String) {
@@ -1453,6 +1463,12 @@ class BridgesController(
     fun requestWhatsAppPairingCode() {
         val wa = whatsapp ?: return
         val cur = _ui.value
+        val validated = normalizeBridgePhone(cur.whatsappPhoneInput, bridgeCountryByIso(cur.whatsappCountryIso))
+        if (validated is BridgePhoneValidation.Invalid) {
+            _ui.update { it.copy(errorMessage = validated.message, statusMessage = null) }
+            return
+        }
+        val phoneDigits = (validated as BridgePhoneValidation.Valid).digitsOnly
         val proxy = if (cur.whatsappUseTorProxy) socksProxyProvider() else null
         if (cur.whatsappUseTorProxy && proxy == null) {
             _ui.update { it.copy(errorMessage = "Tor is not ready yet.", statusMessage = null) }
@@ -1475,7 +1491,7 @@ class BridgesController(
             )
         }
         scope.launch {
-            when (val res = wa.requestPairingCode(account.copy(useTorProxy = cur.whatsappUseTorProxy), cur.whatsappPhoneInput, proxy)) {
+            when (val res = wa.requestPairingCode(account.copy(useTorProxy = cur.whatsappUseTorProxy), phoneDigits, proxy)) {
                 is BridgeResult.Err -> {
                     _ui.update { it.copy(isBusy = false, statusMessage = null, errorMessage = res.error.userMessage) }
                 }
@@ -1550,9 +1566,9 @@ class BridgesController(
     fun startSignalQrPairing() {
         val sig = signal ?: return
         val cur = _ui.value
-        // Signal cannot use Tor. If KeyLine Tor is on, refuse instead of connecting outside it.
-        val proxy = socksProxyProvider()
-        val torOn = proxy != null
+        // Signal follows its own Tor setting (off by default, like every other bridge).
+        val torOn = cur.signalUseTorProxy
+        val proxy = if (torOn) socksProxyProvider() else null
         val account = cur.signalAccount ?: BridgeAccount(
             id = SignalConnector.DEFAULT_ACCOUNT_ID,
             kind = BridgeKind.SIGNAL,
@@ -1574,8 +1590,9 @@ class BridgesController(
         val sig = signal ?: return
         val cur = _ui.value
         val acc = cur.signalAccount ?: return
-        val proxy = socksProxyProvider()
-        val updated = acc.copy(useTorProxy = proxy != null)
+        val torOn = cur.signalUseTorProxy
+        val proxy = if (torOn) socksProxyProvider() else null
+        val updated = acc.copy(useTorProxy = torOn)
         store.saveAccount(updated, secret = "")
         _ui.update { it.copy(signalAccount = updated, isBusy = true, statusMessage = "Reconnecting...", errorMessage = null) }
         scope.launch {

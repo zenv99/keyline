@@ -134,8 +134,29 @@ internal fun bridgeSignInResult(
 /** Script that reads the stored sign-in value. Only Slack and Discord need one. */
 internal fun bridgeStoredValueScript(kind: BridgeKind): String? = when (kind) {
     BridgeKind.SLACK -> "(function(){try{var c=JSON.parse(localStorage.getItem('localConfig_v2')||'{}');var t=c.teams||{};for(var k in t){var v=t[k]&&t[k].token;if(v&&v.indexOf('xoxc-')===0)return v;}return '';}catch(e){return '';}})()"
-    BridgeKind.DISCORD -> "(function(){try{return localStorage.getItem('token')||'';}catch(e){return '';}})()"
+    BridgeKind.DISCORD -> "(function(){try{var t=window.localStorage&&window.localStorage.getItem('token');if(t)return t;}catch(e){}try{var f=document.createElement('iframe');f.style.display='none';document.body.appendChild(f);var t2=f.contentWindow&&f.contentWindow.localStorage&&f.contentWindow.localStorage.getItem('token');f.remove();return t2||'';}catch(e){return '';}})()"
     else -> null
+}
+
+private const val DESKTOP_CHROME_UA =
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+/** Clean User-Agent for in-app sign-in: strips the WebView '; wv' marker; Slack uses desktop UA so app.slack.com loads the web client. */
+internal fun bridgeSignInUserAgent(kind: BridgeKind, defaultUa: String): String =
+    if (kind == BridgeKind.SLACK) DESKTOP_CHROME_UA
+    else defaultUa.replace("; wv)", ")").replace("; wv;", ";")
+
+/** Merges cookies across all sign-in pages for [kind] (e.g. facebook.com + messenger.com, twitter.com + x.com). */
+internal fun collectSignInCookies(
+    kind: BridgeKind,
+    visited: Collection<String>,
+    get: (String) -> String?,
+): Map<String, String> {
+    val merged = LinkedHashMap<String, String>()
+    for (url in signInPages(kind, visited)) {
+        merged.putAll(parseCookieHeader(get(url)))
+    }
+    return merged
 }
 
 /** evaluateJavascript hands back a JSON-encoded string. */
@@ -273,9 +294,14 @@ internal fun BridgeSignInDialog(kind: BridgeKind, onDone: (BridgeSignInResult) -
                     WebView(ctx).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.javaScriptCanOpenWindowsAutomatically = true
+                        settings.setSupportMultipleWindows(false)
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
-                        CookieManager.getInstance().setAcceptCookie(true)
+                        settings.userAgentString = bridgeSignInUserAgent(kind, settings.userAgentString.orEmpty())
+                        val cm = CookieManager.getInstance()
+                        cm.setAcceptCookie(true)
+                        cm.setAcceptThirdPartyCookies(this, true)
                         webViewClient = object : WebViewClient() {
                             private fun note(url: String?) { if (url != null && signInDomainOf(kind, url) != null) visited += url }
                             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { note(url) }
@@ -293,7 +319,7 @@ internal fun BridgeSignInDialog(kind: BridgeKind, onDone: (BridgeSignInResult) -
         while (!finished) {
             delay(1000)
             val wv = webView ?: continue
-            val cookies = parseCookieHeader(runCatching { CookieManager.getInstance().getCookie(cookieUrl(kind)) }.getOrNull())
+            val cookies = collectSignInCookies(kind, visited) { u -> runCatching { CookieManager.getInstance().getCookie(u) }.getOrNull() }
             val script = bridgeStoredValueScript(kind)
             if (script == null) {
                 bridgeSignInResult(kind, cookies)?.let { close(it) }

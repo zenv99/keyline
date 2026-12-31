@@ -21,7 +21,7 @@ import pc.bridge.api.BridgeKind
 /** Short steps for bridges that connect with something other than a QR code. */
 internal fun bridgeConnectSteps(kind: BridgeKind): List<String> = when (kind) {
     BridgeKind.WHATSAPP -> listOf(
-        "Enter the phone number you use with WhatsApp, starting with + and the country code.",
+        "Pick your country and enter your WhatsApp number (example: +1 555 123 4567).",
         "Tap Get pairing code.",
         "In WhatsApp, open Linked devices > Link a device > Link with phone number.",
         "Enter the code shown here in WhatsApp."
