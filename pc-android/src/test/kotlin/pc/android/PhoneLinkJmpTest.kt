@@ -356,7 +356,7 @@ class PhoneLinkScreensTest {
         var moved = false
         var got = false
         rule.setContent { KeylineTheme { JmpActivateScreen(null, {}, { moved = true }, {}, opener = opener, onGetNumber = { got = true }) } }
-        rule.onNodeWithTag("kl-pl-go-jmp").performScrollTo().assertTextEquals(PhoneLinkCopy.GET_NUMBER).performClick()
+        rule.onNodeWithTag("kl-pl-go-jmp").performScrollTo().assertTextContains(PhoneLinkCopy.SETUP_NEW_NUMBER).performClick()
         assertTrue("step 2 opens KeyLine's own Get a number flow", got)
         assertEquals("never jmp.chat in the browser", emptyList<String>(), opened)
         rule.onNodeWithText(PhoneLinkCopy.GO_JMP).assertDoesNotExist()

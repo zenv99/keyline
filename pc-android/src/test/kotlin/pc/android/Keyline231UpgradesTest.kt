@@ -122,7 +122,7 @@ class Keyline231UpgradesTest {
             }
         }
         rule.onNodeWithTag("kl-pl-lines").assertExists()
-        rule.onNodeWithTag("kl-pl-step1").assertDoesNotExist()
+        rule.onNodeWithTag("kl-pl-step1").assertExists()
         rule.onNodeWithTag("kl-pl-step2").assertDoesNotExist()
         rule.onNodeWithTag("kl-pl-join-shared-toggle").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-join-shared-input").performScrollTo().performTextInput("not-a-valid-code")

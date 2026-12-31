@@ -151,12 +151,12 @@ class Keyline232PhoneLinkUxTest {
         rule.onNodeWithText(PhoneLinkCopy.SETUP_TITLE).assertDoesNotExist()
         rule.onNodeWithText("+1 513-555-0199").assertExists()
         rule.onNodeWithText("alex@example.com").assertDoesNotExist()
-        rule.onNodeWithTag("kl-pl-line-texts-primary").assertTextEquals(PhoneLinkCopy.TEXTS_AND_CALLS).performClick()
+        rule.onNodeWithTag("kl-pl-line-texts-primary").performScrollTo().assertTextEquals(PhoneLinkCopy.TEXTS_AND_CALLS).performClick()
         assertEquals("row", opened)
-        rule.onNodeWithTag("kl-pl-line-settings-primary").performClick()
+        rule.onNodeWithTag("kl-pl-line-settings-primary").performScrollTo().performClick()
         assertEquals("s", settings)
         opened = null
-        rule.onNodeWithTag("kl-pl-line-primary").performClick()
+        rule.onNodeWithTag("kl-pl-line-primary").performScrollTo().performClick()
         assertEquals("row", opened)
     }
 

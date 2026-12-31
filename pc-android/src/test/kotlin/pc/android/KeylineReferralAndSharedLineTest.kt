@@ -139,7 +139,7 @@ class KeylineReferralAndSharedLineTest {
         assertTrue(refer.positionOnScreen.y + refer.size.height <= lines.positionOnScreen.y)
         val d = rule.activity.resources.displayMetrics.density
         assertTrue(refer.positionOnScreen.y >= 48 * d)
-        rule.onNodeWithTag("kl-pl-refer").assertTextEquals("Refer a friend").performClick()
+        rule.onNodeWithTag("kl-pl-refer").assertTextContains("Refer a friend").performClick()
         assertEquals(1, clicked)
         rule.onAllNodesWithTag("kl-pl-refer").assertCountEquals(1)
     }
@@ -153,14 +153,14 @@ class KeylineReferralAndSharedLineTest {
         field.performScrollTo().performClick().assertIsFocused()
         field.assert(hasSetTextAction()).assertIsEnabled()
 
-        rule.onAllNodesWithText("Paste the code.").assertCountEquals(1)
-        val hint = rule.onNodeWithTag("kl-pl-join-shared-hint").assertTextEquals("Paste the code.")
+        rule.onAllNodesWithText("Paste the code.", useUnmergedTree = true).assertCountEquals(1)
+        val hint = rule.onNodeWithTag("kl-pl-join-shared-hint", useUnmergedTree = true).assertTextEquals("Paste the code.")
         hint.assert(hasClickAction().not())
         rule.onNode(hasTestTag("kl-pl-join-shared-hint") and hasAnyAncestor(hasTestTag("kl-pl-join-shared-card"))).assertDoesNotExist()
         val heading = rule.onNodeWithTag("kl-pl-join-shared-toggle").fetchSemanticsNode().boundsInRoot
         val hb = hint.fetchSemanticsNode().boundsInRoot
         val card = rule.onNodeWithTag("kl-pl-join-shared-card").fetchSemanticsNode().boundsInRoot
-        assertTrue(heading.bottom <= hb.top + 1f)
+        assertTrue(heading.top <= hb.top && hb.bottom <= heading.bottom + 1f)
         assertTrue(hb.bottom <= card.top + 1f)
 
         field.performTextInput("abcDEF123")

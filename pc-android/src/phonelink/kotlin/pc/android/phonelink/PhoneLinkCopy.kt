@@ -77,6 +77,9 @@ object PhoneLinkCopy {
     const val SETUP_INTRO = "Call and text regular phones."
     // 2.2.52: setup order flipped. Step 1 is now Get a number, Step 2 is Connect Phone Link.
     const val STEP1_TITLE = "Get a number"
+    const val SETUP_NEW_NUMBER = "Get a new number"
+    const val SETUP_BRING_NUMBER = "Bring a number you have"
+    const val SETUP_BRING_NUMBER_SUB = "Move it from another carrier"
     const val STEP1_SUB = "New or moved. " + GetNumberCosts.JMP_MONTHLY + ", paid to JMP."
     const val STEP2_TITLE = "Connect Phone Link"
     const val STEP2_SUB = "Brings the phone number into KeyLine's easy-to-use app. From $2.00/mo."

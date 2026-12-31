@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -412,8 +413,17 @@ fun JmpActivateScreen(
     ) {
         if (!embedded) Header(if (hasActiveLines) PhoneLinkCopy.PHONE_LINK_TITLE else PhoneLinkCopy.SETUP_TITLE, "kl-pl-setup", onBack)
         if (hasActiveLines && active != null && onRefer != null)
-            TextButton(onRefer, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp).testTag("kl-pl-refer")) {
-                Text(PhoneLinkCopy.REFER_HOME_BUTTON, color = KeylineColors.Accent, fontWeight = FontWeight.SemiBold)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
+                    .background(KeylineColors.Surface)
+                    .border(1.dp, KeylineColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                    .clickable(onClick = onRefer).padding(horizontal = 16.dp, vertical = 12.dp)
+                    .testTag("kl-pl-refer"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(PhoneLinkCopy.REFER_HOME_BUTTON, color = KeylineColors.Accent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("›", color = KeylineColors.Accent, fontSize = 20.sp, modifier = Modifier.clearAndSetSemantics {})
             }
         pendingOrder?.let { o ->
             PlCard("kl-pl-order", KeylineColors.Amber) {
@@ -422,103 +432,14 @@ fun JmpActivateScreen(
                 Secondary(if (o.done) PhoneLinkCopy.ORDER_FINISH else PhoneLinkCopy.ORDER_CONTINUE, "kl-pl-order-go", onClick = o.onContinue)
             }
         }
-        if (hasActiveLines && active != null) {
-            // 2.2.31: Already set up — show active lines at the top with no redundant Step 1 / Step 2 above them.
-            PlCard("kl-pl-lines", KeylineColors.Accent) {
-                Text(PhoneLinkCopy.ACTIVE_NUMBERS, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                // 2.2.33 HOSS P1-6: tap hint removed (the row already shows it).
-                shownLines.forEach { line ->
-                    val dotColor = when (line.status) {
-                        pc.android.phonelink.jmp.JmpClient.Status.ONLINE -> KeylineColors.Accent
-                        pc.android.phonelink.jmp.JmpClient.Status.BAD_LOGIN, pc.android.phonelink.jmp.JmpClient.Status.LOCKED -> KeylineColors.Red
-                        else -> KeylineColors.Amber
-                    }
-                    // 2.2.38: number + unread + menu on the first row, the "Texts & calls" pill under it, so nothing wraps on a narrow screen.
-                    // 2.2.55: hold your own number to copy or share it. A tap still opens Texts & calls.
-                    HoldNumberBox(
-                        number = if (line.hasPhoneNumber) line.title else "",
-                        tag = "line-" + line.id,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KeylineColors.SurfaceHigh),
-                        clickableTag = "kl-pl-line-${line.id}",
-                        onTap = line.onOpen,
-                    ) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
-                        Column(Modifier.weight(1f)) {
-                            Text(line.title, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            // 2.2.32: the Jabber ID is not shown on the line card (it stays in line settings).
-                            if (line.subtitle.isNotBlank() && !line.subtitle.contains('@')) {
-                                Text(line.subtitle, color = KeylineColors.Muted, fontSize = 12.sp)
-                            }
-                        }
-                        if (line.unread > 0) {
-                            Text(
-                                "${line.unread}",
-                                color = KeylineColors.AccentInk,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(KeylineColors.Accent)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    .testTag("kl-pl-line-unread-${line.id}"),
-                            )
-                        }
-                        line.onSettings?.let { go ->
-                            // 2.2.33 HOSS P2-1: 48 dp touch target with a content description.
-                            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = go).testTag("kl-pl-line-settings-" + line.id), contentAlignment = Alignment.Center) {
-                                Text("⋯", color = KeylineColors.Muted, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.semantics { contentDescription = PhoneLinkCopy.LINE_SETTINGS })
-                            }
-                        }
-                    }
-                    Text(
-                        PhoneLinkCopy.TEXTS_AND_CALLS,
-                        color = KeylineColors.AccentInk,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, softWrap = false,
-                        modifier = Modifier
-                            .padding(start = 18.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(KeylineColors.Accent)
-                            .clickable(onClick = line.onOpen)
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                            .testTag("kl-pl-line-texts-" + line.id),
-                    )
-                    }
-                    }
-                }
-                if (onAddNumber != null) {
-                    Secondary(PhoneLinkCopy.ADD_ANOTHER_NUMBER, "kl-pl-add-number", onClick = onAddNumber)
-                }
-                // 2.2.33 HOSS P1-6: Move my number lives in line settings now.
-                Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
+        // Get a number: one unnumbered section for new, ported and shared lines.
+        SetupSection(PhoneLinkCopy.STEP1_TITLE, (if (hasActiveLines || LocalExtraLinePrice.current) GetNumberCosts.jmpMonthly(true) else GetNumberCosts.jmpMonthly(false)) + ", paid to JMP.", "kl-pl-step1") {
+            if (!hasActiveLines) {
+                SetupOption(PhoneLinkCopy.SETUP_NEW_NUMBER, null, "kl-pl-go-jmp", primary = true, onClick = onGetNumber)
+            } else {
+                SetupOption(PhoneLinkCopy.SETUP_NEW_NUMBER, null, "kl-pl-add-number", primary = true, onClick = onAddNumber ?: onGetNumber)
             }
-        } else {
-            Body(PhoneLinkCopy.SETUP_INTRO, "kl-pl-setup-intro")
-            // 2.2.33 HOSS P1-2: pitch only on the unlock screen.
-            // 2.2.52: Step 1 = Get a number (opens directly, no KeyLine payment first). Step 2 = Connect Phone Link.
-            StepCard(1, PhoneLinkCopy.STEP1_TITLE, if (LocalExtraLinePrice.current) "New or moved. " + GetNumberCosts.jmpMonthly(true) + ", paid to JMP." else PhoneLinkCopy.STEP1_SUB, "kl-pl-step1") {
-                Secondary(PhoneLinkCopy.GET_NUMBER, "kl-pl-go-jmp", onClick = onGetNumber)
-                Secondary(PhoneLinkCopy.NEW_MOVE_BUTTON, "kl-pl-move", onClick = onMoveNumber)
-            }
-            StepCard(2, PhoneLinkCopy.STEP2_TITLE, PhoneLinkCopy.STEP2_SUB, "kl-pl-step2", done = active != null) {
-                // 2.2.52: why Phone Link is worth paying for.
-                PhoneLinkCopy.CONNECT_BENEFITS.forEachIndexed { i, b -> Bullet(b, "kl-pl-benefit-$i") }
-                if (active != null) Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
-                else Primary(PhoneLinkCopy.GET_PHONE_LINK, "kl-pl-get", onClick = onGetPhoneLink)
-            }
-        }
+            SetupOption(PhoneLinkCopy.SETUP_BRING_NUMBER, PhoneLinkCopy.SETUP_BRING_NUMBER_SUB, "kl-pl-move", onClick = onMoveNumber)
         // 2.2.31: Join a teammate's shared Phone Link line (business / team line).
         // HOSS B1: an invite (pasted or from a keyline://share-line link) is only pre-filled. Joining always needs an
         // explicit confirmation that shows the JID, XMPP server and number/label, plus extra confirmations for an
@@ -542,18 +463,15 @@ fun JmpActivateScreen(
                 onShareLineDismissed()
             }
             DisposableEffect(Unit) { onDispose { onShareLineDismissed() } }
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text(
-                    PhoneLinkCopy.JOIN_SHARED_LINE,
-                    color = KeylineColors.Accent,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { if (showJoin) closeJoin() else { showJoin = true; shareOk = null } }.heightIn(min = 48.dp).wrapContentHeight().padding(vertical = 4.dp).testTag("kl-pl-join-shared-toggle"),
-                )
-                if (showJoin && review == null) Small(PhoneLinkCopy.JOIN_SHARED_HINT, "kl-pl-join-shared-hint")
-            }
+            SetupOption(
+                title = PhoneLinkCopy.JOIN_SHARED_LINE,
+                subtitle = PhoneLinkCopy.JOIN_SHARED_HINT,
+                tag = "kl-pl-join-shared-toggle",
+                subtitleTag = "kl-pl-join-shared-hint",
+                onClick = { if (showJoin) closeJoin() else { showJoin = true; shareOk = null } },
+            )
             if (showJoin) {
-                PlCard("kl-pl-join-shared-card", KeylineColors.Outline.copy(alpha = 0.6f)) {
+                Column(Modifier.fillMaxWidth().testTag("kl-pl-join-shared-card"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val pending = review
                     if (pending == null) {
                         OutlinedTextField(
@@ -659,7 +577,95 @@ fun JmpActivateScreen(
                 }
             }
         }
-        // 2.2.23: 2 numbered steps only. Signed-in JMP users see their account card; otherwise a small muted sign-in link.
+        }
+        if (hasActiveLines && active != null) {
+            // Existing phone numbers.
+            PlCard("kl-pl-lines", KeylineColors.Accent) {
+                Text(PhoneLinkCopy.ACTIVE_NUMBERS, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                // 2.2.33 HOSS P1-6: tap hint removed (the row already shows it).
+                shownLines.forEach { line ->
+                    val dotColor = when (line.status) {
+                        pc.android.phonelink.jmp.JmpClient.Status.ONLINE -> KeylineColors.Accent
+                        pc.android.phonelink.jmp.JmpClient.Status.BAD_LOGIN, pc.android.phonelink.jmp.JmpClient.Status.LOCKED -> KeylineColors.Red
+                        else -> KeylineColors.Amber
+                    }
+                    // 2.2.38: number + unread + menu on the first row, the "Texts & calls" pill under it, so nothing wraps on a narrow screen.
+                    // 2.2.55: hold your own number to copy or share it. A tap still opens Texts & calls.
+                    HoldNumberBox(
+                        number = if (line.hasPhoneNumber) line.title else "",
+                        tag = "line-" + line.id,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KeylineColors.SurfaceHigh),
+                        clickableTag = "kl-pl-line-${line.id}",
+                        onTap = line.onOpen,
+                    ) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+                        Column(Modifier.weight(1f)) {
+                            Text(line.title, color = KeylineColors.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            // 2.2.32: the Jabber ID is not shown on the line card (it stays in line settings).
+                            if (line.subtitle.isNotBlank() && !line.subtitle.contains('@')) {
+                                Text(line.subtitle, color = KeylineColors.Muted, fontSize = 12.sp)
+                            }
+                        }
+                        if (line.unread > 0) {
+                            Text(
+                                "${line.unread}",
+                                color = KeylineColors.AccentInk,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(KeylineColors.Accent)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .testTag("kl-pl-line-unread-${line.id}"),
+                            )
+                        }
+                        line.onSettings?.let { go ->
+                            // 2.2.33 HOSS P2-1: 48 dp touch target with a content description.
+                            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = go).testTag("kl-pl-line-settings-" + line.id), contentAlignment = Alignment.Center) {
+                                Text("⋯", color = KeylineColors.Muted, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.semantics { contentDescription = PhoneLinkCopy.LINE_SETTINGS })
+                            }
+                        }
+                    }
+                    Text(
+                        PhoneLinkCopy.TEXTS_AND_CALLS,
+                        color = KeylineColors.AccentInk,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, softWrap = false,
+                        modifier = Modifier
+                            .padding(start = 18.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(KeylineColors.Accent)
+                            .clickable(onClick = line.onOpen)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .testTag("kl-pl-line-texts-" + line.id),
+                    )
+                    }
+                    }
+                }
+                Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
+            }
+        }
+        if (!(hasActiveLines && active != null)) {
+            SetupSection(PhoneLinkCopy.STEP2_TITLE, PhoneLinkCopy.STEP2_SUB, "kl-pl-step2", done = active != null) {
+                PhoneLinkCopy.CONNECT_BENEFITS.forEachIndexed { i, b -> Bullet(b, "kl-pl-benefit-$i") }
+                Spacer(Modifier.height(4.dp))
+                if (active != null) Text(PhoneLinkCopy.activeUntil(active.license.endDate), color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-pl-active"))
+                else Secondary(PhoneLinkCopy.GET_PHONE_LINK, "kl-pl-get", onClick = onGetPhoneLink)
+            }
+        }
+        // 2.2.23: Signed-in JMP users see their account card; otherwise a small muted sign-in link.
         // 2.2.32: a signed-in account with no phone number is not shown as a Jabber card; setup stays clean.
         val pendingAccount = active != null && !hasActiveLines && jmp != null && jmp.signedInAs != null &&
             jmp.status != pc.android.phonelink.jmp.JmpClient.Status.SIGNED_OUT
@@ -714,7 +720,7 @@ fun JmpActivateScreen(
         // 2.2.24: compact 1-line 911 notice, expandable muted Details for legal fine print, toned-down JMP links.
         No911Notice()
         var footerOpen by rememberSaveable { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(if (footerOpen) PhoneLinkCopy.DETAILS + " ▴" else PhoneLinkCopy.DETAILS + " ▾", color = KeylineColors.Muted, fontSize = 12.sp,
                 modifier = Modifier.clickable { footerOpen = !footerOpen }.testTag("kl-pl-footer-details-toggle"))
             Text(PhoneLinkCopy.JMP_TERMS_LINK, color = KeylineColors.Muted, fontSize = 12.sp,
@@ -727,13 +733,43 @@ fun JmpActivateScreen(
 }
 
 @Composable
-private fun StepCard(n: Int, title: String, sub: String, tag: String, done: Boolean = false, extra: @Composable ColumnScope.() -> Unit) =
-    PlCard(tag, if (done) KeylineColors.Accent else KeylineColors.Outline.copy(alpha = 0.6f)) {
-        Text("Step $n", color = KeylineColors.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Text(title, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Small(sub)
+private fun SetupSection(title: String, sub: String, tag: String, done: Boolean = false, extra: @Composable ColumnScope.() -> Unit) =
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(KeylineColors.Surface)
+            .border(1.dp, if (done) KeylineColors.Accent else KeylineColors.Outline.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .padding(16.dp).testTag(tag),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Small(sub)
+        }
         extra()
     }
+
+@Composable
+private fun SetupOption(title: String, subtitle: String?, tag: String, primary: Boolean = false, subtitleTag: String? = null, onClick: () -> Unit) {
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag(tag)
+    val padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+    val content: @Composable RowScope.() -> Unit = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (primary) KeylineColors.AccentInk else KeylineColors.Text, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+                if (subtitle != null) Text(subtitle, fontSize = 13.sp, lineHeight = 16.sp,
+                    color = if (primary) KeylineColors.AccentInk else KeylineColors.Muted,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                    modifier = if (subtitleTag != null) Modifier.testTag(subtitleTag) else Modifier)
+            }
+            Text("›", color = if (primary) KeylineColors.AccentInk else KeylineColors.Muted, fontSize = 20.sp, modifier = Modifier.clearAndSetSemantics {})
+        }
+    }
+    if (primary) Button(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(16.dp), contentPadding = padding,
+        colors = ButtonDefaults.buttonColors(containerColor = KeylineColors.Accent, contentColor = KeylineColors.AccentInk), content = content)
+    else OutlinedButton(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(16.dp), contentPadding = padding,
+        border = androidx.compose.foundation.BorderStroke(1.dp, KeylineColors.Outline),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = KeylineColors.Text), content = content)
+}
 
 /** Move my number: the guide. The port-in form itself is JMP's lnp command (JmpCommandScreen); its answers go only to JMP. */
 @Composable

@@ -251,14 +251,14 @@ class Keyline2252MoreTest {
     }
 
     // ---- setup order ----
-    @Test fun setup_step_1_is_get_a_number_and_step_2_is_connect_phone_link() {
+    @Test fun setup_gets_a_number_before_connecting_phone_link_without_numbered_steps() {
         var got = false; var paid = false
         rule.setContent { KeylineTheme { JmpActivateScreen(null, onGetPhoneLink = { paid = true }, onMoveNumber = {}, onBack = {}, onGetNumber = { got = true }) } }
         rule.onNodeWithTag("kl-pl-step1").performScrollTo().assertExists()
         rule.onNodeWithTag("kl-pl-step2").performScrollTo().assertExists()
         fun inStep(step: String, text: String) = rule.onAllNodes(hasAnyAncestor(hasTestTag(step)) and hasText(text), useUnmergedTree = true).assertCountEquals(1)
-        inStep("kl-pl-step1", "Step 1"); assertTrue(rule.onAllNodes(hasAnyAncestor(hasTestTag("kl-pl-step1")) and hasText("Get a number"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()); inStep("kl-pl-step1", "New or moved. $4.99/mo, paid to JMP.")
-        inStep("kl-pl-step2", "Step 2"); inStep("kl-pl-step2", "Connect Phone Link")
+        rule.onAllNodesWithText("Step 1", useUnmergedTree = true).assertCountEquals(0); assertTrue(rule.onAllNodes(hasAnyAncestor(hasTestTag("kl-pl-step1")) and hasText("Get a number"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()); inStep("kl-pl-step1", "$4.99/mo, paid to JMP.")
+        rule.onAllNodesWithText("Step 2", useUnmergedTree = true).assertCountEquals(0); inStep("kl-pl-step2", "Connect Phone Link")
         inStep("kl-pl-step2", "Brings the phone number into KeyLine's easy-to-use app. From $2.00/mo.")
         rule.onAllNodes(hasAnyAncestor(hasTestTag("kl-pl-step1")) and hasText("Connect Phone Link"), useUnmergedTree = true).assertCountEquals(0)
         val y1 = rule.onNodeWithTag("kl-pl-step1").fetchSemanticsNode().positionInRoot.y
