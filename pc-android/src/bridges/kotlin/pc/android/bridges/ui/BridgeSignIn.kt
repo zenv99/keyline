@@ -165,7 +165,10 @@ internal fun clearSignInData(webView: WebView?) {
     }
 }
 
-/** Full-screen sign-in page inside KeyLine. Closes itself once the needed sign-in details are found. */
+/** Full-screen sign-in page inside KeyLine. Closes itself once the needed sign-in details are found.
+ *  This WebView is excluded from Tor routing: it always connects directly, whether or not "Route through Tor" is on.
+ *  Only the bridge connection itself uses that setting. */
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun BridgeSignInDialog(kind: BridgeKind, onDone: (BridgeSignInResult) -> Unit, onCancel: () -> Unit) {
@@ -207,6 +210,7 @@ internal fun BridgeSignInDialog(kind: BridgeKind, onDone: (BridgeSignInResult) -
                         settings.allowContentAccess = false
                         CookieManager.getInstance().setAcceptCookie(true)
                         webViewClient = WebViewClient()
+                        // Direct connection; the sign-in WebView does not use the bridge's Tor route.
                         loadUrl(bridgeSignInUrl(kind))
                         webView = this
                     }

@@ -179,6 +179,39 @@ abstract class KeylineBridgeSignInBase {
         capture("imessage")
     }
 
+    @Test fun sign_in_stays_enabled_and_opens_directly_when_tor_is_on() {
+        start()
+        cookieBridges.forEach { kind ->
+            open(kind)
+            rule.onNodeWithTag("kl-" + kind.id + "-tor-switch").performScrollTo().performClick()
+            rule.waitForIdle()
+            assertTrue(flow.value.extraBridges[kind]?.useTorProxy == true)
+            val btn = "kl-bridge-signin-" + kind.id
+            rule.onNodeWithTag(btn).performScrollTo().assert(androidx.compose.ui.test.isEnabled())
+            rule.onNodeWithText("Turn off Tor to sign in.").assertDoesNotExist()
+            rule.onNodeWithTag(btn).performClick()
+            rule.waitForIdle()
+            assertTrue(kind.name + " sign-in page should open with Tor on", has("kl-bridge-signin-page-" + kind.id))
+            assertTrue(kind.name + " sign-in WebView should load with Tor on", has("kl-bridge-signin-web"))
+
+            var loaded: String? = null
+            fun find(v: android.view.View) {
+                if (v is android.webkit.WebView) loaded = org.robolectric.Shadows.shadowOf(v).lastLoadedUrl
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+            }
+            org.robolectric.shadows.ShadowDialog.getShownDialogs().lastOrNull()?.window?.decorView?.let { find(it) }
+            assertEquals(bridgeSignInUrl(kind), loaded)
+            assertNull(System.getProperty("http.proxyHost"))
+            assertNull(System.getProperty("https.proxyHost"))
+            assertNull(System.getProperty("socksProxyHost"))
+            assertTrue("opening sign-in must not change the bridge Tor setting", flow.value.extraBridges[kind]?.useTorProxy == true)
+
+            rule.onNodeWithTag("kl-bridge-signin-close").performClick()
+            rule.waitForIdle()
+            assertTrue(!has("kl-bridge-signin-page-" + kind.id))
+        }
+    }
+
     @Test fun route_through_tor_starts_off_and_can_be_turned_on() {
         start()
         val fresh = BridgesUiState()

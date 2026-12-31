@@ -1694,6 +1694,7 @@ fun ExtraBridgeSetupScreen(
         PrivacyNoticeBanner(kind.privacyNote)
 
         if (bridgeSupportsPhoneSignIn(kind)) {
+            // In-app sign-in connects directly and stays available when extra.useTorProxy is on.
             BridgePhoneSignIn(
                 kind = kind,
                 busy = state.isBusy,
