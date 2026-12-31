@@ -753,8 +753,25 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
     /** 2.2.33 HOSS P0-5.2: remove this line from this phone (after confirmation). null = hidden. */
     onRemoveLine: (() -> Unit)? = null,
     /** 2.2.33 HOSS P1-6: Move my number, moved here from the active lines card. */
-    onMoveNumber: (() -> Unit)? = null) {
+    onMoveNumber: (() -> Unit)? = null,
+    /**
+     * 2.2.58: reads the JMP balance (active line and the other lines on this phone). Called when the screen opens and
+     * on pull-to-refresh only. null = no Balance card.
+     */
+    loadBalance: (suspend () -> pc.android.phonelink.jmp.JmpBalanceState)? = null,
+    /** 2.2.58: called after each balance refresh (low-balance notification check). */
+    onBalance: (pc.android.phonelink.jmp.JmpBalanceState) -> Unit = {}) {
     var confirmRemove by remember { mutableStateOf(false) }
+    var balance by remember { mutableStateOf<pc.android.phonelink.jmp.JmpBalanceState?>(null) }
+    var balanceLoading by remember { mutableStateOf(loadBalance != null) }
+    var balanceTick by remember { mutableStateOf(0) }
+    if (loadBalance != null) LaunchedEffect(balanceTick) {
+        balanceLoading = true
+        val st = runCatching { loadBalance() }.getOrDefault(pc.android.phonelink.jmp.JmpBalanceState.UNKNOWN)
+        balance = st
+        balanceLoading = false
+        onBalance(st)
+    }
     var confirmCancel by remember { mutableStateOf<Pair<String, String>?>(null) }
     var details by remember { mutableStateOf(false) }
     var all by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
@@ -763,8 +780,10 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
     val availableNodes = remember(all) { all?.map { it.first }?.toSet() ?: emptySet() }
     val hasRefer = JmpNodes.REFERRAL_CODES in availableNodes
     val hasSubaccount = JmpNodes.SUBACCOUNT in availableNodes
+    val menuBody: @Composable () -> Unit = {
     Column(Modifier.fillMaxSize().background(KeylineColors.Obsidian).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp).testTag("kl-jmp-menu-screen"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         JmpTop(PhoneLinkCopy.JMP_MENU, "kl-jmp-menu", onBack)
+        if (loadBalance != null) JmpBalanceCard(balance, balanceLoading) { onRun(pc.android.phonelink.jmp.JmpBalance.TOP_UP, "Add Credit") }
         // 2.2.33 HOSS P1-11: legal line and account ID live under Details.
         TextButton({ details = !details }, Modifier.heightIn(min = 48.dp).testTag("kl-jmp-menu-details")) {
             Text(PhoneLinkCopy.DETAILS, color = KeylineColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -833,6 +852,15 @@ fun JmpMenuScreen(onRun: (String, String) -> Unit, loadList: suspend () -> List<
             dismissButton = { TextButton({ confirmCancel = null }, Modifier.testTag("kl-jmp-cancel-account-no")) { Text(PhoneLinkCopy.CANCEL, color = KeylineColors.Muted) } },
         )
     }
+    }
+    if (loadBalance != null) {
+        @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = balanceLoading && balance != null,
+            onRefresh = { balanceTick++ },
+            modifier = Modifier.fillMaxSize().testTag("kl-jmp-menu-pull"),
+        ) { menuBody() }
+    } else menuBody()
 }
 
 /**

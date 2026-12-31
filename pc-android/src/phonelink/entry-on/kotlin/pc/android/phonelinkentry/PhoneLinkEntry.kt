@@ -605,6 +605,14 @@ object PhoneLinkEntry {
                     stopSharingPending = activeLine?.let { JmpRuntime.stopSharingPending(ctx, it.id) } == true,
                     lineJid = activeLine?.account?.bareJid,
                     onMoveNumber = { screen = 2 },
+                    // 2.2.58: Balance card. Reads JMP's "info" for the active line and the other lines on this phone.
+                    loadBalance = {
+                        val activeId = activeLine?.id
+                        val others = JmpRuntime.lines(ctx).filter { it.id != activeId }
+                            .map { l -> suspend { JmpRuntime.clientFor(ctx, l.id).command(pc.android.phonelink.jmp.JmpBalance.INFO) } }
+                        pc.android.phonelink.jmp.JmpBalanceCheck.refresh({ jmp.command(pc.android.phonelink.jmp.JmpBalance.INFO) }, others)
+                    },
+                    onBalance = { st -> pc.android.phonelink.JmpBalanceNotifier.onRefreshed(ctx, st) },
                     onRemoveLine = activeLine?.let { l -> {
                         scope.launch {
                             val (nextActive, nextAccount) = withContext(Dispatchers.IO) {
