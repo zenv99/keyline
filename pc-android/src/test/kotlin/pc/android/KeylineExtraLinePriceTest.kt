@@ -257,13 +257,14 @@ class KeylineExtraLinePriceTest {
         assertEquals(listOf("+13055550100"), lines)
         assertEquals(0, replaced)
         rule.onNodeWithTag("kl-gn-tel-" + normal.e164).performClick()
-        waitTag("kl-gn-extra-line-filled")
+        waitTag("kl-gn-extra-line-paid")
         rule.onNodeWithTag("kl-gn-q-activation_method-credit_card").assertDoesNotExist()
         rule.onNodeWithTag("kl-gn-jmp-deposit").assertDoesNotExist()
         if (rule.onAllNodesWithTag("kl-gn-q-plan_name-usd").fetchSemanticsNodes().isNotEmpty()) {
             rule.onNodeWithTag("kl-gn-q-plan_name-usd").performScrollTo().performClick(); rule.waitForIdle()
         }
-        rule.onNodeWithTag("kl-gn-q-code").performScrollTo().assertTextContains("pBRWZXGIQ")
+        rule.onNodeWithTag("kl-gn-q-code").assertDoesNotExist()
+        rule.onNodeWithTag("kl-extra-line-code").assertDoesNotExist()
         assertTrue(loadedCode > 0)
         assertEquals(listOf("+13055550100"), lines)
     }

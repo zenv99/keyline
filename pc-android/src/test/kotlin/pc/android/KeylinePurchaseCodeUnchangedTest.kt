@@ -95,7 +95,7 @@ class KeylinePurchaseCodeUnchangedTest {
         val fromJmp = JmpCodeExtract.lineCode(reply)
         assertEquals("pBQ2WXYZA", fromJmp)
         show(step(code()), extra = true, extraCode = fromJmp)
-        rule.waitUntil(10_000) { rule.onAllNodesWithTag("kl-gn-extra-line-filled").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("kl-gn-extra-line-paid").fetchSemanticsNodes().isNotEmpty() }
         assertEquals("pBQ2WXYZA", send())
     }
 

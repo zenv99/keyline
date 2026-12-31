@@ -104,11 +104,12 @@ class KeylineExtraLineNoDepositTest {
 
     @Test fun second_number_uses_existing_jmp_balance_without_deposit() {
         show()
-        waitTag("kl-gn-extra-line-filled")
+        waitTag("kl-gn-extra-line-paid")
         waitTag("kl-gn-q-plan_name-USD")
         assertNoDeposit()
         click("kl-gn-q-plan_name-USD")
-        rule.onNodeWithTag("kl-gn-q-code").assertTextContains(code)
+        rule.onNodeWithTag("kl-gn-q-code").assertDoesNotExist()
+        rule.onNodeWithTag("kl-gn-extra-line-paid").assertTextEquals("Paid from your JMP balance · $2.45/mo")
         assertNoDeposit()
         assertFalse(has("kl-gn-q-skip"))
         assertFalse(has("kl-gn-q-code-remove"))
@@ -135,7 +136,8 @@ class KeylineExtraLineNoDepositTest {
         click("kl-gn-q-plan_name-CAD")
         rule.onNodeWithTag("kl-gn-q-next").assertIsNotEnabled()
         gate.complete(code)
-        waitTag("kl-gn-q-code")
+        rule.waitUntil(10_000) { rule.onNodeWithTag("kl-gn-q-next").fetchSemanticsNode().config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled).not() }
+        rule.onNodeWithTag("kl-gn-q-code").assertDoesNotExist()
         click("kl-gn-q-next")
         rule.waitUntil(10_000) { done == 1 }
         assertEquals(listOf("CAD"), sent.last().values["plan_name"])
@@ -148,7 +150,7 @@ class KeylineExtraLineNoDepositTest {
         waitTag("kl-gn-extra-line-none")
         assertNoDeposit()
         click("kl-gn-extra-line-retry")
-        waitTag("kl-gn-extra-line-filled")
+        rule.waitUntil(10_000) { !has("kl-gn-extra-line-none") }
         assertEquals(2, calls)
         click("kl-gn-q-plan_name-USD")
         click("kl-gn-q-next")
@@ -158,15 +160,16 @@ class KeylineExtraLineNoDepositTest {
 
     @Test fun payment_page_saved_by_2256_returns_to_shared_balance() {
         show(savedPay = "https://pay.jmp.chat/example/credit_cards", opened = true)
-        waitTag("kl-gn-extra-line-use-balance")
+        waitTag("kl-gn-extra-balance-retry")
         assertNoDeposit()
-        assertTrue(has("kl-gn-payjmp-paid"))
+        assertFalse(has("kl-gn-payjmp-paid"))
         assertTrue(sent.isEmpty())
-        click("kl-gn-extra-line-use-balance")
+        click("kl-gn-extra-balance-retry")
         waitTag("kl-gn-q-plan_name-USD")
         assertNoDeposit()
         click("kl-gn-q-plan_name-USD")
-        waitTag("kl-gn-q-code")
+        waitTag("kl-gn-extra-line-paid")
+        rule.onNodeWithTag("kl-gn-q-code").assertDoesNotExist()
         click("kl-gn-q-next")
         rule.waitUntil(10_000) { done == 1 }
         assertEquals(listOf(code), sent.last().values["code"])
@@ -188,11 +191,13 @@ class KeylineExtraLineNoDepositTest {
             listOf(FormField("code", FieldType.TEXT_SINGLE, "Your referral code", required = true))),
             actions = setOf(CmdAction.NEXT, CmdAction.PREV))
         show(reply = { prev, _, _ -> if (prev == null) activate else low })
-        waitTag("kl-gn-extra-line-filled")
+        waitTag("kl-gn-extra-line-paid")
         click("kl-gn-q-plan_name-USD")
-        waitTag("kl-gn-q-code")
+        waitTag("kl-gn-extra-line-paid")
         click("kl-gn-q-next")
-        rule.waitUntil(10_000) { texts().any { it.contains("Account balance not enough") } }
+        waitTag("kl-gn-extra-balance")
+        assertFalse(texts().any { it.contains("Account balance not enough") })
+        rule.onNodeWithTag("kl-gn-q-code").assertDoesNotExist()
         assertNoDeposit()
         assertEquals(0, done)
     }

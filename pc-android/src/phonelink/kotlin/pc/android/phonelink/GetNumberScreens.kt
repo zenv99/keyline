@@ -568,13 +568,9 @@ fun GnExtraLineConfirmScreen(
         Small(PhoneLinkCopy.EXTRA_LINE_NOTE, "kl-extra-line-note")
         if (tel.extra.isNotBlank()) CostLine("Premium number", tel.extra, "kl-extra-line-premium")
         val c = code
+        // 2.2.58: the extra-line code is sent silently. It is never shown, so there is no locked field to puzzle over.
         if (c != null) {
-            OutlinedTextField(value = c, onValueChange = {}, readOnly = true, singleLine = true,
-                label = { Text("JMP code") }, modifier = Modifier.fillMaxWidth().testTag("kl-extra-line-code"),
-                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = KeylineColors.Text, unfocusedTextColor = KeylineColors.Text,
-                    focusedBorderColor = KeylineColors.Outline, unfocusedBorderColor = KeylineColors.Outline,
-                    focusedLabelColor = KeylineColors.Muted, unfocusedLabelColor = KeylineColors.Muted))
-            Small(PhoneLinkCopy.EXTRA_LINE_CODE_FILLED, "kl-gn-extra-line-filled")
+            Small(EXTRA_LINE_PAID_FROM_BALANCE, "kl-extra-line-paid")
         } else if (!tried) {
             Small(PhoneLinkCopy.CONNECTING_JMP, "kl-extra-line-code-loading")
         } else {
@@ -733,6 +729,10 @@ fun GnJmpSignupScreen(
     onReplaceFromHeld: (() -> Unit)? = null,
     currentNumber: String? = null,
     extraLineOrder: Boolean? = null,
+    /** 2.2.58: reads the shared JMP balance (existing "info" parser) for the not-enough-balance screen. */
+    loadBalance: (suspend () -> pc.android.phonelink.jmp.JmpBalanceState)? = null,
+    /** 2.2.58: opens the existing JMP "top up" (Add Credit) flow. */
+    onAddCredit: (() -> Unit)? = null,
 ) {
     val addingExtra = extraLineOrder ?: (loadExtraLineCode != null)
     val phoneOnline = rememberPhoneOnline()
@@ -951,17 +951,19 @@ fun GnJmpSignupScreen(
                 CircularProgressIndicator(Modifier.size(18.dp), color = KeylineColors.Accent, strokeWidth = 2.dp)
                 Text(if (waiting || !currentReady) PhoneLinkCopy.CONNECTING_JMP else PhoneLinkCopy.SETTING_UP, color = KeylineColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("kl-gn-jmp-working"))
             }
-            payUrl != null && addingExtra -> {
-                PlCard("kl-gn-extra-line-saved", KeylineColors.Accent.copy(alpha = 0.6f)) {
-                    CostLine(PhoneLinkCopy.GN_COST_JMP, GetNumberCosts.JMP_EXTRA_MONTHLY, "kl-gn-extra-line-saved-price")
-                    Small("From your JMP balance.")
-                }
-                Primary(PhoneLinkCopy.EXTRA_LINE_USE_BALANCE, "kl-gn-extra-line-use-balance") { payOther() }
-                // Keep a way to finish if the user had already opened JMP's payment page in an earlier version.
-                if (payOpened || notPaid) Secondary(PhoneLinkCopy.GN_PAY_JMP_PAID, "kl-gn-payjmp-paid") {
-                    if (s != null) go(s.primary ?: CmdAction.NEXT) else { started = true; go(null) }
-                }
-            }
+            addingExtra && extraLineBalanceShort(s, payUrl) -> ExtraLineBalanceShort(
+                loadBalance = loadBalance,
+                statedAmount = extraLineStatedAmount(s),
+                onAddCredit = onAddCredit,
+                onTryAgain = {
+                    // Re-submit: on JMP's code step send the extra-line code again; otherwise go back and start over.
+                    val c = extraLineLoaded.get() ?: extraLineNow
+                    if (s != null && !s.done && payUrl == null && JmpGuide.isExtraCodeForm(s.form) && JmpGuide.isExtraLineCode(c)) {
+                        values.putAll(JmpGuide.extraLineSubmission(s.form, values.toMap(), c!!))
+                        go(s.primary ?: CmdAction.NEXT)
+                    } else payOther()
+                },
+            )
             payUrl != null -> PayJmp(s, payUrl, GetNumberCosts.shown(liveDeposit, tel.extra), tel.extra, payOpened || notPaid, notPaid, onOpen = { payOpener.open(payUrl); onPayOpened() },
                 onPaid = { if (s != null) go(s.primary ?: CmdAction.NEXT) else { started = true; go(null) } }, opener = opener, onOther = { payOther() },
                 inviteCode = inviteCode, onInvite = onInvite)
@@ -970,12 +972,6 @@ fun GnJmpSignupScreen(
             // 2.2.28: never show JMP's search / number list / provider forms raw after a number was picked.
             s != null && pc.android.phonelink.jmp.JmpChosenRegister.isIntermediate(s) ->
             GnError(PhoneLinkCopy.GN_ERR_TAKEN, "kl-gn-taken", onPickAnother, PhoneLinkCopy.CONFIRM_CHANGE)
-            s != null && addingExtra && s.form?.fields?.any { it.name == "activation_method" } == true && !JmpGuide.isExtraActivation(s.form) -> {
-                // JMP did not offer activation by code (for example, not enough balance for a premium number).
-                Body("JMP couldn't add this number from your balance.", "kl-gn-extra-line-unavailable")
-                if (tel.extra.isNotBlank()) CostLine("Premium number", tel.extra, "kl-gn-extra-line-premium")
-                Secondary(PhoneLinkCopy.GN_TRY_AGAIN, "kl-gn-extra-line-restart") { payOther() }
-            }
             s != null && !JmpGuide.guided(s.form, values, tel.e164) -> {
                 val form = s.form
                 val shown = if (addingExtra && form != null && JmpGuide.isExtraActivation(form)) s.copy(
@@ -1006,21 +1002,19 @@ fun GnJmpSignupScreen(
                 if (!addingExtra && f.name == "activation_method") JmpDealCard("kl-gn-jmp-deal", unlocked = true)
                 // 2.2.52: second line. Say whether the extra-line code was filled in, or that it couldn't be.
                 if (loadExtraLineCode != null && addingExtra && extraLineTried) {
-                    if (extraLineCode != null) Small(PhoneLinkCopy.EXTRA_LINE_CODE_FILLED, "kl-gn-extra-line-filled")
+                    if (extraLineCode != null) { if (f.name != "code") Small(EXTRA_LINE_PAID_FROM_BALANCE, "kl-gn-extra-line-paid") }
                     else if (addingExtra) {
                         Small(PhoneLinkCopy.EXTRA_LINE_CODE_MISSING, "kl-gn-extra-line-none")
                         Secondary(PhoneLinkCopy.GN_TRY_AGAIN, "kl-gn-extra-line-retry") { extraLineTried = false; extraLineRetry++ }
                     } else Small(PhoneLinkCopy.EXTRA_LINE_CODE_NONE, "kl-gn-extra-line-none")
                 }
-                if (addingExtra && f.name == "code" && JmpGuide.isExtraCodeForm(s.form)) {
+                if (addingExtra && f.name == "code") {
                     if (!JmpGuide.isExtraActivation(s.form)) {
                         s.notes.forEach { Body(it.text, "kl-gn-jmp-note") }
                         s.form?.instructions?.forEach { Body(it, "kl-gn-jmp-instructions") }
                     }
-                    extraLineCode?.let { c ->
-                        OutlinedTextField(value = c, onValueChange = {}, readOnly = true, singleLine = true,
-                            label = { Text("JMP code") }, modifier = Modifier.fillMaxWidth().testTag("kl-gn-q-code"))
-                    }
+                    // 2.2.58: no code field. The extra-line code is submitted silently.
+                    Small(EXTRA_LINE_PAID_FROM_BALANCE, "kl-gn-extra-line-paid")
                     Primary("Add number · " + GetNumberCosts.JMP_EXTRA_MONTHLY, "kl-gn-q-next",
                         enabled = extraLineCode != null && !busy,
                         onClick = {
@@ -1280,3 +1274,66 @@ private fun androidx.compose.foundation.lazy.LazyListScope.savedItems(
 
 /** 2.2.33: while Get a number waits for JMP to come online, ask for a reconnect this often. */
 internal const val GN_RECONNECT_EVERY_MS = 5_000L
+
+/** 2.2.58: extra line is paid from the shared JMP balance. */
+internal const val EXTRA_LINE_PAID_FROM_BALANCE = "Paid from your JMP balance · " + GetNumberCosts.JMP_EXTRA_MONTHLY
+
+internal const val EXTRA_LINE_NOT_ENOUGH = "Not enough balance to add this number."
+
+/** JMP's reply text for this step (notes and form instructions). */
+private fun extraLineReplyText(s: CommandStep?): String =
+    (s?.notes.orEmpty().map { it.text } + s?.form?.instructions.orEmpty()).joinToString("\n")
+
+/**
+ * 2.2.58: an extra line could not be paid from the balance: JMP said the balance is not enough, JMP sent a payment page,
+ * or JMP offered only payment methods (no activation by code).
+ */
+internal fun extraLineBalanceShort(s: CommandStep?, payUrl: String?): Boolean {
+    if (payUrl != null) return true
+    if (s == null) return false
+    val t = extraLineReplyText(s).lowercase()
+    if ("balance not enough" in t || "not enough balance" in t || ("not enough" in t && "balance" in t)) return true
+    val fields = s.form?.fields.orEmpty()
+    return !s.done && fields.any { it.name == "activation_method" } && !JmpGuide.isExtraActivation(s.form)
+}
+
+/** A dollar amount only if JMP's own reply states one. Never a guessed threshold. */
+internal fun extraLineStatedAmount(s: CommandStep?): String? =
+    Regex("""\$[0-9]+(?:\.[0-9]{2})?""").find(extraLineReplyText(s))?.value
+
+@Composable
+private fun ExtraLineBalanceShort(
+    loadBalance: (suspend () -> pc.android.phonelink.jmp.JmpBalanceState)?,
+    statedAmount: String?,
+    onAddCredit: (() -> Unit)?,
+    onTryAgain: () -> Unit,
+) {
+    var balance by remember { mutableStateOf<pc.android.phonelink.jmp.JmpBalanceState?>(null) }
+    var loading by remember { mutableStateOf(loadBalance != null) }
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(tick) {
+        val load = loadBalance ?: return@LaunchedEffect
+        loading = true
+        balance = runCatching { load() }.getOrNull()
+        loading = false
+    }
+    PlCard("kl-gn-extra-balance", KeylineColors.Amber) {
+        Text(EXTRA_LINE_NOT_ENOUGH, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.testTag("kl-gn-extra-balance-title"))
+        if (statedAmount != null) Small("JMP asks for " + statedAmount + ".", "kl-gn-extra-balance-stated")
+        else Small("More credit is needed.", "kl-gn-extra-balance-more")
+        val bal = balance?.info?.balance
+        Text(JmpBalanceCopy.TITLE, color = KeylineColors.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.testTag("kl-gn-extra-balance-label"))
+        when {
+            bal != null -> Text(pc.android.phonelink.jmp.JmpBalance.format(bal), color = KeylineColors.Text, fontSize = 28.sp,
+                fontWeight = FontWeight.Bold, modifier = Modifier.testTag("kl-gn-extra-balance-amount"))
+            loading -> Text(JmpBalanceCopy.LOADING, color = KeylineColors.Muted, fontSize = 15.sp,
+                modifier = Modifier.testTag("kl-gn-extra-balance-amount"))
+            else -> Text(JmpBalanceCopy.UNKNOWN, color = KeylineColors.Muted, fontSize = 15.sp,
+                modifier = Modifier.testTag("kl-gn-extra-balance-amount"))
+        }
+    }
+    if (onAddCredit != null) Primary(JmpBalanceCopy.ADD_CREDIT, "kl-gn-extra-balance-add", onClick = onAddCredit)
+    Secondary(PhoneLinkCopy.GN_TRY_AGAIN, "kl-gn-extra-balance-retry") { tick++; onTryAgain() }
+}

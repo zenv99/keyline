@@ -227,10 +227,12 @@ class Keyline2252MoreTest {
 
     @Test fun extra_line_code_is_filled_into_jmps_code_step() {
         signup { "pBRWZXGIQ" }
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("kl-gn-extra-line-filled").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("kl-gn-extra-line-paid").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("kl-gn-extra-line-none").assertDoesNotExist()
         goToCodeQuestion()
-        rule.onNodeWithTag("kl-gn-q-code").performScrollTo().assertTextContains("pBRWZXGIQ")
+        // 2.2.58: the extra-line code is submitted silently and never shown.
+        rule.onNodeWithTag("kl-gn-q-code").assertDoesNotExist()
+        rule.onNodeWithTag("kl-gn-extra-line-paid").assertExists()
     }
 
     @Test fun no_extra_line_code_never_falls_back_to_a_new_deposit() {

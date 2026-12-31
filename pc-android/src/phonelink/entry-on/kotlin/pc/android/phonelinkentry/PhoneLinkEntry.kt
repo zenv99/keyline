@@ -944,6 +944,13 @@ object PhoneLinkEntry {
                         // 2.2.52: second line. Ask the existing line for its extra-line code and fill it into JMP's code step.
                         loadExtraLineCode = if (gn.extraLine && savedLines.isNotEmpty() && !pc.android.phonelink.GnRegMemory.move) ({ if (gn.extraLine) extraLineCodeFrom(ctx, JmpRuntime.lines(ctx).filter { it.id != gn.extraLineId && JmpRuntime.hasPhoneNumber(ctx, it.id) }, gn.extraParentId) else extraLineCodeFrom(ctx, savedLines, activeLineId) }) else null,
                         extraLineOrder = gn.extraLine,
+                        // 2.2.58: not-enough-balance screen. The shared balance is read from the existing line (the parent), not the new line.
+                        loadBalance = if (gn.extraLine) ({
+                            val parentId = gn.extraParentId.ifBlank { activeLineId }
+                            val parentClient = if (parentId.isNotBlank()) JmpRuntime.clientFor(ctx, parentId) else jmp
+                            pc.android.phonelink.jmp.JmpBalanceCheck.refresh({ parentClient.command(pc.android.phonelink.jmp.JmpBalance.INFO) })
+                        }) else null,
+                        onAddCredit = if (gn.extraLine) ({ runCmd(pc.android.phonelink.jmp.JmpBalance.TOP_UP, "Add Credit", 10) }) else null,
                         savedPayUrl = gn.jmpPayUrl, payOpened = gn.jmpPayOpened,
                         onPayUrl = { u -> if (u != gn.jmpPayUrl) saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayUrl = u)) },
                         savedDeposit = gn.jmpDeposit,

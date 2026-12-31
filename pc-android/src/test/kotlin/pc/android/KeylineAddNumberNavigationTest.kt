@@ -252,7 +252,9 @@ class KeylineAddNumberNavigationTest {
         assertNoSignupOrUnlock()
         assertTrue(dump(), texts().any { it.contains("$2.45/mo") })
         assertTrue(dump(), texts().contains(note))
-        until("extra-line code not filled") { texts().any { it.contains(code) } || shown("kl-gn-extra-line-filled") }
+        waitTag("kl-extra-line-confirm-go")
+        until("extra-line code shown") { !texts().any { it.contains(code) } }
+        assertFalse(shown("kl-extra-line-code"))
         assertOriginal()
         if (captureShots) capture("add-new-number-" + mode + ".png")
     }
@@ -266,8 +268,9 @@ class KeylineAddNumberNavigationTest {
         click("kl-extra-line-confirm-go")
         until("no separate line was created for the extra number") { JmpRuntime.lines(ctx).size == 2 }
         val added = JmpRuntime.lines(ctx).first { it.id != JmpMultiVault.PRIMARY_ID }
-        waitTag("kl-gn-q-code")
-        until("checkout code not filled") { texts().contains(code) }
+        waitTag("kl-gn-q-next")
+        assertFalse(shown("kl-gn-q-code"))
+        assertFalse(texts().contains(code))
         rule.onNodeWithTag("kl-gn-jmp-number", useUnmergedTree = true).assertTextEquals(x.pretty)
         assertNoSignupOrUnlock()
         assertTrue(dump(), texts().contains(note))
@@ -327,7 +330,9 @@ class KeylineAddNumberNavigationTest {
         click("kl-gn-saved-" + x.e164)
         waitTag("kl-extra-line-confirm")
         rule.onNodeWithTag("kl-extra-line-number", useUnmergedTree = true).assertTextEquals(x.pretty)
-        until("extra-line code not filled") { texts().contains(code) }
+        waitTag("kl-extra-line-confirm-go")
+        assertFalse(texts().contains(code))
+        assertFalse(shown("kl-extra-line-code"))
         assertNoSignupOrUnlock()
         assertOriginal()
         assertEquals(0, registered.size)
@@ -342,12 +347,15 @@ class KeylineAddNumberNavigationTest {
         waitTag("kl-number-choice")
         click("kl-number-choice-add")
         waitTag("kl-extra-line-confirm")
-        until("extra-line code not filled") { texts().contains(code) }
+        waitTag("kl-extra-line-confirm-go")
+        assertFalse(texts().contains(code))
+        assertFalse(shown("kl-extra-line-code"))
         assertNoSignupOrUnlock()
         assertFalse(dump(), shown("kl-extra-line-unlock"))
         click("kl-extra-line-confirm-go")
-        waitTag("kl-gn-q-code")
-        until("checkout code not filled") { texts().contains(code) }
+        waitTag("kl-gn-q-next")
+        assertFalse(shown("kl-gn-q-code"))
+        assertFalse(texts().contains(code))
         assertNoSignupOrUnlock()
         assertTrue(stores().license.isActive)
         val shadow = org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>())
