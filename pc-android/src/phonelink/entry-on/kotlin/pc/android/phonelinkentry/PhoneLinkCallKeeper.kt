@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,23 +35,25 @@ import pc.android.phonelink.jmp.call.WebViewCallEngine
 object PhoneLinkCallKeeper {
     @Volatile private var engine: WebViewCallEngine? = null
     @Volatile private var lineId: String? = null
-    @Volatile private var watching = false
+    private var watcher: kotlinx.coroutines.Job? = null
+    private val screens = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
+
+    fun screenCreated(screen: Any) { screens.add(screen) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     /** True while the call screen is in front. The in-app "Tap to return" bar hides while it is. */
     val screenShown = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /** A live My Number call on any line (line id, call), or null. */
-    fun liveCall(ctx: Context): Pair<String, JmpCall>? {
-        for (l in runCatching { JmpRuntime.lines(ctx) }.getOrDefault(emptyList())) {
-            val c = runCatching { JmpRuntime.clientFor(ctx, l.id).calls.call.value }.getOrNull()
-            if (c != null && c.live) return l.id to c
-        }
-        return null
-    }
+    fun liveCall(ctx: Context): Pair<String, JmpCall>? = JmpRuntime.loadedLiveCall()
 
-    fun hangUpLive(ctx: Context) {
-        val (line, _) = liveCall(ctx) ?: return
-        runCatching { JmpRuntime.clientFor(ctx, line).calls.hangUp() }
+    fun hangUpLive(ctx: Context, targetLine: String? = null, sid: String? = null) {
+        val live = liveCall(ctx) ?: return
+        val line = targetLine ?: live.first
+        runCatching {
+            val manager = JmpRuntime.clientFor(ctx, line).calls
+            val c = manager.call.value
+            if (c != null && c.live && (sid == null || c.sid == sid)) manager.hangUp()
+        }
     }
 
     /** The engine for the call on [line]; the same one while that call lives, even across call screens. Main thread. */
@@ -62,8 +65,24 @@ object PhoneLinkCallKeeper {
         engine = fresh
         lineId = line
         JmpRuntime.clientFor(ctx, line).calls.attach(fresh)
-        watch(ctx.applicationContext, line)
+        watch(ctx.applicationContext, line, fresh)
         return fresh
+    }
+
+    /** A call screen was destroyed. Keeps the engine while its call is live and frees it otherwise. */
+    fun screenDestroyed(ctx: Context, screen: Any, e: WebViewCallEngine) {
+        screens.remove(screen)
+        if (engine !== e) return
+        val line = lineId ?: return
+        // Another call screen already took over this WebView.
+        val others = screens.filterIsInstance<android.app.Activity>().any { !it.isDestroyed && !it.isFinishing }
+        if (others) return
+        detachView(e)
+        if (!callLive(ctx, line)) release(ctx)
+    }
+
+    fun stopServiceAfterEnd(ctx: Context) {
+        if (liveCall(ctx) == null) PhoneLinkCallService.stop(ctx)
     }
 
     /** Detaches the view from its screen without touching the call. Main thread. */
@@ -75,16 +94,25 @@ object PhoneLinkCallKeeper {
     fun callLive(ctx: Context, line: String): Boolean =
         JmpRuntime.clientFor(ctx, line).calls.call.value?.live == true
 
-    private fun watch(app: Context, line: String) {
-        if (watching) return
-        watching = true
-        scope.launch {
+    private fun watch(app: Context, line: String, watched: WebViewCallEngine) {
+        watcher?.cancel()
+        watcher = scope.launch {
+            // The screen creates the engine before dialing (and while asking for the microphone): wait for a live call.
+            var seenLive = false
             JmpRuntime.clientFor(app, line).calls.call.collect { c ->
-                if (lineId != line) return@collect
-                if (c == null || !c.live) {
-                    release(app)
-                    watching = false
-                    throw kotlinx.coroutines.CancellationException("call over")
+                if (engine !== watched) return@collect
+                if (c != null && c.live) {
+                    seenLive = true
+                } else if (seenLive) {
+                    seenLive = false
+                    PhoneLinkCallService.stop(app)
+                    val hasScreen = screens.filterIsInstance<android.app.Activity>().any { !it.isDestroyed }
+                    // The screen still shows the ended call; its WebView stays until the screen closes, as before.
+                    if (!hasScreen) {
+                        watcher = null
+                        release(app)
+                        throw kotlinx.coroutines.CancellationException("call over")
+                    }
                 }
             }
         }
@@ -93,6 +121,7 @@ object PhoneLinkCallKeeper {
     /** Call over: free the WebView and stop the ongoing notification. */
     @Synchronized fun release(ctx: Context) {
         val e = engine ?: run { PhoneLinkCallService.stop(ctx); return }
+        val w = watcher; watcher = null; w?.cancel()
         val line = lineId
         engine = null; lineId = null
         if (line != null) runCatching { JmpRuntime.clientFor(ctx, line).calls.detach(e) }
@@ -112,8 +141,8 @@ class PhoneLinkCallService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_END) {
-            PhoneLinkCallKeeper.hangUpLive(this)
-            stopSelf()
+            PhoneLinkCallKeeper.hangUpLive(this, intent.getStringExtra(PhoneLinkCallActivity.EXTRA_LINE_ID), intent.getStringExtra(EXTRA_SID))
+            PhoneLinkCallKeeper.stopServiceAfterEnd(this)
             return START_NOT_STICKY
         }
         val line = intent?.getStringExtra(PhoneLinkCallActivity.EXTRA_LINE_ID)
@@ -123,6 +152,10 @@ class PhoneLinkCallService : Service() {
             else startForeground(NTF_ID, n)
         } catch (e: Exception) {
             runCatching { startForeground(NTF_ID, n) }
+        }
+        if (PhoneLinkCallKeeper.liveCall(this)?.second?.state.let { it == null || it == JmpCall.State.INCOMING }) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
         }
         return START_NOT_STICKY
     }
@@ -144,7 +177,9 @@ class PhoneLinkCallService : Service() {
         val pi = PendingIntent.getActivity(this, NTF_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
         fun action(a: String, req: Int): PendingIntent = PendingIntent.getService(this, req,
-            Intent(this, PhoneLinkCallService::class.java).setAction(a), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            Intent(this, PhoneLinkCallService::class.java).setAction(a)
+                .putExtra(PhoneLinkCallActivity.EXTRA_LINE_ID, line)
+                .putExtra(EXTRA_SID, line?.let { runCatching { JmpRuntime.clientFor(this, it).calls.call.value?.sid }.getOrNull() }), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return b.setSmallIcon(android.R.drawable.sym_action_call)
             .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Return", pi).build())
             .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "End", action(ACTION_END, NTF_ID + 1)).build())
@@ -161,7 +196,10 @@ class PhoneLinkCallService : Service() {
         const val NTF_ID = 0x4A4D44
         const val ACTION_END = "pc.android.phonelink.jmp.END_CALL"
 
+        const val EXTRA_SID = "sid"
+
         fun start(ctx: Context, line: String?) {
+            if (ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
             val i = Intent(ctx, PhoneLinkCallService::class.java).also { if (!line.isNullOrEmpty()) it.putExtra(PhoneLinkCallActivity.EXTRA_LINE_ID, line) }
             runCatching { if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i) }
         }

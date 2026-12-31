@@ -153,12 +153,78 @@ private fun cookieUrl(kind: BridgeKind): String = when (kind) {
     else -> "https://discord.com"
 }
 
-/** Removes every cookie and stored page value left by the sign-in page. */
-internal fun clearSignInData(webView: WebView?) {
+/** The sites each bridge's own sign-in uses. Nothing outside these sites is cleared. */
+internal fun signInDomains(kind: BridgeKind): List<String> = when (kind) {
+    BridgeKind.X -> listOf("x.com", "twitter.com")
+    BridgeKind.MESSENGER -> listOf("messenger.com", "facebook.com")
+    BridgeKind.INSTAGRAM -> listOf("instagram.com")
+    BridgeKind.SLACK -> listOf("slack.com")
+    BridgeKind.DISCORD -> listOf("discord.com")
+    BridgeKind.LINKEDIN -> listOf("linkedin.com")
+    else -> emptyList()
+}
+
+internal fun signInDomainOf(kind: BridgeKind, url: String?): String? {
+    val host = runCatching { java.net.URI(url ?: "").host?.lowercase() }.getOrNull() ?: return null
+    return signInDomains(kind).firstOrNull { host == it || host.endsWith(".$it") }
+}
+
+internal fun signInPages(kind: BridgeKind, visited: Collection<String> = emptyList()): List<String> {
+    val pages = LinkedHashSet<String>()
+    signInDomains(kind).forEach { d -> pages += "https://$d/"; pages += "https://www.$d/" }
+    listOf(bridgeSignInUrl(kind), cookieUrl(kind)).forEach { if (signInDomainOf(kind, it) != null) pages += it }
+    visited.forEach { if (signInDomainOf(kind, it) != null) pages += it }
+    return pages.toList()
+}
+
+/** Expires only the cookies of this bridge's sign-in sites: host-only and domain cookies, at each path of the page. */
+internal fun clearSignInCookies(kind: BridgeKind, visited: Collection<String>, get: (String) -> String?, set: (String, String) -> Unit) {
+    for (url in signInPages(kind, visited)) {
+        val domain = signInDomainOf(kind, url) ?: continue
+        val uri = runCatching { java.net.URI(url) }.getOrNull() ?: continue
+        val host = uri.host?.lowercase() ?: continue
+        val header = get(url) ?: continue
+        val names = header.split(';').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }.distinct()
+        val paths = LinkedHashSet<String>()
+        paths += "/"
+        var path = ""
+        (uri.rawPath ?: "").split('/').filter { it.isNotEmpty() }.forEach { seg ->
+            path += "/$seg"
+            paths += path
+            paths += "$path/"
+        }
+        for (name in names) {
+            val expired = "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+            if (name.startsWith("__Host-")) {
+                set(url, "$expired; Path=/; Secure")
+                continue
+            }
+            val domains = LinkedHashSet<String>()
+            var d = host
+            while (d == domain || d.endsWith(".$domain")) {
+                domains += d
+                if (d == domain) break
+                d = d.substringAfter('.')
+            }
+            for (pt in paths) {
+                set(url, "$expired; Path=$pt; Secure")
+                domains.forEach { dm -> set(url, "$expired; Path=$pt; Domain=$dm; Secure") }
+            }
+        }
+    }
+}
+
+/** Removes cookies and stored page values left by this bridge's sign-in site only. */
+internal fun clearSignInData(kind: BridgeKind, webView: WebView?, visited: Collection<String> = emptyList()) {
     runCatching {
-        CookieManager.getInstance().removeAllCookies(null)
-        CookieManager.getInstance().flush()
-        WebStorage.getInstance().deleteAllData()
+        val pages = visited + listOfNotNull(webView?.url)
+        val cm = CookieManager.getInstance()
+        clearSignInCookies(kind, pages, { cm.getCookie(it) }, { url, cookie -> cm.setCookie(url, cookie) })
+        cm.flush()
+        signInPages(kind, pages).mapNotNull { u -> runCatching { "https://" + java.net.URI(u).host }.getOrNull() }.distinct()
+            .forEach { origin -> WebStorage.getInstance().deleteOrigin(origin) }
+    }
+    runCatching {
         webView?.clearCache(true)
         webView?.clearHistory()
         webView?.clearFormData()
@@ -174,10 +240,11 @@ internal fun clearSignInData(webView: WebView?) {
 internal fun BridgeSignInDialog(kind: BridgeKind, onDone: (BridgeSignInResult) -> Unit, onCancel: () -> Unit) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     var finished by remember { mutableStateOf(false) }
+    val visited = remember(kind) { LinkedHashSet<String>() }
     fun close(result: BridgeSignInResult?) {
         if (finished) return
         finished = true
-        clearSignInData(webView)
+        clearSignInData(kind, webView, visited)
         webView?.destroy()
         if (result != null) onDone(result) else onCancel()
     }
@@ -202,14 +269,18 @@ internal fun BridgeSignInDialog(kind: BridgeKind, onDone: (BridgeSignInResult) -
             AndroidView(
                 modifier = Modifier.fillMaxSize().testTag("kl-bridge-signin-web"),
                 factory = { ctx ->
-                    clearSignInData(null)
+                    clearSignInData(kind, null)
                     WebView(ctx).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
                         CookieManager.getInstance().setAcceptCookie(true)
-                        webViewClient = WebViewClient()
+                        webViewClient = object : WebViewClient() {
+                            private fun note(url: String?) { if (url != null && signInDomainOf(kind, url) != null) visited += url }
+                            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { note(url) }
+                            override fun onPageFinished(view: WebView, url: String?) { note(url) }
+                        }
                         // Direct connection; the sign-in WebView does not use the bridge's Tor route.
                         loadUrl(bridgeSignInUrl(kind))
                         webView = this
@@ -236,7 +307,7 @@ internal fun BridgeSignInDialog(kind: BridgeKind, onDone: (BridgeSignInResult) -
     DisposableEffect(kind) {
         onDispose {
             if (!finished) {
-                clearSignInData(webView)
+                clearSignInData(kind, webView, visited)
                 webView?.destroy()
             }
         }

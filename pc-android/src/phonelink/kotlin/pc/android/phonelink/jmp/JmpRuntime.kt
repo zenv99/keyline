@@ -154,6 +154,15 @@ object JmpRuntime {
 
     fun lines(ctx: Context): List<JmpLine> = vault(ctx).lines()
 
+    /** A live call on an already loaded line. Does not open the vault or create clients (the call bar polls this). */
+    fun loadedLiveCall(): Pair<String, pc.android.phonelink.jmp.call.JmpCall>? {
+        for ((id, client) in clients) {
+            val c = client.calls.call.value
+            if (c != null && c.live) return id to c
+        }
+        return null
+    }
+
     fun lineFor(ctx: Context, lineId: String): JmpLine? = vault(ctx).lines().firstOrNull { it.id == lineId }
 
     fun activeLineId(ctx: Context): String {

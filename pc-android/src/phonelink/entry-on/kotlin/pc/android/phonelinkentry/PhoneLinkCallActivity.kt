@@ -98,6 +98,7 @@ class PhoneLinkCallActivity : ComponentActivity() {
         audio = getSystemService(AudioManager::class.java)
         bindFor(intent)
         engine = PhoneLinkCallKeeper.engineFor(this, lineIdNow())
+        PhoneLinkCallKeeper.screenCreated(this)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (calls.call.value?.live == true) moveTaskToBack(true) else finish() }
         })
@@ -238,7 +239,7 @@ class PhoneLinkCallActivity : ComponentActivity() {
             }
         } else if (!ringing) { runCatching { ringtone?.stop() }; ringtone = null; stopChosenRing() }
         val inCall = c != null && c.live && !ringing && c.sid == calls.call.value?.sid
-        if (c != null && c.live && c.sid == calls.call.value?.sid) PhoneLinkCallService.start(this, lineIdNow())
+        if (inCall) PhoneLinkCallService.start(this, lineIdNow())
         if (inCall && !ownsMode) { audio.mode = AudioManager.MODE_IN_COMMUNICATION; ownsMode = true }
         speaker(inCall && c?.speaker == true)
         if (!inCall && ownsMode) { audio.mode = AudioManager.MODE_NORMAL; ownsMode = false }
@@ -337,8 +338,7 @@ class PhoneLinkCallActivity : ComponentActivity() {
         // Leaving the call screen (Back, Home, another screen) must not end a live call: the keeper holds the
         // WebView and the ongoing-call service keeps it running. Only an ended call frees it.
         engine?.let { e ->
-            PhoneLinkCallKeeper.detachView(e)
-            if (!PhoneLinkCallKeeper.callLive(applicationContext, lineIdNow())) PhoneLinkCallKeeper.release(applicationContext)
+            PhoneLinkCallKeeper.screenDestroyed(applicationContext, this, e)
         }
         engine = null
         if (ownsMode && !PhoneLinkCallKeeper.callLive(applicationContext, lineIdNow())) { speaker(false); audio.mode = AudioManager.MODE_NORMAL; ownsMode = false }

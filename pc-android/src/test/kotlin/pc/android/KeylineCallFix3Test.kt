@@ -115,7 +115,7 @@ class KeylineCallFix3Test {
         assertTrue(k.contains("\"Return\""))
         assertTrue(k.contains("\"End\""))
         assertTrue(k.contains("override fun onTaskRemoved"))
-        assertTrue(k.contains("PhoneLinkCallKeeper.hangUpLive(this)"))
+        assertTrue(k.contains("PhoneLinkCallKeeper.hangUpLive(this, intent"))
         val m = src("src/main/AndroidManifest.xml")
         assertTrue(m.contains("android:stopWithTask=\"false\""))
     }

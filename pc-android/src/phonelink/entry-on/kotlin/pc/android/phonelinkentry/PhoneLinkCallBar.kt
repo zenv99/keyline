@@ -4,6 +4,14 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,7 +51,9 @@ fun PhoneLinkCallBarLayout(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         if (l != null && !shown) {
             Box(
-                Modifier.fillMaxWidth().background(KeylineColors.Accent).statusBarsPadding()
+                Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top)))
+                    .background(KeylineColors.Accent)
                     .clickable {
                         runCatching {
                             ctx.startActivity(Intent().setClassName(ctx.packageName, PhoneLinkEntry.CALL_ACTIVITY)
@@ -57,6 +67,9 @@ fun PhoneLinkCallBarLayout(content: @Composable () -> Unit) {
                 Text("Tap to return", color = KeylineColors.AccentInk, fontSize = 13.sp)
             }
         }
-        Box(Modifier.weight(1f)) { content() }
+        val below = if (l != null && !shown) Modifier.consumeWindowInsets(
+            WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+        ) else Modifier
+        Box(Modifier.weight(1f).then(below)) { content() }
     }
 }
