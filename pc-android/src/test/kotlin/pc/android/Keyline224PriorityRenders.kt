@@ -207,8 +207,8 @@ private fun SocialLandingBody() {
         // Live software-page highlights (29 Nov 2026), not invented.
         val lines = listOf(
             "See who's nearby on a map and chat right away — no swiping, no matching",
-            "Messages can be translated into your language",
-            "Messages stay saved, or set them to disappear",
+            "Find local events and meet people there",
+            "Make friends, date, and buy and sell nearby, all free",
         )
         lines.forEach { line ->
             Text(

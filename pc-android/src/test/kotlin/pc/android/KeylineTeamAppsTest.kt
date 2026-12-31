@@ -26,7 +26,7 @@ class KeylineTeamAppsTest {
         assertFalse(KeylineTeamApps.ARCHON_SOFTWARE_URL.contains("play.google.com"))
         assertEquals("A+ Social", KeylineTeamApps.APLUS_TITLE)
         assertEquals("See who's nearby on a map and chat right away. No swiping, no matching.", KeylineTeamApps.APLUS_SUBTITLE)
-        assertTrue(KeylineTeamApps.APLUS_FEATURES.startsWith("Messages can be translated into your language"))
+        assertTrue(KeylineTeamApps.APLUS_FEATURES.startsWith("Local events"))
         assertFalse(KeylineTeamApps.aplusSubtitle().contains("Google Play"))
         assertFalse(KeylineTeamApps.aplusSubtitle().contains("Auto-translate"))
         assertFalse(KeylineTeamApps.aplusSubtitle().contains("every message is translated"))
