@@ -84,17 +84,15 @@ class Keyline2258BalanceTest {
         assertFalse(JmpBalanceCheck.isLow(null, BigDecimal("4.99"), true, false))
     }
 
-    @Test fun refreshSumsLinesOnSameBalanceOnly() = kotlinx.coroutines.runBlocking {
-        val a = info(balance = "$6.0000", renewal = "$4.9900 / month")
-        val child = info(balance = "$6.0000", renewal = "$2.4500 / month")
-        val other = info(balance = "$30.0000", renewal = "$4.9900 / month")
-        val s = JmpBalanceCheck.refresh({ a }, listOf({ child }, { other }))
-        assertEquals(0, BigDecimal("7.44").compareTo(s.renewalTotal))
+    @Test fun refreshUsesThisLinesOwnRenewalOnly() = kotlinx.coroutines.runBlocking {
+        // Other lines are not read or added, even when their balance is the same.
+        val s = JmpBalanceCheck.refresh({ info(balance = "$6.0000", renewal = "$4.9900 / month") })
+        assertEquals(0, BigDecimal("4.99").compareTo(s.renewalTotal))
         assertTrue(s.renewalComplete)
-        assertTrue(s.low)
-        val s2 = JmpBalanceCheck.refresh({ info(balance = "$6.0000") }, listOf({ throw java.io.IOException("offline") }))
+        assertFalse(s.low)
+        val s2 = JmpBalanceCheck.refresh({ info(balance = "$3.0000", renewal = null) })
         assertFalse(s2.renewalComplete)
-        assertFalse(s2.low)
+        assertTrue(s2.low)
         assertEquals(JmpBalanceState.UNKNOWN, JmpBalanceCheck.refresh({ throw java.io.IOException("offline") }))
     }
 

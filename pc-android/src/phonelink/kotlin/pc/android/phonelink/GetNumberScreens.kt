@@ -733,6 +733,8 @@ fun GnJmpSignupScreen(
     loadBalance: (suspend () -> pc.android.phonelink.jmp.JmpBalanceState)? = null,
     /** 2.2.58: opens the existing JMP "top up" (Add Credit) flow. */
     onAddCredit: (() -> Unit)? = null,
+    /** 2.2.58: returns to the extra-number confirm screen. Used when a recheck shows the balance is no longer low. */
+    onReturnToConfirm: (() -> Unit)? = null,
 ) {
     val addingExtra = extraLineOrder ?: (loadExtraLineCode != null)
     val phoneOnline = rememberPhoneOnline()
@@ -955,14 +957,8 @@ fun GnJmpSignupScreen(
                 loadBalance = loadBalance,
                 statedAmount = extraLineStatedAmount(s),
                 onAddCredit = onAddCredit,
-                onTryAgain = {
-                    // Re-submit: on JMP's code step send the extra-line code again; otherwise go back and start over.
-                    val c = extraLineLoaded.get() ?: extraLineNow
-                    if (s != null && !s.done && payUrl == null && JmpGuide.isExtraCodeForm(s.form) && JmpGuide.isExtraLineCode(c)) {
-                        values.putAll(JmpGuide.extraLineSubmission(s.form, values.toMap(), c!!))
-                        go(s.primary ?: CmdAction.NEXT)
-                    } else payOther()
-                },
+                // Try again only rechecks the balance. It never sends anything to JMP's activation.
+                onBalanceEnough = onReturnToConfirm,
             )
             payUrl != null -> PayJmp(s, payUrl, GetNumberCosts.shown(liveDeposit, tel.extra), tel.extra, payOpened || notPaid, notPaid, onOpen = { payOpener.open(payUrl); onPayOpened() },
                 onPaid = { if (s != null) go(s.primary ?: CmdAction.NEXT) else { started = true; go(null) } }, opener = opener, onOther = { payOther() },
@@ -1306,16 +1302,21 @@ private fun ExtraLineBalanceShort(
     loadBalance: (suspend () -> pc.android.phonelink.jmp.JmpBalanceState)?,
     statedAmount: String?,
     onAddCredit: (() -> Unit)?,
-    onTryAgain: () -> Unit,
+    /** Called after a recheck when the balance is known and not low. */
+    onBalanceEnough: (() -> Unit)? = null,
 ) {
     var balance by remember { mutableStateOf<pc.android.phonelink.jmp.JmpBalanceState?>(null) }
     var loading by remember { mutableStateOf(loadBalance != null) }
     var tick by remember { mutableStateOf(0) }
+    var rechecked by remember { mutableStateOf(false) }
     LaunchedEffect(tick) {
         val load = loadBalance ?: return@LaunchedEffect
         loading = true
-        balance = runCatching { load() }.getOrNull()
+        val st = runCatching { load() }.getOrNull()
+        balance = st
         loading = false
+        // Only a user recheck can leave this screen, and only back to the confirm screen.
+        if (rechecked && st?.info?.balance != null && !st.low) onBalanceEnough?.invoke()
     }
     PlCard("kl-gn-extra-balance", KeylineColors.Amber) {
         Text(EXTRA_LINE_NOT_ENOUGH, color = KeylineColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
@@ -1335,5 +1336,5 @@ private fun ExtraLineBalanceShort(
         }
     }
     if (onAddCredit != null) Primary(JmpBalanceCopy.ADD_CREDIT, "kl-gn-extra-balance-add", onClick = onAddCredit)
-    Secondary(PhoneLinkCopy.GN_TRY_AGAIN, "kl-gn-extra-balance-retry") { tick++; onTryAgain() }
+    Secondary(PhoneLinkCopy.GN_TRY_AGAIN, "kl-gn-extra-balance-retry") { if (!loading) { rechecked = true; tick++ } }
 }

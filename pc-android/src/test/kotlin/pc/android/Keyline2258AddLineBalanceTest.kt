@@ -68,6 +68,9 @@ class Keyline2258AddLineBalanceTest {
         JmpBalanceInfo(BigDecimal("3.20"), BigDecimal("4.99"), "2027-01-15", false, "Active", false, null, "USD"),
         BigDecimal("4.99"), true, true)
 
+    private var balanceNow: () -> JmpBalanceState = { balance() }
+    private var returnedToConfirm = 0
+
     private fun signup(reply: (CommandStep?, CmdAction?, Map<String, List<String>>) -> CommandStep) {
         rule.setContent {
             CompositionLocalProvider(LocalExtraLinePrice provides true) {
@@ -78,7 +81,8 @@ class Keyline2258AddLineBalanceTest {
                         onDone = { done++ }, onPickAnother = {}, onBack = {},
                         opener = LinkOpener { }, payOpener = LinkOpener { },
                         loadExtraLineCode = { code }, extraLineOrder = true,
-                        loadBalance = { balance() }, onAddCredit = { addCredit++ })
+                        loadBalance = { balanceNow() }, onAddCredit = { addCredit++ },
+                        onReturnToConfirm = { returnedToConfirm++ })
                 } }
             }
         }
@@ -143,13 +147,53 @@ class Keyline2258AddLineBalanceTest {
         click("kl-gn-extra-balance-add")
         assertEquals(1, addCredit)
 
-        val before = sent.count { it.prev != null }
+        // Try again only rechecks the balance. It never resends the activation.
+        val before = sent.size
         click("kl-gn-extra-balance-retry")
-        rule.waitUntil(10_000) { done == 1 }
-        val again = sent.filter { it.prev != null }
-        assertEquals(before + 1, again.size)
-        assertEquals(listOf(code), again.last().values["code"])
-        assertSame(low, again.last().prev)
+        rule.waitForIdle()
+        Thread.sleep(300)
+        assertEquals("Try again sent nothing to JMP", before, sent.size)
+        assertEquals(0, done)
+        assertEquals("still low: stay on this screen", 0, returnedToConfirm)
+        assertTrue(has("kl-gn-extra-balance"))
+    }
+
+    @Test fun try_again_returns_to_confirm_only_when_balance_is_no_longer_low_and_never_activates() {
+        var attempts = 0
+        signup { prev, _, v ->
+            when {
+                prev == null -> activate
+                v["plan_name"] != null && attempts == 0 -> { attempts++; low }
+                else -> completed
+            }
+        }
+        waitTag("kl-gn-q-plan_name-USD")
+        click("kl-gn-q-plan_name-USD")
+        waitTag("kl-gn-extra-line-paid")
+        click("kl-gn-q-next")
+        waitTag("kl-gn-extra-balance")
+        val before = sent.size
+
+        // Still low: stay.
+        click("kl-gn-extra-balance-retry")
+        rule.waitForIdle(); Thread.sleep(300)
+        assertEquals(0, returnedToConfirm)
+
+        // Balance not available: stay.
+        balanceNow = { JmpBalanceState.UNKNOWN }
+        click("kl-gn-extra-balance-retry")
+        rule.waitForIdle(); Thread.sleep(300)
+        assertEquals(0, returnedToConfirm)
+        assertTrue(has("kl-gn-extra-balance"))
+
+        // Enough now: go back to the confirm screen, without sending the activation.
+        balanceNow = { JmpBalanceState(
+            JmpBalanceInfo(BigDecimal("22.00"), BigDecimal("4.99"), "2027-01-15", false, "Active", false, null, "USD"),
+            BigDecimal("4.99"), true, false) }
+        click("kl-gn-extra-balance-retry")
+        rule.waitUntil(10_000) { returnedToConfirm == 1 }
+        assertEquals("activation never sent without the confirm tap", before, sent.size)
+        assertEquals(0, done)
     }
 
     @Test fun payment_only_form_shows_balance_screen() {

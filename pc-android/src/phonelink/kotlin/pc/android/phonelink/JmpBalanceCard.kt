@@ -29,11 +29,11 @@ object JmpBalanceCopy {
     const val AUTO_TOP_UP = "Auto top-up on"
     const val NOTIF_TITLE = "Low balance"
 
-    /** "Renews Jan 15 · $4.99", "Expired Jan 15 · $4.99", or null when JMP gave no date. */
+    /** "Renews Jan 15 · $4.99", "Expired Jan 15 · $4.99", or null when JMP gave no date. This line's own date and price only. */
     fun renews(s: JmpBalanceState, thisYear: Int = Calendar.getInstance().get(Calendar.YEAR)): String? {
         val i = s.info ?: return null
         val d = i.renewalDate ?: return null
-        val price = s.renewalTotal ?: i.renewalPrice
+        val price = i.renewalPrice
         return (if (i.expired) "Expired " else "Renews ") + JmpBalance.shortDate(d, thisYear) +
             (price?.let { " · " + JmpBalance.format(it) } ?: "")
     }
@@ -83,8 +83,10 @@ object JmpBalanceNotifier {
 
     fun onRefreshed(ctx: Context, state: JmpBalanceState) {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!JmpBalanceCheck.shouldNotify(state, prefs.getString(KEY_PERIOD, null))) return
-        if (post(ctx)) prefs.edit().putString(KEY_PERIOD, JmpBalanceCheck.periodKey(state.info)).apply()
+        // One stored period per account, so switching lines never repeats or hides another account's warning.
+        val key = KEY_PERIOD + ":" + (state.accountKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: "line")
+        if (!JmpBalanceCheck.shouldNotify(state, prefs.getString(key, null))) return
+        if (post(ctx)) prefs.edit().putString(key, JmpBalanceCheck.periodKey(state.info)).apply()
     }
 
     private fun post(ctx: Context): Boolean = runCatching {

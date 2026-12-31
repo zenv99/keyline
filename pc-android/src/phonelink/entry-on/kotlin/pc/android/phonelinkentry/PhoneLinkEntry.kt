@@ -607,10 +607,9 @@ object PhoneLinkEntry {
                     onMoveNumber = { screen = 2 },
                     // 2.2.58: Balance card. Reads JMP's "info" for the active line and the other lines on this phone.
                     loadBalance = {
-                        val activeId = activeLine?.id
-                        val others = JmpRuntime.lines(ctx).filter { it.id != activeId }
-                            .map { l -> suspend { JmpRuntime.clientFor(ctx, l.id).command(pc.android.phonelink.jmp.JmpBalance.INFO) } }
-                        pc.android.phonelink.jmp.JmpBalanceCheck.refresh({ jmp.command(pc.android.phonelink.jmp.JmpBalance.INFO) }, others)
+                        // This line's own balance and renewal only. Other lines are not added together.
+                        pc.android.phonelink.jmp.JmpBalanceCheck.refresh({ jmp.command(pc.android.phonelink.jmp.JmpBalance.INFO) },
+                            activeLine?.account?.bareJid ?: activeLine?.id)
                     },
                     onBalance = { st -> pc.android.phonelink.JmpBalanceNotifier.onRefreshed(ctx, st) },
                     onRemoveLine = activeLine?.let { l -> {
@@ -951,6 +950,8 @@ object PhoneLinkEntry {
                             pc.android.phonelink.jmp.JmpBalanceCheck.refresh({ parentClient.command(pc.android.phonelink.jmp.JmpBalance.INFO) })
                         }) else null,
                         onAddCredit = if (gn.extraLine) ({ runCmd(pc.android.phonelink.jmp.JmpBalance.TOP_UP, "Add Credit", 10) }) else null,
+                        // Back to the extra-number confirm screen. Adding the number still needs the user's Continue tap there.
+                        onReturnToConfirm = if (gn.extraLine) ({ saveGn(gn.copy(step = GetNumberStep.COSTS, jmpPayUrl = "", jmpPayOpened = false)) }) else null,
                         savedPayUrl = gn.jmpPayUrl, payOpened = gn.jmpPayOpened,
                         onPayUrl = { u -> if (u != gn.jmpPayUrl) saveGn(gn.copy(step = GetNumberStep.PAY_JMP, jmpPayUrl = u)) },
                         savedDeposit = gn.jmpDeposit,

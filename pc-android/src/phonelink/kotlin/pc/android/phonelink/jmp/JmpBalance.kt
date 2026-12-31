@@ -41,14 +41,20 @@ object JmpBalance {
     /** JMP's own low-balance mark: balance < 5 (sgx_jmp.rb catchup_notify_low_balance, jmp-schemas notify_low_balance). */
     val BUFFER: BigDecimal = BigDecimal("5")
 
-    private val MONEY = Regex("""-?\$?\s*(-?[0-9]+(?:\.[0-9]+)?)""")
+    /** The whole value must be a JMP money amount: "$12.3400", "$-1.5000", "-$1.50", "$4.9900 / month". */
+    private val MONEY = Regex("""^(-)?\s*\$\s*(-)?\s*([0-9]+(?:\.[0-9]+)?)(?:\s*/\s*month)?$|^(-)?([0-9]+(?:\.[0-9]+)?)(?:\s*/\s*month)?$""")
 
-    /** First money amount in [s] ("$12.3400", "$4.9900 / month", "-$1.00"), or null. */
+    /**
+     * The money amount in [s], or null when the whole text is not a clean amount.
+     * Never guesses: "$1,234.0000", "Error 503" and "$12garbage" are unknown.
+     */
     fun money(s: String?): BigDecimal? {
         val t = s?.trim() ?: return null
-        val m = Regex("""(-)?\s*\$?\s*(-)?\s*([0-9]+(?:\.[0-9]+)?)""").find(t) ?: return null
-        val neg = m.groupValues[1] == "-" || m.groupValues[2] == "-"
-        val v = m.groupValues[3].toBigDecimalOrNull() ?: return null
+        val m = MONEY.matchEntire(t) ?: return null
+        val g = m.groupValues
+        val digits = g[3].ifEmpty { g[5] }
+        val v = digits.toBigDecimalOrNull() ?: return null
+        val neg = g[1] == "-" || g[2] == "-" || g[4] == "-"
         return if (neg) v.negate() else v
     }
 
@@ -75,7 +81,8 @@ object JmpBalance {
         val autoTopUp = when {
             auto == null -> null
             auto.value().equals("No", true) -> false
-            else -> money(auto.value())?.let { it.signum() > 0 } ?: true
+            // Empty or unrecognized: unknown, so it never hides a low-balance warning.
+            else -> money(auto.value())?.let { if (it.signum() > 0) true else null }
         }
         return JmpBalanceInfo(
             balance = balance,
@@ -111,19 +118,24 @@ object JmpBalance {
 /** What the Balance card shows after a refresh. */
 data class JmpBalanceState(
     val info: JmpBalanceInfo?,
-    /** Sum of the monthly prices of the lines on this balance that could be read. */
+    /** This line's own monthly price. Lines are never added together: JMP does not say which lines share an account. */
     val renewalTotal: BigDecimal?,
-    /** True when every line on this phone was read, so [renewalTotal] is the full sum. */
+    /** True when this line's own monthly price was read. */
     val renewalComplete: Boolean,
     val low: Boolean,
+    /** The line's account (Jabber ID), used to send at most one low-balance notification per account per period. */
+    val accountKey: String? = null,
 ) {
     companion object { val UNKNOWN = JmpBalanceState(null, null, false, false) }
 }
 
+/** One line's renewal, kept separately per line. */
+data class JmpLineRenewal(val lineId: String, val price: BigDecimal?, val date: String?)
+
 object JmpBalanceCheck {
     /**
-     * Low when the balance is under what the next renewal needs (sum of line prices), or under JMP's $5 mark when
-     * that sum is not known or not complete. Never low when auto top-up is on. Unknown balance is not low.
+     * Low when the balance is under this line's own monthly price, or under JMP's $5 mark when that price is not known.
+     * Never low when auto top-up is on. Unknown balance is not low.
      */
     fun isLow(balance: BigDecimal?, renewalTotal: BigDecimal?, renewalComplete: Boolean, autoTopUp: Boolean?): Boolean {
         if (balance == null || autoTopUp == true) return false
@@ -132,24 +144,18 @@ object JmpBalanceCheck {
         return balance < need
     }
 
+    /** This line's own renewal, kept apart from other lines. */
+    fun lineRenewal(lineId: String, info: JmpBalanceInfo?): JmpLineRenewal = JmpLineRenewal(lineId, info?.renewalPrice, info?.renewalDate)
+
     /**
-     * Reads the active line's "info", then the other lines on this phone, and adds up their monthly prices.
-     * [others] are the other lines' info readers. Never throws.
+     * Reads this line's "info" only. Other lines are not read or added: equal balances do not prove a shared account,
+     * and lines can renew on different dates. Never throws.
      */
-    suspend fun refresh(active: suspend () -> CommandStep, others: List<suspend () -> CommandStep> = emptyList()): JmpBalanceState {
-        val info = runCatching { JmpBalance.parse(active()) }.getOrNull() ?: return JmpBalanceState.UNKNOWN
-        var total = info.renewalPrice
-        var complete = info.renewalPrice != null
-        for (o in others) {
-            val i = runCatching { JmpBalance.parse(o()) }.getOrNull()
-            if (i == null) { complete = false; continue }
-            // Only lines on the same balance count: child lines show the parent's shared balance.
-            if (i.balance?.compareTo(info.balance) != 0) continue
-            val p = i.renewalPrice
-            if (p == null) complete = false else total = (total ?: BigDecimal.ZERO) + p
-        }
-        val low = isLow(info.balance, total, complete, info.autoTopUp)
-        return JmpBalanceState(info, total, complete, low)
+    suspend fun refresh(active: suspend () -> CommandStep, accountKey: String? = null): JmpBalanceState {
+        val info = runCatching { JmpBalance.parse(active()) }.getOrNull() ?: return JmpBalanceState.UNKNOWN.copy(accountKey = accountKey)
+        val price = info.renewalPrice
+        val low = isLow(info.balance, price, price != null, info.autoTopUp)
+        return JmpBalanceState(info, price, price != null, low, accountKey)
     }
 
     /** Key for "one notification per renewal period": the renewal date, or "nodate". */

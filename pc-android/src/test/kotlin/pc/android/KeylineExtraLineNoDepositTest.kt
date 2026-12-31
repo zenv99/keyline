@@ -164,15 +164,15 @@ class KeylineExtraLineNoDepositTest {
         assertNoDeposit()
         assertFalse(has("kl-gn-payjmp-paid"))
         assertTrue(sent.isEmpty())
+        // Try again only rechecks the balance. It never restarts or resends the activation.
         click("kl-gn-extra-balance-retry")
-        waitTag("kl-gn-q-plan_name-USD")
+        rule.waitForIdle()
+        Thread.sleep(300)
+        assertTrue(has("kl-gn-extra-balance-retry"))
+        assertFalse(has("kl-gn-q-plan_name-USD"))
         assertNoDeposit()
-        click("kl-gn-q-plan_name-USD")
-        waitTag("kl-gn-extra-line-paid")
-        rule.onNodeWithTag("kl-gn-q-code").assertDoesNotExist()
-        click("kl-gn-q-next")
-        rule.waitUntil(10_000) { done == 1 }
-        assertEquals(listOf(code), sent.last().values["code"])
+        assertEquals(0, done)
+        assertTrue(sent.isEmpty())
         assertTrue(payUrls.isEmpty())
     }
 
