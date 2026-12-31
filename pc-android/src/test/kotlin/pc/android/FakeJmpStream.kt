@@ -90,7 +90,7 @@ class FakeJmpStream : JmpTransport {
             return "<query xmlns='" + JmpCarbons.DISCO_INFO + "'><identity category='server' type='im'/>" + (if (carbonsAdvertised) "<feature var='" + JmpCarbons.NS + "'/>" else "") + "</query>" }
         if (childXml.startsWith("<enable xmlns='" + JmpCarbons.NS)) { carbonIqs += childXml; carbonTos += toJid; carbonIqHook?.invoke(childXml); carbonsEnabled++; return "" }
         iqs += childXml
-        if (childXml.startsWith("<jingle")) { jingles += toJid to childXml; jingleError?.let { jingleError = null; throw JmpIqException(it, it) }; return "" }
+        if (childXml.startsWith("<jingle")) { pc.android.jingleHook?.invoke(); jingles += toJid to childXml; jingleError?.let { jingleError = null; throw JmpIqException(it, it) }; return "" }
         if (childXml.startsWith("<services")) return extDisco
         val e = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(InputSource(StringReader(childXml))).documentElement
         if (e.localName == "query") return "<query xmlns='http://jabber.org/protocol/disco#items' node='http://jabber.org/protocol/commands'>" +

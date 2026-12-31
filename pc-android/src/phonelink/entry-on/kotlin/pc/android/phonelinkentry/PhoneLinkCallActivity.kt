@@ -27,6 +27,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -72,10 +74,9 @@ class PhoneLinkCallActivity : ComponentActivity() {
         val curLive = cur != null && JmpRuntime.clientFor(this, cur).calls.call.value?.live == true
         val targetRinging = JmpRuntime.clientFor(this, target).calls.call.value?.state == JmpCall.State.INCOMING
         if (pc.android.phonelink.PhoneLinkCallLine.shouldRebind(cur, target, curLive, targetRinging)) {
-            val e = engine
-            if (e != null && cur != null) calls.detach(e)
             boundLineId = target
-            if (e != null) calls.attach(e)
+            // The keeper owns the engine and attaches it to this line's call.
+            if (engine != null) engine = PhoneLinkCallKeeper.engineFor(this, target)
         }
         return boundLineId == target
     }
@@ -95,8 +96,8 @@ class PhoneLinkCallActivity : ComponentActivity() {
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         audio = getSystemService(AudioManager::class.java)
-        val e = WebViewCallEngine(this); engine = e
         bindFor(intent)
+        engine = PhoneLinkCallKeeper.engineFor(this, lineIdNow())
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (calls.call.value?.live == true) moveTaskToBack(true) else finish() }
         })
@@ -111,8 +112,16 @@ class PhoneLinkCallActivity : ComponentActivity() {
                     if (c == null) { if (localError == null) { delay(300); if (calls.call.value == null) finish() } }
                     else if (c.state == JmpCall.State.ENDED) { delay(2500); calls.dismiss(); finish() }
                 }
-                Box(Modifier.fillMaxSize()) { androidx.compose.runtime.CompositionLocalProvider(pc.android.phonelink.LocalContactNames provides pc.android.phonelink.rememberContactNames()) {
-                    AndroidView(factory = { e.view }, modifier = Modifier.size(1.dp))
+                // Swipe down on a live call minimizes it (like WhatsApp): the call goes on, KeyLine shows a "Tap to return" bar.
+                Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                    var dy = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { dy = 0f },
+                        onVerticalDrag = { _, d -> dy += d },
+                        onDragEnd = { if (dy > 80.dp.toPx() && calls.call.value?.live == true) minimize() },
+                    )
+                }) { androidx.compose.runtime.CompositionLocalProvider(pc.android.phonelink.LocalContactNames provides pc.android.phonelink.rememberContactNames()) {
+                    AndroidView(factory = { val ev = engine!!; PhoneLinkCallKeeper.detachView(ev); ev.view }, modifier = Modifier.size(1.dp))
                     if (c != null) JmpCallScreen(c,
                         onAccept = { if (!torBlocksAnswer()) withMic { calls.accept() } },
                         onDecline = {
@@ -229,6 +238,7 @@ class PhoneLinkCallActivity : ComponentActivity() {
             }
         } else if (!ringing) { runCatching { ringtone?.stop() }; ringtone = null; stopChosenRing() }
         val inCall = c != null && c.live && !ringing && c.sid == calls.call.value?.sid
+        if (c != null && c.live && c.sid == calls.call.value?.sid) PhoneLinkCallService.start(this, lineIdNow())
         if (inCall && !ownsMode) { audio.mode = AudioManager.MODE_IN_COMMUNICATION; ownsMode = true }
         speaker(inCall && c?.speaker == true)
         if (!inCall && ownsMode) { audio.mode = AudioManager.MODE_NORMAL; ownsMode = false }
@@ -302,22 +312,36 @@ class PhoneLinkCallActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     private fun legacySpeaker(on: Boolean) { audio.isSpeakerphoneOn = on }
 
+    /** Minimize: leave the call screen without ending the call, and show KeyLine. */
+    private fun minimize() {
+        jlog("call screen minimized")
+        moveTaskToBack(true)
+        runCatching { startActivity(Intent().setClassName(packageName, "chat.simplex.app.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
+    }
+
     override fun onResume() {
         super.onResume()
         runCatching { JmpRuntime.noteCallScreen(this, lineIdNow(), true) }
+        PhoneLinkCallKeeper.screenShown.value = true
     }
 
     override fun onPause() {
         runCatching { JmpRuntime.noteCallScreen(this, lineIdNow(), false) }
+        PhoneLinkCallKeeper.screenShown.value = false
         super.onPause()
     }
 
     override fun onDestroy() {
         runCatching { ringtone?.stop() }; ringtone = null
         stopChosenRing()
-        engine?.let { e -> calls.detach(e); if (isFinishing && calls.call.value?.live == true) calls.hangUp(); e.destroy() }
+        // Leaving the call screen (Back, Home, another screen) must not end a live call: the keeper holds the
+        // WebView and the ongoing-call service keeps it running. Only an ended call frees it.
+        engine?.let { e ->
+            PhoneLinkCallKeeper.detachView(e)
+            if (!PhoneLinkCallKeeper.callLive(applicationContext, lineIdNow())) PhoneLinkCallKeeper.release(applicationContext)
+        }
         engine = null
-        if (ownsMode) { speaker(false); audio.mode = AudioManager.MODE_NORMAL; ownsMode = false }
+        if (ownsMode && !PhoneLinkCallKeeper.callLive(applicationContext, lineIdNow())) { speaker(false); audio.mode = AudioManager.MODE_NORMAL; ownsMode = false }
         super.onDestroy()
     }
 

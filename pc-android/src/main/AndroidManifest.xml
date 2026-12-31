@@ -41,5 +41,12 @@
         android:turnScreenOn="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
     </activity>
+    <!-- My Number call: keeps a live call running while the call screen is left, with an ongoing notification. -->
+    <service
+        android:name="pc.android.phonelinkentry.PhoneLinkCallService"
+        android:exported="false"
+        android:stopWithTask="false"
+        android:foregroundServiceType="microphone">
+    </service>
   </application>
 </manifest>
