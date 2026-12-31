@@ -8,7 +8,7 @@
 
 For Android and GrapheneOS.<br>No phone number. No email. No ads.
 
-<a href="https://github.com/zenv99/keyline/releases/latest"><img src="https://img.shields.io/badge/Latest%20release-v2.2.56-16a34a" alt="Latest release"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPLv3-blue.svg" alt="License AGPLv3"></a> <a href="https://keyline.tech/download"><img src="https://img.shields.io/badge/Platform-Android-3DDC84" alt="Platform Android"></a>
+<a href="https://github.com/zenv99/keyline/releases/latest"><img src="https://img.shields.io/badge/Latest%20release-v2.2.57-16a34a" alt="Latest release"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPLv3-blue.svg" alt="License AGPLv3"></a> <a href="https://keyline.tech/download"><img src="https://img.shields.io/badge/Platform-Android-3DDC84" alt="Platform Android"></a>
 
 <p align="center"><a href="https://github.com/zenv99/keyline/releases/latest"><img src="https://img.shields.io/badge/Download-Latest%20APK-16a34a?style=for-the-badge" alt="Download latest APK"></a> &nbsp; <a href="https://keyline.tech/download"><img src="https://img.shields.io/badge/Visit-keyline.tech-0B0E14?style=for-the-badge" alt="Download from keyline.tech"></a></p>
 
@@ -73,10 +73,10 @@ Installs over KeyLine 2.2.50 through 2.2.55. On anything older, back up your dat
 
 **This repository holds the full source code for KeyLine.**
 
-Starting with KeyLine 2.2.56, each release `vX.Y.Z` has a matching source tag `vX.Y.Z-source`, such as [**v2.2.56-source**](https://github.com/zenv99/keyline/tree/v2.2.56-source).
+Starting with KeyLine 2.2.56, each release `vX.Y.Z` has a matching source tag `vX.Y.Z-source`, such as [**v2.2.57-source**](https://github.com/zenv99/keyline/tree/v2.2.57-source).
 Source for earlier versions is available under the repo's git tags.
 
-**[Browse source](https://github.com/zenv99/keyline/tree/v2.2.56-source)** · [Releases](https://github.com/zenv99/keyline/releases) · [All tags](https://github.com/zenv99/keyline/tags) · [AGPLv3 license](LICENSE) · [Notices](NOTICE.md) · [Changed files](MODIFIED-FILES.md)
+**[Browse source](https://github.com/zenv99/keyline/tree/v2.2.57-source)** · [Releases](https://github.com/zenv99/keyline/releases) · [All tags](https://github.com/zenv99/keyline/tags) · [AGPLv3 license](LICENSE) · [Notices](NOTICE.md) · [Changed files](MODIFIED-FILES.md)
 
 <details>
 <summary>Source code requests for KeyLine 1.x</summary>
@@ -89,7 +89,7 @@ To request it, open an issue in this repository's [Issues](https://github.com/ze
 ## Build
 
 ```sh
-git clone --recurse-submodules --branch v2.2.56-source https://github.com/zenv99/keyline.git keyline
+git clone --recurse-submodules --branch v2.2.57-source https://github.com/zenv99/keyline.git keyline
 cd keyline
 ```
 
