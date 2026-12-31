@@ -206,6 +206,7 @@ class Keyline2256CallKeeperRenderTest {
         val n: Notification = shadowOf(controller.get()).lastForegroundNotification
         assertNotNull(n)
         assertEquals("Call in progress", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertFalse(ctx.getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(n.channelId).canShowBadge())
         assertEquals(listOf("Return", "End"), n.actions.map { it.title.toString() })
         assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertEquals(PhoneLinkCallActivity.ACTION_SHOW, shadowOf(n.contentIntent).savedIntent.action)

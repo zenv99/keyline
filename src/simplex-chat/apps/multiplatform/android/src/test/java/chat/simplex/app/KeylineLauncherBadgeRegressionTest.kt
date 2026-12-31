@@ -599,12 +599,16 @@ class KeylineLauncherBadgeRegressionTest {
         "src/simplex-chat/apps/multiplatform/android/src/main/java/chat/simplex/app/KeylineServiceChannels.kt",
         "src/simplex-chat/apps/multiplatform/android/src/main/java/chat/simplex/app/model/NtfManager.android.kt",
         "pc-android/src/main/kotlin/pc/android/sounds/KeylineSounds.kt",
+        "pc-android/src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkCallKeeper.kt",
       )
       val creators = listOf(File(root, "src/simplex-chat/apps/multiplatform/android/src/main"),
         File(root, "src/simplex-chat/apps/multiplatform/common/src/androidMain"), File(root, "pc-android/src"))
         .flatMap { base -> base.walkTopDown().filter { it.isFile && it.extension == "kt" && !it.path.contains("/test/") }.toList() }
         .filter { Regex("(?<![A-Za-z0-9_.])(?:android[.]app[.])?NotificationChannel[(]").containsMatchIn(it.readText()) }
         .map { it.relativeTo(root).path }.toSet()
+      val jmpKeeper = File(root, "pc-android/src/phonelink/entry-on/kotlin/pc/android/phonelinkentry/PhoneLinkCallKeeper.kt").readText()
+      assertTrue("My Number ongoing-call channel must not badge", jmpKeeper.contains(
+        "NotificationChannel(CHANNEL, \"Calls\", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }"))
       assertTrue("new notification channels need a badge decision: ${creators - allowed}", (creators - allowed).isEmpty())
     } finally {
       call.destroy()

@@ -169,7 +169,7 @@ class PhoneLinkCallService : Service() {
     private fun notification(line: String?): Notification {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Calls", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Calls", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         }
         val open = Intent(this, PhoneLinkCallActivity::class.java).setAction(PhoneLinkCallActivity.ACTION_SHOW)
             .also { if (!line.isNullOrEmpty()) it.putExtra(PhoneLinkCallActivity.EXTRA_LINE_ID, line) }
