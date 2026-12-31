@@ -11,7 +11,7 @@ object KeylineTeamApps {
     // 1.0.2: real features, taken word for word from the team's software page (A+ Social details). The old
     // "Free on Google Play" was wrong: the site says "Coming soon to App Store & Google Play"; it is a live web app.
     const val APLUS_SUBTITLE = "See who's nearby on a map and chat right away. No swiping, no matching."
-    const val APLUS_FEATURES = "Messages can be translated into your language. Messages erased after 7 days."
+    const val APLUS_FEATURES = "Messages can be translated into your language. Messages stay saved, or set them to disappear."
     fun aplusSubtitle(): String = "$APLUS_SUBTITLE\n$APLUS_FEATURES"
     /** 1.3.7: the app is not on Google Play (the old Play link was a 404); the row opens the A+ Social site. */
     const val APLUS_URL = "https://aplussocial.tech"

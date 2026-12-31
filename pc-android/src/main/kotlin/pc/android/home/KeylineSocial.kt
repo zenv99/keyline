@@ -39,7 +39,7 @@ object KeylineSocial {
     val BENEFITS = listOf(
         "See who's nearby on a map and chat right away — no swiping, no matching",
         "Messages can be translated into your language",
-        "Messages are erased after 7 days",
+        "Messages stay saved, or set them to disappear",
     )
 
     /**
