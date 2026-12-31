@@ -96,6 +96,8 @@ class PhoneLinkCallActivity : ComponentActivity() {
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         audio = getSystemService(AudioManager::class.java)
+        // Quiet-call fix: the volume keys change the call volume (STREAM_VOICE_CALL), as on SimpleX's own call screen.
+        volumeControlStream = AudioManager.STREAM_VOICE_CALL
         bindFor(intent)
         engine = PhoneLinkCallKeeper.engineFor(this, lineIdNow())
         PhoneLinkCallKeeper.screenCreated(this)

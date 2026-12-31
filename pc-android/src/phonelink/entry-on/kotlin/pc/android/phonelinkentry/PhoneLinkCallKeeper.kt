@@ -37,6 +37,8 @@ object PhoneLinkCallKeeper {
     @Volatile private var lineId: String? = null
     private var watcher: kotlinx.coroutines.Job? = null
     private val screens = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
+    /** Quiet-call fix: audio focus held for the whole live call, also after the call screen is gone (as SimpleX's ActiveCallState). */
+    private var focus: android.media.AudioFocusRequest? = null
 
     fun screenCreated(screen: Any) { screens.add(screen) }
     init {
@@ -107,9 +109,11 @@ object PhoneLinkCallKeeper {
                 if (engine !== watched) return@collect
                 if (c != null && c.live) {
                     seenLive = true
+                    if (c.state != JmpCall.State.INCOMING) holdAudio(app)
                 } else if (seenLive) {
                     seenLive = false
                     PhoneLinkCallService.stop(app)
+                    dropAudioFocus(app)
                     val hasScreen = screens.filterIsInstance<android.app.Activity>().any { !it.isDestroyed }
                     // The screen still shows the ended call; its WebView stays until the screen closes, as before.
                     if (!hasScreen) {
@@ -120,6 +124,30 @@ object PhoneLinkCallKeeper {
                 }
             }
         }
+    }
+
+    /**
+     * Quiet-call fix: while a call is live, keep MODE_IN_COMMUNICATION and hold audio focus for voice communication,
+     * even when the call screen is minimized or destroyed (before, only the call screen set the mode, and nothing held
+     * focus, so other apps' sound could play over the call). Main thread.
+     */
+    private fun holdAudio(app: Context) {
+        runCatching {
+            val audio = app.getSystemService(AudioManager::class.java)
+            if (audio.mode != AudioManager.MODE_IN_COMMUNICATION) audio.mode = AudioManager.MODE_IN_COMMUNICATION
+            if (focus == null && Build.VERSION.SDK_INT >= 26) {
+                focus = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .build().also { audio.requestAudioFocus(it) }
+            }
+        }
+    }
+
+    private fun dropAudioFocus(ctx: Context) {
+        val f = focus ?: return
+        focus = null
+        if (Build.VERSION.SDK_INT >= 26) runCatching { ctx.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(f) }
     }
 
     /** Mic fix: [line] was removed or signed out. Its call was already hung up; free its WebView, service and routing. */
@@ -134,7 +162,7 @@ object PhoneLinkCallKeeper {
     @Synchronized fun release(ctx: Context) = release(ctx, null)
 
     @Synchronized private fun release(ctx: Context, removedLine: String?) {
-        val e = engine ?: run { PhoneLinkCallService.stop(ctx); return }
+        val e = engine ?: run { PhoneLinkCallService.stop(ctx); dropAudioFocus(ctx); return }
         if (removedLine != null && lineId != removedLine) return
         val w = watcher; watcher = null; w?.cancel()
         val line = lineId
@@ -145,6 +173,7 @@ object PhoneLinkCallKeeper {
         detachView(e)
         runCatching { e.destroy() }
         PhoneLinkCallService.stop(ctx)
+        dropAudioFocus(ctx)
         runCatching {
             val audio = ctx.getSystemService(AudioManager::class.java)
             if (audio.mode == AudioManager.MODE_IN_COMMUNICATION) audio.mode = AudioManager.MODE_NORMAL
@@ -158,6 +187,8 @@ object PhoneLinkCallKeeper {
 /** Foreground service with the ongoing "Call in progress" notification while a My Number call is live. */
 class PhoneLinkCallService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_END) {
@@ -176,8 +207,23 @@ class PhoneLinkCallService : Service() {
         if (PhoneLinkCallKeeper.liveCall(this)?.second?.state.let { it == null || it == JmpCall.State.INCOMING }) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
-        }
+        } else holdWakeLock()
         return START_NOT_STICKY
+    }
+
+    /** Dropped-call fix: keep the CPU awake for the live call, as SimpleX's CallService does. Released in onDestroy. */
+    private fun holdWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        runCatching {
+            wakeLock = getSystemService(android.os.PowerManager::class.java)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "keyline:jmp-call").apply { setReferenceCounted(false); acquire(4 * 60 * 60_000L) }
+        }
+    }
+
+    override fun onDestroy() {
+        runCatching { wakeLock?.let { if (it.isHeld) it.release() } }
+        wakeLock = null
+        super.onDestroy()
     }
 
     /** Swiping KeyLine away in Recents must not end the call: only End (or the other side) hangs up. */
