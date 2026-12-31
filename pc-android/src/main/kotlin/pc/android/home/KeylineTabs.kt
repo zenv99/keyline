@@ -1086,7 +1086,7 @@ const val KEYLINE_UPSTREAM_ATTRIBUTION = "Based on SimpleX Chat, copyright Simpl
 
 /** Public source repo (one commit and one v<versionName>-source tag per released version). Keep KEYLINE_SOURCE_TAG equal to the app's versionName + "-source" (KeylineSourceLink2210Test checks it). */
 const val KEYLINE_SOURCE_REPO = "github.com/zenv99/keyline"
-const val KEYLINE_SOURCE_TAG = "v2.2.56-source"
+const val KEYLINE_SOURCE_TAG = "v2.2.57-source"
 const val KEYLINE_SOURCE_URL = "https://$KEYLINE_SOURCE_REPO/tree/$KEYLINE_SOURCE_TAG"
 
 val OPEN_SOURCE_CREDITS = listOf(

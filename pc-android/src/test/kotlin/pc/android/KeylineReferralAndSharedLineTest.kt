@@ -139,7 +139,7 @@ class KeylineReferralAndSharedLineTest {
         assertTrue(refer.positionOnScreen.y + refer.size.height <= lines.positionOnScreen.y)
         val d = rule.activity.resources.displayMetrics.density
         assertTrue(refer.positionOnScreen.y >= 48 * d)
-        rule.onNodeWithTag("kl-pl-refer").assertTextContains("Refer a friend").performClick()
+        rule.onNodeWithTag("kl-pl-refer").assertTextContains("Refer a friend · get a free month").performClick()
         assertEquals(1, clicked)
         rule.onAllNodesWithTag("kl-pl-refer").assertCountEquals(1)
     }

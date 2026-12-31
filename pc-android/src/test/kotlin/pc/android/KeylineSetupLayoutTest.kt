@@ -65,6 +65,13 @@ class KeylineSetupLayoutTest {
         }
     }
 
+    private fun layout(tag: String): TextLayoutResult {
+        val out = mutableListOf<TextLayoutResult>()
+        rule.onNode(hasText("Refer a friend · get a free month") and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(out) }
+        return out.single()
+    }
+
     private val calls = mutableListOf<String>()
 
     private fun show(mode: String) {
@@ -138,6 +145,10 @@ class KeylineSetupLayoutTest {
         }
         val d = rule.activity.resources.displayMetrics.density
         assertTrue(rule.onNodeWithTag("kl-pl-refer").fetchSemanticsNode().positionOnScreen.y >= 48 * d)
+        rule.onNodeWithTag("kl-pl-refer").assertTextContains("Refer a friend · get a free month")
+        val bannerText = layout("kl-pl-refer")
+        assertEquals(1, bannerText.lineCount)
+        assertFalse(bannerText.hasVisualOverflow)
         rule.onAllNodesWithText("SIM", substring = false).assertCountEquals(0)
         rule.onNodeWithTag("kl-pl-add-number").performScrollTo().performClick()
         rule.onNodeWithTag("kl-pl-move").performScrollTo().performClick()

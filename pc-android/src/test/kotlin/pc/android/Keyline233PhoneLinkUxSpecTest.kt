@@ -200,6 +200,6 @@ class Keyline233PhoneLinkUxSpecTest {
         val s = src(phonelink + "kotlin/pc/android/phonelink/PhoneLinkScreens.kt")
         assertFalse(s.contains("Small(PhoneLinkCopy.LINE_TAP_HINT)"))
         assertTrue(s.contains("contentDescription = PhoneLinkCopy.LINE_SETTINGS"))
-        assertEquals("Refer a friend", PhoneLinkCopy.REFER_HOME_BUTTON)
+        assertEquals("Refer a friend · get a free month", PhoneLinkCopy.REFER_HOME_BUTTON)
     }
 }

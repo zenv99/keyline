@@ -48,7 +48,7 @@ class Keyline233CarrierCallsAndReferralsTest {
         rule.onNodeWithTag("kl-pl-refer").performScrollTo().assertIsDisplayed()
             .assertTextEquals(PhoneLinkCopy.REFER_HOME_BUTTON).performClick()
         assertEquals(1, referred)
-        assertEquals("Refer a friend", PhoneLinkCopy.REFER_HOME_BUTTON)
+        assertEquals("Refer a friend · get a free month", PhoneLinkCopy.REFER_HOME_BUTTON)
     }
 
     @Test fun refer_a_friend_is_hidden_in_setup_mode_and_when_not_wired() {

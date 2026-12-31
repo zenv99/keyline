@@ -443,7 +443,7 @@ object PhoneLinkCopy {
     const val REMOVED_UNDO = "Removed."
     const val UNDO = "Undo"
     /** 2.2.33: Refer a friend, placed on the active Phone Link screen (not only in line settings). */
-    const val REFER_HOME_BUTTON = "Refer a friend"
+    const val REFER_HOME_BUTTON = "Refer a friend · get a free month"
     /** 2.2.38: Setup row for a saved, unfinished number order (a working line opens on Texts, so the order is reached from here). */
     const val ORDER_TITLE = "Order in progress"
     const val ORDER_DONE_TITLE = "Order finished"
