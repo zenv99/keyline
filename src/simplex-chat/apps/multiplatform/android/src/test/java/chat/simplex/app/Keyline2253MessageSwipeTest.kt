@@ -70,7 +70,6 @@ class Keyline2253MessageSwipeTest {
           .fillMaxWidth().height(64.dp)) { Text("Hello") }
       }
     }
-    assertEquals(96f, messageReplyDistanceDp, 0f)
     fun drag(dx: Float, dy: Float = 0f, duration: Long = 600) {
       rule.onNodeWithTag("container").performTouchInput {
         val start = Offset(20f * density, centerY)
@@ -85,7 +84,9 @@ class Keyline2253MessageSwipeTest {
     drag(110f, 180f)
     drag(-20f)
     assertEquals(0, replies)
-    drag(150f)
+    drag(150f) // Less than half of the 360 dp row.
+    assertEquals(0, replies)
+    drag(250f)
     assertEquals(1, replies)
   }
 

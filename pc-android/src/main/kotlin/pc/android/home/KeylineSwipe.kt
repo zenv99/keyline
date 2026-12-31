@@ -69,7 +69,7 @@ fun rememberKeylineSwipe(
                 val towardsEnd = if (tracker.rtl) offset < 0f else offset > 0f
                 val a = if (towardsEnd && !options[0]) KeylineSwipePolicy.Action.REPLY else KeylineSwipePolicy.Action.DELETE
                 if (tracker.claimHaptic(tracker.allows(a, abs(offset)))) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 }
             }
         }
